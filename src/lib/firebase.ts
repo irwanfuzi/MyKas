@@ -36,7 +36,8 @@ import {
   MonthlyBudgetPlan,
   MyKasTransaction,
   MyKasWallet,
-  NewTransactionInput
+  NewTransactionInput,
+  WalletKind
 } from '../types/finance';
 import { MyKasUserProfile, UpdateUserProfileInput } from '../types/user';
 
@@ -64,7 +65,6 @@ if (isFirebaseConfigured) {
   appInstance = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
   authInstance = getAuth(appInstance);
 
-  // Pastikan sesi login bertahan persisten di PWA & Chrome Mobile
   void setPersistence(authInstance, browserLocalPersistence).catch(() => {
     // Abaikan jika browser membatasi storage di mode privat
   });
@@ -172,7 +172,6 @@ export async function registerWithEmail(params: {
 
   await setDoc(doc(firestore, 'users', cred.user.uid), initialProfile);
 
-  // Buat 3 wallet bawaan agar pengguna baru langsung siap mencatat
   const defaultWallets: MyKasWallet[] = [
     {
       id: 'wallet-bca',
@@ -286,6 +285,47 @@ export function subscribeUserWallets(
   });
 }
 
+export async function upsertUserWallet(
+  uid: string,
+  params: {
+    id?: string;
+    name: string;
+    kind: WalletKind;
+    balance: number;
+    order: number;
+  }
+): Promise<string> {
+  const firestore = requireFirestore();
+  const nowIso = new Date().toISOString();
+  const walletId = params.id || `wallet-${Date.now()}`;
+  const ref = doc(firestore, 'users', uid, 'wallets', walletId);
+
+  const existing = await getDoc(ref);
+  if (existing.exists()) {
+    await updateDoc(ref, {
+      name: params.name.trim(),
+      kind: params.kind,
+      iconKey: params.kind,
+      balance: Math.max(0, Math.round(params.balance)),
+      updatedAt: nowIso
+    });
+  } else {
+    const payload: MyKasWallet = {
+      id: walletId,
+      name: params.name.trim(),
+      kind: params.kind,
+      balance: Math.max(0, Math.round(params.balance)),
+      iconKey: params.kind,
+      order: params.order,
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+    await setDoc(ref, payload);
+  }
+
+  return walletId;
+}
+
 export function subscribeUserTransactions(
   uid: string,
   onData: (transactions: MyKasTransaction[]) => void,
@@ -328,10 +368,6 @@ export function subscribePeriodTransactions(
   });
 }
 
-/**
- * Menyimpan transaksi baru sekaligus memperbarui saldo wallet secara atomik
- * menggunakan Firestore Transaction agar saldo tidak pernah selisih.
- */
 export async function createAtomicTransaction(
   uid: string,
   input: NewTransactionInput
@@ -346,7 +382,7 @@ export async function createAtomicTransaction(
       : null;
 
   const nowIso = new Date().toISOString();
-  const periodKey = input.dateISO.slice(0, 7); // YYYY-MM
+  const periodKey = input.dateISO.slice(0, 7);
 
   await runTransaction(firestore, async (transaction) => {
     const sourceSnap = await transaction.get(sourceWalletRef);
@@ -406,9 +442,6 @@ export async function createAtomicTransaction(
   return newTxRef.id;
 }
 
-/**
- * Menghapus transaksi sekaligus mengembalikan saldo wallet secara atomik.
- */
 export async function deleteAtomicTransaction(
   uid: string,
   txId: string
@@ -517,4 +550,3 @@ export async function removeCustomWallet(
   const firestore = requireFirestore();
   await deleteDoc(doc(firestore, 'users', uid, 'wallets', walletId));
 }
- 
