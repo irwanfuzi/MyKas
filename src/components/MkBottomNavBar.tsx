@@ -148,4 +148,4 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
   );
 };
 
-export default MkBottomNavBar;
+export default MkBottomNavBar; 
