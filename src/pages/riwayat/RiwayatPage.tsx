@@ -3,36 +3,27 @@ import {
   ArrowDown,
   ArrowLeftRight,
   Fuel,
+  HeartPulse,
   Home,
+  Receipt,
   ReceiptText,
   Search,
   ShoppingCart,
+  Sparkles,
   Trash2,
   Utensils,
   X
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
-import { AppLanguage, useAppLanguage } from '../../lib/language';
+import { useAppLanguage } from '../../lib/language';
 import { triggerHaptic } from '../../lib/context';
+import { MyKasTransaction } from '../../types/finance';
 
 export type HistoryFilterKey = 'all' | 'expense' | 'income' | 'transfer';
 
-export interface HistoryTransactionItem {
-  id: string;
-  type: 'expense' | 'income' | 'transfer';
-  categoryKey: string;
-  title: Record<AppLanguage, string>;
-  note?: string;
-  walletName: string;
-  amount: number;
-  dateGroup: Record<AppLanguage, string>;
-  timeLabel: string;
-  iconBg: string;
-  iconText: string;
-  Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
-}
-
 export interface RiwayatPageProps {
+  transactions: MyKasTransaction[];
+  onDeleteTransaction: (txId: string) => Promise<void>;
   onSelectTransaction?: (transactionId: string) => void;
   onOverlayOpenChange?: (
     overlayId: string,
@@ -41,93 +32,6 @@ export interface RiwayatPageProps {
   ) => void;
 }
 
-const INITIAL_HISTORY_ITEMS: ReadonlyArray<HistoryTransactionItem> = [
-  {
-    id: 'tx-101',
-    type: 'expense',
-    categoryKey: 'food_drink',
-    title: { id: 'Makanan & Minuman', en: 'Food & Beverages' },
-    note: 'Makan siang + es kopi',
-    walletName: 'GoPay',
-    amount: 65000,
-    dateGroup: { id: 'Hari Ini', en: 'Today' },
-    timeLabel: '12:30',
-    iconBg: 'bg-[#059669]/12',
-    iconText: 'text-[#059669]',
-    Icon: Utensils
-  },
-  {
-    id: 'tx-102',
-    type: 'expense',
-    categoryKey: 'shopping',
-    title: { id: 'Belanja', en: 'Shopping' },
-    note: 'Kebutuhan bulanan',
-    walletName: 'BCA',
-    amount: 250000,
-    dateGroup: { id: 'Hari Ini', en: 'Today' },
-    timeLabel: '10:15',
-    iconBg: 'bg-[#E11D48]/12',
-    iconText: 'text-[#E11D48]',
-    Icon: ShoppingCart
-  },
-  {
-    id: 'tx-103',
-    type: 'income',
-    categoryKey: 'salary',
-    title: { id: 'Gaji', en: 'Salary' },
-    note: 'Gaji bulanan utama',
-    walletName: 'BCA',
-    amount: 5000000,
-    dateGroup: { id: 'Kemarin', en: 'Yesterday' },
-    timeLabel: '08:00',
-    iconBg: 'bg-[#059669]/12',
-    iconText: 'text-[#059669]',
-    Icon: ArrowDown
-  },
-  {
-    id: 'tx-104',
-    type: 'transfer',
-    categoryKey: 'transfer',
-    title: { id: 'Top Up GoPay', en: 'GoPay Top Up' },
-    note: 'BCA → GoPay',
-    walletName: 'BCA → GoPay',
-    amount: 500000,
-    dateGroup: { id: 'Kemarin', en: 'Yesterday' },
-    timeLabel: '07:45',
-    iconBg: 'bg-[#276BF2]/12',
-    iconText: 'text-[#276BF2]',
-    Icon: ArrowLeftRight
-  },
-  {
-    id: 'tx-105',
-    type: 'expense',
-    categoryKey: 'transport',
-    title: { id: 'Transportasi & BBM', en: 'Transport & Fuel' },
-    note: 'Pertamax full tank',
-    walletName: 'Dompet Tunai',
-    amount: 55000,
-    dateGroup: { id: '2 Des 2026', en: 'Dec 2, 2026' },
-    timeLabel: '17:10',
-    iconBg: 'bg-[#276BF2]/12',
-    iconText: 'text-[#276BF2]',
-    Icon: Fuel
-  },
-  {
-    id: 'tx-106',
-    type: 'expense',
-    categoryKey: 'bills',
-    title: { id: 'Tagihan & Listrik', en: 'Bills & Utilities' },
-    note: 'Token listrik & WiFi',
-    walletName: 'BCA',
-    amount: 485000,
-    dateGroup: { id: '2 Des 2026', en: 'Dec 2, 2026' },
-    timeLabel: '19:20',
-    iconBg: 'bg-[#F29F05]/15',
-    iconText: 'text-[#F29F05]',
-    Icon: Home
-  }
-] as const;
-
 function formatIDR(val: number): string {
   return (
     'Rp' +
@@ -135,24 +39,103 @@ function formatIDR(val: number): string {
   );
 }
 
+function getCategoryVisual(categoryKey: string, type: MyKasTransaction['type']) {
+  if (type === 'transfer') {
+    return {
+      iconBg: 'bg-[#276BF2]/12',
+      iconText: 'text-[#276BF2]',
+      Icon: ArrowLeftRight
+    };
+  }
+  switch (categoryKey) {
+    case 'food_drink':
+      return {
+        iconBg: 'bg-[#059669]/12',
+        iconText: 'text-[#059669]',
+        Icon: Utensils
+      };
+    case 'shopping':
+      return {
+        iconBg: 'bg-[#E11D48]/12',
+        iconText: 'text-[#E11D48]',
+        Icon: ShoppingCart
+      };
+    case 'transport':
+      return {
+        iconBg: 'bg-[#276BF2]/12',
+        iconText: 'text-[#276BF2]',
+        Icon: Fuel
+      };
+    case 'bills':
+      return {
+        iconBg: 'bg-[#F29F05]/15',
+        iconText: 'text-[#F29F05]',
+        Icon: Home
+      };
+    case 'health':
+      return {
+        iconBg: 'bg-[#059669]/12',
+        iconText: 'text-[#059669]',
+        Icon: HeartPulse
+      };
+    case 'salary':
+      return {
+        iconBg: 'bg-[#059669]/12',
+        iconText: 'text-[#059669]',
+        Icon: ArrowDown
+      };
+    case 'bonus':
+      return {
+        iconBg: 'bg-[#276BF2]/12',
+        iconText: 'text-[#276BF2]',
+        Icon: Sparkles
+      };
+    default:
+      return {
+        iconBg: 'bg-[#5288F2]/12',
+        iconText: 'text-[#276BF2]',
+        Icon: Receipt
+      };
+  }
+}
+
+function formatDateHeading(dateISO: string, lang: 'id' | 'en'): string {
+  const now = new Date();
+  const todayISO = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const yest = new Date(now);
+  yest.setDate(now.getDate() - 1);
+  const yestISO = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, '0')}-${String(yest.getDate()).padStart(2, '0')}`;
+
+  if (dateISO === todayISO) return lang === 'id' ? 'Hari Ini' : 'Today';
+  if (dateISO === yestISO) return lang === 'id' ? 'Kemarin' : 'Yesterday';
+
+  const [y, m, d] = dateISO.split('-').map(Number);
+  if (!y || !m || !d) return dateISO;
+  return new Date(y, m - 1, d).toLocaleDateString(
+    lang === 'id' ? 'id-ID' : 'en-US',
+    {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric'
+    }
+  );
+}
+
 export const RiwayatPage: React.FC<RiwayatPageProps> = ({
+  transactions,
+  onDeleteTransaction,
   onSelectTransaction,
   onOverlayOpenChange
 }) => {
   const { language, t } = useAppLanguage();
 
-  // State filter memakai kunci netral bahasa
   const [filterType, setFilterType] = useState<HistoryFilterKey>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [transactions, setTransactions] = useState<HistoryTransactionItem[]>(
-    () => [...INITIAL_HISTORY_ITEMS]
-  );
-
-  // Konfirmasi aksi destruktif hapus transaksi
   const [pendingDeleteItem, setPendingDeleteItem] =
-    useState<HistoryTransactionItem | null>(null);
+    useState<MyKasTransaction | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
-  const openDeleteConfirm = (item: HistoryTransactionItem) => {
+  const openDeleteConfirm = (item: MyKasTransaction) => {
     triggerHaptic(12);
     setPendingDeleteItem(item);
     onOverlayOpenChange?.('riwayat-delete-confirm', true, () =>
@@ -167,13 +150,16 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
     );
   };
 
-  const confirmDelete = () => {
-    if (!pendingDeleteItem) return;
-    triggerHaptic([15, 30, 15]);
-    setTransactions((prev) =>
-      prev.filter((tx) => tx.id !== pendingDeleteItem.id)
-    );
-    closeDeleteConfirm();
+  const confirmDelete = async () => {
+    if (!pendingDeleteItem || deleting) return;
+    setDeleting(true);
+    try {
+      await onDeleteTransaction(pendingDeleteItem.id);
+      triggerHaptic([15, 30, 15]);
+      closeDeleteConfirm();
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const filteredItems = useMemo(() => {
@@ -184,27 +170,30 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
       }
       if (!q) return true;
       return (
-        item.title[language].toLowerCase().includes(q) ||
+        item.categoryLabel[language].toLowerCase().includes(q) ||
         (item.note && item.note.toLowerCase().includes(q)) ||
         item.walletName.toLowerCase().includes(q)
       );
     });
   }, [transactions, filterType, searchQuery, language]);
 
-  // Kelompokkan transaksi berdasarkan tanggal
   const groupedSections = useMemo(() => {
     const groups: Array<{
+      dateKey: string;
       dateLabel: string;
-      items: HistoryTransactionItem[];
+      items: MyKasTransaction[];
     }> = [];
 
     filteredItems.forEach((item) => {
-      const label = item.dateGroup[language];
-      const existing = groups.find((g) => g.dateLabel === label);
+      const existing = groups.find((g) => g.dateKey === item.dateISO);
       if (existing) {
         existing.items.push(item);
       } else {
-        groups.push({ dateLabel: label, items: [item] });
+        groups.push({
+          dateKey: item.dateISO,
+          dateLabel: formatDateHeading(item.dateISO, language),
+          items: [item]
+        });
       }
     });
 
@@ -220,7 +209,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
 
   return (
     <div className="space-y-[calc(14*var(--u))]">
-      {/* 1. Kolom Pencarian Cepat (Bebas Outline Ganda) */}
+      {/* 1. Kolom Pencarian Cepat */}
       <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(14*var(--u))] h-[calc(44*var(--u))] rounded-[calc(14*var(--u))] bg-white border border-[#E2E8F0] focus-within:border-[#276BF2] transition-colors">
         <Search className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#64748B] shrink-0" />
         <input
@@ -280,23 +269,34 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
           </p>
           <p className="text-[calc(12.5*var(--u))] text-[#64748B]">
             {language === 'id'
-              ? 'Coba ubah kata kunci atau filter jenis transaksi'
-              : 'Try changing your search keywords or transaction filter'}
+              ? 'Belum ada transaksi atau coba ubah filter pencarian'
+              : 'No transactions found or try changing your filter'}
           </p>
         </div>
       ) : (
         <div className="space-y-[calc(14*var(--u))]">
           {groupedSections.map((group) => (
-            <section key={group.dateLabel} className="space-y-[calc(8*var(--u))]">
+            <section
+              key={group.dateKey}
+              className="space-y-[calc(8*var(--u))]"
+            >
               <h3 className="text-[calc(12.5*var(--u))] font-bold text-[#64748B] px-[calc(4*var(--u))]">
                 {group.dateLabel}
               </h3>
 
               <div className="bg-white rounded-[calc(20*var(--u))] px-[calc(14*var(--u))] py-[calc(4*var(--u))] border border-[#E2E8F0] divide-y divide-[#F1F5F9]">
                 {group.items.map((item) => {
-                  const IconComp = item.Icon;
+                  const { iconBg, iconText, Icon: IconComp } = getCategoryVisual(
+                    item.categoryKey,
+                    item.type
+                  );
                   const isIncome = item.type === 'income';
                   const isTransfer = item.type === 'transfer';
+
+                  const walletLabel =
+                    isTransfer && item.toWalletName
+                      ? `${item.walletName} → ${item.toWalletName}`
+                      : item.walletName;
 
                   return (
                     <div
@@ -312,7 +312,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                         className="flex-1 flex items-center gap-[calc(12*var(--u))] min-w-0 text-left transition-transform active:scale-[0.99]"
                       >
                         <span
-                          className={`w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-[calc(12*var(--u))] ${item.iconBg} ${item.iconText} flex items-center justify-center shrink-0`}
+                          className={`w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-[calc(12*var(--u))] ${iconBg} ${iconText} flex items-center justify-center shrink-0`}
                         >
                           <IconComp
                             className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
@@ -322,10 +322,10 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
 
                         <div className="min-w-0 flex-1">
                           <p className="text-[calc(14*var(--u))] font-bold text-[#0F172A] truncate">
-                            {item.title[language]}
+                            {item.categoryLabel[language]}
                           </p>
                           <p className="text-[calc(11.5*var(--u))] text-[#64748B] truncate mt-[calc(2*var(--u))]">
-                            {item.walletName} • {item.timeLabel}
+                            {walletLabel}
                             {item.note ? ` • ${item.note}` : ''}
                           </p>
                         </div>
@@ -363,7 +363,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
         </div>
       )}
 
-      {/* Bottom Sheet Konfirmasi Hapus Transaksi (Aksi Destruktif) */}
+      {/* Bottom Sheet Konfirmasi Hapus Transaksi */}
       <BottomSheet
         open={pendingDeleteItem !== null}
         onClose={closeDeleteConfirm}
@@ -375,11 +375,10 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
             <div className="p-[calc(14*var(--u))] rounded-[calc(14*var(--u))] bg-[#F2F2F2] flex items-center justify-between">
               <div>
                 <p className="text-[calc(14*var(--u))] font-bold text-[#0F172A]">
-                  {pendingDeleteItem.title[language]}
+                  {pendingDeleteItem.categoryLabel[language]}
                 </p>
                 <p className="text-[calc(12*var(--u))] text-[#64748B]">
-                  {pendingDeleteItem.walletName} •{' '}
-                  {pendingDeleteItem.dateGroup[language]}
+                  {pendingDeleteItem.walletName} • {pendingDeleteItem.dateISO}
                 </p>
               </div>
               <p className="text-[calc(14*var(--u))] font-bold text-[#E11D48]">
@@ -397,10 +396,11 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
               </button>
               <button
                 type="button"
+                disabled={deleting}
                 onClick={confirmDelete}
-                className="flex-1 h-[calc(44*var(--u))] rounded-[calc(12*var(--u))] bg-[#E11D48] text-white text-[calc(13.5*var(--u))] font-semibold transition-transform active:scale-95"
+                className="flex-1 h-[calc(44*var(--u))] rounded-[calc(12*var(--u))] bg-[#E11D48] text-white text-[calc(13.5*var(--u))] font-semibold disabled:opacity-50 transition-transform active:scale-95"
               >
-                {t.common.delete}
+                {deleting ? t.common.loading : t.common.delete}
               </button>
             </div>
           </div>
