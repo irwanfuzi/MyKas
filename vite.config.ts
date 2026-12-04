@@ -4,7 +4,14 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
 
+const BUILD_ID =
+  process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) ||
+  `build-${Date.now()}`;
+
 export default defineConfig({
+  define: {
+    __APP_BUILD_ID__: JSON.stringify(BUILD_ID)
+  },
   plugins: [
     react(),
     tailwindcss(),
@@ -16,9 +23,10 @@ export default defineConfig({
         'images/mykas/**/*'
       ],
       manifest: {
-        name: 'MyKas Mobile App',
+        name: 'MyKas - Own Your Money',
         short_name: 'MyKas',
-        description: 'Aplikasi pencatatan dan pengelolaan keuangan pribadi yang bersih dan intuitif.',
+        description:
+          'Aplikasi pencatatan dan pengelolaan keuangan pribadi yang bersih dan intuitif.',
         theme_color: '#276BF2',
         background_color: '#F2F2F2',
         display: 'standalone',
