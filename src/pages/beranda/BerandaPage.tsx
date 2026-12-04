@@ -130,7 +130,10 @@ const RECENT_TRANSACTIONS_DATA: ReadonlyArray<BerandaTransactionItem> = [
 ] as const;
 
 function formatIDRCompact(amount: number): string {
-  return 'Rp' + new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(amount);
+  return (
+    'Rp' +
+    new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(amount)
+  );
 }
 
 export const BerandaPage: React.FC<BerandaPageProps> = ({
@@ -217,25 +220,28 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
       return;
     }
 
-    if (
-      actionId === 'record_expense' ||
-      actionId === 'record_income' ||
-      actionId === 'transfer_wallet' ||
-      actionId === 'scan_receipt' ||
-      actionId === 'pay_bills'
-    ) {
-      onNavigateTab?.('catat');
-    } else if (actionId === 'manage_wallets') {
-      onOpenWallets ? onOpenWallets() : onNavigateTab?.('profil');
-    } else if (
-      actionId === 'analytics_report' ||
-      actionId === 'budget_target'
-    ) {
-      onNavigateTab?.('analisis');
+    switch (actionId) {
+      case 'record_transaction':
+      case 'record_expense':
+      case 'record_income':
+      case 'transfer_wallet':
+      case 'pay_bills':
+        onNavigateTab?.('catat');
+        break;
+      case 'manage_wallets':
+        if (onOpenWallets) {
+          onOpenWallets();
+        } else {
+          onNavigateTab?.('profil');
+        }
+        break;
+      case 'financial_report':
+      case 'manage_budget':
+        onNavigateTab?.('analisis');
+        break;
     }
   };
 
-  // Data Ringkasan Sesuai Referensi
   const totalBalance = 12580000;
   const monthlyIncome = 15000000;
   const monthlyExpense = 10420000;
@@ -247,12 +253,10 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
     <div className="pb-[calc(12*var(--u))]">
       {/* 1. Header Biru Utama (#276BF2) + Kartu Ringkasan Saldo */}
       <section className="relative">
-        {/* Latar Biru Atas */}
         <div
           style={{ paddingTop: 'calc(14 * var(--u) + var(--sat))' }}
           className="bg-[#276BF2] text-white px-[calc(18*var(--u))] pb-[calc(88*var(--u))] rounded-b-[calc(28*var(--u))]"
         >
-          {/* Baris Brand & Notifikasi */}
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-[calc(8*var(--u))]">
               <img
@@ -286,7 +290,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </button>
           </div>
 
-          {/* Sapaan Pengguna */}
           <div className="mt-[calc(16*var(--u))]">
             <h1 className="text-[calc(21*var(--u))] font-bold text-white leading-snug">
               {language === 'id'
@@ -301,7 +304,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           </div>
         </div>
 
-        {/* Kartu Total Saldo Mengambang (Menimpa Bawah Header Biru) */}
         <div className="px-[calc(16*var(--u))] -mt-[calc(68*var(--u))]">
           <div className="bg-white rounded-[calc(22*var(--u))] p-[calc(18*var(--u))] border border-[#E2E8F0]">
             <div className="flex items-start justify-between gap-[calc(10*var(--u))]">
@@ -331,7 +333,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 </p>
               </div>
 
-              {/* Indikator Persentase Bulan Lalu */}
               <div className="text-right shrink-0">
                 <span className="inline-flex items-center gap-[calc(3*var(--u))] px-[calc(8*var(--u))] py-[calc(3*var(--u))] rounded-full bg-[#059669]/10 text-[#059669] text-[calc(12*var(--u))] font-bold">
                   <TrendingUp className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]" />
@@ -343,7 +344,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               </div>
             </div>
 
-            {/* Pemasukan & Pengeluaran */}
             <div className="grid grid-cols-2 gap-[calc(10*var(--u))] mt-[calc(16*var(--u))]">
               <div className="rounded-[calc(14*var(--u))] bg-[#059669]/[0.06] px-[calc(10*var(--u))] py-[calc(10*var(--u))] flex items-center gap-[calc(9*var(--u))]">
                 <span className="w-[calc(32*var(--u))] h-[calc(32*var(--u))] rounded-full bg-[#059669]/15 text-[#059669] flex items-center justify-center shrink-0">
@@ -383,7 +383,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         </div>
       </section>
 
-      {/* Konten Utama Beranda (Ritme Vertikal Konsisten) */}
       <div className="px-[calc(16*var(--u))] mt-[calc(18*var(--u))] space-y-[calc(18*var(--u))]">
         {/* 2. Rincian Wallet */}
         <section>
@@ -443,7 +442,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             })}
           </div>
 
-          {/* Pagination Dots */}
           <div className="flex items-center justify-center gap-[calc(5*var(--u))] mt-[calc(8*var(--u))]">
             {WALLETS_DATA.map((w, idx) => (
               <span
@@ -483,7 +481,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 </h2>
               </div>
 
-              {/* Progress Bar Kuning + Pill Persentase */}
               <div className="flex items-center gap-[calc(8*var(--u))] mt-[calc(12*var(--u))]">
                 <div className="flex-1 h-[calc(12*var(--u))] rounded-full bg-white/25 overflow-hidden p-[calc(1.5*var(--u))]">
                   <div
@@ -496,7 +493,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 </span>
               </div>
 
-              {/* Total Anggaran & Sisa Anggaran */}
               <div className="grid grid-cols-2 gap-[calc(10*var(--u))] mt-[calc(14*var(--u))] pt-[calc(10*var(--u))] border-t border-white/15">
                 <div className="flex items-start gap-[calc(6*var(--u))]">
                   <span className="w-[calc(9*var(--u))] h-[calc(9*var(--u))] rounded-full bg-[#F2BC57] mt-[calc(3*var(--u))] shrink-0" />
@@ -526,7 +522,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               </div>
             </div>
 
-            {/* Ilustrasi Clipboard Aset Resmi (dengan fallback bersih bila file belum ada) */}
             {!budgetIllustrationError && (
               <img
                 src="/images/mykas/beranda/budget-clipboard.png"
