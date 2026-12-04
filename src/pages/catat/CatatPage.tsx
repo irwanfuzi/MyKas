@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
@@ -27,8 +28,13 @@ import {
   triggerHaptic,
   writeContextPreference
 } from '../../lib/context';
+import {
+  MyKasWallet,
+  NewTransactionInput,
+  TransactionKind
+} from '../../types/finance';
 
-export type TransactionTypeKey = 'expense' | 'income' | 'transfer';
+export type TransactionTypeKey = TransactionKind;
 
 export interface CategoryOption {
   key: string;
@@ -39,31 +45,10 @@ export interface CategoryOption {
   Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
 }
 
-export interface WalletOption {
-  id: string;
-  name: Record<AppLanguage, string>;
-  balance: number;
-  Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
-}
-
-export interface RecordedTransactionPayload {
-  id: string;
-  type: TransactionTypeKey;
-  amount: number;
-  categoryKey: string;
-  categoryLabel: Record<AppLanguage, string>;
-  walletId: string;
-  walletName: string;
-  toWalletId?: string;
-  toWalletName?: string;
-  dateISO: string;
-  note: string;
-  createdAt: string;
-}
-
 export interface CatatPageProps {
   initialType?: TransactionTypeKey;
-  onTransactionSaved?: (payload: RecordedTransactionPayload) => void;
+  wallets: MyKasWallet[];
+  onSubmitTransaction: (input: NewTransactionInput) => Promise<void>;
   onDoneNavigate?: () => void;
   onOverlayOpenChange?: (
     overlayId: string,
@@ -131,27 +116,6 @@ export const SYSTEM_CATEGORIES: ReadonlyArray<CategoryOption> = [
   }
 ] as const;
 
-export const SYSTEM_WALLETS: ReadonlyArray<WalletOption> = [
-  {
-    id: 'wallet-bca',
-    name: { id: 'BCA', en: 'BCA' },
-    balance: 5000000,
-    Icon: Landmark
-  },
-  {
-    id: 'wallet-gopay',
-    name: { id: 'GoPay', en: 'GoPay' },
-    balance: 3250000,
-    Icon: Smartphone
-  },
-  {
-    id: 'wallet-cash',
-    name: { id: 'Dompet Tunai', en: 'Cash Wallet' },
-    balance: 4330000,
-    Icon: Wallet
-  }
-] as const;
-
 function formatNumberID(num: number): string {
   if (!num) return '';
   return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(num);
@@ -210,9 +174,16 @@ function renderHighlightedText(text: string, query: string): React.ReactNode {
   );
 }
 
+function getWalletIcon(kind: MyKasWallet['kind']) {
+  if (kind === 'bank') return Landmark;
+  if (kind === 'ewallet') return Smartphone;
+  return Wallet;
+}
+
 export const CatatPage: React.FC<CatatPageProps> = ({
   initialType = 'expense',
-  onTransactionSaved,
+  wallets,
+  onSubmitTransaction,
   onDoneNavigate,
   onOverlayOpenChange
 }) => {
@@ -230,16 +201,30 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   const [dateISO, setDateISO] = useState<string>(() => getTodayISO());
   const [note, setNote] = useState<string>('');
 
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+
   // Bottom Sheets state
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
   const [categoryQuery, setCategoryQuery] = useState('');
-  const [walletSheetMode, setWalletSheetMode] = useState<'source' | 'target' | null>(null);
+  const [walletSheetMode, setWalletSheetMode] = useState<
+    'source' | 'target' | null
+  >(null);
   const [dateSheetOpen, setDateSheetOpen] = useState(false);
 
   // State transisi sukses
-  const [savedRecord, setSavedRecord] = useState<RecordedTransactionPayload | null>(
+  const [savedRecord, setSavedRecord] = useState<NewTransactionInput | null>(
     null
   );
+
+  useEffect(() => {
+    setTxType(initialType);
+    if (initialType === 'income') {
+      setSelectedCategoryKey('salary');
+    } else if (initialType === 'expense') {
+      setSelectedCategoryKey('food_drink');
+    }
+  }, [initialType]);
 
   const openOverlay = (id: string, opener: () => void, closer: () => void) => {
     triggerHaptic(10);
@@ -252,18 +237,22 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     onOverlayOpenChange?.(id, false, closer);
   };
 
-  // Pastikan kategori default selaras saat berpindah Expense <-> Income
   const handleSelectType = (nextType: TransactionTypeKey) => {
     if (nextType === txType) return;
     triggerHaptic(10);
+    setSubmitError('');
     setTxType(nextType);
     if (nextType === 'income') {
-      const currentCat = SYSTEM_CATEGORIES.find((c) => c.key === selectedCategoryKey);
+      const currentCat = SYSTEM_CATEGORIES.find(
+        (c) => c.key === selectedCategoryKey
+      );
       if (!currentCat || currentCat.type !== 'income') {
         setSelectedCategoryKey('salary');
       }
     } else if (nextType === 'expense') {
-      const currentCat = SYSTEM_CATEGORIES.find((c) => c.key === selectedCategoryKey);
+      const currentCat = SYSTEM_CATEGORIES.find(
+        (c) => c.key === selectedCategoryKey
+      );
       if (!currentCat || currentCat.type !== 'expense') {
         setSelectedCategoryKey('food_drink');
       }
@@ -271,6 +260,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   };
 
   const handleAmountChange = (raw: string) => {
+    setSubmitError('');
     const digitsOnly = raw.replace(/\D/g, '');
     const numeric = digitsOnly ? Number(digitsOnly) : 0;
     if (numeric <= 999_999_999_999) {
@@ -280,6 +270,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
 
   const addQuickNominal = (delta: number) => {
     triggerHaptic(8);
+    setSubmitError('');
     setAmountValue((prev) => Math.min(999_999_999_999, prev + delta));
   };
 
@@ -304,39 +295,41 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   }, [availableCategories, selectedCategoryKey]);
 
   const sourceWallet = useMemo(() => {
-    return (
-      SYSTEM_WALLETS.find((w) => w.id === selectedWalletId) || SYSTEM_WALLETS[0]
-    );
-  }, [selectedWalletId]);
+    return wallets.find((w) => w.id === selectedWalletId) || wallets[0];
+  }, [wallets, selectedWalletId]);
 
   const targetWallet = useMemo(() => {
     return (
-      SYSTEM_WALLETS.find((w) => w.id === toWalletId && w.id !== sourceWallet.id) ||
-      SYSTEM_WALLETS.find((w) => w.id !== sourceWallet.id) ||
-      SYSTEM_WALLETS[1]
+      wallets.find((w) => w.id === toWalletId && w.id !== sourceWallet?.id) ||
+      wallets.find((w) => w.id !== sourceWallet?.id) ||
+      wallets[0]
     );
-  }, [toWalletId, sourceWallet.id]);
+  }, [wallets, toWalletId, sourceWallet?.id]);
 
   // Validasi real-time
   const isAmountValid = amountValue > 0;
   const isInsufficientBalance =
+    Boolean(sourceWallet) &&
     (txType === 'expense' || txType === 'transfer') &&
     amountValue > sourceWallet.balance;
-  const canSubmit = isAmountValid && !isInsufficientBalance;
+  const canSubmit =
+    Boolean(sourceWallet) &&
+    isAmountValid &&
+    !isInsufficientBalance &&
+    !submitting;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canSubmit) {
+    if (!canSubmit || !sourceWallet) {
       triggerHaptic([25, 35, 25]);
       return;
     }
 
-    triggerHaptic([12, 30, 16]);
-    writeContextPreference('catat_last_category', activeCategory.key);
-    writeContextPreference('catat_last_wallet', sourceWallet.id);
+    triggerHaptic(12);
+    setSubmitting(true);
+    setSubmitError('');
 
-    const payload: RecordedTransactionPayload = {
-      id: `tx-${Date.now()}`,
+    const payload: NewTransactionInput = {
       type: txType,
       amount: amountValue,
       categoryKey: txType === 'transfer' ? 'transfer' : activeCategory.key,
@@ -345,16 +338,31 @@ export const CatatPage: React.FC<CatatPageProps> = ({
           ? { id: 'Transfer Antar Wallet', en: 'Wallet Transfer' }
           : activeCategory.label,
       walletId: sourceWallet.id,
-      walletName: sourceWallet.name[language],
-      toWalletId: txType === 'transfer' ? targetWallet.id : undefined,
-      toWalletName: txType === 'transfer' ? targetWallet.name[language] : undefined,
+      walletName: sourceWallet.name,
+      toWalletId: txType === 'transfer' ? targetWallet?.id : undefined,
+      toWalletName: txType === 'transfer' ? targetWallet?.name : undefined,
       dateISO,
-      note: note.trim(),
-      createdAt: new Date().toISOString()
+      note: note.trim()
     };
 
-    onTransactionSaved?.(payload);
-    setSavedRecord(payload);
+    try {
+      await onSubmitTransaction(payload);
+      triggerHaptic([12, 30, 16]);
+      writeContextPreference('catat_last_category', activeCategory.key);
+      writeContextPreference('catat_last_wallet', sourceWallet.id);
+      setSavedRecord(payload);
+    } catch (err: unknown) {
+      triggerHaptic([30, 40, 30]);
+      const eObj = err as { message?: string };
+      setSubmitError(
+        eObj?.message ||
+          (language === 'id'
+            ? 'Gagal menyimpan transaksi. Periksa koneksi Anda.'
+            : 'Failed to save transaction. Check your connection.')
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const resetForNextEntry = () => {
@@ -362,9 +370,9 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     setSavedRecord(null);
     setAmountValue(0);
     setNote('');
+    setSubmitError('');
   };
 
-  // Tampilan Feedback Sukses (State Change dengan transisi halus)
   if (savedRecord) {
     return (
       <div className="animate-mk-enter py-[calc(12*var(--u))]">
@@ -443,14 +451,15 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   }
 
   const ActiveCatIcon = activeCategory.Icon;
-  const SourceWalletIcon = sourceWallet.Icon;
-  const TargetWalletIcon = targetWallet.Icon;
+  const SourceWalletIcon = sourceWallet
+    ? getWalletIcon(sourceWallet.kind)
+    : Wallet;
+  const TargetWalletIcon = targetWallet
+    ? getWalletIcon(targetWallet.kind)
+    : Wallet;
 
   const datePresets = [
-    {
-      iso: getTodayISO(),
-      label: language === 'id' ? 'Hari Ini' : 'Today'
-    },
+    { iso: getTodayISO(), label: language === 'id' ? 'Hari Ini' : 'Today' },
     {
       iso: getRelativeDateISO(-1),
       label: language === 'id' ? 'Kemarin' : 'Yesterday'
@@ -554,16 +563,14 @@ export const CatatPage: React.FC<CatatPageProps> = ({
           )}
         </div>
 
-        {/* Validasi Real-Time Saldo */}
-        {isInsufficientBalance && (
+        {isInsufficientBalance && sourceWallet && (
           <p className="text-[calc(12*var(--u))] font-medium text-[#E11D48]">
             {language === 'id'
-              ? `Saldo ${sourceWallet.name.id} tidak mencukupi (tersedia Rp${formatNumberID(sourceWallet.balance)})`
-              : `Insufficient ${sourceWallet.name.en} balance (available Rp${formatNumberID(sourceWallet.balance)})`}
+              ? `Saldo ${sourceWallet.name} tidak mencukupi (tersedia Rp${formatNumberID(sourceWallet.balance)})`
+              : `Insufficient ${sourceWallet.name} balance (available Rp${formatNumberID(sourceWallet.balance)})`}
           </p>
         )}
 
-        {/* Pintasan Tambah Nominal Cepat */}
         <div className="flex items-center gap-[calc(8*var(--u))] pt-[calc(2*var(--u))]">
           {[
             { label: '+10rb', val: 10000 },
@@ -583,9 +590,8 @@ export const CatatPage: React.FC<CatatPageProps> = ({
         </div>
       </section>
 
-      {/* 3. Detail Kategori, Wallet & Tanggal (Menggunakan BottomSheet Native) */}
+      {/* 3. Detail Kategori, Wallet & Tanggal */}
       <section className="bg-white rounded-[calc(20*var(--u))] px-[calc(16*var(--u))] py-[calc(6*var(--u))] border border-[#E2E8F0] divide-y divide-[#F1F5F9]">
-        {/* Pemilih Kategori (kecuali Transfer) */}
         {txType !== 'transfer' && (
           <button
             type="button"
@@ -620,7 +626,6 @@ export const CatatPage: React.FC<CatatPageProps> = ({
           </button>
         )}
 
-        {/* Pemilih Wallet Sumber */}
         <button
           type="button"
           onClick={() =>
@@ -645,16 +650,16 @@ export const CatatPage: React.FC<CatatPageProps> = ({
                   : t.catat.wallet}
               </p>
               <p className="text-[calc(14*var(--u))] font-semibold text-[#0F172A] truncate">
-                {sourceWallet.name[language]} • Rp
-                {formatNumberID(sourceWallet.balance)}
+                {sourceWallet
+                  ? `${sourceWallet.name} • Rp${formatNumberID(sourceWallet.balance)}`
+                  : '-'}
               </p>
             </div>
           </div>
           <ChevronRight className="w-[calc(18*var(--u))] h-[calc(18*var(--u))] text-[#64748B] shrink-0" />
         </button>
 
-        {/* Pemilih Wallet Tujuan (khusus Transfer) */}
-        {txType === 'transfer' && (
+        {txType === 'transfer' && targetWallet && (
           <button
             type="button"
             onClick={() =>
@@ -675,8 +680,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
                   {language === 'id' ? 'Ke Wallet Tujuan' : 'To Target Wallet'}
                 </p>
                 <p className="text-[calc(14*var(--u))] font-semibold text-[#0F172A] truncate">
-                  {targetWallet.name[language]} • Rp
-                  {formatNumberID(targetWallet.balance)}
+                  {targetWallet.name} • Rp{formatNumberID(targetWallet.balance)}
                 </p>
               </div>
             </div>
@@ -684,7 +688,6 @@ export const CatatPage: React.FC<CatatPageProps> = ({
           </button>
         )}
 
-        {/* Pemilih Tanggal (BottomSheet Native, bukan input date browser) */}
         <button
           type="button"
           onClick={() =>
@@ -734,6 +737,13 @@ export const CatatPage: React.FC<CatatPageProps> = ({
         </div>
       </section>
 
+      {submitError && (
+        <div className="p-[calc(12*var(--u))] rounded-[calc(14*var(--u))] bg-[#E11D48]/10 text-[#E11D48] flex items-center gap-[calc(8*var(--u))] text-[calc(12.5*var(--u))] font-medium">
+          <AlertCircle className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] shrink-0" />
+          <span>{submitError}</span>
+        </div>
+      )}
+
       {/* 5. Tombol Aksi Utama */}
       <button
         type="submit"
@@ -744,13 +754,17 @@ export const CatatPage: React.FC<CatatPageProps> = ({
             : 'bg-[#CBD5E1] text-white cursor-not-allowed'
         }`}
       >
-        {t.catat.saveTransaction}
+        {submitting ? t.common.loading : t.catat.saveTransaction}
       </button>
 
-      {/* Bottom Sheet Pemilih Kategori (Fixed Height + Suggestion Search) */}
+      {/* Bottom Sheet Pemilih Kategori */}
       <BottomSheet
         open={categorySheetOpen}
-        onClose={() => closeOverlay('catat-category-sheet', () => setCategorySheetOpen(false))}
+        onClose={() =>
+          closeOverlay('catat-category-sheet', () =>
+            setCategorySheetOpen(false)
+          )
+        }
         title={t.catat.selectCategory}
         fixedHeight
         heightValue="74dvh"
@@ -813,7 +827,10 @@ export const CatatPage: React.FC<CatatPageProps> = ({
                       <IconComp className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]" />
                     </span>
                     <span className="text-[calc(14*var(--u))] font-semibold text-[#0F172A]">
-                      {renderHighlightedText(cat.label[language], categoryQuery)}
+                      {renderHighlightedText(
+                        cat.label[language],
+                        categoryQuery
+                      )}
                     </span>
                   </div>
                   {selected && (
@@ -840,13 +857,13 @@ export const CatatPage: React.FC<CatatPageProps> = ({
         title={t.catat.selectWallet}
       >
         <div className="space-y-[calc(10*var(--u))]">
-          {SYSTEM_WALLETS.map((w) => {
-            const IconComp = w.Icon;
+          {wallets.map((w) => {
+            const IconComp = getWalletIcon(w.kind);
             const isTarget = walletSheetMode === 'target';
-            const disabled = isTarget && w.id === sourceWallet.id;
+            const disabled = isTarget && w.id === sourceWallet?.id;
             const selected = isTarget
-              ? w.id === targetWallet.id
-              : w.id === sourceWallet.id;
+              ? w.id === targetWallet?.id
+              : w.id === sourceWallet?.id;
 
             return (
               <button
@@ -860,7 +877,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
                   } else {
                     setSelectedWalletId(w.id);
                     if (w.id === toWalletId) {
-                      const alt = SYSTEM_WALLETS.find((item) => item.id !== w.id);
+                      const alt = wallets.find((item) => item.id !== w.id);
                       if (alt) setToWalletId(alt.id);
                     }
                   }
@@ -885,7 +902,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
                   </span>
                   <div className="text-left">
                     <p className="text-[calc(14*var(--u))] font-semibold text-[#0F172A]">
-                      {w.name[language]}
+                      {w.name}
                     </p>
                     <p className="text-[calc(12*var(--u))] text-[#64748B]">
                       Rp{formatNumberID(w.balance)}
