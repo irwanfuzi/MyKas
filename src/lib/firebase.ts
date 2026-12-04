@@ -1,0 +1,519 @@
+import { FirebaseApp, getApp, getApps, initializeApp } from 'firebase/app';
+import {
+  Auth,
+  User,
+  browserLocalPersistence,
+  createUserWithEmailAndPassword,
+  getAuth,
+  onAuthStateChanged,
+  sendPasswordResetEmail,
+  setPersistence,
+  signInWithEmailAndPassword,
+  signOut,
+  updateProfile
+} from 'firebase/auth';
+import {
+  Firestore,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getFirestore,
+  initializeFirestore,
+  limit,
+  onSnapshot,
+  orderBy,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  query,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where
+} from 'firebase/firestore';
+import {
+  MonthlyBudgetPlan,
+  MyKasTransaction,
+  MyKasWallet,
+  NewTransactionInput
+} from '../types/finance';
+import { MyKasUserProfile, UpdateUserProfileInput } from '../types/user';
+
+const firebaseConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY as string | undefined,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID as string | undefined,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET as string | undefined,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID as string | undefined,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID as string | undefined
+};
+
+export const isFirebaseConfigured: boolean = Boolean(
+  firebaseConfig.apiKey &&
+    firebaseConfig.authDomain &&
+    firebaseConfig.projectId &&
+    firebaseConfig.appId
+);
+
+let appInstance: FirebaseApp | null = null;
+let authInstance: Auth | null = null;
+let dbInstance: Firestore | null = null;
+
+if (isFirebaseConfigured) {
+  appInstance = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+  authInstance = getAuth(appInstance);
+
+  // Pastikan sesi login bertahan persisten di PWA & Chrome Mobile
+  void setPersistence(authInstance, browserLocalPersistence).catch(() => {
+    // Abaikan jika browser membatasi storage di mode privat
+  });
+
+  try {
+    dbInstance = initializeFirestore(appInstance, {
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager()
+      })
+    });
+  } catch {
+    dbInstance = getFirestore(appInstance);
+  }
+}
+
+export const firebaseApp = appInstance;
+export const auth = authInstance;
+export const db = dbInstance;
+
+function requireFirestore(): Firestore {
+  if (!dbInstance) {
+    throw new Error(
+      'Firebase belum dikonfigurasi. Tambahkan environment variables VITE_FIREBASE_* di Vercel.'
+    );
+  }
+  return dbInstance;
+}
+
+function requireAuth(): Auth {
+  if (!authInstance) {
+    throw new Error(
+      'Firebase Auth belum dikonfigurasi. Tambahkan environment variables VITE_FIREBASE_* di Vercel.'
+    );
+  }
+  return authInstance;
+}
+
+/* ============================================================================
+ * 1. AUTHENTICATION & INISIALISASI PROFIL PENGGUNA
+ * ========================================================================== */
+
+export function subscribeAuthUser(
+  callback: (user: User | null) => void
+): () => void {
+  if (!authInstance) {
+    callback(null);
+    return () => {};
+  }
+  return onAuthStateChanged(authInstance, callback);
+}
+
+export async function loginWithEmail(
+  email: string,
+  password: string
+): Promise<User> {
+  const firebaseAuth = requireAuth();
+  const cred = await signInWithEmailAndPassword(
+    firebaseAuth,
+    email.trim(),
+    password
+  );
+  return cred.user;
+}
+
+export async function registerWithEmail(params: {
+  fullName: string;
+  username: string;
+  email: string;
+  password: string;
+}): Promise<User> {
+  const firebaseAuth = requireAuth();
+  const firestore = requireFirestore();
+
+  const cred = await createUserWithEmailAndPassword(
+    firebaseAuth,
+    params.email.trim(),
+    params.password
+  );
+
+  const cleanName = params.fullName.trim();
+  const cleanUsername = params.username
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._]/g, '');
+
+  await updateProfile(cred.user, { displayName: cleanName });
+
+  const nowIso = new Date().toISOString();
+  const memberCode = `MK-${new Date().getFullYear()}-${String(
+    Math.floor(1000 + Math.random() * 9000)
+  )}`;
+
+  const initialProfile: MyKasUserProfile = {
+    uid: cred.user.uid,
+    fullName: cleanName,
+    username: cleanUsername || `user_${cred.user.uid.slice(0, 6)}`,
+    email: params.email.trim().toLowerCase(),
+    memberId: memberCode,
+    avatarUrl: null,
+    currency: 'IDR',
+    pinEnabled: false,
+    createdAt: nowIso,
+    updatedAt: nowIso
+  };
+
+  await setDoc(doc(firestore, 'users', cred.user.uid), initialProfile);
+
+  // Buat 3 wallet bawaan agar pengguna baru langsung siap mencatat
+  const defaultWallets: MyKasWallet[] = [
+    {
+      id: 'wallet-bca',
+      name: 'BCA',
+      kind: 'bank',
+      balance: 0,
+      iconKey: 'bank',
+      order: 1,
+      createdAt: nowIso,
+      updatedAt: nowIso
+    },
+    {
+      id: 'wallet-gopay',
+      name: 'GoPay',
+      kind: 'ewallet',
+      balance: 0,
+      iconKey: 'ewallet',
+      order: 2,
+      createdAt: nowIso,
+      updatedAt: nowIso
+    },
+    {
+      id: 'wallet-cash',
+      name: 'Dompet Tunai',
+      kind: 'cash',
+      balance: 0,
+      iconKey: 'cash',
+      order: 3,
+      createdAt: nowIso,
+      updatedAt: nowIso
+    }
+  ];
+
+  await Promise.all(
+    defaultWallets.map((w) =>
+      setDoc(doc(firestore, 'users', cred.user.uid, 'wallets', w.id), w)
+    )
+  );
+
+  return cred.user;
+}
+
+export async function requestPasswordReset(email: string): Promise<void> {
+  const firebaseAuth = requireAuth();
+  await sendPasswordResetEmail(firebaseAuth, email.trim());
+}
+
+export async function logoutMyKas(): Promise<void> {
+  if (!authInstance) return;
+  await signOut(authInstance);
+}
+
+/* ============================================================================
+ * 2. PROFIL PENGGUNA (SINKRON ANTAR-KONTEKS)
+ * ========================================================================== */
+
+export function subscribeUserProfile(
+  uid: string,
+  onData: (profile: MyKasUserProfile | null) => void
+): () => void {
+  const firestore = requireFirestore();
+  const ref = doc(firestore, 'users', uid);
+
+  return onSnapshot(ref, (snap) => {
+    if (!snap.exists()) {
+      onData(null);
+      return;
+    }
+    onData(snap.data() as MyKasUserProfile);
+  });
+}
+
+export async function updateUserProfileData(
+  uid: string,
+  updates: UpdateUserProfileInput
+): Promise<void> {
+  const firestore = requireFirestore();
+  const ref = doc(firestore, 'users', uid);
+  await updateDoc(ref, {
+    ...updates,
+    updatedAt: new Date().toISOString()
+  });
+
+  if (updates.fullName && authInstance?.currentUser) {
+    await updateProfile(authInstance.currentUser, {
+      displayName: updates.fullName
+    });
+  }
+}
+
+/* ============================================================================
+ * 3. WALLETS & TRANSAKSI REAL-TIME (ATOMIC BALANCE UPDATE)
+ * ========================================================================== */
+
+export function subscribeUserWallets(
+  uid: string,
+  onData: (wallets: MyKasWallet[]) => void
+): () => void {
+  const firestore = requireFirestore();
+  const q = query(
+    collection(firestore, 'users', uid, 'wallets'),
+    orderBy('order', 'asc')
+  );
+
+  return onSnapshot(q, (snapshot) => {
+    const list: MyKasWallet[] = snapshot.docs.map((d) => ({
+      ...(d.data() as MyKasWallet),
+      id: d.id
+    }));
+    onData(list);
+  });
+}
+
+export function subscribeUserTransactions(
+  uid: string,
+  onData: (transactions: MyKasTransaction[]) => void,
+  maxItems = 100
+): () => void {
+  const firestore = requireFirestore();
+  const q = query(
+    collection(firestore, 'users', uid, 'transactions'),
+    orderBy('createdAt', 'desc'),
+    limit(maxItems)
+  );
+
+  return onSnapshot(q, (snapshot) => {
+    const items: MyKasTransaction[] = snapshot.docs.map((d) => ({
+      ...(d.data() as MyKasTransaction),
+      id: d.id
+    }));
+    onData(items);
+  });
+}
+
+export function subscribePeriodTransactions(
+  uid: string,
+  periodKey: string,
+  onData: (transactions: MyKasTransaction[]) => void
+): () => void {
+  const firestore = requireFirestore();
+  const q = query(
+    collection(firestore, 'users', uid, 'transactions'),
+    where('periodKey', '==', periodKey),
+    orderBy('createdAt', 'desc')
+  );
+
+  return onSnapshot(q, (snapshot) => {
+    const items: MyKasTransaction[] = snapshot.docs.map((d) => ({
+      ...(d.data() as MyKasTransaction),
+      id: d.id
+    }));
+    onData(items);
+  });
+}
+
+/**
+ * Menyimpan transaksi baru sekaligus memperbarui saldo wallet secara atomik
+ * menggunakan Firestore Transaction agar saldo tidak pernah selisih.
+ */
+export async function createAtomicTransaction(
+  uid: string,
+  input: NewTransactionInput
+): Promise<string> {
+  const firestore = requireFirestore();
+  const txCollection = collection(firestore, 'users', uid, 'transactions');
+  const newTxRef = doc(txCollection);
+  const sourceWalletRef = doc(firestore, 'users', uid, 'wallets', input.walletId);
+  const targetWalletRef =
+    input.type === 'transfer' && input.toWalletId
+      ? doc(firestore, 'users', uid, 'wallets', input.toWalletId)
+      : null;
+
+  const nowIso = new Date().toISOString();
+  const periodKey = input.dateISO.slice(0, 7); // YYYY-MM
+
+  await runTransaction(firestore, async (transaction) => {
+    const sourceSnap = await transaction.get(sourceWalletRef);
+    const currentSourceBalance = sourceSnap.exists()
+      ? Number(sourceSnap.data().balance || 0)
+      : 0;
+
+    if (input.type === 'income') {
+      transaction.update(sourceWalletRef, {
+        balance: currentSourceBalance + input.amount,
+        updatedAt: nowIso
+      });
+    } else if (input.type === 'expense') {
+      transaction.update(sourceWalletRef, {
+        balance: Math.max(0, currentSourceBalance - input.amount),
+        updatedAt: nowIso
+      });
+    } else if (input.type === 'transfer' && targetWalletRef) {
+      const targetSnap = await transaction.get(targetWalletRef);
+      const currentTargetBalance = targetSnap.exists()
+        ? Number(targetSnap.data().balance || 0)
+        : 0;
+
+      transaction.update(sourceWalletRef, {
+        balance: Math.max(0, currentSourceBalance - input.amount),
+        updatedAt: nowIso
+      });
+      transaction.update(targetWalletRef, {
+        balance: currentTargetBalance + input.amount,
+        updatedAt: nowIso
+      });
+    }
+
+    const record: MyKasTransaction = {
+      id: newTxRef.id,
+      type: input.type,
+      amount: input.amount,
+      categoryKey: input.categoryKey,
+      categoryLabel: input.categoryLabel,
+      walletId: input.walletId,
+      walletName: input.walletName,
+      toWalletId: input.toWalletId,
+      toWalletName: input.toWalletName,
+      dateISO: input.dateISO,
+      periodKey,
+      note: (input.note || '').trim(),
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+
+    transaction.set(newTxRef, {
+      ...record,
+      serverUpdatedAt: serverTimestamp()
+    });
+  });
+
+  return newTxRef.id;
+}
+
+/**
+ * Menghapus transaksi sekaligus mengembalikan saldo wallet secara atomik.
+ */
+export async function deleteAtomicTransaction(
+  uid: string,
+  txId: string
+): Promise<void> {
+  const firestore = requireFirestore();
+  const txRef = doc(firestore, 'users', uid, 'transactions', txId);
+
+  await runTransaction(firestore, async (transaction) => {
+    const txSnap = await transaction.get(txRef);
+    if (!txSnap.exists()) return;
+
+    const tx = txSnap.data() as MyKasTransaction;
+    const sourceWalletRef = doc(firestore, 'users', uid, 'wallets', tx.walletId);
+    const sourceSnap = await transaction.get(sourceWalletRef);
+
+    const nowIso = new Date().toISOString();
+
+    if (sourceSnap.exists()) {
+      const currentSourceBalance = Number(sourceSnap.data().balance || 0);
+      if (tx.type === 'income') {
+        transaction.update(sourceWalletRef, {
+          balance: Math.max(0, currentSourceBalance - tx.amount),
+          updatedAt: nowIso
+        });
+      } else if (tx.type === 'expense') {
+        transaction.update(sourceWalletRef, {
+          balance: currentSourceBalance + tx.amount,
+          updatedAt: nowIso
+        });
+      } else if (tx.type === 'transfer' && tx.toWalletId) {
+        const targetWalletRef = doc(
+          firestore,
+          'users',
+          uid,
+          'wallets',
+          tx.toWalletId
+        );
+        const targetSnap = await transaction.get(targetWalletRef);
+        transaction.update(sourceWalletRef, {
+          balance: currentSourceBalance + tx.amount,
+          updatedAt: nowIso
+        });
+        if (targetSnap.exists()) {
+          const currentTargetBalance = Number(targetSnap.data().balance || 0);
+          transaction.update(targetWalletRef, {
+            balance: Math.max(0, currentTargetBalance - tx.amount),
+            updatedAt: nowIso
+          });
+        }
+      }
+    }
+
+    transaction.delete(txRef);
+  });
+}
+
+/* ============================================================================
+ * 4. ANGGARAN BULANAN (BUDGET PLAN)
+ * ========================================================================== */
+
+export function subscribeMonthlyBudget(
+  uid: string,
+  periodKey: string,
+  onData: (plan: MonthlyBudgetPlan | null) => void
+): () => void {
+  const firestore = requireFirestore();
+  const ref = doc(firestore, 'users', uid, 'budgets', periodKey);
+
+  return onSnapshot(ref, (snap) => {
+    if (!snap.exists()) {
+      onData(null);
+      return;
+    }
+    onData(snap.data() as MonthlyBudgetPlan);
+  });
+}
+
+export async function saveMonthlyBudget(
+  uid: string,
+  plan: MonthlyBudgetPlan
+): Promise<void> {
+  const firestore = requireFirestore();
+  const ref = doc(firestore, 'users', uid, 'budgets', plan.periodKey);
+  await setDoc(
+    ref,
+    {
+      ...plan,
+      updatedAt: new Date().toISOString()
+    },
+    { merge: true }
+  );
+}
+
+export async function getUserProfileOnce(
+  uid: string
+): Promise<MyKasUserProfile | null> {
+  const firestore = requireFirestore();
+  const snap = await getDoc(doc(firestore, 'users', uid));
+  return snap.exists() ? (snap.data() as MyKasUserProfile) : null;
+}
+
+export async function removeCustomWallet(
+  uid: string,
+  walletId: string
+): Promise<void> {
+  const firestore = requireFirestore();
+  await deleteDoc(doc(firestore, 'users', uid, 'wallets', walletId));
+}
