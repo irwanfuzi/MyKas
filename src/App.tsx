@@ -4,13 +4,18 @@ import {
   ArrowLeft,
   Bell,
   CheckCircle2,
+  Edit3,
   Landmark,
+  Plus,
   ReceiptText,
   Smartphone,
+  Trash2,
+  TrendingUp,
   Wallet
 } from 'lucide-react';
 import MkBottomNavBar, { MainTabKey } from './components/MkBottomNavBar';
 import BottomSheet from './components/BottomSheet';
+import ManageWalletSheet from './components/ManageWalletSheet';
 import BerandaPage from './pages/beranda/BerandaPage';
 import CatatPage, { TransactionTypeKey } from './pages/catat/CatatPage';
 import AnalisisPage from './pages/analisis/AnalisisPage';
@@ -29,19 +34,22 @@ import {
   deleteAtomicTransaction,
   isFirebaseConfigured,
   logoutMyKas,
+  removeCustomWallet,
   saveMonthlyBudget,
   subscribeAuthUser,
   subscribeMonthlyBudget,
   subscribeUserProfile,
   subscribeUserTransactions,
   subscribeUserWallets,
-  updateUserProfileData
+  updateUserProfileData,
+  upsertUserWallet
 } from './lib/firebase';
 import {
   MonthlyBudgetPlan,
   MyKasTransaction,
   MyKasWallet,
-  NewTransactionInput
+  NewTransactionInput,
+  WalletKind
 } from './types/finance';
 
 export type SubpageRoute =
@@ -219,7 +227,7 @@ export default function App() {
     };
   }, [firebaseUser, currentPeriodKey]);
 
-  // Handler Simpan Transaksi (Cloud Firestore atau Mode Lokal)
+  // Handler Simpan Transaksi
   const handleCreateTransaction = useCallback(
     async (input: NewTransactionInput) => {
       if (firebaseUser) {
@@ -278,7 +286,7 @@ export default function App() {
     [firebaseUser]
   );
 
-  // Handler Hapus Transaksi (Cloud Firestore atau Mode Lokal)
+  // Handler Hapus Transaksi
   const handleDeleteTransaction = useCallback(
     async (txId: string) => {
       if (firebaseUser) {
@@ -312,6 +320,79 @@ export default function App() {
       });
     },
     [firebaseUser, transactions]
+  );
+
+  // Handler Tambah / Edit Wallet
+  const handleSaveWallet = useCallback(
+    async (params: {
+      id?: string;
+      name: string;
+      kind: WalletKind;
+      balance: number;
+    }) => {
+      const nextOrder = wallets.length + 1;
+
+      if (firebaseUser) {
+        await upsertUserWallet(firebaseUser.uid, {
+          ...params,
+          order: nextOrder
+        });
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      setWallets((prev) => {
+        let next: MyKasWallet[];
+        if (params.id) {
+          next = prev.map((w) =>
+            w.id === params.id
+              ? {
+                  ...w,
+                  name: params.name,
+                  kind: params.kind,
+                  iconKey: params.kind,
+                  balance: Math.max(0, Math.round(params.balance)),
+                  updatedAt: nowIso
+                }
+              : w
+          );
+        } else {
+          const newWallet: MyKasWallet = {
+            id: `wallet-${Date.now()}`,
+            name: params.name,
+            kind: params.kind,
+            iconKey: params.kind,
+            balance: Math.max(0, Math.round(params.balance)),
+            order: nextOrder,
+            createdAt: nowIso,
+            updatedAt: nowIso
+          };
+          next = [...prev, newWallet];
+        }
+        writeContextPreference('local_wallets_v1', next);
+        return next;
+      });
+    },
+    [firebaseUser, wallets.length]
+  );
+
+  // Handler Hapus Wallet
+  const handleDeleteWallet = useCallback(
+    async (walletId: string) => {
+      if (wallets.length <= 1) return;
+
+      if (firebaseUser) {
+        await removeCustomWallet(firebaseUser.uid, walletId);
+        return;
+      }
+
+      setWallets((prev) => {
+        const next = prev.filter((w) => w.id !== walletId);
+        writeContextPreference('local_wallets_v1', next);
+        return next;
+      });
+    },
+    [firebaseUser, wallets.length]
   );
 
   // Handler Simpan Batas Anggaran Bulanan
@@ -541,7 +622,7 @@ export default function App() {
           return language === 'id' ? 'Notifikasi' : 'Notifications';
         case 'wallets-all':
         case 'wallet-detail':
-          return language === 'id' ? 'Rincian Wallet' : 'Wallet Breakdown';
+          return language === 'id' ? 'Kelola Wallet' : 'Manage Wallets';
         case 'transaction-detail':
           return language === 'id' ? 'Detail Transaksi' : 'Transaction Detail';
       }
@@ -645,6 +726,9 @@ export default function App() {
               transactions={transactions}
               language={language}
               onBack={handleUnifiedBack}
+              onSaveWallet={handleSaveWallet}
+              onDeleteWallet={handleDeleteWallet}
+              onOverlayOpenChange={handleOverlayOpenChange}
             />
           ) : activeTab === 'beranda' ? (
             <BerandaPage
@@ -809,6 +893,18 @@ interface SubpageViewProps {
   transactions: MyKasTransaction[];
   language: 'id' | 'en';
   onBack: () => void;
+  onSaveWallet: (params: {
+    id?: string;
+    name: string;
+    kind: WalletKind;
+    balance: number;
+  }) => Promise<void>;
+  onDeleteWallet: (walletId: string) => Promise<void>;
+  onOverlayOpenChange: (
+    overlayId: string,
+    isOpen: boolean,
+    closeFn: () => void
+  ) => void;
 }
 
 const SubpageView: React.FC<SubpageViewProps> = ({
@@ -816,8 +912,18 @@ const SubpageView: React.FC<SubpageViewProps> = ({
   wallets,
   transactions,
   language,
-  onBack
+  onBack,
+  onSaveWallet,
+  onDeleteWallet,
+  onOverlayOpenChange
 }) => {
+  const { t } = useAppLanguage();
+  const [walletFormOpen, setWalletFormOpen] = useState(false);
+  const [editingWallet, setEditingWallet] = useState<MyKasWallet | null>(null);
+  const [pendingDeleteWallet, setPendingDeleteWallet] =
+    useState<MyKasWallet | null>(null);
+  const [deletingWallet, setDeletingWallet] = useState(false);
+
   const formatIDR = (val: number) =>
     'Rp' +
     new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(val);
@@ -868,48 +974,189 @@ const SubpageView: React.FC<SubpageViewProps> = ({
   }
 
   if (subpage.id === 'wallets-all' || subpage.id === 'wallet-detail') {
+    const totalAllWallets = wallets.reduce((acc, w) => acc + w.balance, 0);
+
+    const openWalletForm = (target: MyKasWallet | null) => {
+      triggerHaptic(10);
+      setEditingWallet(target);
+      setWalletFormOpen(true);
+      onOverlayOpenChange('manage-wallet-sheet', true, () =>
+        setWalletFormOpen(false)
+      );
+    };
+
+    const closeWalletForm = () => {
+      setWalletFormOpen(false);
+      onOverlayOpenChange('manage-wallet-sheet', false, () =>
+        setWalletFormOpen(false)
+      );
+    };
+
+    const openDeleteWalletConfirm = (w: MyKasWallet) => {
+      triggerHaptic(12);
+      setPendingDeleteWallet(w);
+      onOverlayOpenChange('delete-wallet-sheet', true, () =>
+        setPendingDeleteWallet(null)
+      );
+    };
+
+    const closeDeleteWalletConfirm = () => {
+      setPendingDeleteWallet(null);
+      onOverlayOpenChange('delete-wallet-sheet', false, () =>
+        setPendingDeleteWallet(null)
+      );
+    };
+
     return (
-      <div className="space-y-[calc(12*var(--u))]">
-        {wallets.map((w) => {
-          const IconComp =
-            w.kind === 'bank'
-              ? Landmark
-              : w.kind === 'ewallet'
-                ? Smartphone
-                : Wallet;
-          const highlighted =
-            subpage.id === 'wallet-detail' && subpage.walletId === w.id;
-          return (
-            <div
-              key={w.id}
-              className={`bg-white rounded-[calc(18*var(--u))] p-[calc(16*var(--u))] border flex items-center justify-between ${
-                highlighted ? 'border-[#276BF2]' : 'border-[#E2E8F0]'
-              }`}
-            >
-              <div className="flex items-center gap-[calc(12*var(--u))]">
-                <span className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-[calc(12*var(--u))] bg-[#276BF2]/10 text-[#276BF2] flex items-center justify-center">
-                  <IconComp className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]" />
-                </span>
-                <div>
-                  <p className="text-[calc(14.5*var(--u))] font-bold text-[#0F172A]">
-                    {w.name}
-                  </p>
-                  <p className="text-[calc(12*var(--u))] text-[#64748B]">
-                    {language === 'id' ? 'Aktif' : 'Active'}
-                  </p>
+      <div className="space-y-[calc(14*var(--u))]">
+        {/* Kartu Ringkasan Total Saldo Semua Wallet */}
+        <div className="bg-[#276BF2] text-white rounded-[calc(20*var(--u))] p-[calc(18*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]">
+          <div>
+            <p className="text-[calc(12*var(--u))] text-white/80">
+              {language === 'id'
+                ? `Total Saldo (${wallets.length} Wallet)`
+                : `Total Balance (${wallets.length} Wallets)`}
+            </p>
+            <p className="text-[calc(22*var(--u))] font-bold tracking-tight mt-[calc(2*var(--u))]">
+              {formatIDR(totalAllWallets)}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => openWalletForm(null)}
+            className="h-[calc(38*var(--u))] px-[calc(14*var(--u))] rounded-full bg-white text-[#276BF2] text-[calc(12.5*var(--u))] font-bold flex items-center gap-[calc(5*var(--u))] shrink-0 transition-transform active:scale-95"
+          >
+            <Plus className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]" />
+            <span>{language === 'id' ? 'Tambah' : 'Add'}</span>
+          </button>
+        </div>
+
+        {/* Daftar Wallet */}
+        <div className="space-y-[calc(10*var(--u))]">
+          {wallets.map((w) => {
+            const IconComp =
+              w.kind === 'bank'
+                ? Landmark
+                : w.kind === 'ewallet'
+                  ? Smartphone
+                  : w.kind === 'investment'
+                    ? TrendingUp
+                    : Wallet;
+            const highlighted =
+              subpage.id === 'wallet-detail' && subpage.walletId === w.id;
+
+            return (
+              <div
+                key={w.id}
+                className={`bg-white rounded-[calc(18*var(--u))] p-[calc(15*var(--u))] border flex items-center justify-between gap-[calc(10*var(--u))] ${
+                  highlighted ? 'border-[#276BF2]' : 'border-[#E2E8F0]'
+                }`}
+              >
+                <div className="flex items-center gap-[calc(12*var(--u))] min-w-0">
+                  <span className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-[calc(12*var(--u))] bg-[#276BF2]/10 text-[#276BF2] flex items-center justify-center shrink-0">
+                    <IconComp className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[calc(14.5*var(--u))] font-bold text-[#0F172A] truncate">
+                      {w.name}
+                    </p>
+                    <p className="text-[calc(14*var(--u))] font-semibold text-[#276BF2] mt-[calc(1*var(--u))]">
+                      {formatIDR(w.balance)}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-[calc(6*var(--u))] shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openWalletForm(w)}
+                    aria-label={t.common.edit}
+                    className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-[calc(10*var(--u))] bg-[#F2F2F2] text-[#0F172A] flex items-center justify-center transition-transform active:scale-90"
+                  >
+                    <Edit3 className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" />
+                  </button>
+
+                  {wallets.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => openDeleteWalletConfirm(w)}
+                      aria-label={t.common.delete}
+                      className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-[calc(10*var(--u))] bg-[#F2F2F2] text-[#64748B] hover:text-[#E11D48] flex items-center justify-center transition-transform active:scale-90"
+                    >
+                      <Trash2 className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" />
+                    </button>
+                  )}
                 </div>
               </div>
-              <p className="text-[calc(15*var(--u))] font-bold text-[#0F172A]">
-                {formatIDR(w.balance)}
-              </p>
+            );
+          })}
+        </div>
+
+        {/* Bottom Sheet Tambah / Edit Wallet */}
+        <ManageWalletSheet
+          open={walletFormOpen}
+          onClose={closeWalletForm}
+          editingWallet={editingWallet}
+          onSave={onSaveWallet}
+        />
+
+        {/* Bottom Sheet Konfirmasi Hapus Wallet */}
+        <BottomSheet
+          open={pendingDeleteWallet !== null}
+          onClose={closeDeleteWalletConfirm}
+          title={language === 'id' ? 'Hapus Wallet Ini?' : 'Delete This Wallet?'}
+          subtitle={
+            language === 'id'
+              ? 'Wallet akan dihapus dari daftar akun aktif Anda.'
+              : 'This wallet will be removed from your active accounts.'
+          }
+        >
+          {pendingDeleteWallet && (
+            <div className="space-y-[calc(14*var(--u))]">
+              <div className="p-[calc(14*var(--u))] rounded-[calc(14*var(--u))] bg-[#F2F2F2] flex items-center justify-between">
+                <span className="text-[calc(14*var(--u))] font-bold text-[#0F172A]">
+                  {pendingDeleteWallet.name}
+                </span>
+                <span className="text-[calc(14*var(--u))] font-bold text-[#276BF2]">
+                  {formatIDR(pendingDeleteWallet.balance)}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-[calc(10*var(--u))]">
+                <button
+                  type="button"
+                  onClick={closeDeleteWalletConfirm}
+                  className="flex-1 h-[calc(44*var(--u))] rounded-[calc(12*var(--u))] bg-[#F2F2F2] text-[#0F172A] text-[calc(13.5*var(--u))] font-semibold"
+                >
+                  {t.common.cancel}
+                </button>
+                <button
+                  type="button"
+                  disabled={deletingWallet}
+                  onClick={async () => {
+                    setDeletingWallet(true);
+                    try {
+                      await onDeleteWallet(pendingDeleteWallet.id);
+                      triggerHaptic([15, 25, 15]);
+                      closeDeleteWalletConfirm();
+                    } finally {
+                      setDeletingWallet(false);
+                    }
+                  }}
+                  className="flex-1 h-[calc(44*var(--u))] rounded-[calc(12*var(--u))] bg-[#E11D48] text-white text-[calc(13.5*var(--u))] font-semibold disabled:opacity-50"
+                >
+                  {deletingWallet ? t.common.loading : t.common.delete}
+                </button>
+              </div>
             </div>
-          );
-        })}
+          )}
+        </BottomSheet>
       </div>
     );
   }
 
-  const matchedTx = transactions.find((t) => t.id === subpage.transactionId);
+  const matchedTx = transactions.find((tItem) => tItem.id === subpage.transactionId);
 
   return (
     <section className="bg-white rounded-[calc(20*var(--u))] p-[calc(20*var(--u))] border border-[#E2E8F0] space-y-[calc(14*var(--u))]">
