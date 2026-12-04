@@ -1,9 +1,9 @@
 import React from 'react';
 import {
+  ArrowLeftRight,
+  CalendarRange,
   Home,
-  PlusCircle,
-  PieChart,
-  ReceiptText,
+  Plus,
   UserRound
 } from 'lucide-react';
 import { useAppLanguage } from '../lib/language';
@@ -28,7 +28,7 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
   onSelectTab,
   hidden = false
 }) => {
-  const { t } = useAppLanguage();
+  const { language } = useAppLanguage();
 
   const navItems: ReadonlyArray<{
     key: MainTabKey;
@@ -38,28 +38,28 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
   }> = [
     {
       key: 'beranda',
-      label: t.nav.beranda,
+      label: language === 'id' ? 'Dashboard' : 'Dashboard',
       Icon: Home
     },
     {
-      key: 'analisis',
-      label: t.nav.analisis,
-      Icon: PieChart
+      key: 'riwayat',
+      label: language === 'id' ? 'Transaksi' : 'Transactions',
+      Icon: ArrowLeftRight
     },
     {
       key: 'catat',
-      label: t.nav.catat,
-      Icon: PlusCircle,
+      label: '',
+      Icon: Plus,
       isCenterAction: true
     },
     {
-      key: 'riwayat',
-      label: t.nav.riwayat,
-      Icon: ReceiptText
+      key: 'analisis',
+      label: language === 'id' ? 'Budget' : 'Budget',
+      Icon: CalendarRange
     },
     {
       key: 'profil',
-      label: t.nav.profil,
+      label: language === 'id' ? 'Profil' : 'Profile',
       Icon: UserRound
     }
   ];
@@ -81,14 +81,14 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
         transform: hidden ? 'translate3d(0, 115%, 0)' : 'translate3d(0, 0, 0)',
         opacity: hidden ? 0 : 1,
         pointerEvents: hidden ? 'none' : 'auto',
-        paddingBottom: 'calc(8 * var(--u) + var(--sab))',
+        paddingBottom: 'calc(10 * var(--u) + var(--sab))',
         transition:
           'transform 400ms cubic-bezier(0.16, 1, 0.3, 1), opacity 320ms cubic-bezier(0.16, 1, 0.3, 1)'
       }}
       className="gpu-layer fixed bottom-0 left-0 right-0 z-30 flex justify-center"
     >
-      <div className="w-full max-w-[680px] bg-white/95 backdrop-blur-md border-t border-[#E2E8F0] px-[calc(8*var(--u))] pt-[calc(8*var(--u))]">
-        <div className="grid grid-cols-5 items-end">
+      <div className="w-full max-w-[680px] bg-white border-t border-[#E2E8F0] px-[calc(8*var(--u))] pt-[calc(8*var(--u))]">
+        <div className="grid grid-cols-5 items-center">
           {navItems.map(({ key, label, Icon, isCenterAction }) => {
             const isActive = activeTab === key;
 
@@ -98,29 +98,19 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
                   key={key}
                   type="button"
                   onClick={() => handleTap(key)}
+                  aria-label={language === 'id' ? 'Catat Transaksi' : 'Add Transaction'}
                   aria-current={isActive ? 'page' : undefined}
-                  className="group flex flex-col items-center justify-center gap-[calc(4*var(--u))] py-[calc(2*var(--u))] transition-transform duration-200 active:scale-90"
+                  className="flex items-center justify-center transition-transform duration-200 active:scale-90"
                 >
                   <span
-                    className={`w-[calc(44*var(--u))] h-[calc(44*var(--u))] -mt-[calc(14*var(--u))] rounded-full flex items-center justify-center transition-transform duration-300 ${
-                      isActive
-                        ? 'bg-[#276BF2] text-white scale-105'
-                        : 'bg-[#276BF2] text-white'
+                    className={`w-[calc(48*var(--u))] h-[calc(48*var(--u))] -mt-[calc(14*var(--u))] rounded-full bg-[#276BF2] text-white flex items-center justify-center transition-transform duration-300 ${
+                      isActive ? 'scale-105' : ''
                     }`}
                   >
                     <Icon
-                      className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
-                      strokeWidth={2.2}
+                      className="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
+                      strokeWidth={2.5}
                     />
-                  </span>
-                  <span
-                    className={`text-[calc(11*var(--u))] leading-none tracking-tight ${
-                      isActive
-                        ? 'font-bold text-[#276BF2]'
-                        : 'font-medium text-[#64748B]'
-                    }`}
-                  >
-                    {label}
                   </span>
                 </button>
               );
@@ -134,18 +124,12 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
                 aria-current={isActive ? 'page' : undefined}
                 className="flex flex-col items-center justify-center gap-[calc(4*var(--u))] py-[calc(4*var(--u))] transition-transform duration-200 active:scale-90"
               >
-                <span
-                  className={`w-[calc(36*var(--u))] h-[calc(28*var(--u))] rounded-full flex items-center justify-center transition-colors duration-200 ${
-                    isActive
-                      ? 'bg-[#276BF2]/12 text-[#276BF2]'
-                      : 'bg-transparent text-[#64748B]'
+                <Icon
+                  className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] transition-colors duration-200 ${
+                    isActive ? 'text-[#276BF2]' : 'text-[#64748B]'
                   }`}
-                >
-                  <Icon
-                    className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
-                    strokeWidth={isActive ? 2.3 : 1.9}
-                  />
-                </span>
+                  strokeWidth={isActive ? 2.3 : 1.9}
+                />
                 <span
                   className={`text-[calc(11*var(--u))] leading-none tracking-tight ${
                     isActive
