@@ -3,13 +3,13 @@ import {
   ArrowDown,
   ArrowLeftRight,
   ArrowUp,
+  BarChart3,
   Check,
-  CreditCard,
+  PieChart,
   Plus,
   Receipt,
   Search,
   Sparkles,
-  Target,
   TrendingDown,
   TrendingUp,
   Wallet
@@ -19,79 +19,85 @@ import { AppLanguage, useAppLanguage } from '../lib/language';
 import { triggerHaptic } from '../lib/context';
 
 export type QuickActionId =
+  | 'record_transaction'
+  | 'manage_wallets'
+  | 'financial_report'
+  | 'manage_budget'
   | 'record_expense'
   | 'record_income'
   | 'transfer_wallet'
-  | 'scan_receipt'
-  | 'budget_target'
-  | 'pay_bills'
-  | 'manage_wallets'
-  | 'analytics_report';
+  | 'pay_bills';
 
 export interface QuickActionDefinition {
   id: QuickActionId;
   label: Record<AppLanguage, string>;
   description: Record<AppLanguage, string>;
-  accentBg: string;
-  accentText: string;
   Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
 }
 
 export const ALL_QUICK_ACTIONS: ReadonlyArray<QuickActionDefinition> = [
   {
-    id: 'record_expense',
-    label: { id: 'Catat Keluar', en: 'Add Expense' },
+    id: 'record_transaction',
+    label: { id: 'Catat Transaksi', en: 'Add Transaction' },
     description: {
-      id: 'Catat pengeluaran harian dengan cepat',
-      en: 'Record daily expenses quickly'
+      id: 'Catat pemasukan atau pengeluaran baru',
+      en: 'Record a new income or expense'
     },
-    accentBg: 'bg-[#E11D48]/10',
-    accentText: 'text-[#E11D48]',
+    Icon: Plus
+  },
+  {
+    id: 'manage_wallets',
+    label: { id: 'Kelola Wallet', en: 'Manage Wallets' },
+    description: {
+      id: 'Lihat & atur saldo BCA, GoPay, dan Tunai',
+      en: 'View & manage BCA, GoPay, and Cash balances'
+    },
+    Icon: Wallet
+  },
+  {
+    id: 'financial_report',
+    label: { id: 'Laporan Keuangan', en: 'Financial Report' },
+    description: {
+      id: 'Ringkasan arus kas dan grafik pengeluaran',
+      en: 'Cash flow summary and expense breakdown'
+    },
+    Icon: BarChart3
+  },
+  {
+    id: 'manage_budget',
+    label: { id: 'Kelola Budget', en: 'Manage Budget' },
+    description: {
+      id: 'Atur batas anggaran bulanan per kategori',
+      en: 'Set monthly spending limits by category'
+    },
+    Icon: PieChart
+  },
+  {
+    id: 'record_expense',
+    label: { id: 'Catat Keluar', en: 'Quick Expense' },
+    description: {
+      id: 'Langsung buka formulir pengeluaran',
+      en: 'Jump straight to expense entry'
+    },
     Icon: TrendingDown
   },
   {
     id: 'record_income',
-    label: { id: 'Catat Masuk', en: 'Add Income' },
+    label: { id: 'Catat Masuk', en: 'Quick Income' },
     description: {
-      id: 'Catat gaji, bonus, atau pemasukan baru',
-      en: 'Record salary, bonus, or new income'
+      id: 'Langsung buka formulir pemasukan',
+      en: 'Jump straight to income entry'
     },
-    accentBg: 'bg-[#059669]/10',
-    accentText: 'text-[#059669]',
     Icon: TrendingUp
   },
   {
     id: 'transfer_wallet',
-    label: { id: 'Transfer', en: 'Transfer' },
+    label: { id: 'Transfer Saldo', en: 'Transfer Balance' },
     description: {
-      id: 'Pindah saldo antar dompet atau rekening',
-      en: 'Move balance between wallets or accounts'
+      id: 'Pindahkan dana antar wallet pribadi',
+      en: 'Move funds between personal wallets'
     },
-    accentBg: 'bg-[#276BF2]/10',
-    accentText: 'text-[#276BF2]',
     Icon: ArrowLeftRight
-  },
-  {
-    id: 'manage_wallets',
-    label: { id: 'Dompet Saya', en: 'My Wallets' },
-    description: {
-      id: 'Cek dan kelola rincian saldo tiap akun',
-      en: 'View and manage each account balance'
-    },
-    accentBg: 'bg-[#F29F05]/12',
-    accentText: 'text-[#F29F05]',
-    Icon: Wallet
-  },
-  {
-    id: 'budget_target',
-    label: { id: 'Target Hemat', en: 'Saving Goal' },
-    description: {
-      id: 'Pantau batas anggaran & target tabungan',
-      en: 'Monitor spending limits & saving goals'
-    },
-    accentBg: 'bg-[#5288F2]/12',
-    accentText: 'text-[#276BF2]',
-    Icon: Target
   },
   {
     id: 'pay_bills',
@@ -100,39 +106,15 @@ export const ALL_QUICK_ACTIONS: ReadonlyArray<QuickActionDefinition> = [
       id: 'Catat pembayaran listrik, internet & kos',
       en: 'Record electricity, internet & rent bills'
     },
-    accentBg: 'bg-[#F2BC57]/20',
-    accentText: 'text-[#B45309]',
     Icon: Receipt
-  },
-  {
-    id: 'scan_receipt',
-    label: { id: 'Struk Cepat', en: 'Quick Receipt' },
-    description: {
-      id: 'Input transaksi belanja dari rincian struk',
-      en: 'Log shopping items from receipt details'
-    },
-    accentBg: 'bg-[#276BF2]/10',
-    accentText: 'text-[#276BF2]',
-    Icon: CreditCard
-  },
-  {
-    id: 'analytics_report',
-    label: { id: 'Ringkasan Kas', en: 'Cash Summary' },
-    description: {
-      id: 'Lihat rasio tabungan & arus kas bulan ini',
-      en: 'View monthly savings ratio & cash flow'
-    },
-    accentBg: 'bg-[#F29F05]/12',
-    accentText: 'text-[#F29F05]',
-    Icon: Sparkles
   }
 ] as const;
 
 export const DEFAULT_QUICK_ACTION_IDS: QuickActionId[] = [
-  'record_expense',
-  'record_income',
-  'transfer_wallet',
-  'manage_wallets'
+  'record_transaction',
+  'manage_wallets',
+  'financial_report',
+  'manage_budget'
 ];
 
 const MAX_ACTIVE_ACTIONS = 4;
@@ -170,7 +152,6 @@ export const CustomizeQuickActionsSheet: React.FC<
   const [draftIds, setDraftIds] = useState<QuickActionId[]>(activeIds);
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Sinkronkan draft setiap kali sheet dibuka
   React.useEffect(() => {
     if (open) {
       setDraftIds(activeIds);
@@ -192,7 +173,6 @@ export const CustomizeQuickActionsSheet: React.FC<
   const toggleAction = (id: QuickActionId) => {
     const exists = draftIds.includes(id);
     if (exists) {
-      // Minimal 1 aksi cepat harus tetap aktif
       if (draftIds.length <= 1) {
         triggerHaptic([20, 30, 20]);
         return;
@@ -296,6 +276,7 @@ export const CustomizeQuickActionsSheet: React.FC<
     >
       {filteredActions.length === 0 ? (
         <div className="h-full flex flex-col items-center justify-center text-center py-[calc(36*var(--u))]">
+          <Sparkles className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] text-[#94A3B8] mb-[calc(8*var(--u))]" />
           <p className="text-[calc(14*var(--u))] font-semibold text-[#0F172A]">
             {t.common.noResults}
           </p>
@@ -329,12 +310,10 @@ export const CustomizeQuickActionsSheet: React.FC<
                     onClick={() => toggleAction(item.id)}
                     className="flex-1 flex items-center gap-[calc(12*var(--u))] text-left min-w-0"
                   >
-                    <div
-                      className={`w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-[calc(12*var(--u))] ${item.accentBg} ${item.accentText} flex items-center justify-center shrink-0`}
-                    >
+                    <div className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-[calc(12*var(--u))] bg-[#276BF2] text-white flex items-center justify-center shrink-0">
                       <IconComponent
                         className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
-                        strokeWidth={2.1}
+                        strokeWidth={2.2}
                       />
                     </div>
 
@@ -361,7 +340,6 @@ export const CustomizeQuickActionsSheet: React.FC<
                     </div>
                   </button>
 
-                  {/* Kontrol Urutan + Checkbox */}
                   <div className="flex items-center gap-[calc(6*var(--u))] shrink-0">
                     {isSelected && draftIds.length > 1 && (
                       <div className="flex items-center gap-[calc(4*var(--u))]">
