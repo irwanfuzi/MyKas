@@ -1,11 +1,18 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
-  ArrowDownLeft,
-  ArrowUpRight,
+  ArrowDown,
+  ArrowUp,
+  Bell,
   ChevronRight,
   Eye,
   EyeOff,
+  Landmark,
   SlidersHorizontal,
+  Smartphone,
+  Target,
+  TrendingUp,
+  Utensils,
+  ShoppingCart,
   Wallet
 } from 'lucide-react';
 import { useAppLanguage } from '../../lib/language';
@@ -22,93 +29,127 @@ import CustomizeQuickActionsSheet, {
 } from '../../components/CustomizeQuickActionsSheet';
 import { MainTabKey } from '../../components/MkBottomNavBar';
 
+export interface WalletItem {
+  id: string;
+  name: Record<'id' | 'en', string>;
+  balance: number;
+  accentBg: string;
+  accentText: string;
+  Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+}
+
 export interface BerandaTransactionItem {
   id: string;
-  type: 'income' | 'expense' | 'transfer';
+  type: 'income' | 'expense';
   categoryKey: string;
   title: Record<'id' | 'en', string>;
-  walletName: string;
   amount: number;
-  dateLabel: Record<'id' | 'en', string>;
-  timeLabel: string;
+  timeLabel: Record<'id' | 'en', string>;
+  iconBg: string;
+  iconText: string;
+  Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
 }
 
 export interface BerandaPageProps {
-  /** Navigasi ke tab utama lain (Catat, Analisis, Riwayat, Profil) */
+  userName?: string;
+  unreadNotifications?: number;
   onNavigateTab?: (tab: MainTabKey) => void;
-  /** Callback saat pengguna menekan salah satu Aksi Cepat */
-  onTriggerQuickAction?: (actionId: QuickActionId) => void;
-  /** Callback saat pengguna menekan item transaksi untuk membuka subpage detail */
+  onOpenNotifications?: () => void;
+  onOpenWallets?: () => void;
+  onSelectWallet?: (walletId: string) => void;
   onSelectTransaction?: (transactionId: string) => void;
-  /** Opsional: mendaftarkan overlay sheet ke stack back-navigation App.tsx */
-  onOverlayOpenChange?: (overlayId: string, isOpen: boolean, closeFn: () => void) => void;
+  onTriggerQuickAction?: (actionId: QuickActionId) => void;
+  onOverlayOpenChange?: (
+    overlayId: string,
+    isOpen: boolean,
+    closeFn: () => void
+  ) => void;
 }
 
-const SAMPLE_RECENT_TRANSACTIONS: ReadonlyArray<BerandaTransactionItem> = [
+const WALLETS_DATA: ReadonlyArray<WalletItem> = [
   {
-    id: 'tx-001',
-    type: 'expense',
-    categoryKey: 'food_drink',
-    title: { id: 'Makan Siang & Kopi', en: 'Lunch & Coffee' },
-    walletName: 'QRIS • GoPay',
-    amount: 42000,
-    dateLabel: { id: 'Hari Ini', en: 'Today' },
-    timeLabel: '12:35'
+    id: 'wallet-bca',
+    name: { id: 'BCA', en: 'BCA' },
+    balance: 5000000,
+    accentBg: 'bg-[#276BF2]/10',
+    accentText: 'text-[#276BF2]',
+    Icon: Landmark
   },
   {
-    id: 'tx-002',
-    type: 'expense',
-    categoryKey: 'transport',
-    title: { id: 'Isi BBM Pertamax', en: 'Pertamax Fuel Refill' },
-    walletName: 'BCA Debit',
-    amount: 55000,
-    dateLabel: { id: 'Hari Ini', en: 'Today' },
-    timeLabel: '08:15'
+    id: 'wallet-gopay',
+    name: { id: 'GoPay', en: 'GoPay' },
+    balance: 3250000,
+    accentBg: 'bg-[#5288F2]/15',
+    accentText: 'text-[#276BF2]',
+    Icon: Smartphone
   },
   {
-    id: 'tx-003',
-    type: 'income',
-    categoryKey: 'salary',
-    title: { id: 'Gaji Bulanan Utama', en: 'Primary Monthly Salary' },
-    walletName: 'Bank Mandiri',
-    amount: 8500000,
-    dateLabel: { id: 'Kemarin', en: 'Yesterday' },
-    timeLabel: '09:00'
-  },
-  {
-    id: 'tx-004',
-    type: 'expense',
-    categoryKey: 'bills',
-    title: { id: 'Tagihan Internet & Listrik', en: 'Internet & Electricity Bill' },
-    walletName: 'Bank Mandiri',
-    amount: 485000,
-    dateLabel: { id: '2 Des 2026', en: 'Dec 2, 2026' },
-    timeLabel: '19:20'
+    id: 'wallet-cash',
+    name: { id: 'Dompet Tunai', en: 'Cash Wallet' },
+    balance: 4330000,
+    accentBg: 'bg-[#F29F05]/15',
+    accentText: 'text-[#F29F05]',
+    Icon: Wallet
   }
 ] as const;
 
-function formatCurrencyIDR(value: number): string {
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0
-  }).format(value);
+const RECENT_TRANSACTIONS_DATA: ReadonlyArray<BerandaTransactionItem> = [
+  {
+    id: 'tx-101',
+    type: 'expense',
+    categoryKey: 'food_drink',
+    title: { id: 'Makanan & Minuman', en: 'Food & Beverages' },
+    amount: 65000,
+    timeLabel: { id: 'Hari ini, 12:30', en: 'Today, 12:30' },
+    iconBg: 'bg-[#059669]/12',
+    iconText: 'text-[#059669]',
+    Icon: Utensils
+  },
+  {
+    id: 'tx-102',
+    type: 'expense',
+    categoryKey: 'shopping',
+    title: { id: 'Belanja', en: 'Shopping' },
+    amount: 250000,
+    timeLabel: { id: 'Hari ini, 10:15', en: 'Today, 10:15' },
+    iconBg: 'bg-[#E11D48]/12',
+    iconText: 'text-[#E11D48]',
+    Icon: ShoppingCart
+  },
+  {
+    id: 'tx-103',
+    type: 'income',
+    categoryKey: 'salary',
+    title: { id: 'Gaji', en: 'Salary' },
+    amount: 5000000,
+    timeLabel: { id: 'Kemarin, 08:00', en: 'Yesterday, 08:00' },
+    iconBg: 'bg-[#059669]/12',
+    iconText: 'text-[#059669]',
+    Icon: ArrowDown
+  }
+] as const;
+
+function formatIDRCompact(amount: number): string {
+  return 'Rp' + new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(amount);
 }
 
 export const BerandaPage: React.FC<BerandaPageProps> = ({
+  userName = 'Budi Santoso',
+  unreadNotifications = 7,
   onNavigateTab,
-  onTriggerQuickAction,
+  onOpenNotifications,
+  onOpenWallets,
+  onSelectWallet,
   onSelectTransaction,
+  onTriggerQuickAction,
   onOverlayOpenChange
 }) => {
   const { language, t } = useAppLanguage();
 
-  // State visibilitas saldo disimpan terpisah per konteks tampilan
   const [hideBalance, setHideBalance] = useState<boolean>(() =>
     readContextPreference<boolean>('beranda_hide_balance', false)
   );
 
-  // Urutan Aksi Cepat disimpan terpisah per konteks tampilan
   const [quickActionIds, setQuickActionIds] = useState<QuickActionId[]>(() =>
     readContextPreference<QuickActionId[]>(
       'beranda_quick_actions',
@@ -117,6 +158,18 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   );
 
   const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [activeWalletDot, setActiveWalletDot] = useState(0);
+  const [budgetIllustrationError, setBudgetIllustrationError] = useState(false);
+  const walletScrollRef = useRef<HTMLDivElement | null>(null);
+
+  const toggleHideBalance = () => {
+    triggerHaptic(10);
+    setHideBalance((prev) => {
+      const next = !prev;
+      writeContextPreference('beranda_hide_balance', next);
+      return next;
+    });
+  };
 
   const openCustomizeSheet = () => {
     triggerHaptic(10);
@@ -133,15 +186,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
     );
   };
 
-  const handleToggleBalanceVisibility = () => {
-    triggerHaptic(10);
-    setHideBalance((prev) => {
-      const next = !prev;
-      writeContextPreference('beranda_hide_balance', next);
-      return next;
-    });
-  };
-
   const handleSaveQuickActions = (nextIds: QuickActionId[]) => {
     setQuickActionIds(nextIds);
     writeContextPreference('beranda_quick_actions', nextIds);
@@ -153,14 +197,26 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
       .filter((item): item is QuickActionDefinition => Boolean(item));
   }, [quickActionIds]);
 
-  const handleActionClick = (actionId: QuickActionId) => {
+  const handleWalletScroll = () => {
+    const el = walletScrollRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    if (maxScroll <= 0) {
+      setActiveWalletDot(0);
+      return;
+    }
+    const ratio = el.scrollLeft / maxScroll;
+    const index = Math.round(ratio * (WALLETS_DATA.length - 1));
+    setActiveWalletDot(Math.min(WALLETS_DATA.length - 1, Math.max(0, index)));
+  };
+
+  const handleQuickActionTap = (actionId: QuickActionId) => {
     triggerHaptic(12);
     if (onTriggerQuickAction) {
       onTriggerQuickAction(actionId);
       return;
     }
 
-    // Fallback navigasi cerdas antar tab utama
     if (
       actionId === 'record_expense' ||
       actionId === 'record_income' ||
@@ -169,170 +225,383 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
       actionId === 'pay_bills'
     ) {
       onNavigateTab?.('catat');
-    } else if (actionId === 'analytics_report' || actionId === 'budget_target') {
-      onNavigateTab?.('analisis');
     } else if (actionId === 'manage_wallets') {
-      onNavigateTab?.('profil');
+      onOpenWallets ? onOpenWallets() : onNavigateTab?.('profil');
+    } else if (
+      actionId === 'analytics_report' ||
+      actionId === 'budget_target'
+    ) {
+      onNavigateTab?.('analisis');
     }
   };
 
-  // Ringkasan angka keuangan
-  const totalBalance = 12450000;
-  const monthlyIncome = 8500000;
-  const monthlyExpense = 2340000;
+  // Data Ringkasan Sesuai Referensi
+  const totalBalance = 12580000;
+  const monthlyIncome = 15000000;
+  const monthlyExpense = 10420000;
+  const totalBudget = 12000000;
+  const remainingBudget = 1580000;
+  const budgetPercentage = 87;
 
   return (
-    <div className="space-y-[calc(16*var(--u))]">
-      {/* 1. Kartu Ringkasan Saldo Utama (Law of Proximity: Terpisah dari Aksi Cepat) */}
-      <section className="bg-[#276BF2] text-white rounded-[calc(22*var(--u))] p-[calc(20*var(--u))] relative overflow-hidden">
-        {/* Aksen geometris flat halus */}
+    <div className="pb-[calc(12*var(--u))]">
+      {/* 1. Header Biru Utama (#276BF2) + Kartu Ringkasan Saldo */}
+      <section className="relative">
+        {/* Latar Biru Atas */}
         <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-[calc(28*var(--u))] -top-[calc(28*var(--u))] w-[calc(132*var(--u))] h-[calc(132*var(--u))] rounded-full bg-[#5288F2]/35"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute right-[calc(24*var(--u))] -bottom-[calc(44*var(--u))] w-[calc(104*var(--u))] h-[calc(104*var(--u))] rounded-full bg-[#F29F05]/20"
-        />
-
-        <div className="relative z-10">
+          style={{ paddingTop: 'calc(14 * var(--u) + var(--sat))' }}
+          className="bg-[#276BF2] text-white px-[calc(18*var(--u))] pb-[calc(88*var(--u))] rounded-b-[calc(28*var(--u))]"
+        >
+          {/* Baris Brand & Notifikasi */}
           <div className="flex items-center justify-between">
-            <div className="inline-flex items-center gap-[calc(6*var(--u))] text-white/85 text-[calc(12.5*var(--u))] font-medium">
-              <Wallet className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" />
-              <span>{t.beranda.totalBalance}</span>
+            <div className="flex items-center gap-[calc(8*var(--u))]">
+              <img
+                src="/images/mykas/logo/logo_mykas.png"
+                alt="MyKas"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+                className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-[calc(8*var(--u))] object-contain bg-white/15 p-[calc(2*var(--u))]"
+              />
+              <span className="text-[calc(19*var(--u))] font-bold tracking-tight text-white">
+                {t.appName}
+              </span>
             </div>
 
             <button
               type="button"
-              onClick={handleToggleBalanceVisibility}
-              aria-label={
-                hideBalance
-                  ? language === 'id'
-                    ? 'Tampilkan saldo'
-                    : 'Show balance'
-                  : language === 'id'
-                    ? 'Sembunyikan saldo'
-                    : 'Hide balance'
-              }
-              className="w-[calc(32*var(--u))] h-[calc(32*var(--u))] rounded-full bg-white/15 text-white flex items-center justify-center transition-transform duration-200 active:scale-90"
+              onClick={() => {
+                triggerHaptic(10);
+                onOpenNotifications?.();
+              }}
+              aria-label={language === 'id' ? 'Notifikasi' : 'Notifications'}
+              className="relative w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-full bg-white/12 flex items-center justify-center text-white transition-transform duration-200 active:scale-90"
             >
-              {hideBalance ? (
-                <EyeOff className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]" />
-              ) : (
-                <Eye className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]" />
+              <Bell className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]" />
+              {unreadNotifications > 0 && (
+                <span className="absolute -top-[calc(2*var(--u))] -right-[calc(2*var(--u))] min-w-[calc(18*var(--u))] h-[calc(18*var(--u))] px-[calc(4*var(--u))] rounded-full bg-[#E11D48] text-white text-[calc(10*var(--u))] font-bold flex items-center justify-center border border-[#276BF2]">
+                  {unreadNotifications > 99 ? '99+' : unreadNotifications}
+                </span>
               )}
             </button>
           </div>
 
-          {/* Nominal Utama */}
-          <div className="mt-[calc(6*var(--u))] mb-[calc(18*var(--u))]">
-            <p className="text-[calc(28*var(--u))] font-bold tracking-tight leading-tight">
-              {hideBalance ? 'Rp ••••••••' : formatCurrencyIDR(totalBalance)}
+          {/* Sapaan Pengguna */}
+          <div className="mt-[calc(16*var(--u))]">
+            <h1 className="text-[calc(21*var(--u))] font-bold text-white leading-snug">
+              {language === 'id'
+                ? `Halo, ${userName} 👋`
+                : `Hello, ${userName} 👋`}
+            </h1>
+            <p className="text-[calc(13*var(--u))] text-white/85 mt-[calc(4*var(--u))] leading-relaxed max-w-[calc(290*var(--u))]">
+              {language === 'id'
+                ? 'Kelola keuanganmu dengan lebih mudah dan terencana.'
+                : 'Manage your finances more easily and thoughtfully.'}
             </p>
           </div>
+        </div>
 
-          {/* Ringkasan Pemasukan & Pengeluaran Bulan Ini */}
-          <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
-            <div className="rounded-[calc(14*var(--u))] bg-white/12 px-[calc(12*var(--u))] py-[calc(10*var(--u))]">
-              <div className="flex items-center gap-[calc(6*var(--u))] text-white/80 text-[calc(11.5*var(--u))]">
-                <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-white/15 flex items-center justify-center shrink-0">
-                  <ArrowDownLeft className="w-[calc(12*var(--u))] h-[calc(12*var(--u))] text-[#F2BC57]" />
-                </span>
-                <span className="truncate">{t.beranda.monthlyIncome}</span>
+        {/* Kartu Total Saldo Mengambang (Menimpa Bawah Header Biru) */}
+        <div className="px-[calc(16*var(--u))] -mt-[calc(68*var(--u))]">
+          <div className="bg-white rounded-[calc(22*var(--u))] p-[calc(18*var(--u))] border border-[#E2E8F0]">
+            <div className="flex items-start justify-between gap-[calc(10*var(--u))]">
+              <div>
+                <div className="flex items-center gap-[calc(6*var(--u))]">
+                  <span className="text-[calc(12.5*var(--u))] font-medium text-[#64748B]">
+                    {t.beranda.totalBalance}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={toggleHideBalance}
+                    aria-label={
+                      hideBalance ? 'Tampilkan saldo' : 'Sembunyikan saldo'
+                    }
+                    className="p-[calc(4*var(--u))] rounded-full text-[#64748B] hover:bg-[#F2F2F2] transition-transform active:scale-90"
+                  >
+                    {hideBalance ? (
+                      <EyeOff className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]" />
+                    ) : (
+                      <Eye className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]" />
+                    )}
+                  </button>
+                </div>
+
+                <p className="text-[calc(25*var(--u))] font-bold text-[#0F172A] tracking-tight mt-[calc(2*var(--u))]">
+                  {hideBalance ? 'Rp••••••••' : formatIDRCompact(totalBalance)}
+                </p>
               </div>
-              <p className="text-[calc(14*var(--u))] font-bold text-white mt-[calc(6*var(--u))] truncate">
-                {hideBalance ? 'Rp ••••••' : formatCurrencyIDR(monthlyIncome)}
-              </p>
+
+              {/* Indikator Persentase Bulan Lalu */}
+              <div className="text-right shrink-0">
+                <span className="inline-flex items-center gap-[calc(3*var(--u))] px-[calc(8*var(--u))] py-[calc(3*var(--u))] rounded-full bg-[#059669]/10 text-[#059669] text-[calc(12*var(--u))] font-bold">
+                  <TrendingUp className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]" />
+                  <span>+4,8%</span>
+                </span>
+                <p className="text-[calc(10.5*var(--u))] text-[#64748B] mt-[calc(3*var(--u))]">
+                  {language === 'id' ? 'dibanding bulan lalu' : 'vs last month'}
+                </p>
+              </div>
             </div>
 
-            <div className="rounded-[calc(14*var(--u))] bg-white/12 px-[calc(12*var(--u))] py-[calc(10*var(--u))]">
-              <div className="flex items-center gap-[calc(6*var(--u))] text-white/80 text-[calc(11.5*var(--u))]">
-                <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-white/15 flex items-center justify-center shrink-0">
-                  <ArrowUpRight className="w-[calc(12*var(--u))] h-[calc(12*var(--u))] text-[#F2BC57]" />
+            {/* Pemasukan & Pengeluaran */}
+            <div className="grid grid-cols-2 gap-[calc(10*var(--u))] mt-[calc(16*var(--u))]">
+              <div className="rounded-[calc(14*var(--u))] bg-[#059669]/[0.06] px-[calc(10*var(--u))] py-[calc(10*var(--u))] flex items-center gap-[calc(9*var(--u))]">
+                <span className="w-[calc(32*var(--u))] h-[calc(32*var(--u))] rounded-full bg-[#059669]/15 text-[#059669] flex items-center justify-center shrink-0">
+                  <ArrowDown
+                    className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]"
+                    strokeWidth={2.4}
+                  />
                 </span>
-                <span className="truncate">{t.beranda.monthlyExpense}</span>
+                <div className="min-w-0">
+                  <p className="text-[calc(11*var(--u))] text-[#64748B] leading-none">
+                    {t.common.income}
+                  </p>
+                  <p className="text-[calc(13*var(--u))] font-bold text-[#0F172A] truncate mt-[calc(4*var(--u))]">
+                    {hideBalance ? 'Rp••••••' : formatIDRCompact(monthlyIncome)}
+                  </p>
+                </div>
               </div>
-              <p className="text-[calc(14*var(--u))] font-bold text-white mt-[calc(6*var(--u))] truncate">
-                {hideBalance ? 'Rp ••••••' : formatCurrencyIDR(monthlyExpense)}
-              </p>
+
+              <div className="rounded-[calc(14*var(--u))] bg-[#E11D48]/[0.06] px-[calc(10*var(--u))] py-[calc(10*var(--u))] flex items-center gap-[calc(9*var(--u))]">
+                <span className="w-[calc(32*var(--u))] h-[calc(32*var(--u))] rounded-full bg-[#E11D48]/15 text-[#E11D48] flex items-center justify-center shrink-0">
+                  <ArrowUp
+                    className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]"
+                    strokeWidth={2.4}
+                  />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[calc(11*var(--u))] text-[#64748B] leading-none">
+                    {t.common.expense}
+                  </p>
+                  <p className="text-[calc(13*var(--u))] font-bold text-[#0F172A] truncate mt-[calc(4*var(--u))]">
+                    {hideBalance ? 'Rp••••••' : formatIDRCompact(monthlyExpense)}
+                  </p>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 2. Wadah Aksi Cepat (Terpisah jelas dari kartu saldo) */}
-      <section className="bg-white rounded-[calc(20*var(--u))] p-[calc(16*var(--u))] border border-[#E2E8F0]">
-        <div className="flex items-center justify-between mb-[calc(14*var(--u))]">
-          <h2 className="text-[calc(15*var(--u))] font-bold text-[#0F172A]">
-            {t.beranda.quickActions}
-          </h2>
+      {/* Konten Utama Beranda (Ritme Vertikal Konsisten) */}
+      <div className="px-[calc(16*var(--u))] mt-[calc(18*var(--u))] space-y-[calc(18*var(--u))]">
+        {/* 2. Rincian Wallet */}
+        <section>
+          <div className="flex items-center justify-between mb-[calc(10*var(--u))]">
+            <h2 className="text-[calc(15.5*var(--u))] font-bold text-[#0F172A]">
+              {language === 'id' ? 'Rincian Wallet' : 'Wallet Breakdown'}
+            </h2>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                onOpenWallets ? onOpenWallets() : onNavigateTab?.('profil');
+              }}
+              className="inline-flex items-center gap-[calc(2*var(--u))] text-[calc(12.5*var(--u))] font-semibold text-[#0F172A] transition-opacity active:opacity-70"
+            >
+              <span>{t.beranda.seeAll}</span>
+              <ChevronRight className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" />
+            </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={openCustomizeSheet}
-            className="inline-flex items-center gap-[calc(5*var(--u))] px-[calc(10*var(--u))] py-[calc(5*var(--u))] rounded-full bg-[#F2F2F2] text-[#276BF2] text-[calc(12*var(--u))] font-semibold transition-transform duration-200 active:scale-95"
+          <div
+            ref={walletScrollRef}
+            onScroll={handleWalletScroll}
+            className="flex gap-[calc(10*var(--u))] overflow-x-auto no-scrollbar snap-x snap-mandatory pb-[calc(4*var(--u))]"
           >
-            <SlidersHorizontal className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]" />
-            <span>{t.beranda.customize}</span>
-          </button>
-        </div>
-
-        <div className="grid grid-cols-4 gap-[calc(8*var(--u))]">
-          {activeQuickActions.map((action) => {
-            const IconComponent = action.Icon;
-            return (
-              <button
-                key={action.id}
-                type="button"
-                onClick={() => handleActionClick(action.id)}
-                className="flex flex-col items-center text-center gap-[calc(8*var(--u))] py-[calc(6*var(--u))] rounded-[calc(14*var(--u))] transition-transform duration-200 active:scale-92"
-              >
-                <div
-                  className={`w-[calc(46*var(--u))] h-[calc(46*var(--u))] rounded-[calc(15*var(--u))] ${action.accentBg} ${action.accentText} flex items-center justify-center`}
+            {WALLETS_DATA.map((wallet) => {
+              const IconComp = wallet.Icon;
+              return (
+                <button
+                  key={wallet.id}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(10);
+                    onSelectWallet?.(wallet.id);
+                  }}
+                  className="snap-start min-w-[calc(138*var(--u))] flex-1 bg-white rounded-[calc(16*var(--u))] p-[calc(12*var(--u))] border border-[#E2E8F0] text-left transition-transform duration-200 active:scale-95"
                 >
-                  <IconComponent
-                    className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]"
-                    strokeWidth={2.1}
+                  <div className="flex items-center gap-[calc(6*var(--u))]">
+                    <span
+                      className={`w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] ${wallet.accentBg} ${wallet.accentText} flex items-center justify-center shrink-0`}
+                    >
+                      <IconComp
+                        className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]"
+                        strokeWidth={2.2}
+                      />
+                    </span>
+                    <span className="text-[calc(12*var(--u))] font-semibold text-[#0F172A] truncate">
+                      {wallet.name[language]}
+                    </span>
+                  </div>
+
+                  <p className="text-[calc(14.5*var(--u))] font-bold text-[#0F172A] mt-[calc(8*var(--u))] truncate">
+                    {hideBalance ? 'Rp••••••' : formatIDRCompact(wallet.balance)}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Pagination Dots */}
+          <div className="flex items-center justify-center gap-[calc(5*var(--u))] mt-[calc(8*var(--u))]">
+            {WALLETS_DATA.map((w, idx) => (
+              <span
+                key={w.id}
+                className={`h-[calc(6*var(--u))] rounded-full transition-all duration-300 ${
+                  activeWalletDot === idx
+                    ? 'w-[calc(14*var(--u))] bg-[#276BF2]'
+                    : 'w-[calc(6*var(--u))] bg-[#CBD5E1]'
+                }`}
+              />
+            ))}
+          </div>
+        </section>
+
+        {/* 3. Banner Anggaran Bulan Ini */}
+        <section
+          onClick={() => {
+            triggerHaptic(10);
+            onNavigateTab?.('analisis');
+          }}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onNavigateTab?.('analisis');
+            }
+          }}
+          className="bg-[#276BF2] text-white rounded-[calc(20*var(--u))] p-[calc(16*var(--u))] relative overflow-hidden cursor-pointer transition-transform duration-200 active:scale-[0.99]"
+        >
+          <div className="flex items-center justify-between gap-[calc(12*var(--u))]">
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-[calc(7*var(--u))]">
+                <Target className="w-[calc(18*var(--u))] h-[calc(18*var(--u))] text-white shrink-0" />
+                <h2 className="text-[calc(15*var(--u))] font-bold text-white truncate">
+                  {language === 'id' ? 'Anggaran Bulan Ini' : 'Monthly Budget'}
+                </h2>
+              </div>
+
+              {/* Progress Bar Kuning + Pill Persentase */}
+              <div className="flex items-center gap-[calc(8*var(--u))] mt-[calc(12*var(--u))]">
+                <div className="flex-1 h-[calc(12*var(--u))] rounded-full bg-white/25 overflow-hidden p-[calc(1.5*var(--u))]">
+                  <div
+                    style={{ width: `${budgetPercentage}%` }}
+                    className="h-full rounded-full bg-[#F2BC57]"
                   />
                 </div>
-                <span className="text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] leading-tight line-clamp-2">
-                  {action.label[language]}
+                <span className="px-[calc(8*var(--u))] py-[calc(2*var(--u))] rounded-full bg-white text-[#0F172A] text-[calc(11.5*var(--u))] font-bold shrink-0">
+                  {budgetPercentage}%
                 </span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+              </div>
 
-      {/* 3. Kartu Transaksi Terbaru */}
-      <section className="bg-white rounded-[calc(20*var(--u))] p-[calc(16*var(--u))] border border-[#E2E8F0]">
-        <div className="flex items-center justify-between mb-[calc(12*var(--u))]">
-          <h2 className="text-[calc(15*var(--u))] font-bold text-[#0F172A]">
-            {t.beranda.recentTransactions}
-          </h2>
+              {/* Total Anggaran & Sisa Anggaran */}
+              <div className="grid grid-cols-2 gap-[calc(10*var(--u))] mt-[calc(14*var(--u))] pt-[calc(10*var(--u))] border-t border-white/15">
+                <div className="flex items-start gap-[calc(6*var(--u))]">
+                  <span className="w-[calc(9*var(--u))] h-[calc(9*var(--u))] rounded-full bg-[#F2BC57] mt-[calc(3*var(--u))] shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[calc(10.5*var(--u))] text-white/80 leading-none">
+                      {language === 'id' ? 'Total Anggaran' : 'Total Budget'}
+                    </p>
+                    <p className="text-[calc(13*var(--u))] font-bold text-white truncate mt-[calc(4*var(--u))]">
+                      {hideBalance ? 'Rp••••••' : formatIDRCompact(totalBudget)}
+                    </p>
+                  </div>
+                </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(8);
-              onNavigateTab?.('riwayat');
-            }}
-            className="inline-flex items-center gap-[calc(2*var(--u))] text-[calc(12.5*var(--u))] font-semibold text-[#276BF2] transition-opacity active:opacity-70"
-          >
-            <span>{t.beranda.seeAll}</span>
-            <ChevronRight className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" />
-          </button>
-        </div>
+                <div className="flex items-start gap-[calc(6*var(--u))] border-l border-white/20 pl-[calc(10*var(--u))]">
+                  <span className="w-[calc(9*var(--u))] h-[calc(9*var(--u))] rounded-full bg-white mt-[calc(3*var(--u))] shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[calc(10.5*var(--u))] text-white/80 leading-none">
+                      {language === 'id' ? 'Sisa Anggaran' : 'Remaining'}
+                    </p>
+                    <p className="text-[calc(13*var(--u))] font-bold text-white truncate mt-[calc(4*var(--u))]">
+                      {hideBalance
+                        ? 'Rp••••••'
+                        : formatIDRCompact(remainingBudget)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
 
-        {SAMPLE_RECENT_TRANSACTIONS.length === 0 ? (
-          <div className="py-[calc(28*var(--u))] text-center">
-            <p className="text-[calc(13.5*var(--u))] text-[#64748B]">
-              {t.beranda.emptyTransactions}
-            </p>
+            {/* Ilustrasi Clipboard Aset Resmi (dengan fallback bersih bila file belum ada) */}
+            {!budgetIllustrationError && (
+              <img
+                src="/images/mykas/beranda/budget-clipboard.png"
+                alt=""
+                aria-hidden="true"
+                onError={() => setBudgetIllustrationError(true)}
+                className="w-[calc(66*var(--u))] h-[calc(78*var(--u))] object-contain shrink-0"
+              />
+            )}
           </div>
-        ) : (
-          <div className="divide-y divide-[#F1F5F9]">
-            {SAMPLE_RECENT_TRANSACTIONS.map((tx) => {
+        </section>
+
+        {/* 4. Aksi Cepat */}
+        <section>
+          <div className="flex items-center justify-between mb-[calc(12*var(--u))]">
+            <h2 className="text-[calc(15.5*var(--u))] font-bold text-[#0F172A]">
+              {t.beranda.quickActions}
+            </h2>
+            <button
+              type="button"
+              onClick={openCustomizeSheet}
+              className="inline-flex items-center gap-[calc(4*var(--u))] px-[calc(10*var(--u))] py-[calc(4*var(--u))] rounded-full bg-white border border-[#E2E8F0] text-[#276BF2] text-[calc(11.5*var(--u))] font-semibold transition-transform active:scale-95"
+            >
+              <SlidersHorizontal className="w-[calc(12*var(--u))] h-[calc(12*var(--u))]" />
+              <span>{t.beranda.customize}</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-4 gap-[calc(10*var(--u))]">
+            {activeQuickActions.map((action) => {
+              const IconComp = action.Icon;
+              return (
+                <button
+                  key={action.id}
+                  type="button"
+                  onClick={() => handleQuickActionTap(action.id)}
+                  className="flex flex-col items-center text-center gap-[calc(8*var(--u))] transition-transform duration-200 active:scale-90"
+                >
+                  <div className="w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-[calc(16*var(--u))] bg-[#276BF2] text-white flex items-center justify-center">
+                    <IconComp
+                      className="w-[calc(23*var(--u))] h-[calc(23*var(--u))]"
+                      strokeWidth={2.2}
+                    />
+                  </div>
+                  <span className="text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] leading-tight line-clamp-2">
+                    {action.label[language]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* 5. Transaksi Terbaru */}
+        <section>
+          <div className="flex items-center justify-between mb-[calc(10*var(--u))]">
+            <h2 className="text-[calc(15.5*var(--u))] font-bold text-[#0F172A]">
+              {t.beranda.recentTransactions}
+            </h2>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                onNavigateTab?.('riwayat');
+              }}
+              className="inline-flex items-center gap-[calc(2*var(--u))] text-[calc(12.5*var(--u))] font-semibold text-[#0F172A] transition-opacity active:opacity-70"
+            >
+              <span>{t.beranda.seeAll}</span>
+              <ChevronRight className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" />
+            </button>
+          </div>
+
+          <div className="bg-white rounded-[calc(20*var(--u))] px-[calc(14*var(--u))] py-[calc(4*var(--u))] border border-[#E2E8F0] divide-y divide-[#F1F5F9]">
+            {RECENT_TRANSACTIONS_DATA.map((tx) => {
+              const IconComp = tx.Icon;
               const isIncome = tx.type === 'income';
               return (
                 <button
@@ -342,48 +611,43 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                     triggerHaptic(10);
                     onSelectTransaction?.(tx.id);
                   }}
-                  className="w-full py-[calc(12*var(--u))] first:pt-[calc(4*var(--u))] last:pb-[calc(4*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-transform duration-150 active:scale-[0.99]"
+                  className="w-full py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-transform duration-150 active:scale-[0.99]"
                 >
                   <div className="flex items-center gap-[calc(12*var(--u))] min-w-0">
-                    <div
-                      className={`w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-[calc(12*var(--u))] flex items-center justify-center shrink-0 ${
-                        isIncome
-                          ? 'bg-[#059669]/10 text-[#059669]'
-                          : 'bg-[#E11D48]/10 text-[#E11D48]'
-                      }`}
+                    <span
+                      className={`w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-[calc(12*var(--u))] ${tx.iconBg} ${tx.iconText} flex items-center justify-center shrink-0`}
                     >
-                      {isIncome ? (
-                        <ArrowDownLeft className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]" />
-                      ) : (
-                        <ArrowUpRight className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]" />
-                      )}
-                    </div>
+                      <IconComp
+                        className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
+                        strokeWidth={2.2}
+                      />
+                    </span>
 
                     <div className="min-w-0">
-                      <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] truncate">
+                      <p className="text-[calc(14*var(--u))] font-bold text-[#0F172A] truncate">
                         {tx.title[language]}
                       </p>
-                      <p className="text-[calc(11.5*var(--u))] text-[#64748B] truncate mt-[calc(2*var(--u))]">
-                        {tx.walletName} • {tx.dateLabel[language]}, {tx.timeLabel}
+                      <p className="text-[calc(11.5*var(--u))] text-[#64748B] mt-[calc(2*var(--u))]">
+                        {tx.timeLabel[language]}
                       </p>
                     </div>
                   </div>
 
                   <p
-                    className={`text-[calc(13.5*var(--u))] font-bold shrink-0 ${
-                      isIncome ? 'text-[#059669]' : 'text-[#0F172A]'
+                    className={`text-[calc(14*var(--u))] font-bold shrink-0 ${
+                      isIncome ? 'text-[#059669]' : 'text-[#E11D48]'
                     }`}
                   >
                     {hideBalance
                       ? '••••••'
-                      : `${isIncome ? '+' : '-'}${formatCurrencyIDR(tx.amount)}`}
+                      : `${isIncome ? '+' : '-'}${formatIDRCompact(tx.amount)}`}
                   </p>
                 </button>
               );
             })}
           </div>
-        )}
-      </section>
+        </section>
+      </div>
 
       {/* Bottom Sheet Kustomisasi Aksi Cepat */}
       <CustomizeQuickActionsSheet
