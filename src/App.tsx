@@ -1,28 +1,29 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  ChevronRight,
-  Lock,
-  Search,
-  ShieldCheck,
+  Bell,
+  CheckCircle2,
+  Landmark,
+  ReceiptText,
+  Smartphone,
   Wallet
 } from 'lucide-react';
 import MkBottomNavBar, { MainTabKey } from './components/MkBottomNavBar';
 import BottomSheet from './components/BottomSheet';
 import BerandaPage from './pages/beranda/BerandaPage';
-import {
-  LANGUAGE_OPTIONS,
-  useAppLanguage
-} from './lib/language';
+import CatatPage, { TransactionTypeKey } from './pages/catat/CatatPage';
+import AnalisisPage from './pages/analisis/AnalisisPage';
+import RiwayatPage from './pages/riwayat/RiwayatPage';
+import ProfilPage, { UserProfileData } from './pages/profil/ProfilPage';
+import LockScreen from './pages/auth/LockScreen';
+import { LANGUAGE_OPTIONS, useAppLanguage } from './lib/language';
 import {
   readContextPreference,
-  triggerHaptic,
-  writeContextPreference
+  triggerHaptic
 } from './lib/context';
 
 export type SubpageRoute =
   | { id: 'transaction-detail'; transactionId: string }
-  | { id: 'security-settings' }
   | { id: 'wallet-detail'; walletId: string }
   | { id: 'wallets-all' }
   | { id: 'notifications' }
@@ -40,19 +41,25 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<MainTabKey>('beranda');
   const [tabHistory, setTabHistory] = useState<MainTabKey[]>(['beranda']);
   const [subpage, setSubpage] = useState<SubpageRoute>(null);
+  const [catatInitialType, setCatatInitialType] =
+    useState<TransactionTypeKey>('expense');
 
-  // State kunci PIN aplikasi (tersimpan per konteks tampilan)
+  // Data profil pengguna tersinkronisasi untuk sapaan Beranda
+  const [userName, setUserName] = useState<string>(() => {
+    const saved = readContextPreference<UserProfileData | null>(
+      'user_profile_data',
+      null
+    );
+    return saved?.fullName || 'Budi Santoso';
+  });
+
+  // State Lock Screen
   const [isLocked, setIsLocked] = useState<boolean>(() =>
     readContextPreference<boolean>('pin_lock_enabled', false)
   );
-  const [pinInput, setPinInput] = useState('');
-  const [pinError, setPinError] = useState(false);
 
-  // State Bottom Sheet bawaan Shell (Pemilih Bahasa & Pemilih Kategori)
+  // Bottom Sheet Pemilih Bahasa di Top Header
   const [languageSheetOpen, setLanguageSheetOpen] = useState(false);
-  const [categorySheetOpen, setCategorySheetOpen] = useState(false);
-  const [categorySearch, setCategorySearch] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('Makanan & Minuman');
 
   // Registri overlay aktif untuk urutan prioritas Back Navigation
   const overlayStackRef = useRef<OverlayHandler[]>([]);
@@ -90,19 +97,13 @@ export default function App() {
 
   useEffect(() => {
     if (languageSheetOpen) {
-      registerOverlay('language-sheet', () => setLanguageSheetOpen(false));
+      registerOverlay('shell-language-sheet', () =>
+        setLanguageSheetOpen(false)
+      );
     } else {
-      unregisterOverlay('language-sheet');
+      unregisterOverlay('shell-language-sheet');
     }
   }, [languageSheetOpen, registerOverlay, unregisterOverlay]);
-
-  useEffect(() => {
-    if (categorySheetOpen) {
-      registerOverlay('category-sheet', () => setCategorySheetOpen(false));
-    } else {
-      unregisterOverlay('category-sheet');
-    }
-  }, [categorySheetOpen, registerOverlay, unregisterOverlay]);
 
   // Sinkronisasi Navigasi Kembali 100% (Top Back, Edge Swipe-Back, & Hardware/Browser Back)
   const handleUnifiedBack = useCallback((): boolean => {
@@ -135,7 +136,6 @@ export default function App() {
     return false;
   }, [subpage, tabHistory]);
 
-  // Sinkronisasi dengan tombol hardware/system back via History API
   useEffect(() => {
     if (typeof window === 'undefined') return;
     window.history.replaceState({ mykasShell: true }, '');
@@ -205,125 +205,37 @@ export default function App() {
     }
   };
 
-  // Handler LockScreen sementara sampai LockScreen.tsx penuh dipasang di Gelombang 3
-  const handlePinDigit = (digit: string) => {
-    triggerHaptic(10);
-    setPinError(false);
-    const next = (pinInput + digit).slice(0, 6);
-    setPinInput(next);
-    if (next.length === 6) {
-      const savedPin = readContextPreference<string>('app_pin_code', '123456');
-      if (next === savedPin) {
-        triggerHaptic([12, 30, 12]);
-        setIsLocked(false);
-        setPinInput('');
-      } else {
-        triggerHaptic([30, 40, 30]);
-        setPinError(true);
-        setPinInput('');
-      }
-    }
-  };
-
   if (isLocked) {
-    return (
-      <div className="min-h-dvh w-full bg-[#F2F2F2] text-[#0F172A] flex justify-center">
-        <div className="w-full max-w-[680px] px-[calc(24*var(--u))] py-[calc(40*var(--u))] flex flex-col items-center justify-between">
-          <div className="w-full flex flex-col items-center text-center pt-[calc(24*var(--u))]">
-            <div className="w-[calc(56*var(--u))] h-[calc(56*var(--u))] rounded-[calc(18*var(--u))] bg-[#276BF2]/10 text-[#276BF2] flex items-center justify-center mb-[calc(16*var(--u))]">
-              <Lock className="w-[calc(26*var(--u))] h-[calc(26*var(--u))]" />
-            </div>
-            <h1 className="text-[calc(20*var(--u))] font-bold text-[#0F172A]">
-              {t.lock.title}
-            </h1>
-            <p className="text-[calc(13*var(--u))] text-[#64748B] mt-[calc(4*var(--u))]">
-              {t.lock.subtitle}
-            </p>
-
-            <div className="flex items-center gap-[calc(12*var(--u))] my-[calc(28*var(--u))]">
-              {[0, 1, 2, 3, 4, 5].map((idx) => (
-                <span
-                  key={idx}
-                  className={`w-[calc(12*var(--u))] h-[calc(12*var(--u))] rounded-full transition-transform duration-200 ${
-                    idx < pinInput.length
-                      ? 'bg-[#276BF2] scale-110'
-                      : pinError
-                        ? 'bg-[#E11D48]/30'
-                        : 'bg-[#CBD5E1]'
-                  }`}
-                />
-              ))}
-            </div>
-
-            {pinError && (
-              <p className="text-[calc(12.5*var(--u))] font-medium text-[#E11D48] -mt-[calc(12*var(--u))] mb-[calc(12*var(--u))]">
-                {t.lock.wrongPin}
-              </p>
-            )}
-          </div>
-
-          <div className="w-full max-w-[calc(280*var(--u))] grid grid-cols-3 gap-[calc(14*var(--u))]">
-            {['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'].map(
-              (key, index) => {
-                if (!key) return <div key={index} />;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => {
-                      if (key === '⌫') {
-                        triggerHaptic(8);
-                        setPinInput((prev) => prev.slice(0, -1));
-                      } else {
-                        handlePinDigit(key);
-                      }
-                    }}
-                    className="h-[calc(58*var(--u))] rounded-[calc(16*var(--u))] bg-white border border-[#E2E8F0] text-[calc(20*var(--u))] font-semibold text-[#0F172A] flex items-center justify-center transition-transform duration-150 active:scale-95"
-                  >
-                    {key}
-                  </button>
-                );
-              }
-            )}
-          </div>
-        </div>
-      </div>
-    );
+    return <LockScreen onUnlock={() => setIsLocked(false)} />;
   }
-
-  const sampleCategories = [
-    'Makanan & Minuman',
-    'Transportasi & BBM',
-    'Belanja',
-    'Tagihan & Listrik',
-    'Gaji',
-    'Tabungan & Investasi',
-    'Kesehatan',
-    'Hiburan'
-  ];
-
-  const normalizedQuery = categorySearch.trim().toLowerCase();
-  const filteredCategories = normalizedQuery
-    ? sampleCategories.filter((item) =>
-        item.toLowerCase().includes(normalizedQuery)
-      )
-    : sampleCategories;
 
   const isSubpageOpen = subpage !== null;
   const isBerandaRoot = !isSubpageOpen && activeTab === 'beranda';
 
-  const getSubpageTitle = (): string => {
-    if (!subpage) return t.appName;
-    switch (subpage.id) {
-      case 'notifications':
-        return language === 'id' ? 'Notifikasi' : 'Notifications';
-      case 'wallets-all':
-      case 'wallet-detail':
-        return language === 'id' ? 'Rincian Wallet' : 'Wallet Breakdown';
-      case 'transaction-detail':
-        return language === 'id' ? 'Detail Transaksi' : 'Transaction Detail';
-      case 'security-settings':
-        return t.profil.security;
+  const getHeaderTitle = (): string => {
+    if (subpage) {
+      switch (subpage.id) {
+        case 'notifications':
+          return language === 'id' ? 'Notifikasi' : 'Notifications';
+        case 'wallets-all':
+        case 'wallet-detail':
+          return language === 'id' ? 'Rincian Wallet' : 'Wallet Breakdown';
+        case 'transaction-detail':
+          return language === 'id' ? 'Detail Transaksi' : 'Transaction Detail';
+      }
+    }
+
+    switch (activeTab) {
+      case 'beranda':
+        return t.appName;
+      case 'catat':
+        return t.catat.title;
+      case 'analisis':
+        return language === 'id' ? 'Budget & Analisis' : 'Budget & Analytics';
+      case 'riwayat':
+        return t.riwayat.title;
+      case 'profil':
+        return t.profil.title;
     }
   };
 
@@ -335,7 +247,9 @@ export default function App() {
     >
       <div
         style={{
-          paddingTop: isBerandaRoot ? '0px' : 'calc(16 * var(--u) + var(--sat))',
+          paddingTop: isBerandaRoot
+            ? '0px'
+            : 'calc(16 * var(--u) + var(--sat))',
           paddingBottom: isSubpageOpen
             ? 'calc(24 * var(--u) + var(--sab))'
             : 'calc(88 * var(--u) + var(--sab))'
@@ -344,7 +258,7 @@ export default function App() {
           isBerandaRoot ? '' : 'px-[calc(16*var(--u))]'
         }`}
       >
-        {/* Top App Bar (Disembunyikan di Beranda karena BerandaPage memiliki Hero Header biru sendiri) */}
+        {/* Top App Bar untuk tab selain Beranda dan seluruh Subpage */}
         {!isBerandaRoot && (
           <header className="flex items-center justify-between gap-[calc(12*var(--u))] pb-[calc(16*var(--u))]">
             <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
@@ -369,7 +283,7 @@ export default function App() {
               )}
 
               <h1 className="text-[calc(18*var(--u))] font-bold text-[#0F172A] leading-tight truncate">
-                {isSubpageOpen ? getSubpageTitle() : t.nav[activeTab]}
+                {getHeaderTitle()}
               </h1>
             </div>
 
@@ -399,35 +313,47 @@ export default function App() {
           </header>
         )}
 
-        {/* Main View Area */}
+        {/* Main Content View */}
         <main
           key={`${activeTab}-${subpage?.id || 'root'}`}
           className="animate-mk-enter flex-1"
         >
           {isSubpageOpen ? (
-            <section className="bg-white rounded-[calc(20*var(--u))] p-[calc(20*var(--u))] border border-[#E2E8F0] space-y-[calc(14*var(--u))]">
-              <div className="flex items-center gap-[calc(10*var(--u))] text-[#276BF2]">
-                <ShieldCheck className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]" />
-                <span className="text-[calc(14.5*var(--u))] font-bold">
-                  {getSubpageTitle()}
-                </span>
-              </div>
-              <p className="text-[calc(13.5*var(--u))] text-[#64748B] leading-relaxed">
-                {language === 'id'
-                  ? 'Halaman detail aktif. Tekan panah kembali di kiri atas, usap dari tepi kiri layar, atau tombol Back HP untuk kembali.'
-                  : 'Detail view is active. Tap the top-left back button, swipe from the left edge, or press system back to return.'}
-              </p>
-              <button
-                type="button"
-                onClick={handleUnifiedBack}
-                className="w-full py-[calc(12*var(--u))] rounded-[calc(12*var(--u))] bg-[#276BF2] text-white text-[calc(13.5*var(--u))] font-semibold transition-transform active:scale-[0.98]"
-              >
-                {language === 'id' ? 'Kembali' : 'Back'}
-              </button>
-            </section>
+            <SubpageView
+              subpage={subpage}
+              language={language}
+              onBack={handleUnifiedBack}
+            />
           ) : activeTab === 'beranda' ? (
             <BerandaPage
-              onNavigateTab={handleSelectTab}
+              userName={userName}
+              onNavigateTab={(tab) => {
+                if (tab === 'catat') setCatatInitialType('expense');
+                handleSelectTab(tab);
+              }}
+              onTriggerQuickAction={(actionId) => {
+                if (actionId === 'record_income') {
+                  setCatatInitialType('income');
+                  handleSelectTab('catat');
+                } else if (actionId === 'transfer_wallet') {
+                  setCatatInitialType('transfer');
+                  handleSelectTab('catat');
+                } else if (
+                  actionId === 'record_transaction' ||
+                  actionId === 'record_expense' ||
+                  actionId === 'pay_bills'
+                ) {
+                  setCatatInitialType('expense');
+                  handleSelectTab('catat');
+                } else if (actionId === 'manage_wallets') {
+                  openSubpage({ id: 'wallets-all' });
+                } else if (
+                  actionId === 'financial_report' ||
+                  actionId === 'manage_budget'
+                ) {
+                  handleSelectTab('analisis');
+                }
+              }}
               onOpenNotifications={() => openSubpage({ id: 'notifications' })}
               onOpenWallets={() => openSubpage({ id: 'wallets-all' })}
               onSelectWallet={(walletId) =>
@@ -438,42 +364,27 @@ export default function App() {
               }
               onOverlayOpenChange={handleOverlayOpenChange}
             />
+          ) : activeTab === 'catat' ? (
+            <CatatPage
+              initialType={catatInitialType}
+              onDoneNavigate={() => handleSelectTab('beranda')}
+              onOverlayOpenChange={handleOverlayOpenChange}
+            />
+          ) : activeTab === 'analisis' ? (
+            <AnalisisPage onOverlayOpenChange={handleOverlayOpenChange} />
+          ) : activeTab === 'riwayat' ? (
+            <RiwayatPage
+              onSelectTransaction={(transactionId) =>
+                openSubpage({ id: 'transaction-detail', transactionId })
+              }
+              onOverlayOpenChange={handleOverlayOpenChange}
+            />
           ) : (
-            <section className="bg-white rounded-[calc(20*var(--u))] p-[calc(20*var(--u))] border border-[#E2E8F0] space-y-[calc(14*var(--u))]">
-              <div>
-                <p className="text-[calc(12.5*var(--u))] text-[#64748B]">
-                  {t.nav[activeTab]}
-                </p>
-                <p className="text-[calc(16*var(--u))] font-bold text-[#0F172A] mt-[calc(2*var(--u))]">
-                  {language === 'id'
-                    ? `Halaman ${t.nav[activeTab]} siap dipasang di Gelombang 3 berikutnya`
-                    : `${t.nav[activeTab]} page ready for the next Wave 3 step`}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic(10);
-                  pushGuardHistory();
-                  setCategorySheetOpen(true);
-                }}
-                className="w-full px-[calc(14*var(--u))] py-[calc(12*var(--u))] rounded-[calc(14*var(--u))] bg-[#F2F2F2] flex items-center justify-between text-left transition-transform active:scale-[0.99]"
-              >
-                <div className="flex items-center gap-[calc(10*var(--u))]">
-                  <Wallet className="w-[calc(18*var(--u))] h-[calc(18*var(--u))] text-[#276BF2]" />
-                  <div>
-                    <p className="text-[calc(11.5*var(--u))] text-[#64748B]">
-                      {t.catat.category}
-                    </p>
-                    <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
-                      {selectedCategory}
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="w-[calc(18*var(--u))] h-[calc(18*var(--u))] text-[#64748B]" />
-              </button>
-            </section>
+            <ProfilPage
+              onLockNow={() => setIsLocked(true)}
+              onProfileUpdated={(updated) => setUserName(updated.fullName)}
+              onOverlayOpenChange={handleOverlayOpenChange}
+            />
           )}
         </main>
       </div>
@@ -481,20 +392,18 @@ export default function App() {
       {/* Bottom Navigation Bar (Otomatis sembunyi saat subpage terbuka) */}
       <MkBottomNavBar
         activeTab={activeTab}
-        onSelectTab={handleSelectTab}
+        onSelectTab={(tab) => {
+          if (tab === 'catat') setCatatInitialType('expense');
+          handleSelectTab(tab);
+        }}
         hidden={isSubpageOpen}
       />
 
-      {/* Bottom Sheet Pemilih Bahasa (Drag-to-Dismiss) */}
+      {/* Bottom Sheet Pemilih Bahasa di Header */}
       <BottomSheet
         open={languageSheetOpen}
         onClose={() => setLanguageSheetOpen(false)}
         title={t.profil.selectLanguage}
-        subtitle={
-          language === 'id'
-            ? 'Perubahan bahasa langsung berlaku serentak di konteks ini'
-            : 'Language changes apply immediately across this display context'
-        }
       >
         <div className="space-y-[calc(10*var(--u))]">
           {LANGUAGE_OPTIONS.map((opt) => {
@@ -510,7 +419,7 @@ export default function App() {
                 }}
                 className={`w-full p-[calc(14*var(--u))] rounded-[calc(14*var(--u))] border flex items-center justify-between transition-transform active:scale-[0.99] ${
                   active
-                    ? 'border-[#276BF2] bg-[#276BF2]/6'
+                    ? 'border-[#276BF2] bg-[#276BF2]/[0.05]'
                     : 'border-[#E2E8F0] bg-white'
                 }`}
               >
@@ -547,74 +456,149 @@ export default function App() {
           })}
         </div>
       </BottomSheet>
-
-      {/* Bottom Sheet Kategori dengan Fixed Height + Suggestion Search */}
-      <BottomSheet
-        open={categorySheetOpen}
-        onClose={() => setCategorySheetOpen(false)}
-        title={t.catat.selectCategory}
-        fixedHeight
-        heightValue="74dvh"
-        headerExtra={
-          <div className="space-y-[calc(8*var(--u))]">
-            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(42*var(--u))] rounded-[calc(12*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#276BF2] transition-colors">
-              <Search className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#64748B] shrink-0" />
-              <input
-                type="text"
-                value={categorySearch}
-                onChange={(e) => setCategorySearch(e.target.value)}
-                placeholder={t.common.search}
-                className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8]"
-              />
-            </div>
-            <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
-              {t.common.suggestionsCount.replace(
-                '{count}',
-                String(filteredCategories.length)
-              )}
-            </p>
-          </div>
-        }
-      >
-        {filteredCategories.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-center py-[calc(32*var(--u))]">
-            <p className="text-[calc(14*var(--u))] font-semibold text-[#0F172A]">
-              {t.common.noResults}
-            </p>
-            <p className="text-[calc(12.5*var(--u))] text-[#64748B] mt-[calc(4*var(--u))]">
-              {categorySearch}
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-[calc(8*var(--u))]">
-            {filteredCategories.map((cat) => {
-              const isSelected = selectedCategory === cat;
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(10);
-                    setSelectedCategory(cat);
-                    setCategorySheetOpen(false);
-                    writeContextPreference('last_selected_category', cat);
-                  }}
-                  className={`w-full px-[calc(14*var(--u))] py-[calc(13*var(--u))] rounded-[calc(14*var(--u))] border text-left flex items-center justify-between transition-transform active:scale-[0.99] ${
-                    isSelected
-                      ? 'border-[#276BF2] bg-[#276BF2]/6 text-[#276BF2] font-semibold'
-                      : 'border-[#E2E8F0] bg-white text-[#0F172A] font-medium'
-                  }`}
-                >
-                  <span className="text-[calc(14*var(--u))]">{cat}</span>
-                  {isSelected && (
-                    <span className="w-[calc(8*var(--u))] h-[calc(8*var(--u))] rounded-full bg-[#276BF2]" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </BottomSheet>
     </div>
   );
 }
+
+/* Subpage Views (Navbar otomatis disembunyikan saat subpage ini terbuka) */
+interface SubpageViewProps {
+  subpage: Exclude<SubpageRoute, null>;
+  language: 'id' | 'en';
+  onBack: () => void;
+}
+
+const SubpageView: React.FC<SubpageViewProps> = ({
+  subpage,
+  language,
+  onBack
+}) => {
+  if (subpage.id === 'notifications') {
+    const notifications = [
+      {
+        id: 'n1',
+        title:
+          language === 'id'
+            ? 'Anggaran Bulan Ini Mencapai 87%'
+            : 'Monthly Budget Reached 87%',
+        desc:
+          language === 'id'
+            ? 'Sisa anggaran Rp1.580.000 untuk bulan Desember 2026.'
+            : 'Remaining budget Rp1,580,000 for December 2026.',
+        time: '10m'
+      },
+      {
+        id: 'n2',
+        title:
+          language === 'id'
+            ? 'Pemasukan Gaji Tercatat'
+            : 'Salary Income Recorded',
+        desc:
+          language === 'id'
+            ? 'Saldo BCA bertambah +Rp5.000.000.'
+            : 'BCA balance increased by +Rp5,000,000.',
+        time: '1d'
+      }
+    ];
+
+    return (
+      <div className="space-y-[calc(10*var(--u))]">
+        {notifications.map((item) => (
+          <div
+            key={item.id}
+            className="bg-white rounded-[calc(18*var(--u))] p-[calc(16*var(--u))] border border-[#E2E8F0] flex items-start gap-[calc(12*var(--u))]"
+          >
+            <span className="w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-[calc(12*var(--u))] bg-[#276BF2]/10 text-[#276BF2] flex items-center justify-center shrink-0">
+              <Bell className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]" />
+            </span>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
+                <p className="text-[calc(14*var(--u))] font-bold text-[#0F172A] truncate">
+                  {item.title}
+                </p>
+                <span className="text-[calc(11*var(--u))] text-[#94A3B8] shrink-0">
+                  {item.time}
+                </span>
+              </div>
+              <p className="text-[calc(12.5*var(--u))] text-[#64748B] mt-[calc(3*var(--u))]">
+                {item.desc}
+              </p>
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (subpage.id === 'wallets-all' || subpage.id === 'wallet-detail') {
+    const wallets = [
+      { id: 'wallet-bca', name: 'BCA', balance: 'Rp5.000.000', Icon: Landmark },
+      { id: 'wallet-gopay', name: 'GoPay', balance: 'Rp3.250.000', Icon: Smartphone },
+      {
+        id: 'wallet-cash',
+        name: language === 'id' ? 'Dompet Tunai' : 'Cash Wallet',
+        balance: 'Rp4.330.000',
+        Icon: Wallet
+      }
+    ];
+
+    return (
+      <div className="space-y-[calc(12*var(--u))]">
+        {wallets.map((w) => {
+          const IconComp = w.Icon;
+          const highlighted =
+            subpage.id === 'wallet-detail' && subpage.walletId === w.id;
+          return (
+            <div
+              key={w.id}
+              className={`bg-white rounded-[calc(18*var(--u))] p-[calc(16*var(--u))] border flex items-center justify-between ${
+                highlighted ? 'border-[#276BF2]' : 'border-[#E2E8F0]'
+              }`}
+            >
+              <div className="flex items-center gap-[calc(12*var(--u))]">
+                <span className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-[calc(12*var(--u))] bg-[#276BF2]/10 text-[#276BF2] flex items-center justify-center">
+                  <IconComp className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]" />
+                </span>
+                <div>
+                  <p className="text-[calc(14.5*var(--u))] font-bold text-[#0F172A]">
+                    {w.name}
+                  </p>
+                  <p className="text-[calc(12*var(--u))] text-[#64748B]">
+                    {language === 'id' ? 'Aktif' : 'Active'}
+                  </p>
+                </div>
+              </div>
+              <p className="text-[calc(15*var(--u))] font-bold text-[#0F172A]">
+                {w.balance}
+              </p>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  return (
+    <section className="bg-white rounded-[calc(20*var(--u))] p-[calc(20*var(--u))] border border-[#E2E8F0] space-y-[calc(14*var(--u))]">
+      <div className="flex items-center gap-[calc(10*var(--u))] text-[#059669]">
+        <CheckCircle2 className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]" />
+        <span className="text-[calc(14.5*var(--u))] font-bold text-[#0F172A]">
+          {language === 'id' ? 'Transaksi Terverifikasi' : 'Verified Transaction'}
+        </span>
+      </div>
+      <div className="p-[calc(14*var(--u))] rounded-[calc(14*var(--u))] bg-[#F2F2F2] flex items-center justify-between text-[calc(13*var(--u))]">
+        <span className="text-[#64748B] flex items-center gap-[calc(6*var(--u))]">
+          <ReceiptText className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" />
+          <span>ID</span>
+        </span>
+        <span className="font-bold text-[#0F172A]">{subpage.transactionId}</span>
+      </div>
+      <button
+        type="button"
+        onClick={onBack}
+        className="w-full h-[calc(44*var(--u))] rounded-[calc(12*var(--u))] bg-[#276BF2] text-white text-[calc(13.5*var(--u))] font-semibold transition-transform active:scale-[0.98]"
+      >
+        {language === 'id' ? 'Kembali' : 'Back'}
+      </button>
+    </section>
+  );
+};
