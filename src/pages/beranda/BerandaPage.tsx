@@ -1,18 +1,24 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
+  ArrowLeftRight,
   ArrowUp,
   Bell,
   ChevronRight,
   Eye,
   EyeOff,
+  Fuel,
+  HeartPulse,
+  Home,
   Landmark,
+  Receipt,
+  ShoppingCart,
   SlidersHorizontal,
   Smartphone,
+  Sparkles,
   Target,
   TrendingUp,
   Utensils,
-  ShoppingCart,
   Wallet
 } from 'lucide-react';
 import { useAppLanguage } from '../../lib/language';
@@ -28,30 +34,17 @@ import CustomizeQuickActionsSheet, {
   QuickActionId
 } from '../../components/CustomizeQuickActionsSheet';
 import { MainTabKey } from '../../components/MkBottomNavBar';
-
-export interface WalletItem {
-  id: string;
-  name: Record<'id' | 'en', string>;
-  balance: number;
-  accentBg: string;
-  accentText: string;
-  Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
-}
-
-export interface BerandaTransactionItem {
-  id: string;
-  type: 'income' | 'expense';
-  categoryKey: string;
-  title: Record<'id' | 'en', string>;
-  amount: number;
-  timeLabel: Record<'id' | 'en', string>;
-  iconBg: string;
-  iconText: string;
-  Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
-}
+import {
+  MonthlyBudgetPlan,
+  MyKasTransaction,
+  MyKasWallet
+} from '../../types/finance';
 
 export interface BerandaPageProps {
   userName?: string;
+  wallets: MyKasWallet[];
+  transactions: MyKasTransaction[];
+  monthlyBudget: MonthlyBudgetPlan | null;
   unreadNotifications?: number;
   onNavigateTab?: (tab: MainTabKey) => void;
   onOpenNotifications?: () => void;
@@ -66,69 +59,6 @@ export interface BerandaPageProps {
   ) => void;
 }
 
-const WALLETS_DATA: ReadonlyArray<WalletItem> = [
-  {
-    id: 'wallet-bca',
-    name: { id: 'BCA', en: 'BCA' },
-    balance: 5000000,
-    accentBg: 'bg-[#276BF2]/10',
-    accentText: 'text-[#276BF2]',
-    Icon: Landmark
-  },
-  {
-    id: 'wallet-gopay',
-    name: { id: 'GoPay', en: 'GoPay' },
-    balance: 3250000,
-    accentBg: 'bg-[#5288F2]/15',
-    accentText: 'text-[#276BF2]',
-    Icon: Smartphone
-  },
-  {
-    id: 'wallet-cash',
-    name: { id: 'Dompet Tunai', en: 'Cash Wallet' },
-    balance: 4330000,
-    accentBg: 'bg-[#F29F05]/15',
-    accentText: 'text-[#F29F05]',
-    Icon: Wallet
-  }
-] as const;
-
-const RECENT_TRANSACTIONS_DATA: ReadonlyArray<BerandaTransactionItem> = [
-  {
-    id: 'tx-101',
-    type: 'expense',
-    categoryKey: 'food_drink',
-    title: { id: 'Makanan & Minuman', en: 'Food & Beverages' },
-    amount: 65000,
-    timeLabel: { id: 'Hari ini, 12:30', en: 'Today, 12:30' },
-    iconBg: 'bg-[#059669]/12',
-    iconText: 'text-[#059669]',
-    Icon: Utensils
-  },
-  {
-    id: 'tx-102',
-    type: 'expense',
-    categoryKey: 'shopping',
-    title: { id: 'Belanja', en: 'Shopping' },
-    amount: 250000,
-    timeLabel: { id: 'Hari ini, 10:15', en: 'Today, 10:15' },
-    iconBg: 'bg-[#E11D48]/12',
-    iconText: 'text-[#E11D48]',
-    Icon: ShoppingCart
-  },
-  {
-    id: 'tx-103',
-    type: 'income',
-    categoryKey: 'salary',
-    title: { id: 'Gaji', en: 'Salary' },
-    amount: 5000000,
-    timeLabel: { id: 'Kemarin, 08:00', en: 'Yesterday, 08:00' },
-    iconBg: 'bg-[#059669]/12',
-    iconText: 'text-[#059669]',
-    Icon: ArrowDown
-  }
-] as const;
-
 function formatIDRCompact(amount: number): string {
   return (
     'Rp' +
@@ -136,9 +66,122 @@ function formatIDRCompact(amount: number): string {
   );
 }
 
+function getWalletVisual(kind: MyKasWallet['kind']) {
+  switch (kind) {
+    case 'bank':
+      return {
+        accentBg: 'bg-[#276BF2]/10',
+        accentText: 'text-[#276BF2]',
+        Icon: Landmark
+      };
+    case 'ewallet':
+      return {
+        accentBg: 'bg-[#5288F2]/15',
+        accentText: 'text-[#276BF2]',
+        Icon: Smartphone
+      };
+    default:
+      return {
+        accentBg: 'bg-[#F29F05]/15',
+        accentText: 'text-[#F29F05]',
+        Icon: Wallet
+      };
+  }
+}
+
+function getCategoryVisual(categoryKey: string, type: MyKasTransaction['type']) {
+  if (type === 'transfer') {
+    return {
+      iconBg: 'bg-[#276BF2]/12',
+      iconText: 'text-[#276BF2]',
+      Icon: ArrowLeftRight
+    };
+  }
+  switch (categoryKey) {
+    case 'food_drink':
+      return {
+        iconBg: 'bg-[#059669]/12',
+        iconText: 'text-[#059669]',
+        Icon: Utensils
+      };
+    case 'shopping':
+      return {
+        iconBg: 'bg-[#E11D48]/12',
+        iconText: 'text-[#E11D48]',
+        Icon: ShoppingCart
+      };
+    case 'transport':
+      return {
+        iconBg: 'bg-[#276BF2]/12',
+        iconText: 'text-[#276BF2]',
+        Icon: Fuel
+      };
+    case 'bills':
+      return {
+        iconBg: 'bg-[#F29F05]/15',
+        iconText: 'text-[#F29F05]',
+        Icon: Home
+      };
+    case 'health':
+      return {
+        iconBg: 'bg-[#059669]/12',
+        iconText: 'text-[#059669]',
+        Icon: HeartPulse
+      };
+    case 'salary':
+      return {
+        iconBg: 'bg-[#059669]/12',
+        iconText: 'text-[#059669]',
+        Icon: ArrowDown
+      };
+    case 'bonus':
+      return {
+        iconBg: 'bg-[#276BF2]/12',
+        iconText: 'text-[#276BF2]',
+        Icon: Sparkles
+      };
+    default:
+      return {
+        iconBg: 'bg-[#5288F2]/12',
+        iconText: 'text-[#276BF2]',
+        Icon: Receipt
+      };
+  }
+}
+
+function formatTxTimeLabel(tx: MyKasTransaction, lang: 'id' | 'en'): string {
+  const now = new Date();
+  const todayISO = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const yest = new Date(now);
+  yest.setDate(now.getDate() - 1);
+  const yestISO = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, '0')}-${String(yest.getDate()).padStart(2, '0')}`;
+
+  const timePart = (() => {
+    const dt = new Date(tx.createdAt);
+    if (Number.isNaN(dt.getTime())) return '';
+    return dt.toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  })();
+
+  if (tx.dateISO === todayISO) {
+    const base = lang === 'id' ? 'Hari ini' : 'Today';
+    return timePart ? `${base}, ${timePart}` : base;
+  }
+  if (tx.dateISO === yestISO) {
+    const base = lang === 'id' ? 'Kemarin' : 'Yesterday';
+    return timePart ? `${base}, ${timePart}` : base;
+  }
+  return timePart ? `${tx.dateISO}, ${timePart}` : tx.dateISO;
+}
+
 export const BerandaPage: React.FC<BerandaPageProps> = ({
-  userName = 'Budi Santoso',
-  unreadNotifications = 7,
+  userName = 'Pengguna MyKas',
+  wallets,
+  transactions,
+  monthlyBudget,
+  unreadNotifications = 2,
   onNavigateTab,
   onOpenNotifications,
   onOpenWallets,
@@ -202,15 +245,15 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
   const handleWalletScroll = () => {
     const el = walletScrollRef.current;
-    if (!el) return;
+    if (!el || wallets.length <= 1) return;
     const maxScroll = el.scrollWidth - el.clientWidth;
     if (maxScroll <= 0) {
       setActiveWalletDot(0);
       return;
     }
     const ratio = el.scrollLeft / maxScroll;
-    const index = Math.round(ratio * (WALLETS_DATA.length - 1));
-    setActiveWalletDot(Math.min(WALLETS_DATA.length - 1, Math.max(0, index)));
+    const index = Math.round(ratio * (wallets.length - 1));
+    setActiveWalletDot(Math.min(wallets.length - 1, Math.max(0, index)));
   };
 
   const handleQuickActionTap = (actionId: QuickActionId) => {
@@ -242,12 +285,39 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
     }
   };
 
-  const totalBalance = 12580000;
-  const monthlyIncome = 15000000;
-  const monthlyExpense = 10420000;
-  const totalBudget = 12000000;
-  const remainingBudget = 1580000;
-  const budgetPercentage = 87;
+  // Hitung total saldo, pemasukan, pengeluaran, dan budget bulan berjalan secara real-time
+  const currentPeriodKey = useMemo(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  }, []);
+
+  const totalBalance = useMemo(
+    () => wallets.reduce((acc, w) => acc + Number(w.balance || 0), 0),
+    [wallets]
+  );
+
+  const { monthlyIncome, monthlyExpense } = useMemo(() => {
+    let income = 0;
+    let expense = 0;
+    transactions.forEach((tx) => {
+      if (tx.periodKey !== currentPeriodKey) return;
+      if (tx.type === 'income') income += tx.amount;
+      if (tx.type === 'expense') expense += tx.amount;
+    });
+    return { monthlyIncome: income, monthlyExpense: expense };
+  }, [transactions, currentPeriodKey]);
+
+  const totalBudget = monthlyBudget?.totalLimit || 12000000;
+  const remainingBudget = Math.max(0, totalBudget - monthlyExpense);
+  const budgetPercentage =
+    totalBudget > 0
+      ? Math.min(100, Math.round((monthlyExpense / totalBudget) * 100))
+      : 0;
+
+  const recentTransactions = useMemo(
+    () => transactions.slice(0, 4),
+    [transactions]
+  );
 
   return (
     <div className="pb-[calc(12*var(--u))]">
@@ -336,10 +406,12 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               <div className="text-right shrink-0">
                 <span className="inline-flex items-center gap-[calc(3*var(--u))] px-[calc(8*var(--u))] py-[calc(3*var(--u))] rounded-full bg-[#059669]/10 text-[#059669] text-[calc(12*var(--u))] font-bold">
                   <TrendingUp className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]" />
-                  <span>+4,8%</span>
+                  <span>
+                    {monthlyIncome >= monthlyExpense ? 'Surplus' : 'Defisit'}
+                  </span>
                 </span>
                 <p className="text-[calc(10.5*var(--u))] text-[#64748B] mt-[calc(3*var(--u))]">
-                  {language === 'id' ? 'dibanding bulan lalu' : 'vs last month'}
+                  {language === 'id' ? 'arus kas bulan ini' : 'this month flow'}
                 </p>
               </div>
             </div>
@@ -408,8 +480,10 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             onScroll={handleWalletScroll}
             className="flex gap-[calc(10*var(--u))] overflow-x-auto no-scrollbar snap-x snap-mandatory pb-[calc(4*var(--u))]"
           >
-            {WALLETS_DATA.map((wallet) => {
-              const IconComp = wallet.Icon;
+            {wallets.map((wallet) => {
+              const { accentBg, accentText, Icon: IconComp } = getWalletVisual(
+                wallet.kind
+              );
               return (
                 <button
                   key={wallet.id}
@@ -422,7 +496,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 >
                   <div className="flex items-center gap-[calc(6*var(--u))]">
                     <span
-                      className={`w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] ${wallet.accentBg} ${wallet.accentText} flex items-center justify-center shrink-0`}
+                      className={`w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] ${accentBg} ${accentText} flex items-center justify-center shrink-0`}
                     >
                       <IconComp
                         className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]"
@@ -430,7 +504,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                       />
                     </span>
                     <span className="text-[calc(12*var(--u))] font-semibold text-[#0F172A] truncate">
-                      {wallet.name[language]}
+                      {wallet.name}
                     </span>
                   </div>
 
@@ -442,18 +516,20 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             })}
           </div>
 
-          <div className="flex items-center justify-center gap-[calc(5*var(--u))] mt-[calc(8*var(--u))]">
-            {WALLETS_DATA.map((w, idx) => (
-              <span
-                key={w.id}
-                className={`h-[calc(6*var(--u))] rounded-full transition-all duration-300 ${
-                  activeWalletDot === idx
-                    ? 'w-[calc(14*var(--u))] bg-[#276BF2]'
-                    : 'w-[calc(6*var(--u))] bg-[#CBD5E1]'
-                }`}
-              />
-            ))}
-          </div>
+          {wallets.length > 1 && (
+            <div className="flex items-center justify-center gap-[calc(5*var(--u))] mt-[calc(8*var(--u))]">
+              {wallets.map((w, idx) => (
+                <span
+                  key={w.id}
+                  className={`h-[calc(6*var(--u))] rounded-full transition-all duration-300 ${
+                    activeWalletDot === idx
+                      ? 'w-[calc(14*var(--u))] bg-[#276BF2]'
+                      : 'w-[calc(6*var(--u))] bg-[#CBD5E1]'
+                  }`}
+                />
+              ))}
+            </div>
+          )}
         </section>
 
         {/* 3. Banner Anggaran Bulan Ini */}
@@ -485,7 +561,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 <div className="flex-1 h-[calc(12*var(--u))] rounded-full bg-white/25 overflow-hidden p-[calc(1.5*var(--u))]">
                   <div
                     style={{ width: `${budgetPercentage}%` }}
-                    className="h-full rounded-full bg-[#F2BC57]"
+                    className="h-full rounded-full bg-[#F2BC57] transition-all duration-500"
                   />
                 </div>
                 <span className="px-[calc(8*var(--u))] py-[calc(2*var(--u))] rounded-full bg-white text-[#0F172A] text-[calc(11.5*var(--u))] font-bold shrink-0">
@@ -594,53 +670,78 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </button>
           </div>
 
-          <div className="bg-white rounded-[calc(20*var(--u))] px-[calc(14*var(--u))] py-[calc(4*var(--u))] border border-[#E2E8F0] divide-y divide-[#F1F5F9]">
-            {RECENT_TRANSACTIONS_DATA.map((tx) => {
-              const IconComp = tx.Icon;
-              const isIncome = tx.type === 'income';
-              return (
-                <button
-                  key={tx.id}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(10);
-                    onSelectTransaction?.(tx.id);
-                  }}
-                  className="w-full py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-transform duration-150 active:scale-[0.99]"
-                >
-                  <div className="flex items-center gap-[calc(12*var(--u))] min-w-0">
-                    <span
-                      className={`w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-[calc(12*var(--u))] ${tx.iconBg} ${tx.iconText} flex items-center justify-center shrink-0`}
-                    >
-                      <IconComp
-                        className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
-                        strokeWidth={2.2}
-                      />
-                    </span>
+          {recentTransactions.length === 0 ? (
+            <div className="bg-white rounded-[calc(20*var(--u))] p-[calc(24*var(--u))] border border-[#E2E8F0] text-center space-y-[calc(8*var(--u))]">
+              <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
+                {t.beranda.emptyTransactions}
+              </p>
+              <button
+                type="button"
+                onClick={() => onNavigateTab?.('catat')}
+                className="px-[calc(14*var(--u))] py-[calc(8*var(--u))] rounded-full bg-[#276BF2] text-white text-[calc(12*var(--u))] font-semibold"
+              >
+                {language === 'id' ? '+ Catat Sekarang' : '+ Record Now'}
+              </button>
+            </div>
+          ) : (
+            <div className="bg-white rounded-[calc(20*var(--u))] px-[calc(14*var(--u))] py-[calc(4*var(--u))] border border-[#E2E8F0] divide-y divide-[#F1F5F9]">
+              {recentTransactions.map((tx) => {
+                const { iconBg, iconText, Icon: IconComp } = getCategoryVisual(
+                  tx.categoryKey,
+                  tx.type
+                );
+                const isIncome = tx.type === 'income';
+                const isTransfer = tx.type === 'transfer';
 
-                    <div className="min-w-0">
-                      <p className="text-[calc(14*var(--u))] font-bold text-[#0F172A] truncate">
-                        {tx.title[language]}
-                      </p>
-                      <p className="text-[calc(11.5*var(--u))] text-[#64748B] mt-[calc(2*var(--u))]">
-                        {tx.timeLabel[language]}
-                      </p>
-                    </div>
-                  </div>
-
-                  <p
-                    className={`text-[calc(14*var(--u))] font-bold shrink-0 ${
-                      isIncome ? 'text-[#059669]' : 'text-[#E11D48]'
-                    }`}
+                return (
+                  <button
+                    key={tx.id}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(10);
+                      onSelectTransaction?.(tx.id);
+                    }}
+                    className="w-full py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-transform duration-150 active:scale-[0.99]"
                   >
-                    {hideBalance
-                      ? '••••••'
-                      : `${isIncome ? '+' : '-'}${formatIDRCompact(tx.amount)}`}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
+                    <div className="flex items-center gap-[calc(12*var(--u))] min-w-0">
+                      <span
+                        className={`w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-[calc(12*var(--u))] ${iconBg} ${iconText} flex items-center justify-center shrink-0`}
+                      >
+                        <IconComp
+                          className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
+                          strokeWidth={2.2}
+                        />
+                      </span>
+
+                      <div className="min-w-0">
+                        <p className="text-[calc(14*var(--u))] font-bold text-[#0F172A] truncate">
+                          {tx.categoryLabel[language]}
+                        </p>
+                        <p className="text-[calc(11.5*var(--u))] text-[#64748B] truncate mt-[calc(2*var(--u))]">
+                          {formatTxTimeLabel(tx, language)}
+                          {tx.note ? ` • ${tx.note}` : ''}
+                        </p>
+                      </div>
+                    </div>
+
+                    <p
+                      className={`text-[calc(14*var(--u))] font-bold shrink-0 ${
+                        isIncome
+                          ? 'text-[#059669]'
+                          : isTransfer
+                            ? 'text-[#276BF2]'
+                            : 'text-[#E11D48]'
+                      }`}
+                    >
+                      {hideBalance
+                        ? '••••••'
+                        : `${isIncome ? '+' : isTransfer ? '' : '-'}${formatIDRCompact(tx.amount)}`}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </section>
       </div>
 
