@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { User } from 'firebase/auth';
 import {
   ArrowLeft,
   Bell,
@@ -16,11 +17,32 @@ import AnalisisPage from './pages/analisis/AnalisisPage';
 import RiwayatPage from './pages/riwayat/RiwayatPage';
 import ProfilPage, { UserProfileData } from './pages/profil/ProfilPage';
 import LockScreen from './pages/auth/LockScreen';
+import LoginPage from './pages/auth/LoginPage';
 import { LANGUAGE_OPTIONS, useAppLanguage } from './lib/language';
 import {
   readContextPreference,
-  triggerHaptic
+  triggerHaptic,
+  writeContextPreference
 } from './lib/context';
+import {
+  createAtomicTransaction,
+  deleteAtomicTransaction,
+  isFirebaseConfigured,
+  logoutMyKas,
+  saveMonthlyBudget,
+  subscribeAuthUser,
+  subscribeMonthlyBudget,
+  subscribeUserProfile,
+  subscribeUserTransactions,
+  subscribeUserWallets,
+  updateUserProfileData
+} from './lib/firebase';
+import {
+  MonthlyBudgetPlan,
+  MyKasTransaction,
+  MyKasWallet,
+  NewTransactionInput
+} from './types/finance';
 
 export type SubpageRoute =
   | { id: 'transaction-detail'; transactionId: string }
@@ -34,24 +56,82 @@ interface OverlayHandler {
   close: () => void;
 }
 
+const LOCAL_FALLBACK_WALLETS: MyKasWallet[] = [
+  {
+    id: 'wallet-bca',
+    name: 'BCA',
+    kind: 'bank',
+    balance: 5000000,
+    iconKey: 'bank',
+    order: 1,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z'
+  },
+  {
+    id: 'wallet-gopay',
+    name: 'GoPay',
+    kind: 'ewallet',
+    balance: 3250000,
+    iconKey: 'ewallet',
+    order: 2,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z'
+  },
+  {
+    id: 'wallet-cash',
+    name: 'Dompet Tunai',
+    kind: 'cash',
+    balance: 4330000,
+    iconKey: 'cash',
+    order: 3,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z'
+  }
+];
+
+const LOCAL_DEFAULT_PROFILE: UserProfileData = {
+  fullName: 'Budi Santoso',
+  username: 'budisantoso',
+  email: 'budi.santoso@mykas.id',
+  memberId: 'MK-2026-0841',
+  avatarDataUrl: null
+};
+
 export default function App() {
   const { language, setLanguage, t } = useAppLanguage();
 
-  // State tab utama & stack navigasi untuk sinkronisasi 100% tombol back / swipe-back / hardware back
+  // State Firebase Auth
+  const [authReady, setAuthReady] = useState<boolean>(!isFirebaseConfigured);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [offlineDemoMode, setOfflineDemoMode] = useState<boolean>(() =>
+    readContextPreference<boolean>('offline_demo_mode', false)
+  );
+
+  // State Data Cloud & Lokal
+  const [wallets, setWallets] = useState<MyKasWallet[]>(() =>
+    readContextPreference<MyKasWallet[]>(
+      'local_wallets_v1',
+      LOCAL_FALLBACK_WALLETS
+    )
+  );
+  const [transactions, setTransactions] = useState<MyKasTransaction[]>(() =>
+    readContextPreference<MyKasTransaction[]>('local_transactions_v1', [])
+  );
+  const [monthlyBudget, setMonthlyBudget] =
+    useState<MonthlyBudgetPlan | null>(null);
+  const [profileData, setProfileData] = useState<UserProfileData>(() =>
+    readContextPreference<UserProfileData>(
+      'user_profile_data',
+      LOCAL_DEFAULT_PROFILE
+    )
+  );
+
+  // State Navigasi Utama
   const [activeTab, setActiveTab] = useState<MainTabKey>('beranda');
   const [tabHistory, setTabHistory] = useState<MainTabKey[]>(['beranda']);
   const [subpage, setSubpage] = useState<SubpageRoute>(null);
   const [catatInitialType, setCatatInitialType] =
     useState<TransactionTypeKey>('expense');
-
-  // Data profil pengguna tersinkronisasi untuk sapaan Beranda
-  const [userName, setUserName] = useState<string>(() => {
-    const saved = readContextPreference<UserProfileData | null>(
-      'user_profile_data',
-      null
-    );
-    return saved?.fullName || 'Budi Santoso';
-  });
 
   // State Lock Screen
   const [isLocked, setIsLocked] = useState<boolean>(() =>
@@ -60,6 +140,225 @@ export default function App() {
 
   // Bottom Sheet Pemilih Bahasa di Top Header
   const [languageSheetOpen, setLanguageSheetOpen] = useState(false);
+
+  const currentPeriodKey = useMemo(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  }, []);
+
+  // 1. Langganan Status Autentikasi Firebase
+  useEffect(() => {
+    if (!isFirebaseConfigured) {
+      setAuthReady(true);
+      return;
+    }
+
+    const unsubscribe = subscribeAuthUser((user) => {
+      setFirebaseUser(user);
+      setAuthReady(true);
+      if (user) {
+        setOfflineDemoMode(false);
+        writeContextPreference('offline_demo_mode', false);
+      }
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  // 2. Langganan Data Firestore Real-Time saat User Login
+  useEffect(() => {
+    if (!firebaseUser) return;
+
+    const uid = firebaseUser.uid;
+    const unsubProfile = subscribeUserProfile(uid, (cloudProfile) => {
+      if (cloudProfile) {
+        setProfileData({
+          fullName:
+            cloudProfile.fullName ||
+            firebaseUser.displayName ||
+            'Pengguna MyKas',
+          username: cloudProfile.username || 'penggunamykas',
+          email: cloudProfile.email || firebaseUser.email || '',
+          memberId: cloudProfile.memberId || 'MK-2026',
+          avatarDataUrl: cloudProfile.avatarUrl ?? null
+        });
+      } else {
+        setProfileData({
+          fullName: firebaseUser.displayName || 'Pengguna MyKas',
+          username: (firebaseUser.email || 'user').split('@')[0],
+          email: firebaseUser.email || '',
+          memberId: `MK-${uid.slice(0, 6).toUpperCase()}`,
+          avatarDataUrl: firebaseUser.photoURL || null
+        });
+      }
+    });
+
+    const unsubWallets = subscribeUserWallets(uid, (cloudWallets) => {
+      if (cloudWallets.length > 0) {
+        setWallets(cloudWallets);
+      }
+    });
+
+    const unsubTx = subscribeUserTransactions(uid, (cloudTx) => {
+      setTransactions(cloudTx);
+    });
+
+    const unsubBudget = subscribeMonthlyBudget(
+      uid,
+      currentPeriodKey,
+      (plan) => {
+        setMonthlyBudget(plan);
+      }
+    );
+
+    return () => {
+      unsubProfile();
+      unsubWallets();
+      unsubTx();
+      unsubBudget();
+    };
+  }, [firebaseUser, currentPeriodKey]);
+
+  // Handler Simpan Transaksi (Cloud Firestore atau Mode Lokal)
+  const handleCreateTransaction = useCallback(
+    async (input: NewTransactionInput) => {
+      if (firebaseUser) {
+        await createAtomicTransaction(firebaseUser.uid, input);
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      const newTx: MyKasTransaction = {
+        id: `tx-local-${Date.now()}`,
+        type: input.type,
+        amount: input.amount,
+        categoryKey: input.categoryKey,
+        categoryLabel: input.categoryLabel,
+        walletId: input.walletId,
+        walletName: input.walletName,
+        toWalletId: input.toWalletId,
+        toWalletName: input.toWalletName,
+        dateISO: input.dateISO,
+        periodKey: input.dateISO.slice(0, 7),
+        note: (input.note || '').trim(),
+        createdAt: nowIso,
+        updatedAt: nowIso
+      };
+
+      setTransactions((prev) => {
+        const next = [newTx, ...prev];
+        writeContextPreference('local_transactions_v1', next);
+        return next;
+      });
+
+      setWallets((prev) => {
+        const next = prev.map((w) => {
+          if (w.id === input.walletId) {
+            const delta =
+              input.type === 'income' ? input.amount : -input.amount;
+            return {
+              ...w,
+              balance: Math.max(0, w.balance + delta),
+              updatedAt: nowIso
+            };
+          }
+          if (input.type === 'transfer' && w.id === input.toWalletId) {
+            return {
+              ...w,
+              balance: w.balance + input.amount,
+              updatedAt: nowIso
+            };
+          }
+          return w;
+        });
+        writeContextPreference('local_wallets_v1', next);
+        return next;
+      });
+    },
+    [firebaseUser]
+  );
+
+  // Handler Hapus Transaksi (Cloud Firestore atau Mode Lokal)
+  const handleDeleteTransaction = useCallback(
+    async (txId: string) => {
+      if (firebaseUser) {
+        await deleteAtomicTransaction(firebaseUser.uid, txId);
+        return;
+      }
+
+      const target = transactions.find((tItem) => tItem.id === txId);
+      if (!target) return;
+
+      setTransactions((prev) => {
+        const next = prev.filter((item) => item.id !== txId);
+        writeContextPreference('local_transactions_v1', next);
+        return next;
+      });
+
+      setWallets((prev) => {
+        const next = prev.map((w) => {
+          if (w.id === target.walletId) {
+            const restoreDelta =
+              target.type === 'income' ? -target.amount : target.amount;
+            return { ...w, balance: Math.max(0, w.balance + restoreDelta) };
+          }
+          if (target.type === 'transfer' && w.id === target.toWalletId) {
+            return { ...w, balance: Math.max(0, w.balance - target.amount) };
+          }
+          return w;
+        });
+        writeContextPreference('local_wallets_v1', next);
+        return next;
+      });
+    },
+    [firebaseUser, transactions]
+  );
+
+  // Handler Simpan Batas Anggaran Bulanan
+  const handleSaveBudgetLimit = useCallback(
+    async (periodKey: string, totalLimit: number) => {
+      const plan: MonthlyBudgetPlan = {
+        periodKey,
+        totalLimit,
+        categories: monthlyBudget?.categories || [],
+        updatedAt: new Date().toISOString()
+      };
+
+      if (firebaseUser) {
+        await saveMonthlyBudget(firebaseUser.uid, plan);
+      } else {
+        setMonthlyBudget(plan);
+      }
+    },
+    [firebaseUser, monthlyBudget?.categories]
+  );
+
+  // Handler Simpan Profil Pengguna
+  const handleSaveProfile = useCallback(
+    async (updates: {
+      fullName: string;
+      username: string;
+      avatarUrl?: string | null;
+    }) => {
+      if (firebaseUser) {
+        await updateUserProfileData(firebaseUser.uid, updates);
+      }
+      setProfileData((prev) => {
+        const next: UserProfileData = {
+          ...prev,
+          fullName: updates.fullName,
+          username: updates.username,
+          avatarDataUrl:
+            updates.avatarUrl !== undefined
+              ? updates.avatarUrl
+              : prev.avatarDataUrl
+        };
+        writeContextPreference('user_profile_data', next);
+        return next;
+      });
+    },
+    [firebaseUser]
+  );
 
   // Registri overlay aktif untuk urutan prioritas Back Navigation
   const overlayStackRef = useRef<OverlayHandler[]>([]);
@@ -105,9 +404,7 @@ export default function App() {
     }
   }, [languageSheetOpen, registerOverlay, unregisterOverlay]);
 
-  // Sinkronisasi Navigasi Kembali 100% (Top Back, Edge Swipe-Back, & Hardware/Browser Back)
   const handleUnifiedBack = useCallback((): boolean => {
-    // Prioritas 1: Tutup overlay / Bottom Sheet paling atas terlebih dahulu
     if (overlayStackRef.current.length > 0) {
       const topOverlay =
         overlayStackRef.current[overlayStackRef.current.length - 1];
@@ -116,14 +413,12 @@ export default function App() {
       return true;
     }
 
-    // Prioritas 2: Mundur dari subpage ke halaman induknya
     if (subpage !== null) {
       triggerHaptic(10);
       setSubpage(null);
       return true;
     }
 
-    // Prioritas 3: Mundur satu tingkat riwayat tab tanpa langsung keluar
     if (tabHistory.length > 1) {
       triggerHaptic(10);
       const nextHistory = tabHistory.slice(0, -1);
@@ -173,7 +468,6 @@ export default function App() {
     [pushGuardHistory]
   );
 
-  // Edge Swipe-Back dari tepi kiri layar (<= 28px)
   const edgeSwipeStartX = useRef<number | null>(null);
   const edgeSwipeStartY = useRef<number | null>(null);
 
@@ -204,6 +498,34 @@ export default function App() {
       handleUnifiedBack();
     }
   };
+
+  if (!authReady) {
+    return (
+      <div className="min-h-dvh w-full bg-[#F2F2F2] flex items-center justify-center">
+        <div className="flex flex-col items-center gap-[calc(12*var(--u))]">
+          <img
+            src="/images/mykas/logo/logo_mykas.png"
+            alt="MyKas"
+            className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(12*var(--u))] object-contain"
+          />
+          <p className="text-[calc(13*var(--u))] font-semibold text-[#64748B]">
+            {t.common.loading}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (isFirebaseConfigured && !firebaseUser && !offlineDemoMode) {
+    return (
+      <LoginPage
+        onContinueOfflineDemo={() => {
+          setOfflineDemoMode(true);
+          writeContextPreference('offline_demo_mode', true);
+        }}
+      />
+    );
+  }
 
   if (isLocked) {
     return <LockScreen onUnlock={() => setIsLocked(false)} />;
@@ -258,7 +580,6 @@ export default function App() {
           isBerandaRoot ? '' : 'px-[calc(16*var(--u))]'
         }`}
       >
-        {/* Top App Bar untuk tab selain Beranda dan seluruh Subpage */}
         {!isBerandaRoot && (
           <header className="flex items-center justify-between gap-[calc(12*var(--u))] pb-[calc(16*var(--u))]">
             <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
@@ -313,7 +634,6 @@ export default function App() {
           </header>
         )}
 
-        {/* Main Content View */}
         <main
           key={`${activeTab}-${subpage?.id || 'root'}`}
           className="animate-mk-enter flex-1"
@@ -321,12 +641,17 @@ export default function App() {
           {isSubpageOpen ? (
             <SubpageView
               subpage={subpage}
+              wallets={wallets}
+              transactions={transactions}
               language={language}
               onBack={handleUnifiedBack}
             />
           ) : activeTab === 'beranda' ? (
             <BerandaPage
-              userName={userName}
+              userName={profileData.fullName}
+              wallets={wallets}
+              transactions={transactions}
+              monthlyBudget={monthlyBudget}
               onNavigateTab={(tab) => {
                 if (tab === 'catat') setCatatInitialType('expense');
                 handleSelectTab(tab);
@@ -367,13 +692,22 @@ export default function App() {
           ) : activeTab === 'catat' ? (
             <CatatPage
               initialType={catatInitialType}
+              wallets={wallets}
+              onSubmitTransaction={handleCreateTransaction}
               onDoneNavigate={() => handleSelectTab('beranda')}
               onOverlayOpenChange={handleOverlayOpenChange}
             />
           ) : activeTab === 'analisis' ? (
-            <AnalisisPage onOverlayOpenChange={handleOverlayOpenChange} />
+            <AnalisisPage
+              transactions={transactions}
+              monthlyBudget={monthlyBudget}
+              onSaveBudgetLimit={handleSaveBudgetLimit}
+              onOverlayOpenChange={handleOverlayOpenChange}
+            />
           ) : activeTab === 'riwayat' ? (
             <RiwayatPage
+              transactions={transactions}
+              onDeleteTransaction={handleDeleteTransaction}
               onSelectTransaction={(transactionId) =>
                 openSubpage({ id: 'transaction-detail', transactionId })
               }
@@ -381,15 +715,25 @@ export default function App() {
             />
           ) : (
             <ProfilPage
+              profileData={profileData}
+              isCloudAuthenticated={Boolean(firebaseUser)}
+              onSaveProfile={handleSaveProfile}
               onLockNow={() => setIsLocked(true)}
-              onProfileUpdated={(updated) => setUserName(updated.fullName)}
+              onLogout={async () => {
+                await logoutMyKas();
+                setOfflineDemoMode(false);
+                writeContextPreference('offline_demo_mode', false);
+              }}
+              onRequestLogin={() => {
+                setOfflineDemoMode(false);
+                writeContextPreference('offline_demo_mode', false);
+              }}
               onOverlayOpenChange={handleOverlayOpenChange}
             />
           )}
         </main>
       </div>
 
-      {/* Bottom Navigation Bar (Otomatis sembunyi saat subpage terbuka) */}
       <MkBottomNavBar
         activeTab={activeTab}
         onSelectTab={(tab) => {
@@ -399,7 +743,6 @@ export default function App() {
         hidden={isSubpageOpen}
       />
 
-      {/* Bottom Sheet Pemilih Bahasa di Header */}
       <BottomSheet
         open={languageSheetOpen}
         onClose={() => setLanguageSheetOpen(false)}
@@ -460,43 +803,38 @@ export default function App() {
   );
 }
 
-/* Subpage Views (Navbar otomatis disembunyikan saat subpage ini terbuka) */
 interface SubpageViewProps {
   subpage: Exclude<SubpageRoute, null>;
+  wallets: MyKasWallet[];
+  transactions: MyKasTransaction[];
   language: 'id' | 'en';
   onBack: () => void;
 }
 
 const SubpageView: React.FC<SubpageViewProps> = ({
   subpage,
+  wallets,
+  transactions,
   language,
   onBack
 }) => {
+  const formatIDR = (val: number) =>
+    'Rp' +
+    new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(val);
+
   if (subpage.id === 'notifications') {
     const notifications = [
       {
         id: 'n1',
         title:
           language === 'id'
-            ? 'Anggaran Bulan Ini Mencapai 87%'
-            : 'Monthly Budget Reached 87%',
+            ? 'Sinkronisasi Real-Time Aktif'
+            : 'Real-Time Sync Active',
         desc:
           language === 'id'
-            ? 'Sisa anggaran Rp1.580.000 untuk bulan Desember 2026.'
-            : 'Remaining budget Rp1,580,000 for December 2026.',
-        time: '10m'
-      },
-      {
-        id: 'n2',
-        title:
-          language === 'id'
-            ? 'Pemasukan Gaji Tercatat'
-            : 'Salary Income Recorded',
-        desc:
-          language === 'id'
-            ? 'Saldo BCA bertambah +Rp5.000.000.'
-            : 'BCA balance increased by +Rp5,000,000.',
-        time: '1d'
+            ? 'Seluruh transaksi dan saldo wallet Anda terhubung langsung ke cloud MyKas.'
+            : 'All your transactions and wallet balances are synced live with MyKas cloud.',
+        time: 'Now'
       }
     ];
 
@@ -530,21 +868,15 @@ const SubpageView: React.FC<SubpageViewProps> = ({
   }
 
   if (subpage.id === 'wallets-all' || subpage.id === 'wallet-detail') {
-    const wallets = [
-      { id: 'wallet-bca', name: 'BCA', balance: 'Rp5.000.000', Icon: Landmark },
-      { id: 'wallet-gopay', name: 'GoPay', balance: 'Rp3.250.000', Icon: Smartphone },
-      {
-        id: 'wallet-cash',
-        name: language === 'id' ? 'Dompet Tunai' : 'Cash Wallet',
-        balance: 'Rp4.330.000',
-        Icon: Wallet
-      }
-    ];
-
     return (
       <div className="space-y-[calc(12*var(--u))]">
         {wallets.map((w) => {
-          const IconComp = w.Icon;
+          const IconComp =
+            w.kind === 'bank'
+              ? Landmark
+              : w.kind === 'ewallet'
+                ? Smartphone
+                : Wallet;
           const highlighted =
             subpage.id === 'wallet-detail' && subpage.walletId === w.id;
           return (
@@ -568,7 +900,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
                 </div>
               </div>
               <p className="text-[calc(15*var(--u))] font-bold text-[#0F172A]">
-                {w.balance}
+                {formatIDR(w.balance)}
               </p>
             </div>
           );
@@ -577,21 +909,70 @@ const SubpageView: React.FC<SubpageViewProps> = ({
     );
   }
 
+  const matchedTx = transactions.find((t) => t.id === subpage.transactionId);
+
   return (
     <section className="bg-white rounded-[calc(20*var(--u))] p-[calc(20*var(--u))] border border-[#E2E8F0] space-y-[calc(14*var(--u))]">
       <div className="flex items-center gap-[calc(10*var(--u))] text-[#059669]">
         <CheckCircle2 className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]" />
         <span className="text-[calc(14.5*var(--u))] font-bold text-[#0F172A]">
-          {language === 'id' ? 'Transaksi Terverifikasi' : 'Verified Transaction'}
+          {matchedTx
+            ? matchedTx.categoryLabel[language]
+            : language === 'id'
+              ? 'Detail Transaksi'
+              : 'Transaction Detail'}
         </span>
       </div>
-      <div className="p-[calc(14*var(--u))] rounded-[calc(14*var(--u))] bg-[#F2F2F2] flex items-center justify-between text-[calc(13*var(--u))]">
-        <span className="text-[#64748B] flex items-center gap-[calc(6*var(--u))]">
-          <ReceiptText className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" />
-          <span>ID</span>
-        </span>
-        <span className="font-bold text-[#0F172A]">{subpage.transactionId}</span>
-      </div>
+
+      {matchedTx ? (
+        <div className="p-[calc(14*var(--u))] rounded-[calc(14*var(--u))] bg-[#F2F2F2] space-y-[calc(8*var(--u))] text-[calc(13*var(--u))]">
+          <div className="flex justify-between">
+            <span className="text-[#64748B]">
+              {language === 'id' ? 'Nominal' : 'Amount'}
+            </span>
+            <span className="font-bold text-[#0F172A]">
+              {formatIDR(matchedTx.amount)}
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-[#64748B]">Wallet</span>
+            <span className="font-semibold text-[#0F172A]">
+              {matchedTx.type === 'transfer' && matchedTx.toWalletName
+                ? `${matchedTx.walletName} → ${matchedTx.toWalletName}`
+                : matchedTx.walletName}
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-[#64748B]">
+              {language === 'id' ? 'Tanggal' : 'Date'}
+            </span>
+            <span className="font-semibold text-[#0F172A]">
+              {matchedTx.dateISO}
+            </span>
+          </div>
+          {matchedTx.note && (
+            <div className="flex justify-between">
+              <span className="text-[#64748B]">
+                {language === 'id' ? 'Catatan' : 'Note'}
+              </span>
+              <span className="font-semibold text-[#0F172A]">
+                {matchedTx.note}
+              </span>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="p-[calc(14*var(--u))] rounded-[calc(14*var(--u))] bg-[#F2F2F2] flex items-center justify-between text-[calc(13*var(--u))]">
+          <span className="text-[#64748B] flex items-center gap-[calc(6*var(--u))]">
+            <ReceiptText className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" />
+            <span>ID</span>
+          </span>
+          <span className="font-bold text-[#0F172A]">
+            {subpage.transactionId}
+          </span>
+        </div>
+      )}
+
       <button
         type="button"
         onClick={onBack}
