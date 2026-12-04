@@ -517,3 +517,4 @@ export async function removeCustomWallet(
   const firestore = requireFirestore();
   await deleteDoc(doc(firestore, 'users', uid, 'wallets', walletId));
 }
+ 
