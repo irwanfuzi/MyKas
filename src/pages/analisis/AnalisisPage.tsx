@@ -5,8 +5,11 @@ import {
   Calendar,
   Check,
   ChevronDown,
+  Edit3,
   Fuel,
+  HeartPulse,
   Home,
+  Receipt,
   ShoppingBag,
   Target,
   TrendingUp,
@@ -19,26 +22,12 @@ import {
   triggerHaptic,
   writeContextPreference
 } from '../../lib/context';
-
-export interface PeriodOption {
-  key: string; // Kunci netral bahasa (misal "2026-12")
-  label: Record<AppLanguage, string>;
-  income: number;
-  expense: number;
-  totalBudget: number;
-  categories: ReadonlyArray<{
-    key: string;
-    label: Record<AppLanguage, string>;
-    spent: number;
-    budget: number;
-    barColor: string;
-    iconBg: string;
-    iconText: string;
-    Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
-  }>;
-}
+import { MonthlyBudgetPlan, MyKasTransaction } from '../../types/finance';
 
 export interface AnalisisPageProps {
+  transactions: MyKasTransaction[];
+  monthlyBudget: MonthlyBudgetPlan | null;
+  onSaveBudgetLimit?: (periodKey: string, totalLimit: number) => Promise<void>;
   onOverlayOpenChange?: (
     overlayId: string,
     isOpen: boolean,
@@ -46,106 +35,23 @@ export interface AnalisisPageProps {
   ) => void;
 }
 
-const PERIOD_REPORTS: ReadonlyArray<PeriodOption> = [
-  {
-    key: '2026-12',
-    label: { id: 'Desember 2026', en: 'December 2026' },
-    income: 15000000,
-    expense: 10420000,
-    totalBudget: 12000000,
-    categories: [
-      {
-        key: 'food_drink',
-        label: { id: 'Makanan & Minuman', en: 'Food & Beverages' },
-        spent: 3650000,
-        budget: 4000000,
-        barColor: 'bg-[#276BF2]',
-        iconBg: 'bg-[#059669]/12',
-        iconText: 'text-[#059669]',
-        Icon: Utensils
-      },
-      {
-        key: 'bills',
-        label: { id: 'Tagihan & Hunian', en: 'Bills & Housing' },
-        spent: 3200000,
-        budget: 3500000,
-        barColor: 'bg-[#5288F2]',
-        iconBg: 'bg-[#F29F05]/15',
-        iconText: 'text-[#F29F05]',
-        Icon: Home
-      },
-      {
-        key: 'shopping',
-        label: { id: 'Belanja Kebutuhan', en: 'Shopping & Needs' },
-        spent: 2320000,
-        budget: 2500000,
-        barColor: 'bg-[#F29F05]',
-        iconBg: 'bg-[#E11D48]/12',
-        iconText: 'text-[#E11D48]',
-        Icon: ShoppingBag
-      },
-      {
-        key: 'transport',
-        label: { id: 'Transportasi & BBM', en: 'Transport & Fuel' },
-        spent: 1250000,
-        budget: 2000000,
-        barColor: 'bg-[#F2BC57]',
-        iconBg: 'bg-[#276BF2]/12',
-        iconText: 'text-[#276BF2]',
-        Icon: Fuel
-      }
-    ]
-  },
-  {
-    key: '2026-11',
-    label: { id: 'November 2026', en: 'November 2026' },
-    income: 14500000,
-    expense: 9680000,
-    totalBudget: 12000000,
-    categories: [
-      {
-        key: 'food_drink',
-        label: { id: 'Makanan & Minuman', en: 'Food & Beverages' },
-        spent: 3400000,
-        budget: 4000000,
-        barColor: 'bg-[#276BF2]',
-        iconBg: 'bg-[#059669]/12',
-        iconText: 'text-[#059669]',
-        Icon: Utensils
-      },
-      {
-        key: 'bills',
-        label: { id: 'Tagihan & Hunian', en: 'Bills & Housing' },
-        spent: 3150000,
-        budget: 3500000,
-        barColor: 'bg-[#5288F2]',
-        iconBg: 'bg-[#F29F05]/15',
-        iconText: 'text-[#F29F05]',
-        Icon: Home
-      },
-      {
-        key: 'shopping',
-        label: { id: 'Belanja Kebutuhan', en: 'Shopping & Needs' },
-        spent: 1980000,
-        budget: 2500000,
-        barColor: 'bg-[#F29F05]',
-        iconBg: 'bg-[#E11D48]/12',
-        iconText: 'text-[#E11D48]',
-        Icon: ShoppingBag
-      },
-      {
-        key: 'transport',
-        label: { id: 'Transportasi & BBM', en: 'Transport & Fuel' },
-        spent: 1150000,
-        budget: 2000000,
-        barColor: 'bg-[#F2BC57]',
-        iconBg: 'bg-[#276BF2]/12',
-        iconText: 'text-[#276BF2]',
-        Icon: Fuel
-      }
-    ]
+function getRecentMonths(lang: AppLanguage): Array<{
+  key: string;
+  label: string;
+}> {
+  const results: Array<{ key: string; label: string }> = [];
+  const base = new Date();
+  for (let i = 0; i < 6; i++) {
+    const dt = new Date(base.getFullYear(), base.getMonth() - i, 1);
+    const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+    const label = dt.toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', {
+      month: 'long',
+      year: 'numeric'
+    });
+    results.push({ key, label });
   }
-] as const;
+  return results;
+}
 
 function formatIDR(val: number): string {
   return (
@@ -154,30 +60,134 @@ function formatIDR(val: number): string {
   );
 }
 
+function getCategoryStyle(categoryKey: string) {
+  switch (categoryKey) {
+    case 'food_drink':
+      return {
+        barColor: 'bg-[#276BF2]',
+        iconBg: 'bg-[#059669]/12',
+        iconText: 'text-[#059669]',
+        Icon: Utensils
+      };
+    case 'bills':
+      return {
+        barColor: 'bg-[#5288F2]',
+        iconBg: 'bg-[#F29F05]/15',
+        iconText: 'text-[#F29F05]',
+        Icon: Home
+      };
+    case 'shopping':
+      return {
+        barColor: 'bg-[#F29F05]',
+        iconBg: 'bg-[#E11D48]/12',
+        iconText: 'text-[#E11D48]',
+        Icon: ShoppingBag
+      };
+    case 'transport':
+      return {
+        barColor: 'bg-[#F2BC57]',
+        iconBg: 'bg-[#276BF2]/12',
+        iconText: 'text-[#276BF2]',
+        Icon: Fuel
+      };
+    case 'health':
+      return {
+        barColor: 'bg-[#059669]',
+        iconBg: 'bg-[#059669]/12',
+        iconText: 'text-[#059669]',
+        Icon: HeartPulse
+      };
+    default:
+      return {
+        barColor: 'bg-[#276BF2]',
+        iconBg: 'bg-[#5288F2]/12',
+        iconText: 'text-[#276BF2]',
+        Icon: Receipt
+      };
+  }
+}
+
 export const AnalisisPage: React.FC<AnalisisPageProps> = ({
+  transactions,
+  monthlyBudget,
+  onSaveBudgetLimit,
   onOverlayOpenChange
 }) => {
   const { language, t } = useAppLanguage();
 
+  const periodOptions = useMemo(() => getRecentMonths(language), [language]);
+  const defaultPeriodKey = periodOptions[0].key;
+
   const [selectedPeriodKey, setSelectedPeriodKey] = useState<string>(() =>
-    readContextPreference<string>('analisis_period_key', '2026-12')
+    readContextPreference<string>('analisis_period_key', defaultPeriodKey)
   );
   const [periodSheetOpen, setPeriodSheetOpen] = useState(false);
 
-  const report = useMemo(() => {
-    return (
-      PERIOD_REPORTS.find((p) => p.key === selectedPeriodKey) || PERIOD_REPORTS[0]
-    );
-  }, [selectedPeriodKey]);
+  // Sheet edit batas anggaran bulanan
+  const [editBudgetSheetOpen, setEditBudgetSheetOpen] = useState(false);
+  const [budgetLimitInput, setBudgetLimitInput] = useState<number>(12000000);
+  const [savingBudget, setSavingBudget] = useState(false);
 
-  const netSavings = Math.max(0, report.income - report.expense);
-  const savingRate =
-    report.income > 0 ? Math.round((netSavings / report.income) * 100) : 0;
+  const activePeriod = useMemo(() => {
+    return (
+      periodOptions.find((p) => p.key === selectedPeriodKey) || periodOptions[0]
+    );
+  }, [periodOptions, selectedPeriodKey]);
+
+  const { income, expense, categoryBreakdown } = useMemo(() => {
+    let totalInc = 0;
+    let totalExp = 0;
+    const catMap = new Map<
+      string,
+      {
+        key: string;
+        label: Record<AppLanguage, string>;
+        spent: number;
+      }
+    >();
+
+    transactions.forEach((tx) => {
+      if (tx.periodKey !== activePeriod.key) return;
+      if (tx.type === 'income') {
+        totalInc += tx.amount;
+      } else if (tx.type === 'expense') {
+        totalExp += tx.amount;
+        const existing = catMap.get(tx.categoryKey);
+        if (existing) {
+          existing.spent += tx.amount;
+        } else {
+          catMap.set(tx.categoryKey, {
+            key: tx.categoryKey,
+            label: tx.categoryLabel,
+            spent: tx.amount
+          });
+        }
+      }
+    });
+
+    const sortedCats = Array.from(catMap.values()).sort(
+      (a, b) => b.spent - a.spent
+    );
+
+    return {
+      income: totalInc,
+      expense: totalExp,
+      categoryBreakdown: sortedCats
+    };
+  }, [transactions, activePeriod.key]);
+
+  const totalBudget =
+    monthlyBudget && monthlyBudget.periodKey === activePeriod.key
+      ? monthlyBudget.totalLimit
+      : 12000000;
+
+  const netSavings = Math.max(0, income - expense);
+  const savingRate = income > 0 ? Math.round((netSavings / income) * 100) : 0;
   const budgetUsagePct =
-    report.totalBudget > 0
-      ? Math.min(100, Math.round((report.expense / report.totalBudget) * 100))
+    totalBudget > 0
+      ? Math.min(100, Math.round((expense / totalBudget) * 100))
       : 0;
-  const remainingBudget = Math.max(0, report.totalBudget - report.expense);
+  const remainingBudget = Math.max(0, totalBudget - expense);
 
   const openPeriodSheet = () => {
     triggerHaptic(10);
@@ -194,26 +204,55 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     );
   };
 
+  const openBudgetSheet = () => {
+    triggerHaptic(10);
+    setBudgetLimitInput(totalBudget);
+    setEditBudgetSheetOpen(true);
+    onOverlayOpenChange?.('analisis-budget-sheet', true, () =>
+      setEditBudgetSheetOpen(false)
+    );
+  };
+
+  const closeBudgetSheet = () => {
+    setEditBudgetSheetOpen(false);
+    onOverlayOpenChange?.('analisis-budget-sheet', false, () =>
+      setEditBudgetSheetOpen(false)
+    );
+  };
+
+  const handleSaveBudget = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (budgetLimitInput <= 0 || savingBudget) return;
+    triggerHaptic([12, 25, 12]);
+    setSavingBudget(true);
+    try {
+      await onSaveBudgetLimit?.(activePeriod.key, budgetLimitInput);
+      closeBudgetSheet();
+    } finally {
+      setSavingBudget(false);
+    }
+  };
+
   return (
     <div className="space-y-[calc(16*var(--u))]">
-      {/* 1. Header Periode (BottomSheet Native) */}
+      {/* 1. Header Periode */}
       <div className="flex items-center justify-between">
         <div>
           <p className="text-[calc(12*var(--u))] text-[#64748B]">
             {t.analisis.period}
           </p>
-          <h2 className="text-[calc(16*var(--u))] font-bold text-[#0F172A]">
-            {report.label[language]}
+          <h2 className="text-[calc(16*var(--u))] font-bold text-[#0F172A] capitalize">
+            {activePeriod.label}
           </h2>
         </div>
 
         <button
           type="button"
           onClick={openPeriodSheet}
-          className="h-[calc(38*var(--u))] px-[calc(12*var(--u))] rounded-full bg-white border border-[#E2E8F0] flex items-center gap-[calc(6*var(--u))] text-[calc(12.5*var(--u))] font-semibold text-[#0F172A] transition-transform active:scale-95"
+          className="h-[calc(38*var(--u))] px-[calc(12*var(--u))] rounded-full bg-white border border-[#E2E8F0] flex items-center gap-[calc(6*var(--u))] text-[calc(12.5*var(--u))] font-semibold text-[#0F172A] capitalize transition-transform active:scale-95"
         >
           <Calendar className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] text-[#276BF2]" />
-          <span>{report.label[language]}</span>
+          <span>{activePeriod.label}</span>
           <ChevronDown className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] text-[#64748B]" />
         </button>
       </div>
@@ -227,12 +266,24 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               {language === 'id' ? 'Status Anggaran' : 'Budget Status'}
             </h3>
           </div>
-          <span className="px-[calc(10*var(--u))] py-[calc(3*var(--u))] rounded-full bg-white text-[#0F172A] text-[calc(12*var(--u))] font-bold">
-            {budgetUsagePct}%
-          </span>
+
+          <div className="flex items-center gap-[calc(6*var(--u))]">
+            {onSaveBudgetLimit && (
+              <button
+                type="button"
+                onClick={openBudgetSheet}
+                aria-label={language === 'id' ? 'Atur Anggaran' : 'Edit Budget'}
+                className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-full bg-white/15 text-white flex items-center justify-center transition-transform active:scale-90"
+              >
+                <Edit3 className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]" />
+              </button>
+            )}
+            <span className="px-[calc(10*var(--u))] py-[calc(3*var(--u))] rounded-full bg-white text-[#0F172A] text-[calc(12*var(--u))] font-bold">
+              {budgetUsagePct}%
+            </span>
+          </div>
         </div>
 
-        {/* Progress Bar */}
         <div className="h-[calc(12*var(--u))] rounded-full bg-white/25 overflow-hidden p-[calc(1.5*var(--u))]">
           <div
             style={{ width: `${budgetUsagePct}%` }}
@@ -246,12 +297,14 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               {language === 'id' ? 'Terpakai' : 'Spent'}
             </p>
             <p className="text-[calc(15*var(--u))] font-bold mt-[calc(3*var(--u))]">
-              {formatIDR(report.expense)}
+              {formatIDR(expense)}
             </p>
           </div>
           <div className="rounded-[calc(14*var(--u))] bg-white/12 p-[calc(12*var(--u))]">
             <p className="text-[calc(11*var(--u))] text-white/80">
-              {language === 'id' ? 'Sisa Anggaran' : 'Remaining Budget'}
+              {language === 'id'
+                ? `Sisa dari ${formatIDR(totalBudget)}`
+                : `Left of ${formatIDR(totalBudget)}`}
             </p>
             <p className="text-[calc(15*var(--u))] font-bold mt-[calc(3*var(--u))]">
               {formatIDR(remainingBudget)}
@@ -281,7 +334,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               <span>{t.common.income}</span>
             </div>
             <p className="text-[calc(15*var(--u))] font-bold text-[#0F172A]">
-              {formatIDR(report.income)}
+              {formatIDR(income)}
             </p>
           </div>
 
@@ -291,57 +344,69 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               <span>{t.common.expense}</span>
             </div>
             <p className="text-[calc(15*var(--u))] font-bold text-[#0F172A]">
-              {formatIDR(report.expense)}
+              {formatIDR(expense)}
             </p>
           </div>
         </div>
       </section>
 
-      {/* 4. Rincian Budget per Kategori */}
+      {/* 4. Rincian Pengeluaran per Kategori */}
       <section className="bg-white rounded-[calc(20*var(--u))] p-[calc(16*var(--u))] border border-[#E2E8F0] space-y-[calc(14*var(--u))]">
         <h3 className="text-[calc(15*var(--u))] font-bold text-[#0F172A]">
           {t.analisis.topCategories}
         </h3>
 
-        <div className="space-y-[calc(14*var(--u))]">
-          {report.categories.map((cat) => {
-            const IconComp = cat.Icon;
-            const pct = Math.min(100, Math.round((cat.spent / cat.budget) * 100));
+        {categoryBreakdown.length === 0 ? (
+          <p className="text-[calc(13*var(--u))] text-[#64748B] text-center py-[calc(18*var(--u))]">
+            {language === 'id'
+              ? 'Belum ada pengeluaran pada periode ini.'
+              : 'No expenses recorded in this period.'}
+          </p>
+        ) : (
+          <div className="space-y-[calc(14*var(--u))]">
+            {categoryBreakdown.map((cat) => {
+              const { barColor, iconBg, iconText, Icon: IconComp } =
+                getCategoryStyle(cat.key);
+              const sharePct =
+                expense > 0
+                  ? Math.min(100, Math.round((cat.spent / expense) * 100))
+                  : 0;
 
-            return (
-              <div key={cat.key} className="space-y-[calc(8*var(--u))]">
-                <div className="flex items-center justify-between gap-[calc(10*var(--u))]">
-                  <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
-                    <span
-                      className={`w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-[calc(10*var(--u))] ${cat.iconBg} ${cat.iconText} flex items-center justify-center shrink-0`}
-                    >
-                      <IconComp className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] truncate">
-                        {cat.label[language]}
-                      </p>
-                      <p className="text-[calc(11.5*var(--u))] text-[#64748B]">
-                        {formatIDR(cat.spent)} / {formatIDR(cat.budget)}
-                      </p>
+              return (
+                <div key={cat.key} className="space-y-[calc(8*var(--u))]">
+                  <div className="flex items-center justify-between gap-[calc(10*var(--u))]">
+                    <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+                      <span
+                        className={`w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-[calc(10*var(--u))] ${iconBg} ${iconText} flex items-center justify-center shrink-0`}
+                      >
+                        <IconComp className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] truncate">
+                          {cat.label[language]}
+                        </p>
+                        <p className="text-[calc(11.5*var(--u))] text-[#64748B]">
+                          {formatIDR(cat.spent)}
+                        </p>
+                      </div>
                     </div>
+
+                    <span className="text-[calc(12.5*var(--u))] font-bold text-[#0F172A] shrink-0">
+                      {sharePct}%
+                    </span>
                   </div>
 
-                  <span className="text-[calc(12.5*var(--u))] font-bold text-[#0F172A] shrink-0">
-                    {pct}%
-                  </span>
+                  <div className="h-[calc(8*var(--u))] rounded-full bg-[#F2F2F2] overflow-hidden">
+                    <div
+                      style={{ width: `${sharePct}%` }}
+                      className={`h-full rounded-full ${barColor}`}
+                    />
+                  </div>
                 </div>
-
-                <div className="h-[calc(8*var(--u))] rounded-full bg-[#F2F2F2] overflow-hidden">
-                  <div
-                    style={{ width: `${pct}%` }}
-                    className={`h-full rounded-full ${cat.barColor}`}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* Bottom Sheet Pemilih Periode */}
@@ -351,8 +416,8 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         title={t.analisis.period}
       >
         <div className="space-y-[calc(8*var(--u))]">
-          {PERIOD_REPORTS.map((item) => {
-            const active = item.key === report.key;
+          {periodOptions.map((item) => {
+            const active = item.key === activePeriod.key;
             return (
               <button
                 key={item.key}
@@ -363,15 +428,13 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   writeContextPreference('analisis_period_key', item.key);
                   closePeriodSheet();
                 }}
-                className={`w-full px-[calc(14*var(--u))] py-[calc(13*var(--u))] rounded-[calc(14*var(--u))] border flex items-center justify-between transition-transform active:scale-[0.99] ${
+                className={`w-full px-[calc(14*var(--u))] py-[calc(13*var(--u))] rounded-[calc(14*var(--u))] border flex items-center justify-between capitalize transition-transform active:scale-[0.99] ${
                   active
                     ? 'border-[#276BF2] bg-[#276BF2]/[0.05] text-[#276BF2] font-semibold'
                     : 'border-[#E2E8F0] bg-white text-[#0F172A]'
                 }`}
               >
-                <span className="text-[calc(14*var(--u))]">
-                  {item.label[language]}
-                </span>
+                <span className="text-[calc(14*var(--u))]">{item.label}</span>
                 {active && (
                   <Check className="w-[calc(18*var(--u))] h-[calc(18*var(--u))] text-[#276BF2]" />
                 )}
@@ -379,6 +442,48 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             );
           })}
         </div>
+      </BottomSheet>
+
+      {/* Bottom Sheet Ubah Target Anggaran Bulanan */}
+      <BottomSheet
+        open={editBudgetSheetOpen}
+        onClose={closeBudgetSheet}
+        title={
+          language === 'id'
+            ? 'Atur Total Anggaran Bulanan'
+            : 'Set Monthly Budget Limit'
+        }
+        subtitle={activePeriod.label}
+      >
+        <form onSubmit={handleSaveBudget} className="space-y-[calc(14*var(--u))]">
+          <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(14*var(--u))] h-[calc(52*var(--u))] rounded-[calc(14*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#276BF2]">
+            <span className="text-[calc(18*var(--u))] font-bold text-[#64748B]">
+              Rp
+            </span>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={
+                budgetLimitInput
+                  ? new Intl.NumberFormat('id-ID').format(budgetLimitInput)
+                  : ''
+              }
+              onChange={(e) => {
+                const digits = e.target.value.replace(/\D/g, '');
+                setBudgetLimitInput(digits ? Number(digits) : 0);
+              }}
+              className="w-full bg-transparent text-[calc(22*var(--u))] font-bold text-[#0F172A]"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={budgetLimitInput <= 0 || savingBudget}
+            className="w-full h-[calc(46*var(--u))] rounded-[calc(14*var(--u))] bg-[#276BF2] text-white text-[calc(14*var(--u))] font-semibold disabled:opacity-50 transition-transform active:scale-[0.98]"
+          >
+            {savingBudget ? t.common.loading : t.common.save}
+          </button>
+        </form>
       </BottomSheet>
     </div>
   );
