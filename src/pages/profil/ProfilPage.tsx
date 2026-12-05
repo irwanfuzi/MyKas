@@ -237,7 +237,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
     draftUsername.trim().replace(/[^a-zA-Z0-9._]/g, '').length >= 3;
 
   return (
-    <div className="space-y-[calc(18*var(--u))] pb-[calc(12*var(--u))]">
+    <div className="space-y-[calc(16*var(--u))] pb-[calc(12*var(--u))]">
       {/* 1. Area Avatar Utama (120 * var(--u)) — Bebas Duplikasi Teks di Bawah Avatar */}
       <section className="flex flex-col items-center pt-[calc(6*var(--u))]">
         <div className="relative">
@@ -253,7 +253,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             aria-label={
               language === 'id' ? 'Atur foto profil' : 'Manage profile photo'
             }
-            className="w-[calc(120*var(--u))] h-[calc(120*var(--u))] rounded-full bg-white border-2 border-[#E2E8F0] overflow-hidden flex items-center justify-center transition-transform duration-200 active:scale-95"
+            className="w-[calc(120*var(--u))] h-[calc(120*var(--u))] rounded-full bg-white border-2 border-[#E5E7EB] overflow-hidden flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
           >
             {profileData.avatarDataUrl ? (
               <img
@@ -262,7 +262,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                 className="w-full h-full object-cover"
               />
             ) : (
-              <div className="w-full h-full bg-[#276BF2]/10 text-[#276BF2] flex items-center justify-center">
+              <div className="w-full h-full bg-[#730217]/10 text-[#730217] flex items-center justify-center">
                 <UserRound
                   className="w-[calc(52*var(--u))] h-[calc(52*var(--u))]"
                   strokeWidth={1.8}
@@ -281,7 +281,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
               )
             }
             aria-label={language === 'id' ? 'Ubah foto' : 'Change photo'}
-            className="absolute bottom-[calc(2*var(--u))] right-[calc(2*var(--u))] w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-[#276BF2] text-white border-2 border-[#F2F2F2] flex items-center justify-center transition-transform duration-200 active:scale-90"
+            className="absolute bottom-[calc(2*var(--u))] right-[calc(2*var(--u))] w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white border-2 border-[#F2F2F2] flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
           >
             <Camera className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]" />
           </button>
@@ -297,17 +297,17 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
       </section>
 
       {/* 2. Kartu Data Pribadi */}
-      <section className="bg-white rounded-[calc(20*var(--u))] p-[calc(16*var(--u))] border border-[#E2E8F0] space-y-[calc(12*var(--u))]">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-[calc(8*var(--u))]">
-            <h2 className="text-[calc(15*var(--u))] font-bold text-[#0F172A]">
+      <section className="bg-white rounded-[calc(10*var(--u))] p-[calc(15*var(--u))] border border-[#E5E7EB] space-y-[calc(11*var(--u))]">
+        <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
+          <div className="flex items-center gap-[calc(8*var(--u))] min-w-0">
+            <h2 className="text-[calc(14.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] truncate">
               {t.profil.personalData}
             </h2>
             <span
-              className={`inline-flex items-center gap-[calc(4*var(--u))] px-[calc(8*var(--u))] py-[calc(2*var(--u))] rounded-full text-[calc(10.5*var(--u))] font-semibold ${
+              className={`inline-flex items-center gap-[calc(4*var(--u))] px-[calc(7.5*var(--u))] py-[calc(2*var(--u))] rounded-[calc(6*var(--u))] text-[calc(10*var(--u))] font-semibold shrink-0 ${
                 isCloudAuthenticated
                   ? 'bg-[#059669]/10 text-[#059669]'
-                  : 'bg-[#F29F05]/15 text-[#B45309]'
+                  : 'bg-[#F28C0F]/15 text-[#B45309]'
               }`}
             >
               <Cloud className="w-[calc(11*var(--u))] h-[calc(11*var(--u))]" />
@@ -334,70 +334,74 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                 () => setEditProfileOpen(false)
               )
             }
-            className="inline-flex items-center gap-[calc(5*var(--u))] px-[calc(10*var(--u))] py-[calc(5*var(--u))] rounded-full bg-[#276BF2]/10 text-[#276BF2] text-[calc(12*var(--u))] font-semibold transition-transform active:scale-95"
+            className="inline-flex items-center gap-[calc(5*var(--u))] px-[calc(9.5*var(--u))] py-[calc(5*var(--u))] rounded-[calc(6*var(--u))] bg-[#730217]/10 text-[#730217] text-[calc(11.5*var(--u))] font-semibold shrink-0 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
           >
-            <Edit3 className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]" />
+            <Edit3 className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]" />
             <span>{t.common.edit}</span>
           </button>
         </div>
 
-        <div className="space-y-[calc(10*var(--u))]">
-          <div className="p-[calc(12*var(--u))] rounded-[calc(14*var(--u))] border border-[#E2E8F0] bg-white">
-            <p className="text-[calc(11*var(--u))] text-[#64748B]">
+        <div className="space-y-[calc(8*var(--u))]">
+          <div className="p-[calc(11.5*var(--u))] rounded-[calc(8*var(--u))] border border-[#E5E7EB] bg-white">
+            <p className="text-[calc(10.5*var(--u))] font-medium text-[#64748B]">
               {language === 'id' ? 'Nama Lengkap' : 'Full Name'}
             </p>
-            <p className="text-[calc(14*var(--u))] font-semibold text-[#0F172A] mt-[calc(2*var(--u))]">
+            <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] mt-[calc(2*var(--u))]">
               {profileData.fullName}
             </p>
           </div>
 
-          <div className="p-[calc(12*var(--u))] rounded-[calc(14*var(--u))] border border-[#E2E8F0] bg-white">
-            <p className="text-[calc(11*var(--u))] text-[#64748B]">Username</p>
-            <p className="text-[calc(14*var(--u))] font-semibold text-[#0F172A] mt-[calc(2*var(--u))]">
+          <div className="p-[calc(11.5*var(--u))] rounded-[calc(8*var(--u))] border border-[#E5E7EB] bg-white">
+            <p className="text-[calc(10.5*var(--u))] font-medium text-[#64748B]">
+              Username
+            </p>
+            <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] mt-[calc(2*var(--u))]">
               @{profileData.username}
             </p>
           </div>
 
-          <div className="p-[calc(12*var(--u))] rounded-[calc(14*var(--u))] bg-[#F2F2F2] flex items-center justify-between gap-[calc(10*var(--u))]">
+          <div className="p-[calc(11.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] flex items-center justify-between gap-[calc(10*var(--u))]">
             <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
-              <Mail className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#64748B] shrink-0" />
+              <Mail className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))] text-[#64748B] shrink-0" />
               <div className="min-w-0">
-                <p className="text-[calc(11*var(--u))] text-[#64748B]">Email</p>
-                <p className="text-[calc(13.5*var(--u))] font-semibold text-[#475569] truncate">
+                <p className="text-[calc(10.5*var(--u))] font-medium text-[#64748B]">
+                  Email
+                </p>
+                <p className="text-[calc(13*var(--u))] font-semibold text-[#475569] truncate">
                   {profileData.email}
                 </p>
               </div>
             </div>
             <Lock
               aria-label="Read-only"
-              className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] text-[#94A3B8] shrink-0"
+              className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))] text-[#94A3B8] shrink-0"
             />
           </div>
 
-          <div className="p-[calc(12*var(--u))] rounded-[calc(14*var(--u))] bg-[#F2F2F2] flex items-center justify-between gap-[calc(10*var(--u))]">
+          <div className="p-[calc(11.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] flex items-center justify-between gap-[calc(10*var(--u))]">
             <div className="min-w-0">
-              <p className="text-[calc(11*var(--u))] text-[#64748B]">
+              <p className="text-[calc(10.5*var(--u))] font-medium text-[#64748B]">
                 {language === 'id' ? 'ID Akun MyKas' : 'MyKas Account ID'}
               </p>
-              <p className="text-[calc(13.5*var(--u))] font-semibold text-[#475569] mt-[calc(1*var(--u))]">
+              <p className="text-[calc(13*var(--u))] font-semibold text-[#475569] mt-[calc(1*var(--u))]">
                 {profileData.memberId}
               </p>
             </div>
             <Lock
               aria-label="Read-only"
-              className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] text-[#94A3B8] shrink-0"
+              className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))] text-[#94A3B8] shrink-0"
             />
           </div>
         </div>
       </section>
 
       {/* 3. Kartu Preferensi Tampilan */}
-      <section className="bg-white rounded-[calc(20*var(--u))] p-[calc(16*var(--u))] border border-[#E2E8F0] space-y-[calc(12*var(--u))]">
+      <section className="bg-white rounded-[calc(10*var(--u))] p-[calc(15*var(--u))] border border-[#E5E7EB] space-y-[calc(11*var(--u))]">
         <div className="flex items-center justify-between">
-          <h2 className="text-[calc(15*var(--u))] font-bold text-[#0F172A]">
+          <h2 className="text-[calc(14.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
             {t.profil.preferences}
           </h2>
-          <span className="px-[calc(8*var(--u))] py-[calc(2*var(--u))] rounded-full bg-[#F2F2F2] text-[#64748B] text-[calc(10.5*var(--u))] font-semibold">
+          <span className="px-[calc(7.5*var(--u))] py-[calc(2*var(--u))] rounded-[calc(6*var(--u))] bg-[#F2F2F2] text-[#64748B] text-[calc(10*var(--u))] font-semibold">
             {context}
           </span>
         </div>
@@ -411,17 +415,17 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
               () => setLanguageSheetOpen(false)
             )
           }
-          className="w-full p-[calc(12*var(--u))] rounded-[calc(14*var(--u))] border border-[#E2E8F0] flex items-center justify-between transition-transform active:scale-[0.99]"
+          className="w-full p-[calc(11.5*var(--u))] rounded-[calc(8*var(--u))] border border-[#E5E7EB] flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
         >
           <div className="flex items-center gap-[calc(10*var(--u))]">
-            <span className="w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-[calc(10*var(--u))] bg-[#276BF2]/10 text-[#276BF2] flex items-center justify-center">
-              <Globe className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]" />
+            <span className="w-[calc(35*var(--u))] h-[calc(35*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217]/10 text-[#730217] flex items-center justify-center">
+              <Globe className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
             </span>
             <div className="text-left">
-              <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
+              <p className="text-[calc(13*var(--u))] font-semibold text-[#0F172A]">
                 {t.profil.language}
               </p>
-              <p className="text-[calc(12*var(--u))] text-[#64748B]">
+              <p className="text-[calc(11.5*var(--u))] text-[#64748B]">
                 {activeLangOption.label}
               </p>
             </div>
@@ -434,29 +438,29 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
               onError={(e) => {
                 e.currentTarget.style.display = 'none';
               }}
-              className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-full object-cover border border-[#E2E8F0]"
+              className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-full object-cover border border-[#E5E7EB]"
             />
-            <ChevronRight className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#64748B]" />
+            <ChevronRight className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8]" />
           </div>
         </button>
       </section>
 
       {/* 4. Kartu Keamanan & Akun */}
-      <section className="bg-white rounded-[calc(20*var(--u))] p-[calc(16*var(--u))] border border-[#E2E8F0] space-y-[calc(12*var(--u))]">
-        <h2 className="text-[calc(15*var(--u))] font-bold text-[#0F172A]">
+      <section className="bg-white rounded-[calc(10*var(--u))] p-[calc(15*var(--u))] border border-[#E5E7EB] space-y-[calc(10*var(--u))]">
+        <h2 className="text-[calc(14.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
           {t.profil.security}
         </h2>
 
-        <div className="p-[calc(12*var(--u))] rounded-[calc(14*var(--u))] border border-[#E2E8F0] flex items-center justify-between gap-[calc(12*var(--u))]">
+        <div className="p-[calc(11.5*var(--u))] rounded-[calc(8*var(--u))] border border-[#E5E7EB] flex items-center justify-between gap-[calc(12*var(--u))]">
           <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
-            <span className="w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-[calc(10*var(--u))] bg-[#276BF2]/10 text-[#276BF2] flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]" />
+            <span className="w-[calc(35*var(--u))] h-[calc(35*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217]/10 text-[#730217] flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
             </span>
             <div className="min-w-0">
-              <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
+              <p className="text-[calc(13*var(--u))] font-semibold text-[#0F172A]">
                 {language === 'id' ? 'Kunci PIN Aplikasi' : 'App PIN Lock'}
               </p>
-              <p className="text-[calc(11.5*var(--u))] text-[#64748B] truncate">
+              <p className="text-[calc(11*var(--u))] text-[#64748B] truncate">
                 {pinEnabled
                   ? language === 'id'
                     ? 'Aktif saat membuka MyKas'
@@ -473,8 +477,8 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             role="switch"
             aria-checked={pinEnabled}
             onClick={handleTogglePinLock}
-            className={`w-[calc(48*var(--u))] h-[calc(28*var(--u))] rounded-full p-[calc(3*var(--u))] transition-colors duration-200 shrink-0 ${
-              pinEnabled ? 'bg-[#276BF2]' : 'bg-[#CBD5E1]'
+            className={`w-[calc(46*var(--u))] h-[calc(26*var(--u))] rounded-full p-[calc(3*var(--u))] transition-colors duration-[240ms] shrink-0 ${
+              pinEnabled ? 'bg-[#730217]' : 'bg-[#CBD5E1]'
             }`}
           >
             <span
@@ -484,7 +488,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                   : 'translate3d(0, 0, 0)',
                 transition: 'transform 260ms cubic-bezier(0.16, 1, 0.3, 1)'
               }}
-              className="block w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-full bg-white"
+              className="block w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-white"
             />
           </button>
         </div>
@@ -503,19 +507,19 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
               () => setPinSheetOpen(false)
             )
           }
-          className="w-full p-[calc(12*var(--u))] rounded-[calc(14*var(--u))] border border-[#E2E8F0] flex items-center justify-between transition-transform active:scale-[0.99]"
+          className="w-full p-[calc(11.5*var(--u))] rounded-[calc(8*var(--u))] border border-[#E5E7EB] flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
         >
           <div className="flex items-center gap-[calc(10*var(--u))]">
-            <span className="w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-[calc(10*var(--u))] bg-[#F29F05]/15 text-[#F29F05] flex items-center justify-center">
-              <KeyRound className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]" />
+            <span className="w-[calc(35*var(--u))] h-[calc(35*var(--u))] rounded-[calc(8*var(--u))] bg-[#F28C0F]/15 text-[#D97706] flex items-center justify-center">
+              <KeyRound className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
             </span>
-            <span className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
+            <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A]">
               {language === 'id'
                 ? 'Ubah Kode PIN (6 Digit)'
                 : 'Change 6-Digit PIN'}
             </span>
           </div>
-          <ChevronRight className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#64748B]" />
+          <ChevronRight className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8]" />
         </button>
 
         <button
@@ -524,9 +528,9 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             triggerHaptic(14);
             onLockNow();
           }}
-          className="w-full h-[calc(44*var(--u))] rounded-[calc(14*var(--u))] bg-[#276BF2] text-white text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] transition-transform active:scale-[0.98]"
+          className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
         >
-          <Lock className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]" />
+          <Lock className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]" />
           <span>{t.profil.lockApp}</span>
         </button>
 
@@ -540,9 +544,9 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                 () => setLogoutSheetOpen(false)
               )
             }
-            className="w-full h-[calc(44*var(--u))] rounded-[calc(14*var(--u))] bg-[#E11D48]/10 text-[#E11D48] text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] transition-transform active:scale-[0.98]"
+            className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C]/10 text-[#BF0B2C] text-[calc(13*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
           >
-            <LogOut className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]" />
+            <LogOut className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]" />
             <span>
               {language === 'id' ? 'Keluar dari Akun' : 'Sign Out'}
             </span>
@@ -555,9 +559,9 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                 triggerHaptic(12);
                 onRequestLogin();
               }}
-              className="w-full h-[calc(44*var(--u))] rounded-[calc(14*var(--u))] border border-[#276BF2] text-[#276BF2] text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] transition-transform active:scale-[0.98]"
+              className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] text-[#730217] text-[calc(13*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
             >
-              <LogIn className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]" />
+              <LogIn className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]" />
               <span>
                 {language === 'id'
                   ? 'Masuk untuk Sinkronisasi Cloud'
@@ -579,7 +583,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
         }
         title={language === 'id' ? 'Foto Profil MyKas' : 'MyKas Profile Photo'}
       >
-        <div className="space-y-[calc(10*var(--u))]">
+        <div className="space-y-[calc(8*var(--u))]">
           <button
             type="button"
             onClick={() => {
@@ -589,9 +593,9 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                 setAvatarSheetOpen(false)
               );
             }}
-            className="w-full p-[calc(14*var(--u))] rounded-[calc(14*var(--u))] bg-[#276BF2] text-white text-[calc(14*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] transition-transform active:scale-[0.98]"
+            className="w-full p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
           >
-            <Camera className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]" />
+            <Camera className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
             <span>
               {language === 'id' ? 'Pilih Foto dari Galeri' : 'Choose Photo'}
             </span>
@@ -602,9 +606,9 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
               <button
                 type="button"
                 onClick={handleRotateAvatar}
-                className="w-full p-[calc(13*var(--u))] rounded-[calc(14*var(--u))] border border-[#E2E8F0] bg-white text-[#0F172A] text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] transition-transform active:scale-[0.98]"
+                className="w-full p-[calc(12.5*var(--u))] rounded-[calc(8*var(--u))] border border-[#E5E7EB] bg-white text-[#0F172A] text-[calc(13*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
               >
-                <RotateCw className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#276BF2]" />
+                <RotateCw className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] text-[#730217]" />
                 <span>
                   {language === 'id'
                     ? `Putar Foto 90° (${avatarRotation}°)`
@@ -619,16 +623,16 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                     triggerHaptic(10);
                     setConfirmDeleteAvatarOpen(true);
                   }}
-                  className="w-full p-[calc(13*var(--u))] rounded-[calc(14*var(--u))] bg-[#E11D48]/10 text-[#E11D48] text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] transition-transform active:scale-[0.98]"
+                  className="w-full p-[calc(12.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C]/10 text-[#BF0B2C] text-[calc(13*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
                 >
-                  <Trash2 className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
+                  <Trash2 className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))]" />
                   <span>
                     {language === 'id' ? 'Hapus Foto Profil' : 'Remove Photo'}
                   </span>
                 </button>
               ) : (
-                <div className="p-[calc(12*var(--u))] rounded-[calc(14*var(--u))] bg-[#E11D48]/10 space-y-[calc(10*var(--u))]">
-                  <p className="text-[calc(12.5*var(--u))] font-semibold text-[#E11D48] text-center">
+                <div className="p-[calc(12*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C]/10 space-y-[calc(10*var(--u))]">
+                  <p className="text-[calc(12*var(--u))] font-semibold text-[#BF0B2C] text-center">
                     {language === 'id'
                       ? 'Yakin ingin menghapus foto profil?'
                       : 'Are you sure you want to remove your photo?'}
@@ -637,7 +641,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteAvatarOpen(false)}
-                      className="flex-1 h-[calc(38*var(--u))] rounded-[calc(10*var(--u))] bg-white text-[#0F172A] text-[calc(12.5*var(--u))] font-semibold"
+                      className="flex-1 h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] bg-white text-[#0F172A] text-[calc(12.5*var(--u))] font-semibold transition-transform duration-[240ms] active:scale-[0.97]"
                     >
                       {t.common.cancel}
                     </button>
@@ -655,7 +659,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                           setAvatarSheetOpen(false)
                         );
                       }}
-                      className="flex-1 h-[calc(38*var(--u))] rounded-[calc(10*var(--u))] bg-[#E11D48] text-white text-[calc(12.5*var(--u))] font-semibold"
+                      className="flex-1 h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold transition-transform duration-[240ms] active:scale-[0.97]"
                     >
                       {t.common.delete}
                     </button>
@@ -677,33 +681,33 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
       >
         <form
           onSubmit={handleSaveProfileForm}
-          className="space-y-[calc(14*var(--u))]"
+          className="space-y-[calc(12*var(--u))]"
         >
-          <div className="space-y-[calc(6*var(--u))]">
-            <label className="block text-[calc(12*var(--u))] font-semibold text-[#64748B]">
+          <div className="space-y-[calc(5*var(--u))]">
+            <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
               {language === 'id' ? 'Nama Lengkap' : 'Full Name'}
             </label>
-            <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(12*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#276BF2] flex items-center">
+            <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms] flex items-center">
               <input
                 type="text"
                 value={draftName}
                 onChange={(e) => setDraftName(e.target.value)}
-                className="w-full bg-transparent text-[calc(14*var(--u))] font-medium text-[#0F172A]"
+                className="w-full bg-transparent text-[calc(13.5*var(--u))] font-medium text-[#0F172A]"
               />
             </div>
           </div>
 
-          <div className="space-y-[calc(6*var(--u))]">
-            <label className="block text-[calc(12*var(--u))] font-semibold text-[#64748B]">
+          <div className="space-y-[calc(5*var(--u))]">
+            <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
               Username
             </label>
-            <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(12*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#276BF2] flex items-center gap-[calc(4*var(--u))]">
+            <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms] flex items-center gap-[calc(4*var(--u))]">
               <span className="text-[#64748B] font-semibold">@</span>
               <input
                 type="text"
                 value={draftUsername}
                 onChange={(e) => setDraftUsername(e.target.value)}
-                className="w-full bg-transparent text-[calc(14*var(--u))] font-medium text-[#0F172A]"
+                className="w-full bg-transparent text-[calc(13.5*var(--u))] font-medium text-[#0F172A]"
               />
             </div>
           </div>
@@ -711,9 +715,9 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
           <button
             type="submit"
             disabled={!isProfileDraftValid || savingProfile}
-            className={`w-full h-[calc(46*var(--u))] rounded-[calc(14*var(--u))] text-[calc(14*var(--u))] font-semibold transition-transform ${
+            className={`w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] text-[calc(13.5*var(--u))] font-semibold transition-all duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
               isProfileDraftValid && !savingProfile
-                ? 'bg-[#276BF2] text-white active:scale-[0.98]'
+                ? 'bg-[#730217] active:bg-[#BF0B2C] text-white active:scale-[0.98]'
                 : 'bg-[#CBD5E1] text-white cursor-not-allowed'
             }`}
           >
@@ -732,7 +736,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
         }
         title={t.profil.selectLanguage}
       >
-        <div className="space-y-[calc(10*var(--u))]">
+        <div className="space-y-[calc(8*var(--u))]">
           {LANGUAGE_OPTIONS.map((opt) => {
             const active = language === opt.code;
             return (
@@ -746,10 +750,10 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                     setLanguageSheetOpen(false)
                   );
                 }}
-                className={`w-full p-[calc(14*var(--u))] rounded-[calc(14*var(--u))] border flex items-center justify-between transition-transform active:scale-[0.99] ${
+                className={`w-full p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] border flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
                   active
-                    ? 'border-[#276BF2] bg-[#276BF2]/[0.05]'
-                    : 'border-[#E2E8F0] bg-white'
+                    ? 'border-[#730217] bg-[#730217]/[0.05]'
+                    : 'border-[#E5E7EB] bg-white'
                 }`}
               >
                 <div className="flex items-center gap-[calc(12*var(--u))]">
@@ -759,20 +763,20 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                     onError={(e) => {
                       e.currentTarget.style.display = 'none';
                     }}
-                    className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-full object-cover border border-[#E2E8F0]"
+                    className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-full object-cover border border-[#E5E7EB]"
                   />
                   <div className="text-left">
-                    <p className="text-[calc(14*var(--u))] font-semibold text-[#0F172A]">
+                    <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
                       {opt.label}
                     </p>
-                    <p className="text-[calc(12*var(--u))] text-[#64748B]">
+                    <p className="text-[calc(11.5*var(--u))] text-[#64748B]">
                       {opt.nativeLabel}
                     </p>
                   </div>
                 </div>
 
                 {active && (
-                  <Check className="w-[calc(18*var(--u))] h-[calc(18*var(--u))] text-[#276BF2]" />
+                  <Check className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#730217]" />
                 )}
               </button>
             );
@@ -792,13 +796,13 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
       >
         <form
           onSubmit={handleSaveNewPin}
-          className="space-y-[calc(14*var(--u))]"
+          className="space-y-[calc(12*var(--u))]"
         >
-          <div className="space-y-[calc(6*var(--u))]">
-            <label className="block text-[calc(12*var(--u))] font-semibold text-[#64748B]">
+          <div className="space-y-[calc(5*var(--u))]">
+            <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
               {language === 'id' ? 'PIN Baru (6 Angka)' : 'New PIN (6 Digits)'}
             </label>
-            <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(12*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#276BF2] flex items-center">
+            <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms] flex items-center">
               <input
                 type="password"
                 inputMode="numeric"
@@ -814,11 +818,11 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             </div>
           </div>
 
-          <div className="space-y-[calc(6*var(--u))]">
-            <label className="block text-[calc(12*var(--u))] font-semibold text-[#64748B]">
+          <div className="space-y-[calc(5*var(--u))]">
+            <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
               {language === 'id' ? 'Ulangi PIN Baru' : 'Confirm New PIN'}
             </label>
-            <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(12*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#276BF2] flex items-center">
+            <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms] flex items-center">
               <input
                 type="password"
                 inputMode="numeric"
@@ -837,14 +841,14 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
           </div>
 
           {pinSheetError && (
-            <p className="text-[calc(12*var(--u))] font-medium text-[#E11D48]">
+            <p className="text-[calc(12*var(--u))] font-medium text-[#BF0B2C]">
               {pinSheetError}
             </p>
           )}
 
           <button
             type="submit"
-            className="w-full h-[calc(46*var(--u))] rounded-[calc(14*var(--u))] bg-[#276BF2] text-white text-[calc(14*var(--u))] font-semibold transition-transform active:scale-[0.98]"
+            className="w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
           >
             {t.common.save}
           </button>
@@ -864,7 +868,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             : 'Your financial data remains safely stored in Firebase cloud.'
         }
       >
-        <div className="flex items-center gap-[calc(10*var(--u))]">
+        <div className="flex items-center gap-[calc(8*var(--u))]">
           <button
             type="button"
             onClick={() =>
@@ -872,7 +876,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                 setLogoutSheetOpen(false)
               )
             }
-            className="flex-1 h-[calc(44*var(--u))] rounded-[calc(12*var(--u))] bg-[#F2F2F2] text-[#0F172A] text-[calc(13.5*var(--u))] font-semibold"
+            className="flex-1 h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] text-[#0F172A] text-[calc(13*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
           >
             {t.common.cancel}
           </button>
@@ -880,7 +884,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             type="button"
             disabled={loggingOut}
             onClick={handleConfirmLogout}
-            className="flex-1 h-[calc(44*var(--u))] rounded-[calc(12*var(--u))] bg-[#E11D48] text-white text-[calc(13.5*var(--u))] font-semibold disabled:opacity-50"
+            className="flex-1 h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold disabled:opacity-50 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
           >
             {loggingOut
               ? t.common.loading
