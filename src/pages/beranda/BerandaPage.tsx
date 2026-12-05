@@ -450,7 +450,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
       <section className="relative">
         <div
           style={{ paddingTop: 'calc(14 * var(--u) + var(--sat))' }}
-          className="bg-[#730217] text-white px-[calc(16*var(--u))] pb-[calc(66*var(--u))]"
+          className="bg-[#730217] text-white px-[calc(16*var(--u))] pb-[calc(76*var(--u))]"
         >
           {/* Baris Logo MyKas Putih & Notifikasi */}
           <div className="flex items-center justify-between h-[calc(32*var(--u))]">
@@ -505,9 +505,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           </div>
         </div>
 
-        {/* Kartu Ringkasan Saldo — Borderless, Radius 12px, Ambient Shadow 3% Slate */}
-        <div className="px-[calc(16*var(--u))] -mt-[calc(50*var(--u))]">
-          <div className="bg-white rounded-[calc(12*var(--u))] p-[calc(16*var(--u))] shadow-[0_2px_18px_rgba(15,23,42,0.03)]">
+        {/* Kartu Ringkasan Saldo — Borderless, Radius 12px, Shadow Blur 4px */}
+        <div className="px-[calc(16*var(--u))] -mt-[calc(60*var(--u))]">
+          <div className="bg-white rounded-[calc(12*var(--u))] p-[calc(16*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
             <div className="flex items-start justify-between gap-[calc(8*var(--u))]">
               <div>
                 <div className="flex items-center gap-[calc(6*var(--u))]">
@@ -707,7 +707,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           </div>
         </section>
 
-        {/* 3. Aksi Cepat — Di Bawah Rincian Wallet, Ilustrasi 62u */}
+        {/* 3. Aksi Cepat — Di Bawah Rincian Wallet, Ilustrasi 62u (Kelola Kategori 64u) */}
         <section>
           <div className="flex items-center justify-between mb-[calc(12*var(--u))]">
             <h2
@@ -739,6 +739,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               const meta = getQuickActionMeta(actionId);
               const FallbackIcon = meta.FallbackIcon;
               const imgFailed = Boolean(failedQuickActionImages[actionId]);
+              const isManageCategories = actionId === 'manage_categories';
 
               return (
                 <button
@@ -758,7 +759,11 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                             [actionId]: true
                           }))
                         }
-                        className="w-full h-full object-contain scale-[1.08] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-100"
+                        className={`${
+                          isManageCategories
+                            ? 'w-[calc(64*var(--u))] h-[calc(64*var(--u))]'
+                            : 'w-full h-full'
+                        } object-contain scale-[1.08] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-100`}
                       />
                     ) : (
                       <FallbackIcon
@@ -856,7 +861,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           )}
         </section>
 
-        {/* 5. Transaksi Terbaru — Lepas Tanpa Kartu saat Kosong, Kartu Radius 12px saat Ada */}
+        {/* 5. Transaksi Terbaru — Lepas Tanpa Kartu saat Kosong, Kartu Radius 12px Shadow 4px saat Ada */}
         <section>
           <div className="flex items-center justify-between mb-[calc(12*var(--u))]">
             <h2 className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
@@ -897,7 +902,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               </p>
             </div>
           ) : (
-            <div className="bg-white rounded-[calc(12*var(--u))] shadow-[0_2px_18px_rgba(15,23,42,0.03)] px-[calc(14*var(--u))] py-[calc(6*var(--u))] space-y-[calc(4*var(--u))]">
+            <div className="bg-white rounded-[calc(12*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(14*var(--u))] py-[calc(6*var(--u))] space-y-[calc(4*var(--u))]">
               {recentTransactions.map((tx) => {
                 const { iconBg, iconText, Icon: IconComp } = getCategoryVisual(
                   tx.categoryKey,
