@@ -547,7 +547,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                     />
                   </button>
                 </div>
-                <p className="text-[calc(27*var(--u))] font-bold text-[#0F172A] tracking-[-0.03em] leading-tight mt-[calc(4*var(--u))]">
+                <p className="text-[calc(24*var(--u))] font-bold text-[#0F172A] tracking-[-0.03em] leading-tight mt-[calc(4*var(--u))]">
                   <span className={amountMotionClass}>
                     {displayAmount(totalBalance, 'Rp ••••••••')}
                   </span>
