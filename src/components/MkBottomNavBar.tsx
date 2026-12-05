@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
-  ArrowLeftRight,
-  Calendar,
+  BarChart3,
+  Clock,
   Home,
   Plus,
   User
@@ -9,14 +9,50 @@ import {
 import { useAppLanguage } from '../lib/language';
 import { triggerHaptic } from '../lib/context';
 
-export type MainTabKey = 'beranda' | 'riwayat' | 'catat' | 'analisis' | 'profil';
+export type MainTabKey =
+  | 'beranda'
+  | 'analisis'
+  | 'catat'
+  | 'riwayat'
+  | 'profil';
 
 export interface MkBottomNavBarProps {
   activeTab: MainTabKey;
   onSelectTab: (tab: MainTabKey) => void;
-  /** Wajib true saat berada di subpage agar ruang layar fokus penuh */
   hidden?: boolean;
 }
+
+interface NavItemConfig {
+  key: Exclude<MainTabKey, 'catat'>;
+  label: { id: string; en: string };
+  Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+}
+
+const LEFT_NAV_ITEMS: NavItemConfig[] = [
+  {
+    key: 'beranda',
+    label: { id: 'Beranda', en: 'Home' },
+    Icon: Home
+  },
+  {
+    key: 'analisis',
+    label: { id: 'Analisis', en: 'Analytics' },
+    Icon: BarChart3
+  }
+];
+
+const RIGHT_NAV_ITEMS: NavItemConfig[] = [
+  {
+    key: 'riwayat',
+    label: { id: 'Riwayat', en: 'History' },
+    Icon: Clock
+  },
+  {
+    key: 'profil',
+    label: { id: 'Profil', en: 'Profile' },
+    Icon: User
+  }
+];
 
 export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
   activeTab,
@@ -24,136 +60,85 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
   hidden = false
 }) => {
   const { language } = useAppLanguage();
-  const [pressedTab, setPressedTab] = useState<MainTabKey | null>(null);
 
   if (hidden) return null;
 
-  const handleTap = (tab: MainTabKey) => {
+  const handleSelect = (tab: MainTabKey) => {
     triggerHaptic(tab === 'catat' ? 14 : 10);
-    setPressedTab(tab);
-    window.setTimeout(() => {
-      setPressedTab((prev) => (prev === tab ? null : prev));
-    }, 260);
-
-    if (tab === activeTab) return;
     onSelectTab(tab);
   };
 
-  const navItems: Array<{
-    key: Exclude<MainTabKey, 'catat'>;
-    label: string;
-    Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
-  }> = [
-    {
-      key: 'beranda',
-      label: 'Dashboard',
-      Icon: Home
-    },
-    {
-      key: 'riwayat',
-      label: language === 'id' ? 'Transaksi' : 'History',
-      Icon: ArrowLeftRight
-    },
-    {
-      key: 'analisis',
-      label: 'Budget',
-      Icon: Calendar
-    },
-    {
-      key: 'profil',
-      label: language === 'id' ? 'Profil' : 'Profile',
-      Icon: User
-    }
-  ];
-
-  const renderTabButton = ({
-    key,
-    label,
-    Icon
-  }: {
-    key: Exclude<MainTabKey, 'catat'>;
-    label: string;
-    Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
-  }) => {
-    const isActive = activeTab === key;
-    const isBouncing = pressedTab === key;
+  const renderNavItem = (item: NavItemConfig) => {
+    const isActive = activeTab === item.key;
+    const IconComp = item.Icon;
 
     return (
       <button
-        key={key}
+        key={item.key}
         type="button"
-        onClick={() => handleTap(key)}
-        className="flex flex-col items-center justify-center focus:outline-none select-none"
+        onClick={() => handleSelect(item.key)}
+        aria-current={isActive ? 'page' : undefined}
+        className="flex-1 flex flex-col items-center justify-center py-[calc(6*var(--u))] gap-[calc(3*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 select-none"
       >
-        <div
-          style={{
-            transform: isBouncing
-              ? 'translate3d(0, 0, 0) scale(0.9)'
-              : isActive
-                ? 'translate3d(0, -1px, 0) scale(1)'
-                : 'translate3d(0, 0, 0) scale(1)',
-            transition:
-              'transform 280ms cubic-bezier(0.16, 1, 0.3, 1), background-color 260ms ease, color 260ms ease'
-          }}
-          className={`px-[calc(11*var(--u))] py-[calc(5*var(--u))] rounded-[calc(13*var(--u))] flex flex-col items-center justify-center gap-[calc(2*var(--u))] ${
-            isActive ? 'bg-[#276BF2]/12 text-[#276BF2]' : 'text-[#64748B]'
+        <span
+          className={`flex items-center justify-center w-[calc(38*var(--u))] h-[calc(26*var(--u))] rounded-[calc(8*var(--u))] transition-colors duration-[240ms] ${
+            isActive
+              ? 'bg-[#730217]/10 text-[#730217]'
+              : 'bg-transparent text-[#64748B]'
           }`}
         >
-          <Icon
+          <IconComp
             className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
-            strokeWidth={isActive ? 2.4 : 2}
+            strokeWidth={isActive ? 2.3 : 1.9}
           />
-          <span className="text-[calc(10.5*var(--u))] font-semibold leading-none">
-            {label}
-          </span>
-        </div>
+        </span>
+        <span
+          className={`text-[calc(10*var(--u))] leading-none tracking-[-0.01em] transition-colors duration-[240ms] ${
+            isActive
+              ? 'font-semibold text-[#730217]'
+              : 'font-medium text-[#64748B]'
+          }`}
+        >
+          {item.label[language]}
+        </span>
       </button>
     );
   };
 
-  const isFabPressed = pressedTab === 'catat' || activeTab === 'catat';
-
   return (
     <nav
-      aria-label="Navigasi Utama MyKas"
-      style={{
-        paddingBottom: 'calc(6 * var(--u) + var(--sab))',
-        paddingTop: 'calc(6 * var(--u))'
-      }}
-      className="fixed bottom-0 inset-x-0 z-40 bg-white border-t border-[#E2E8F0] px-[calc(10*var(--u))]"
+      aria-label={language === 'id' ? 'Navigasi Utama' : 'Main Navigation'}
+      style={{ paddingBottom: 'calc(6 * var(--u) + var(--sab))' }}
+      className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[680px] z-40 bg-white border-t border-[#E5E7EB] px-[calc(8*var(--u))] pt-[calc(2*var(--u))]"
     >
-      <div className="max-w-[680px] mx-auto grid grid-cols-5 items-center">
-        {navItems.slice(0, 2).map(renderTabButton)}
+      <div className="flex items-end justify-between">
+        {/* Kiri: Beranda & Analisis */}
+        <div className="flex flex-1 items-center">
+          {LEFT_NAV_ITEMS.map(renderNavItem)}
+        </div>
 
-        {/* Tombol FAB Tengah Solid Primary Blue (#276BF2) dengan Micro-Interaction */}
-        <div className="flex items-center justify-center">
+        {/* Tengah: Docked FAB Catat Transaksi */}
+        <div className="px-[calc(6*var(--u))] -mt-[calc(18*var(--u))] flex flex-col items-center shrink-0">
           <button
             type="button"
-            onClick={() => handleTap('catat')}
+            onClick={() => handleSelect('catat')}
             aria-label={
               language === 'id' ? 'Catat Transaksi' : 'Record Transaction'
             }
-            style={{
-              transform:
-                pressedTab === 'catat'
-                  ? 'translate3d(0, 0, 0) scale(0.88)'
-                  : 'translate3d(0, 0, 0) scale(1)',
-              transition: 'transform 280ms cubic-bezier(0.16, 1, 0.3, 1)'
-            }}
-            className="w-[calc(48*var(--u))] h-[calc(48*var(--u))] rounded-full bg-[#276BF2] text-white flex items-center justify-center"
+            aria-current={activeTab === 'catat' ? 'page' : undefined}
+            className="w-[calc(50*var(--u))] h-[calc(50*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white border-[3px] border-white flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
           >
             <Plus
-              style={{
-                transform: isFabPressed ? 'rotate(90deg)' : 'rotate(0deg)',
-                transition: 'transform 300ms cubic-bezier(0.16, 1, 0.3, 1)'
-              }}
               className="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
               strokeWidth={2.5}
             />
           </button>
         </div>
 
-        {navItems.slice(2, 4).map(renderTabButton)}
+        {/* Kanan: Riwayat & Profil */}
+        <div className="flex flex-1 items-center">
+          {RIGHT_NAV_ITEMS.map(renderNavItem)}
+        </div>
       </div>
     </nav>
   );
