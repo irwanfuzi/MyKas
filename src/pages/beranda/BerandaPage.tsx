@@ -407,8 +407,8 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
       {/* 1. Header Biru Datar Tanpa Lengkungan + Kartu Ringkasan Saldo Compact */}
       <section className="relative">
         <div
-          style={{ paddingTop: 'calc(10 * var(--u) + var(--sat))' }}
-          className="bg-gradient-to-b from-[#174EBA] to-[#276BF2] text-white px-[calc(16*var(--u))] pb-[calc(66*var(--u))]"
+          style={{ paddingTop: 'calc(12 * var(--u) + var(--sat))' }}
+          className="bg-gradient-to-b from-[#174EBA] to-[#276BF2] text-white px-[calc(16*var(--u))] pb-[calc(72*var(--u))]"
         >
           {/* Baris Logo MyKas Putih dengan Tulisan Sejajar Horizontal dengan Notifikasi */}
           <div className="flex items-center justify-between h-[calc(32*var(--u))]">
@@ -448,14 +448,14 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </button>
           </div>
 
-          {/* Sapaan Halo Ringkas */}
-          <div className="mt-[calc(10*var(--u))]">
+          {/* Sapaan Halo dengan Jarak yang Nyaman dari Logo */}
+          <div className="mt-[calc(18*var(--u))]">
             <h1 className="text-[calc(17*var(--u))] font-bold text-white leading-tight">
               {language === 'id'
                 ? `Halo, ${userName} 👋`
                 : `Hello, ${userName} 👋`}
             </h1>
-            <p className="text-[calc(11.5*var(--u))] text-white/90 mt-[calc(3*var(--u))] leading-snug max-w-[calc(240*var(--u))]">
+            <p className="text-[calc(11.5*var(--u))] text-white/90 mt-[calc(4*var(--u))] leading-snug max-w-[calc(245*var(--u))]">
               {language === 'id'
                 ? 'Kelola keuanganmu dengan lebih mudah dan terencana.'
                 : 'Manage your finances more easily and thoughtfully.'}
@@ -464,7 +464,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         </div>
 
         {/* Kartu Ringkasan Saldo Compact */}
-        <div className="px-[calc(16*var(--u))] -mt-[calc(52*var(--u))]">
+        <div className="px-[calc(16*var(--u))] -mt-[calc(54*var(--u))]">
           <div className="bg-white rounded-[calc(20*var(--u))] px-[calc(15*var(--u))] py-[calc(13*var(--u))] border border-[#E2E8F0]">
             <div className="flex items-start justify-between gap-[calc(8*var(--u))]">
               <div>
@@ -629,7 +629,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           </div>
         </section>
 
-        {/* 3. Banner Anggaran Bulan Ini Compact dengan Ilustrasi Clipboard Besar */}
+        {/* 3. Kartu Anggaran Bulan Ini — Persis Referensi Dashboard - Kartu Anggaran.png */}
         <section
           onClick={() => {
             triggerHaptic(10);
@@ -643,51 +643,61 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               onNavigateTab?.('analisis');
             }
           }}
-          className="bg-gradient-to-r from-[#174EBA] to-[#276BF2] text-white rounded-[calc(18*var(--u))] pt-[calc(12*var(--u))] pl-[calc(14*var(--u))] pr-[calc(4*var(--u))] pb-[calc(11*var(--u))] relative overflow-hidden cursor-pointer transition-transform duration-200 active:scale-[0.99]"
+          className="bg-gradient-to-r from-[#0255C7] to-[#0E69E2] text-white rounded-[calc(18*var(--u))] pt-[calc(13*var(--u))] pl-[calc(14*var(--u))] pr-[calc(2*var(--u))] pb-[calc(12*var(--u))] relative overflow-hidden cursor-pointer transition-transform duration-200 active:scale-[0.99]"
         >
-          <div className="flex items-end justify-between gap-[calc(2*var(--u))]">
-            <div className="flex-1 min-w-0 pb-[calc(1*var(--u))]">
-              <div className="flex items-center gap-[calc(6*var(--u))]">
-                <Target className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-white shrink-0" />
-                <h2 className="text-[calc(14.5*var(--u))] font-bold text-white truncate">
-                  {language === 'id' ? 'Anggaran Bulan Ini' : 'Monthly Budget'}
-                </h2>
+          <div className="flex items-stretch justify-between gap-[calc(4*var(--u))]">
+            <div className="flex-1 min-w-0 flex flex-col justify-between">
+              {/* Baris Atas: Ikon Target + Anggaran Bulan Ini (kiri) & Total: Rp... (kanan) */}
+              <div className="flex items-center justify-between gap-[calc(6*var(--u))]">
+                <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+                  <Target
+                    className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-white shrink-0"
+                    strokeWidth={2.2}
+                  />
+                  <h2 className="text-[calc(14*var(--u))] font-bold text-white truncate">
+                    {language === 'id' ? 'Anggaran Bulan Ini' : 'Monthly Budget'}
+                  </h2>
+                </div>
+
+                <p className="text-[calc(10.5*var(--u))] font-medium text-white/95 shrink-0">
+                  {language === 'id'
+                    ? `Total: ${formatIDRCompact(totalBudget)}`
+                    : `Total: ${formatIDRCompact(totalBudget)}`}
+                </p>
               </div>
 
-              {/* Bar Progres + Pill Persentase */}
-              <div className="flex items-center gap-[calc(6*var(--u))] mt-[calc(9*var(--u))]">
-                <div className="flex-1 h-[calc(13*var(--u))] rounded-full bg-white/30 overflow-hidden p-[calc(1.5*var(--u))]">
-                  <div
-                    style={{ width: `${budgetPercentage}%` }}
-                    className="h-full rounded-full bg-[#FACC15] transition-all duration-500"
-                  />
-                </div>
-                <span className="px-[calc(7*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-white text-[#0F172A] text-[calc(10.5*var(--u))] font-bold shrink-0">
+              {/* Bar Progres Kuning dengan Pill Putih Persentase di Ujung Kanan */}
+              <div className="relative h-[calc(19*var(--u))] rounded-full bg-white/25 overflow-hidden flex items-center mt-[calc(10*var(--u))]">
+                <div
+                  style={{ width: `${budgetPercentage}%` }}
+                  className="h-full rounded-full bg-[#FFF000] transition-all duration-500"
+                />
+                <span className="ml-auto h-full px-[calc(9*var(--u))] rounded-full bg-white text-[#0F172A] text-[calc(10.5*var(--u))] font-bold flex items-center justify-center shrink-0">
                   {budgetPercentage}%
                 </span>
               </div>
 
-              {/* Total Anggaran & Sisa Anggaran */}
-              <div className="grid grid-cols-2 gap-[calc(6*var(--u))] mt-[calc(10*var(--u))]">
-                <div className="flex items-start gap-[calc(5*var(--u))]">
-                  <span className="w-[calc(8*var(--u))] h-[calc(8*var(--u))] rounded-full bg-[#FACC15] mt-[calc(2*var(--u))] shrink-0" />
+              {/* Baris Bawah: Terpakai (kiri) & Sisa Anggaran (kanan) */}
+              <div className="grid grid-cols-2 gap-[calc(6*var(--u))] mt-[calc(11*var(--u))]">
+                <div className="flex items-center gap-[calc(7*var(--u))]">
+                  <span className="w-[calc(11*var(--u))] h-[calc(11*var(--u))] rounded-full bg-[#FFF000] shrink-0" />
                   <div className="min-w-0">
-                    <p className="text-[calc(9.5*var(--u))] text-white/85 leading-none">
-                      {language === 'id' ? 'Total Anggaran' : 'Total Budget'}
+                    <p className="text-[calc(9.5*var(--u))] text-white/90 leading-none">
+                      {language === 'id' ? 'Terpakai' : 'Spent'}
                     </p>
-                    <p className="text-[calc(12*var(--u))] font-bold text-white truncate mt-[calc(3*var(--u))]">
-                      {formatIDRCompact(totalBudget)}
+                    <p className="text-[calc(12.5*var(--u))] font-bold text-white truncate mt-[calc(3*var(--u))]">
+                      {formatIDRCompact(monthlyExpense)}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-start gap-[calc(5*var(--u))] border-l border-white/25 pl-[calc(6*var(--u))]">
-                  <span className="w-[calc(8*var(--u))] h-[calc(8*var(--u))] rounded-full bg-white mt-[calc(2*var(--u))] shrink-0" />
+                <div className="flex items-center gap-[calc(7*var(--u))] border-l border-white/25 pl-[calc(8*var(--u))]">
+                  <span className="w-[calc(11*var(--u))] h-[calc(11*var(--u))] rounded-full bg-white shrink-0" />
                   <div className="min-w-0">
-                    <p className="text-[calc(9.5*var(--u))] text-white/85 leading-none">
+                    <p className="text-[calc(9.5*var(--u))] text-white/90 leading-none">
                       {language === 'id' ? 'Sisa Anggaran' : 'Remaining'}
                     </p>
-                    <p className="text-[calc(12*var(--u))] font-bold text-white truncate mt-[calc(3*var(--u))]">
+                    <p className="text-[calc(12.5*var(--u))] font-bold text-white truncate mt-[calc(3*var(--u))]">
                       {formatIDRCompact(remainingBudget)}
                     </p>
                   </div>
@@ -695,14 +705,14 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               </div>
             </div>
 
-            {/* Ilustrasi Clipboard 3D Besar Proporsional Referensi */}
+            {/* Ilustrasi Clipboard 3D Besar di Pojok Kanan */}
             {!budgetIllustrationError && (
               <img
                 src="/images/mykas/beranda/budget-clipboard.png"
                 alt=""
                 aria-hidden="true"
                 onError={() => setBudgetIllustrationError(true)}
-                className="w-[calc(104*var(--u))] h-[calc(102*var(--u))] -mb-[calc(12*var(--u))] -mr-[calc(4*var(--u))] object-contain shrink-0 pointer-events-none select-none"
+                className="w-[calc(96*var(--u))] h-[calc(98*var(--u))] -mb-[calc(12*var(--u))] -mr-[calc(2*var(--u))] self-end object-contain shrink-0 pointer-events-none select-none"
               />
             )}
           </div>
