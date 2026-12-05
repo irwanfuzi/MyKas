@@ -112,7 +112,7 @@ function getWalletStatusBadge(
   if (Number(wallet.balance || 0) <= 0) {
     return {
       label: lang === 'id' ? 'Kosong' : 'Empty',
-      className: 'bg-white text-[#64748B]'
+      className: 'bg-[#FAFAFA] text-[#64748B]'
     };
   }
   if (index === 0) {
@@ -609,77 +609,8 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
       {/* Ritme Vertikal Seragam: 24px antar-bagian, 12px judul ke konten */}
       <div className="px-[calc(16*var(--u))] mt-[calc(24*var(--u))] space-y-[calc(24*var(--u))]">
-        {/* 2. Aksi Cepat — Di Atas Rincian Wallet, Tanpa Kartu & Tanpa Wadah Ikon */}
+        {/* 2. Rincian Wallet — Tanpa Blok Luar, Kartu Putih (#FFFFFF) Radius 12px */}
         <section>
-          <div className="flex items-center justify-between mb-[calc(12*var(--u))]">
-            <h2
-              onPointerDown={() => {
-                longPressTimerRef.current = window.setTimeout(() => {
-                  openCustomizeSheet();
-                }, 550);
-              }}
-              onPointerUp={() => {
-                if (longPressTimerRef.current) {
-                  clearTimeout(longPressTimerRef.current);
-                  longPressTimerRef.current = null;
-                }
-              }}
-              onPointerLeave={() => {
-                if (longPressTimerRef.current) {
-                  clearTimeout(longPressTimerRef.current);
-                  longPressTimerRef.current = null;
-                }
-              }}
-              className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] select-none"
-            >
-              {t.beranda.quickActions}
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-4 gap-[calc(4*var(--u))]">
-            {quickActionIds.map((actionId) => {
-              const meta = getQuickActionMeta(actionId);
-              const FallbackIcon = meta.FallbackIcon;
-              const imgFailed = Boolean(failedQuickActionImages[actionId]);
-
-              return (
-                <button
-                  key={actionId}
-                  type="button"
-                  onClick={() => handleQuickActionTap(actionId)}
-                  className="group flex flex-col items-center justify-start text-center px-[calc(2*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94]"
-                >
-                  <div className="w-[calc(64*var(--u))] h-[calc(64*var(--u))] p-0 flex items-center justify-center overflow-visible">
-                    {!imgFailed ? (
-                      <img
-                        src={meta.imageSrc}
-                        alt={meta.label[language]}
-                        onError={() =>
-                          setFailedQuickActionImages((prev) => ({
-                            ...prev,
-                            [actionId]: true
-                          }))
-                        }
-                        className="w-full h-full object-contain scale-[1.08] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-100"
-                      />
-                    ) : (
-                      <FallbackIcon
-                        className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] text-[#730217]"
-                        strokeWidth={2}
-                      />
-                    )}
-                  </div>
-                  <span className="mt-[calc(2*var(--u))] text-[calc(10.5*var(--u))] font-medium text-[#0F172A] leading-[1.2] line-clamp-2">
-                    {meta.label[language]}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* 3. Rincian Wallet — Full-Width Edge-to-Edge Putih (#FFFFFF) + Kartu Radius 12px */}
-        <section className="-mx-[calc(16*var(--u))] px-[calc(16*var(--u))] py-[calc(16*var(--u))] bg-white shadow-[0_2px_18px_rgba(15,23,42,0.03)]">
           <div className="flex items-center justify-between mb-[calc(12*var(--u))]">
             <h2 className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
               {language === 'id' ? 'Rincian Wallet' : 'Wallet Breakdown'}
@@ -699,7 +630,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           <div
             ref={walletScrollRef}
             onScroll={handleWalletScroll}
-            className="-mx-[calc(16*var(--u))] px-[calc(16*var(--u))] flex gap-[calc(8*var(--u))] overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-pl-[calc(16*var(--u))]"
+            className="-mx-[calc(16*var(--u))] px-[calc(16*var(--u))] py-[calc(4*var(--u))] -my-[calc(4*var(--u))] flex gap-[calc(8*var(--u))] overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-pl-[calc(16*var(--u))]"
           >
             {wallets.map((wallet, idx) => {
               const FallbackIcon = getWalletFallbackIcon(wallet.kind);
@@ -715,11 +646,11 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                     triggerHaptic(10);
                     onSelectWallet?.(wallet.id);
                   }}
-                  className="snap-start min-w-[calc(150*var(--u))] shrink-0 bg-[#FAFAFA] rounded-[calc(12*var(--u))] px-[calc(12*var(--u))] py-[calc(11*var(--u))] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96]"
+                  className="snap-start min-w-[calc(150*var(--u))] shrink-0 bg-white rounded-[calc(12*var(--u))] px-[calc(12*var(--u))] py-[calc(11*var(--u))] shadow-[0_2px_18px_rgba(15,23,42,0.03)] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96]"
                 >
                   <div className="flex items-center justify-between gap-[calc(6*var(--u))]">
                     <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
-                      <span className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] bg-white text-[#0F172A] flex items-center justify-center shrink-0 overflow-hidden">
+                      <span className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] bg-[#FAFAFA] text-[#0F172A] flex items-center justify-center shrink-0 overflow-hidden">
                         {!hasFailed ? (
                           <img
                             src={iconSrc}
@@ -773,6 +704,75 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 }`}
               />
             ))}
+          </div>
+        </section>
+
+        {/* 3. Aksi Cepat — Di Bawah Rincian Wallet, Ilustrasi 62u */}
+        <section>
+          <div className="flex items-center justify-between mb-[calc(12*var(--u))]">
+            <h2
+              onPointerDown={() => {
+                longPressTimerRef.current = window.setTimeout(() => {
+                  openCustomizeSheet();
+                }, 550);
+              }}
+              onPointerUp={() => {
+                if (longPressTimerRef.current) {
+                  clearTimeout(longPressTimerRef.current);
+                  longPressTimerRef.current = null;
+                }
+              }}
+              onPointerLeave={() => {
+                if (longPressTimerRef.current) {
+                  clearTimeout(longPressTimerRef.current);
+                  longPressTimerRef.current = null;
+                }
+              }}
+              className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] select-none"
+            >
+              {t.beranda.quickActions}
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-4 gap-[calc(4*var(--u))]">
+            {quickActionIds.map((actionId) => {
+              const meta = getQuickActionMeta(actionId);
+              const FallbackIcon = meta.FallbackIcon;
+              const imgFailed = Boolean(failedQuickActionImages[actionId]);
+
+              return (
+                <button
+                  key={actionId}
+                  type="button"
+                  onClick={() => handleQuickActionTap(actionId)}
+                  className="group flex flex-col items-center justify-start text-center px-[calc(2*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94]"
+                >
+                  <div className="w-[calc(62*var(--u))] h-[calc(62*var(--u))] p-0 flex items-center justify-center overflow-visible">
+                    {!imgFailed ? (
+                      <img
+                        src={meta.imageSrc}
+                        alt={meta.label[language]}
+                        onError={() =>
+                          setFailedQuickActionImages((prev) => ({
+                            ...prev,
+                            [actionId]: true
+                          }))
+                        }
+                        className="w-full h-full object-contain scale-[1.08] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-100"
+                      />
+                    ) : (
+                      <FallbackIcon
+                        className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] text-[#730217]"
+                        strokeWidth={2}
+                      />
+                    )}
+                  </div>
+                  <span className="mt-[calc(2*var(--u))] text-[calc(10.5*var(--u))] font-medium text-[#0F172A] leading-[1.2] line-clamp-2">
+                    {meta.label[language]}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </section>
 
