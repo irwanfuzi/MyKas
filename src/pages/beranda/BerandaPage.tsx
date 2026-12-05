@@ -630,7 +630,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           <div
             ref={walletScrollRef}
             onScroll={handleWalletScroll}
-            className="-mx-[calc(16*var(--u))] px-[calc(16*var(--u))] py-[calc(4*var(--u))] -my-[calc(4*var(--u))] flex gap-[calc(8*var(--u))] overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-pl-[calc(16*var(--u))]"
+            className="-mx-[calc(16*var(--u))] px-[calc(16*var(--u))] py-[calc(14*var(--u))] -my-[calc(14*var(--u))] flex gap-[calc(8*var(--u))] overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-pl-[calc(16*var(--u))]"
           >
             {wallets.map((wallet, idx) => {
               const FallbackIcon = getWalletFallbackIcon(wallet.kind);
@@ -646,7 +646,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                     triggerHaptic(10);
                     onSelectWallet?.(wallet.id);
                   }}
-                  className="snap-start min-w-[calc(150*var(--u))] shrink-0 bg-white rounded-[calc(12*var(--u))] px-[calc(12*var(--u))] py-[calc(11*var(--u))] shadow-[0_2px_18px_rgba(15,23,42,0.03)] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96]"
+                  className="snap-start min-w-[calc(150*var(--u))] shrink-0 bg-white rounded-[calc(12*var(--u))] px-[calc(12*var(--u))] py-[calc(11*var(--u))] shadow-[0_1px_8px_rgba(15,23,42,0.03)] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96]"
                 >
                   <div className="flex items-center justify-between gap-[calc(6*var(--u))]">
                     <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
