@@ -28,7 +28,7 @@ export default defineConfig({
         description:
           'Aplikasi pencatatan dan pengelolaan keuangan pribadi yang bersih dan intuitif.',
         theme_color: '#730217',
-        background_color: '#F7F7F7',
+        background_color: '#FAFAFA',
         display: 'standalone',
         orientation: 'portrait',
         scope: '/',
