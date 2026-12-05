@@ -18,7 +18,7 @@
     font-family: var(--font-sans);
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
     font-variant-numeric: tabular-nums;
-    background-color: #f2f2f2;
+    background-color: #f7f8fa;
     color: #0f172a;
     margin: 0;
     overscroll-behavior-y: none;
