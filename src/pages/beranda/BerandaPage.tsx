@@ -629,7 +629,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           </div>
         </section>
 
-        {/* 3. Kartu Anggaran Bulan Ini — Ilustrasi Mepet Tepi Kanan & Tinggi Penuh */}
+        {/* 3. Kartu Anggaran Bulan Ini — Ilustrasi Proporsional, Sisa (Kiri) & Total (Kanan) */}
         <section
           onClick={() => {
             triggerHaptic(10);
@@ -643,24 +643,18 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               onNavigateTab?.('analisis');
             }
           }}
-          className="bg-gradient-to-r from-[#0255C7] to-[#0E69E2] text-white rounded-[calc(18*var(--u))] pt-[calc(13*var(--u))] pl-[calc(14*var(--u))] pr-[calc(92*var(--u))] pb-[calc(12*var(--u))] relative overflow-hidden cursor-pointer transition-transform duration-200 active:scale-[0.99]"
+          className="bg-gradient-to-r from-[#0255C7] to-[#0E69E2] text-white rounded-[calc(18*var(--u))] pt-[calc(13*var(--u))] pl-[calc(14*var(--u))] pr-[calc(100*var(--u))] pb-[calc(12*var(--u))] relative overflow-hidden cursor-pointer transition-transform duration-200 active:scale-[0.99]"
         >
           <div className="relative z-10">
-            {/* Baris Atas: Ikon Target + Anggaran Bulan Ini (kiri) & Total: Rp... (kanan) */}
-            <div className="flex items-center justify-between gap-[calc(6*var(--u))]">
-              <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
-                <Target
-                  className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-white shrink-0"
-                  strokeWidth={2.2}
-                />
-                <h2 className="text-[calc(14*var(--u))] font-bold text-white truncate">
-                  {language === 'id' ? 'Anggaran Bulan Ini' : 'Monthly Budget'}
-                </h2>
-              </div>
-
-              <p className="text-[calc(10.5*var(--u))] font-medium text-white/95 shrink-0">
-                {`Total: ${formatIDRCompact(totalBudget)}`}
-              </p>
+            {/* Baris Atas: Ikon Target + Anggaran Bulan Ini */}
+            <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+              <Target
+                className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-white shrink-0"
+                strokeWidth={2.2}
+              />
+              <h2 className="text-[calc(14*var(--u))] font-bold text-white truncate">
+                {language === 'id' ? 'Anggaran Bulan Ini' : 'Monthly Budget'}
+              </h2>
             </div>
 
             {/* Bar Progres Kuning Tebal dengan Pill Putih Persentase di Ujung Kanan */}
@@ -674,42 +668,42 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               </span>
             </div>
 
-            {/* Baris Bawah: Terpakai (kiri) & Sisa Anggaran (kanan) */}
+            {/* Baris Bawah: Sisa Anggaran (kiri) & Total Anggaran (kanan) */}
             <div className="grid grid-cols-2 gap-[calc(6*var(--u))] mt-[calc(11*var(--u))]">
-              <div className="flex items-center gap-[calc(7*var(--u))]">
-                <span className="w-[calc(12*var(--u))] h-[calc(12*var(--u))] rounded-full bg-[#FFF000] shrink-0" />
+              <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+                <span className="w-[calc(11*var(--u))] h-[calc(11*var(--u))] rounded-full bg-[#FFF000] shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-[calc(9.5*var(--u))] text-white/90 leading-none">
-                    {language === 'id' ? 'Terpakai' : 'Spent'}
+                  <p className="text-[calc(9.5*var(--u))] text-white/90 leading-none truncate">
+                    {language === 'id' ? 'Sisa Anggaran' : 'Remaining'}
                   </p>
-                  <p className="text-[calc(12.5*var(--u))] font-bold text-white truncate mt-[calc(3*var(--u))]">
-                    {formatIDRCompact(monthlyExpense)}
+                  <p className="text-[calc(12*var(--u))] font-bold text-white truncate mt-[calc(3*var(--u))]">
+                    {formatIDRCompact(remainingBudget)}
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-[calc(7*var(--u))] border-l border-white/25 pl-[calc(8*var(--u))]">
-                <span className="w-[calc(12*var(--u))] h-[calc(12*var(--u))] rounded-full bg-white shrink-0" />
+              <div className="flex items-center gap-[calc(6*var(--u))] border-l border-white/25 pl-[calc(7*var(--u))] min-w-0">
+                <span className="w-[calc(11*var(--u))] h-[calc(11*var(--u))] rounded-full bg-white shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-[calc(9.5*var(--u))] text-white/90 leading-none">
-                    {language === 'id' ? 'Sisa Anggaran' : 'Remaining'}
+                  <p className="text-[calc(9.5*var(--u))] text-white/90 leading-none truncate">
+                    {language === 'id' ? 'Total Anggaran' : 'Total Budget'}
                   </p>
-                  <p className="text-[calc(12.5*var(--u))] font-bold text-white truncate mt-[calc(3*var(--u))]">
-                    {formatIDRCompact(remainingBudget)}
+                  <p className="text-[calc(12*var(--u))] font-bold text-white truncate mt-[calc(3*var(--u))]">
+                    {formatIDRCompact(totalBudget)}
                   </p>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Ilustrasi Clipboard 3D Mepet Tepi Kanan & Hampir Menyentuh Atas-Bawah Kartu */}
+          {/* Ilustrasi Clipboard 3D Proporsional di Pojok Kanan Tanpa Menutupi Nominal */}
           {!budgetIllustrationError && (
             <img
               src="/images/mykas/beranda/budget-clipboard.png"
               alt=""
               aria-hidden="true"
               onError={() => setBudgetIllustrationError(true)}
-              className="h-[calc(132*var(--u))] w-auto max-w-none absolute -right-[calc(34*var(--u))] top-1/2 -translate-y-[48%] object-contain pointer-events-none select-none z-20"
+              className="h-[calc(122*var(--u))] w-auto max-w-none absolute -right-[calc(36*var(--u))] top-1/2 -translate-y-[48%] object-contain pointer-events-none select-none z-0"
             />
           )}
         </section>
