@@ -278,6 +278,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   const [hideAmounts, setHideAmounts] = useState<boolean>(() =>
     readContextPreference<boolean>('beranda_hide_amounts', false)
   );
+  const [isMaskAnimating, setIsMaskAnimating] = useState(false);
 
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [activeWalletDot, setActiveWalletDot] = useState(0);
@@ -294,18 +295,32 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
   const walletScrollRef = useRef<HTMLDivElement | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
+  const maskAnimTimerRef = useRef<number | null>(null);
 
   const toggleHideAmounts = () => {
     triggerHaptic(10);
-    setHideAmounts((prev) => {
-      const next = !prev;
-      writeContextPreference('beranda_hide_amounts', next);
-      return next;
-    });
+    setIsMaskAnimating(true);
+    if (maskAnimTimerRef.current) {
+      clearTimeout(maskAnimTimerRef.current);
+    }
+    maskAnimTimerRef.current = window.setTimeout(() => {
+      setHideAmounts((prev) => {
+        const next = !prev;
+        writeContextPreference('beranda_hide_amounts', next);
+        return next;
+      });
+      setIsMaskAnimating(false);
+    }, 110);
   };
 
   const displayAmount = (amount: number, mask = 'Rp ••••••') =>
     hideAmounts ? mask : formatIDRCompact(amount);
+
+  const amountMotionClass = `inline-block transition-[opacity,transform] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+    isMaskAnimating
+      ? 'opacity-0 translate-y-[calc(2*var(--u))] scale-[0.98]'
+      : 'opacity-100 translate-y-0 scale-100'
+  }`;
 
   const openCustomizeSheet = () => {
     triggerHaptic(12);
@@ -419,11 +434,11 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
   return (
     <div className="pb-[calc(10*var(--u))]">
-      {/* 1. Header Biru Solid Deep Blue (Tanpa Gradien) + Kartu Ringkasan Saldo */}
+      {/* 1. Header Biru Solid Primary Blue MyKas (#276BF2) + Kartu Ringkasan Saldo */}
       <section className="relative">
         <div
           style={{ paddingTop: 'calc(12 * var(--u) + var(--sat))' }}
-          className="bg-[#0F3A94] text-white px-[calc(16*var(--u))] pb-[calc(68*var(--u))]"
+          className="bg-[#276BF2] text-white px-[calc(16*var(--u))] pb-[calc(64*var(--u))]"
         >
           {/* Baris Logo MyKas Putih Sejajar Horizontal dengan Notifikasi */}
           <div className="flex items-center justify-between h-[calc(32*var(--u))]">
@@ -463,23 +478,23 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </button>
           </div>
 
-          {/* Sapaan Halo — Rapat Secara Vertikal */}
+          {/* Sapaan Halo Ringkas 1 Baris */}
           <div className="mt-[calc(16*var(--u))]">
             <h1 className="text-[calc(16.5*var(--u))] font-semibold tracking-[-0.015em] text-white leading-tight">
               {language === 'id'
                 ? `Halo, ${userName} 👋`
                 : `Hello, ${userName} 👋`}
             </h1>
-            <p className="text-[calc(11.5*var(--u))] font-normal text-white/85 mt-[calc(1.5*var(--u))] leading-tight max-w-[calc(245*var(--u))]">
+            <p className="text-[calc(11.5*var(--u))] font-normal text-white/85 mt-[calc(2*var(--u))] leading-tight truncate">
               {language === 'id'
-                ? 'Kelola keuanganmu dengan lebih mudah dan terencana.'
-                : 'Manage your finances more easily and thoughtfully.'}
+                ? 'Ringkasan keuanganmu bulan ini.'
+                : 'Your monthly finance summary.'}
             </p>
           </div>
         </div>
 
         {/* Kartu Ringkasan Saldo */}
-        <div className="px-[calc(16*var(--u))] -mt-[calc(52*var(--u))]">
+        <div className="px-[calc(16*var(--u))] -mt-[calc(48*var(--u))]">
           <div className="bg-white rounded-[calc(18*var(--u))] px-[calc(15*var(--u))] py-[calc(13*var(--u))] border border-[#E8EDF5] shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
             <div className="flex items-start justify-between gap-[calc(8*var(--u))]">
               <div>
@@ -500,23 +515,30 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                           : 'Hide amounts'
                     }
                     aria-pressed={hideAmounts}
-                    className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] -my-[calc(3*var(--u))] rounded-full text-[#64748B] flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                    className="relative w-[calc(24*var(--u))] h-[calc(24*var(--u))] -my-[calc(4*var(--u))] rounded-full text-[#64748B] hover:bg-[#F2F2F2] active:bg-[#E2E8F0]/70 flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
                   >
-                    {hideAmounts ? (
-                      <EyeOff
-                        className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
-                        strokeWidth={2.1}
-                      />
-                    ) : (
-                      <Eye
-                        className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
-                        strokeWidth={2.1}
-                      />
-                    )}
+                    <Eye
+                      className={`absolute w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] transition-[opacity,transform] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                        hideAmounts
+                          ? 'opacity-0 scale-75 -rotate-12'
+                          : 'opacity-100 scale-100 rotate-0'
+                      }`}
+                      strokeWidth={2.1}
+                    />
+                    <EyeOff
+                      className={`absolute w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] transition-[opacity,transform] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                        hideAmounts
+                          ? 'opacity-100 scale-100 rotate-0'
+                          : 'opacity-0 scale-75 rotate-12'
+                      }`}
+                      strokeWidth={2.1}
+                    />
                   </button>
                 </div>
                 <p className="text-[calc(24*var(--u))] font-bold text-[#0F172A] tracking-[-0.025em] leading-tight mt-[calc(2*var(--u))]">
-                  {displayAmount(totalBalance, 'Rp ••••••••')}
+                  <span className={amountMotionClass}>
+                    {displayAmount(totalBalance, 'Rp ••••••••')}
+                  </span>
                 </p>
               </div>
 
@@ -546,7 +568,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                     {t.common.income}
                   </p>
                   <p className="text-[calc(12.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] truncate mt-[calc(3*var(--u))]">
-                    {displayAmount(monthlyIncome)}
+                    <span className={amountMotionClass}>
+                      {displayAmount(monthlyIncome)}
+                    </span>
                   </p>
                 </div>
               </div>
@@ -563,7 +587,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                     {t.common.expense}
                   </p>
                   <p className="text-[calc(12.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] truncate mt-[calc(3*var(--u))]">
-                    {displayAmount(monthlyExpense)}
+                    <span className={amountMotionClass}>
+                      {displayAmount(monthlyExpense)}
+                    </span>
                   </p>
                 </div>
               </div>
@@ -647,7 +673,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   </div>
 
                   <p className="text-[calc(12.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] mt-[calc(5*var(--u))] truncate">
-                    {displayAmount(wallet.balance)}
+                    <span className={amountMotionClass}>
+                      {displayAmount(wallet.balance)}
+                    </span>
                   </p>
                 </button>
               );
@@ -717,7 +745,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                     {language === 'id' ? 'Sisa Anggaran' : 'Remaining'}
                   </p>
                   <p className="text-[calc(11.5*var(--u))] font-semibold text-white leading-tight tracking-[-0.015em] whitespace-nowrap mt-[calc(2*var(--u))]">
-                    {displayAmount(remainingBudget)}
+                    <span className={amountMotionClass}>
+                      {displayAmount(remainingBudget)}
+                    </span>
                   </p>
                 </div>
               </div>
@@ -729,7 +759,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                     {language === 'id' ? 'Total Anggaran' : 'Total Budget'}
                   </p>
                   <p className="text-[calc(11.5*var(--u))] font-semibold text-white leading-tight tracking-[-0.015em] whitespace-nowrap mt-[calc(2*var(--u))]">
-                    {displayAmount(totalBudget)}
+                    <span className={amountMotionClass}>
+                      {displayAmount(totalBudget)}
+                    </span>
                   </p>
                 </div>
               </div>
@@ -910,7 +942,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                             : 'text-[#E11D48]'
                       }`}
                     >
-                      {`${isIncome ? '+' : isTransfer ? '' : '-'}${displayAmount(tx.amount)}`}
+                      <span className={amountMotionClass}>
+                        {`${isIncome ? '+' : isTransfer ? '' : '-'}${displayAmount(tx.amount)}`}
+                      </span>
                     </p>
                   </button>
                 );
