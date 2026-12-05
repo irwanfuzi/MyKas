@@ -131,7 +131,6 @@ function getWalletStatusBadge(
 function getQuickActionMeta(actionId: BerandaQuickActionId): {
   label: { id: string; en: string };
   imageSrc: string;
-  imageScaleClass: string;
   FallbackIcon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
 } {
   switch (actionId) {
@@ -139,49 +138,42 @@ function getQuickActionMeta(actionId: BerandaQuickActionId): {
       return {
         label: { id: 'Scan Struk', en: 'Scan Receipt' },
         imageSrc: '/images/mykas/beranda/aksicepat-scan-struk.png',
-        imageScaleClass: 'scale-[1.06]',
         FallbackIcon: ScanLine
       };
     case 'recurring_transaction':
       return {
         label: { id: 'Transaksi Berulang', en: 'Recurring' },
         imageSrc: '/images/mykas/beranda/aksicepat-transaksi-berulang.png',
-        imageScaleClass: 'scale-[1.06]',
         FallbackIcon: Repeat
       };
     case 'manage_categories':
       return {
         label: { id: 'Kelola Kategori', en: 'Categories' },
         imageSrc: '/images/mykas/beranda/aksicepat-kelola-kategori.png',
-        imageScaleClass: 'scale-[1.24]',
         FallbackIcon: LayoutGrid
       };
     case 'financial_report':
       return {
         label: { id: 'Laporan Keuangan', en: 'Finance Report' },
         imageSrc: '/images/mykas/beranda/aksicepat-laporan-keuangan.png',
-        imageScaleClass: 'scale-[1.06]',
         FallbackIcon: BarChart3
       };
     case 'manage_wallets':
       return {
         label: { id: 'Kelola Wallet', en: 'Manage Wallets' },
         imageSrc: '/images/mykas/beranda/kelola-wallet.png',
-        imageScaleClass: 'scale-[1.06]',
         FallbackIcon: Wallet
       };
     case 'manage_budget':
       return {
         label: { id: 'Kelola Budget', en: 'Manage Budget' },
         imageSrc: '/images/mykas/beranda/kelola-budget.png',
-        imageScaleClass: 'scale-[1.06]',
         FallbackIcon: Target
       };
     default:
       return {
         label: { id: 'Catat Transaksi', en: 'Record Tx' },
         imageSrc: '/images/mykas/beranda/catat-transaksi.png',
-        imageScaleClass: 'scale-[1.06]',
         FallbackIcon: Receipt
       };
   }
@@ -620,7 +612,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
       </section>
 
       <div className="px-[calc(16*var(--u))] mt-[calc(16*var(--u))] space-y-[calc(16*var(--u))]">
-        {/* 2. Rincian Wallet — Lebih Rapat, Lebih Panjang & Ada Badge Status */}
+        {/* 2. Rincian Wallet */}
         <section>
           <div className="flex items-center justify-between mb-[calc(8*var(--u))]">
             <h2 className="text-[calc(14.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
@@ -802,7 +794,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           )}
         </section>
 
-        {/* 4. Aksi Cepat — Semi-Rounded, Skala Optik Seragam, Label Rapat, Divider Tipis */}
+        {/* 4. Aksi Cepat — Jarak Label Proporsional (Tidak Terlalu Jauh / Dekat) */}
         <section>
           <div className="flex items-center justify-between mb-[calc(8*var(--u))]">
             <h2
@@ -829,7 +821,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </h2>
           </div>
 
-          <div className="bg-white rounded-[calc(10*var(--u))] border border-[#E5E7EB] py-[calc(8*var(--u))] grid grid-cols-4 divide-x divide-[#EEF2F7]">
+          <div className="bg-white rounded-[calc(10*var(--u))] border border-[#E5E7EB] py-[calc(12*var(--u))] px-[calc(6*var(--u))] grid grid-cols-4 gap-[calc(4*var(--u))]">
             {quickActionIds.map((actionId) => {
               const meta = getQuickActionMeta(actionId);
               const FallbackIcon = meta.FallbackIcon;
@@ -840,9 +832,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   key={actionId}
                   type="button"
                   onClick={() => handleQuickActionTap(actionId)}
-                  className="group flex flex-col items-center justify-start text-center px-[calc(4*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94]"
+                  className="group flex flex-col items-center justify-start text-center px-[calc(2*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94]"
                 >
-                  <div className="w-[calc(58*var(--u))] h-[calc(54*var(--u))] flex items-center justify-center overflow-visible">
+                  <div className="w-[calc(48*var(--u))] h-[calc(48*var(--u))] rounded-[calc(10*var(--u))] bg-[#730217]/[0.05] flex items-center justify-center p-[calc(6*var(--u))]">
                     {!imgFailed ? (
                       <img
                         src={meta.imageSrc}
@@ -853,18 +845,16 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                             [actionId]: true
                           }))
                         }
-                        className={`w-full h-full object-contain transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${meta.imageScaleClass} group-active:scale-95`}
+                        className="w-full h-full object-contain transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-95"
                       />
                     ) : (
-                      <span className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217]/10 text-[#730217] flex items-center justify-center">
-                        <FallbackIcon
-                          className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]"
-                          strokeWidth={2}
-                        />
-                      </span>
+                      <FallbackIcon
+                        className="w-[calc(21*var(--u))] h-[calc(21*var(--u))] text-[#730217]"
+                        strokeWidth={2}
+                      />
                     )}
                   </div>
-                  <span className="relative z-10 text-[calc(10.5*var(--u))] font-medium text-[#334155] leading-[1.18] -mt-[calc(6*var(--u))] line-clamp-2">
+                  <span className="mt-[calc(6*var(--u))] text-[calc(10.5*var(--u))] font-medium text-[#0F172A] leading-[1.22] line-clamp-2">
                     {meta.label[language]}
                   </span>
                 </button>
@@ -893,22 +883,22 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           </div>
 
           {recentTransactions.length === 0 ? (
-            <div className="bg-white rounded-[calc(10*var(--u))] border border-[#E5E7EB] pt-[calc(0*var(--u))] pb-[calc(16*var(--u))] px-[calc(16*var(--u))] flex flex-col items-center justify-center text-center select-none overflow-hidden">
+            <div className="bg-white rounded-[calc(10*var(--u))] border border-[#E5E7EB] py-[calc(20*var(--u))] px-[calc(16*var(--u))] flex flex-col items-center justify-center text-center select-none overflow-hidden">
               {!emptyTxIllustrationError && (
                 <img
                   src="/images/mykas/beranda/transaksi-terbaru.png"
                   alt=""
                   aria-hidden="true"
                   onError={() => setEmptyTxIllustrationError(true)}
-                  className="w-[calc(154*var(--u))] h-[calc(154*var(--u))] object-contain opacity-45 grayscale-[12%] pointer-events-none"
+                  className="w-[calc(128*var(--u))] h-[calc(108*var(--u))] object-contain pointer-events-none"
                 />
               )}
-              <p className="relative z-10 text-[calc(13*var(--u))] font-semibold tracking-[-0.01em] text-[#94A3B8] -mt-[calc(18*var(--u))]">
+              <p className="mt-[calc(8*var(--u))] text-[calc(14*var(--u))] font-semibold tracking-[-0.01em] text-[#730217]">
                 {language === 'id'
                   ? 'Belum Ada Transaksi'
                   : 'No Transactions Yet'}
               </p>
-              <p className="relative z-10 text-[calc(11*var(--u))] font-normal text-[#94A3B8]/80 mt-[calc(2*var(--u))] max-w-[calc(215*var(--u))] leading-snug">
+              <p className="mt-[calc(3*var(--u))] text-[calc(11.5*var(--u))] font-normal text-[#64748B] max-w-[calc(230*var(--u))] leading-snug">
                 {language === 'id'
                   ? 'Mulai catat transaksi pertamamu di MyKas.'
                   : 'Start recording your first transaction in MyKas.'}
