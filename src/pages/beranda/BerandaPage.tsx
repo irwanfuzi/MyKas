@@ -5,7 +5,6 @@ import {
   ArrowUp,
   BarChart3,
   Bell,
-  ChevronRight,
   Eye,
   EyeOff,
   Fuel,
@@ -691,10 +690,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 triggerHaptic(8);
                 onOpenWallets ? onOpenWallets() : onNavigateTab?.('profil');
               }}
-              className="inline-flex items-center gap-[calc(1.5*var(--u))] text-[calc(11.5*var(--u))] font-medium text-[#730217] transition-opacity duration-[240ms] active:opacity-65"
+              className="text-[calc(11.5*var(--u))] font-medium text-[#730217] transition-opacity duration-[240ms] active:opacity-65"
             >
-              <span>{t.beranda.seeAll}</span>
-              <ChevronRight className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]" />
+              {t.beranda.seeAll}
             </button>
           </div>
 
@@ -870,10 +868,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 triggerHaptic(8);
                 onNavigateTab?.('riwayat');
               }}
-              className="inline-flex items-center gap-[calc(1.5*var(--u))] text-[calc(11.5*var(--u))] font-medium text-[#730217] transition-opacity duration-[240ms] active:opacity-65"
+              className="text-[calc(11.5*var(--u))] font-medium text-[#730217] transition-opacity duration-[240ms] active:opacity-65"
             >
-              <span>{t.beranda.seeAll}</span>
-              <ChevronRight className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]" />
+              {t.beranda.seeAll}
             </button>
           </div>
 
