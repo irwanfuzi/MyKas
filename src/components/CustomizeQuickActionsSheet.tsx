@@ -135,7 +135,7 @@ function renderHighlightedText(text: string, query: string): React.ReactNode {
     part.toLowerCase() === trimmed.toLowerCase() ? (
       <mark
         key={idx}
-        className="bg-[#F2BC57]/45 text-[#0F172A] rounded-[calc(4*var(--u))] px-[calc(2*var(--u))] font-semibold"
+        className="bg-[#F28C0F]/25 text-[#0F172A] rounded-[calc(4*var(--u))] px-[calc(2*var(--u))] font-semibold"
       >
         {part}
       </mark>
@@ -224,8 +224,8 @@ export const CustomizeQuickActionsSheet: React.FC<
       heightValue="82dvh"
       headerExtra={
         <div className="space-y-[calc(8*var(--u))]">
-          <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(42*var(--u))] rounded-[calc(12*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#276BF2] transition-colors">
-            <Search className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#64748B] shrink-0" />
+          <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(42*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
+            <Search className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))] text-[#64748B] shrink-0" />
             <input
               type="text"
               value={searchQuery}
@@ -235,17 +235,17 @@ export const CustomizeQuickActionsSheet: React.FC<
                   ? 'Cari pintasan aksi cepat...'
                   : 'Search quick action shortcuts...'
               }
-              className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8]"
+              className="w-full bg-transparent text-[calc(13*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8]"
             />
           </div>
-          <div className="flex items-center justify-between text-[calc(11.5*var(--u))] text-[#64748B]">
+          <div className="flex items-center justify-between text-[calc(11*var(--u))] text-[#64748B]">
             <span>
               {t.common.suggestionsCount.replace(
                 '{count}',
                 String(filteredActions.length)
               )}
             </span>
-            <span className="font-semibold text-[#276BF2]">
+            <span className="font-semibold text-[#730217]">
               {draftIds.length}/{MAX_ACTIVE_ACTIONS}{' '}
               {language === 'id' ? 'Aktif' : 'Active'}
             </span>
@@ -253,21 +253,21 @@ export const CustomizeQuickActionsSheet: React.FC<
         </div>
       }
       footer={
-        <div className="flex items-center gap-[calc(10*var(--u))]">
+        <div className="flex items-center gap-[calc(8*var(--u))]">
           <button
             type="button"
             onClick={() => {
               triggerHaptic(8);
               setDraftIds(DEFAULT_QUICK_ACTION_IDS);
             }}
-            className="px-[calc(14*var(--u))] h-[calc(44*var(--u))] rounded-[calc(12*var(--u))] bg-[#F2F2F2] text-[#0F172A] text-[calc(13*var(--u))] font-semibold transition-transform active:scale-95"
+            className="px-[calc(14*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] text-[#0F172A] text-[calc(13*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
           >
             Reset
           </button>
           <button
             type="button"
             onClick={handleConfirmSave}
-            className="flex-1 h-[calc(44*var(--u))] rounded-[calc(12*var(--u))] bg-[#276BF2] text-white text-[calc(13.5*var(--u))] font-semibold transition-transform active:scale-[0.98]"
+            className="flex-1 h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
           >
             {t.common.save}
           </button>
@@ -277,15 +277,15 @@ export const CustomizeQuickActionsSheet: React.FC<
       {filteredActions.length === 0 ? (
         <div className="h-full flex flex-col items-center justify-center text-center py-[calc(36*var(--u))]">
           <Sparkles className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] text-[#94A3B8] mb-[calc(8*var(--u))]" />
-          <p className="text-[calc(14*var(--u))] font-semibold text-[#0F172A]">
+          <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
             {t.common.noResults}
           </p>
-          <p className="text-[calc(12.5*var(--u))] text-[#64748B] mt-[calc(4*var(--u))]">
+          <p className="text-[calc(12*var(--u))] text-[#64748B] mt-[calc(4*var(--u))]">
             {searchQuery}
           </p>
         </div>
       ) : (
-        <div className="space-y-[calc(10*var(--u))]">
+        <div className="space-y-[calc(8*var(--u))]">
           {filteredActions.map((item) => {
             const activeIndex = draftIds.indexOf(item.id);
             const isSelected = activeIndex !== -1;
@@ -296,42 +296,42 @@ export const CustomizeQuickActionsSheet: React.FC<
             return (
               <div
                 key={item.id}
-                className={`p-[calc(12*var(--u))] rounded-[calc(16*var(--u))] border transition-colors ${
+                className={`p-[calc(11.5*var(--u))] rounded-[calc(10*var(--u))] border transition-colors duration-[240ms] ${
                   isSelected
-                    ? 'border-[#276BF2] bg-[#276BF2]/[0.04]'
+                    ? 'border-[#730217] bg-[#730217]/[0.04]'
                     : isLimitReached
-                      ? 'border-[#E2E8F0] bg-[#F8FAFC] opacity-60'
-                      : 'border-[#E2E8F0] bg-white'
+                      ? 'border-[#E5E7EB] bg-[#F2F2F2] opacity-60'
+                      : 'border-[#E5E7EB] bg-white'
                 }`}
               >
                 <div className="flex items-center justify-between gap-[calc(10*var(--u))]">
                   <button
                     type="button"
                     onClick={() => toggleAction(item.id)}
-                    className="flex-1 flex items-center gap-[calc(12*var(--u))] text-left min-w-0"
+                    className="flex-1 flex items-center gap-[calc(11*var(--u))] text-left min-w-0 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.99]"
                   >
-                    <div className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-[calc(12*var(--u))] bg-[#276BF2] text-white flex items-center justify-center shrink-0">
+                    <div className="w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] text-white flex items-center justify-center shrink-0">
                       <IconComponent
-                        className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
-                        strokeWidth={2.2}
+                        className="w-[calc(18.5*var(--u))] h-[calc(18.5*var(--u))]"
+                        strokeWidth={2.1}
                       />
                     </div>
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-[calc(6*var(--u))]">
-                        <p className="text-[calc(14*var(--u))] font-semibold text-[#0F172A] truncate">
+                        <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate">
                           {renderHighlightedText(
                             item.label[language],
                             searchQuery
                           )}
                         </p>
                         {isSelected && (
-                          <span className="px-[calc(6*var(--u))] py-[calc(1*var(--u))] rounded-full bg-[#276BF2] text-white text-[calc(10*var(--u))] font-bold shrink-0">
+                          <span className="px-[calc(6*var(--u))] py-[calc(1.5*var(--u))] rounded-[calc(6*var(--u))] bg-[#730217] text-white text-[calc(9.5*var(--u))] font-semibold shrink-0">
                             #{activeIndex + 1}
                           </span>
                         )}
                       </div>
-                      <p className="text-[calc(12*var(--u))] text-[#64748B] truncate mt-[calc(2*var(--u))]">
+                      <p className="text-[calc(11.5*var(--u))] text-[#64748B] truncate mt-[calc(1.5*var(--u))]">
                         {renderHighlightedText(
                           item.description[language],
                           searchQuery
@@ -347,19 +347,23 @@ export const CustomizeQuickActionsSheet: React.FC<
                           type="button"
                           disabled={activeIndex === 0}
                           onClick={() => moveOrder(item.id, -1)}
-                          aria-label="Geser naik"
-                          className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-[calc(8*var(--u))] bg-white border border-[#E2E8F0] text-[#0F172A] flex items-center justify-center disabled:opacity-35 transition-transform active:scale-90"
+                          aria-label={
+                            language === 'id' ? 'Geser naik' : 'Move up'
+                          }
+                          className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-[calc(8*var(--u))] bg-white border border-[#E5E7EB] text-[#0F172A] flex items-center justify-center disabled:opacity-35 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
                         >
-                          <ArrowUp className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]" />
+                          <ArrowUp className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]" />
                         </button>
                         <button
                           type="button"
                           disabled={activeIndex === draftIds.length - 1}
                           onClick={() => moveOrder(item.id, 1)}
-                          aria-label="Geser turun"
-                          className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-[calc(8*var(--u))] bg-white border border-[#E2E8F0] text-[#0F172A] flex items-center justify-center disabled:opacity-35 transition-transform active:scale-90"
+                          aria-label={
+                            language === 'id' ? 'Geser turun' : 'Move down'
+                          }
+                          className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-[calc(8*var(--u))] bg-white border border-[#E5E7EB] text-[#0F172A] flex items-center justify-center disabled:opacity-35 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
                         >
-                          <ArrowDown className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]" />
+                          <ArrowDown className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]" />
                         </button>
                       </div>
                     )}
@@ -367,21 +371,29 @@ export const CustomizeQuickActionsSheet: React.FC<
                     <button
                       type="button"
                       onClick={() => toggleAction(item.id)}
-                      aria-label={isSelected ? 'Nonaktifkan' : 'Aktifkan'}
-                      className={`w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full flex items-center justify-center transition-transform active:scale-90 ${
+                      aria-label={
                         isSelected
-                          ? 'bg-[#276BF2] text-white'
+                          ? language === 'id'
+                            ? 'Nonaktifkan'
+                            : 'Disable'
+                          : language === 'id'
+                            ? 'Aktifkan'
+                            : 'Enable'
+                      }
+                      className={`w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 ${
+                        isSelected
+                          ? 'bg-[#730217] text-white'
                           : 'bg-[#F2F2F2] text-[#64748B]'
                       }`}
                     >
                       {isSelected ? (
                         <Check
-                          className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]"
+                          className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]"
                           strokeWidth={2.5}
                         />
                       ) : (
                         <Plus
-                          className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]"
+                          className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]"
                           strokeWidth={2.2}
                         />
                       )}
@@ -397,4 +409,4 @@ export const CustomizeQuickActionsSheet: React.FC<
   );
 };
 
-export default CustomizeQuickActionsSheet; 
+export default CustomizeQuickActionsSheet;
