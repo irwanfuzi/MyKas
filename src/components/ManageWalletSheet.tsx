@@ -128,13 +128,13 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
             : 'Create a new bank account, e-wallet, or savings pocket'
       }
     >
-      <form onSubmit={handleSubmit} className="space-y-[calc(14*var(--u))]">
+      <form onSubmit={handleSubmit} className="space-y-[calc(12*var(--u))]">
         {/* Nama Wallet */}
-        <div className="space-y-[calc(6*var(--u))]">
-          <label className="block text-[calc(12*var(--u))] font-semibold text-[#64748B]">
+        <div className="space-y-[calc(5*var(--u))]">
+          <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
             {language === 'id' ? 'Nama Wallet' : 'Wallet Name'}
           </label>
-          <div className="px-[calc(12*var(--u))] h-[calc(46*var(--u))] rounded-[calc(13*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#276BF2] flex items-center transition-colors">
+          <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#730217] focus-within:bg-white flex items-center transition-colors duration-[240ms]">
             <input
               type="text"
               value={name}
@@ -144,17 +144,17 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
                   ? 'Contoh: Mandiri, OVO, DANA, Bibit'
                   : 'e.g. Mandiri, OVO, DANA, Savings'
               }
-              className="w-full bg-transparent text-[calc(14*var(--u))] font-medium text-[#0F172A] placeholder:text-[#94A3B8]"
+              className="w-full bg-transparent text-[calc(13.5*var(--u))] font-medium text-[#0F172A] placeholder:text-[#94A3B8]"
             />
           </div>
         </div>
 
         {/* Jenis Wallet */}
-        <div className="space-y-[calc(6*var(--u))]">
-          <label className="block text-[calc(12*var(--u))] font-semibold text-[#64748B]">
+        <div className="space-y-[calc(5*var(--u))]">
+          <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
             {language === 'id' ? 'Jenis Wallet' : 'Wallet Type'}
           </label>
-          <div className="grid grid-cols-4 gap-[calc(8*var(--u))]">
+          <div className="grid grid-cols-4 gap-[calc(6*var(--u))]">
             {WALLET_KINDS.map((item) => {
               const IconComp = item.Icon;
               const active = kind === item.key;
@@ -166,14 +166,14 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
                     triggerHaptic(8);
                     setKind(item.key);
                   }}
-                  className={`py-[calc(10*var(--u))] px-[calc(6*var(--u))] rounded-[calc(13*var(--u))] border flex flex-col items-center gap-[calc(6*var(--u))] transition-colors ${
+                  className={`py-[calc(10*var(--u))] px-[calc(6*var(--u))] rounded-[calc(8*var(--u))] border flex flex-col items-center gap-[calc(5*var(--u))] transition-all duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
                     active
-                      ? 'border-[#276BF2] bg-[#276BF2]/10 text-[#276BF2]'
-                      : 'border-[#E2E8F0] bg-white text-[#64748B]'
+                      ? 'border-[#730217] bg-[#730217]/10 text-[#730217]'
+                      : 'border-[#E5E7EB] bg-white text-[#64748B]'
                   }`}
                 >
-                  <IconComp className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]" />
-                  <span className="text-[calc(11*var(--u))] font-semibold">
+                  <IconComp className="w-[calc(17.5*var(--u))] h-[calc(17.5*var(--u))]" />
+                  <span className="text-[calc(10.5*var(--u))] font-semibold">
                     {item.label[language]}
                   </span>
                 </button>
@@ -183,8 +183,8 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
         </div>
 
         {/* Saldo Awal / Saldo Saat Ini */}
-        <div className="space-y-[calc(6*var(--u))]">
-          <label className="block text-[calc(12*var(--u))] font-semibold text-[#64748B]">
+        <div className="space-y-[calc(5*var(--u))]">
+          <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
             {editingWallet
               ? language === 'id'
                 ? 'Saldo Saat Ini'
@@ -193,8 +193,8 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
                 ? 'Saldo Awal'
                 : 'Initial Balance'}
           </label>
-          <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(50*var(--u))] rounded-[calc(13*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#276BF2] transition-colors">
-            <span className="text-[calc(16*var(--u))] font-bold text-[#64748B]">
+          <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
+            <span className="text-[calc(16*var(--u))] font-semibold text-[#64748B]">
               Rp
             </span>
             <input
@@ -209,7 +209,7 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
                 }
               }}
               placeholder="0"
-              className="w-full bg-transparent text-[calc(20*var(--u))] font-bold text-[#0F172A] placeholder:text-[#94A3B8]"
+              className="w-full bg-transparent text-[calc(20*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] placeholder:text-[#94A3B8]"
             />
           </div>
         </div>
@@ -217,9 +217,9 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
         <button
           type="submit"
           disabled={!canSubmit}
-          className={`w-full h-[calc(46*var(--u))] rounded-[calc(14*var(--u))] text-[calc(14*var(--u))] font-semibold transition-transform ${
+          className={`w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] text-[calc(13.5*var(--u))] font-semibold transition-all duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
             canSubmit
-              ? 'bg-[#276BF2] text-white active:scale-[0.98]'
+              ? 'bg-[#730217] active:bg-[#BF0B2C] text-white active:scale-[0.98]'
               : 'bg-[#CBD5E1] text-white cursor-not-allowed'
           }`}
         >
