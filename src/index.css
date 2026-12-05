@@ -1,143 +1,52 @@
 @import "tailwindcss";
 
 :root {
-  /* Color Palette Resmi MyKas */
-  --mk-primary: #276BF2;
-  --mk-primary-rgb: 39, 107, 242;
-  --mk-sky: #5288F2;
-  --mk-sky-rgb: 82, 136, 242;
-  --mk-gold: #F29F05;
-  --mk-gold-rgb: 242, 159, 5;
-  --mk-amber: #F2BC57;
-  --mk-amber-rgb: 242, 188, 87;
-  --mk-surface: #F2F2F2;
-  --mk-surface-rgb: 242, 242, 242;
-
-  /* Neutral & Semantic Tokens */
-  --mk-card: #FFFFFF;
-  --mk-text: #0F172A;
-  --mk-text-muted: #64748B;
-  --mk-border: #E2E8F0;
-  --mk-danger: #E11D48;
-  --mk-success: #059669;
-
-  /* Skala Responsif Mobile + PWA (--u) */
-  --u: clamp(0.88px, calc(100vw / 390), 1.15px);
-
-  /* Motion 60fps Easing & Duration */
-  --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-land: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-exit: cubic-bezier(0.32, 0.72, 0, 1);
-  --dur-micro: 280ms;
-  --dur-sheet: 420ms;
-  --dur-state: 540ms;
-
-  /* Safe Area Insets */
+  --u: clamp(0.85px, 0.2564vw, 1.1px);
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
-  --sal: env(safe-area-inset-left, 0px);
-  --sar: env(safe-area-inset-right, 0px);
+  --font-display: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
-html.dark {
-  --mk-surface: #0B1120;
-  --mk-card: #131C31;
-  --mk-text: #F8FAFC;
-  --mk-text-muted: #94A3B8;
-  --mk-border: #1E293B;
-}
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+  }
 
-* {
-  box-sizing: border-box;
-  -webkit-tap-highlight-color: transparent;
-}
+  body {
+    font-family: var(--font-sans);
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    font-variant-numeric: tabular-nums;
+    background-color: #f2f2f2;
+    color: #0f172a;
+    margin: 0;
+    overscroll-behavior-y: none;
+  }
 
-html,
-body {
-  margin: 0;
-  padding: 0;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background-color: var(--mk-surface);
-  color: var(--mk-text);
-  overscroll-behavior-y: none;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: var(--font-display);
+  }
 
-/* Proteksi Long-Press Native App Feel */
-button,
-a,
-[role="button"],
-img {
-  -webkit-touch-callout: none;
-  user-select: none;
-}
-
-input,
-textarea {
-  user-select: text;
-}
-
-/* Bebas Outline Ganda pada Input */
-input:focus,
-input:focus-visible,
-textarea:focus,
-textarea:focus-visible,
-select:focus,
-select:focus-visible {
-  outline: none !important;
-  box-shadow: none !important;
-}
-
-/* Sembunyikan Scrollbar Tanpa Mematikan Scroll */
-.no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
+  input:focus,
+  textarea:focus,
+  select:focus {
+    outline: none;
+  }
 }
 
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
 
-/* GPU-Only Utilities */
-.gpu-layer {
-  transform: translate3d(0, 0, 0);
-  will-change: transform, opacity;
-  backface-visibility: hidden;
-}
-
-/* Grid Accordion 60fps Collapse */
-.mk-collapse {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows var(--dur-micro) var(--ease-enter),
-              opacity var(--dur-micro) var(--ease-enter);
-  opacity: 0;
-}
-
-.mk-collapse[data-open="true"] {
-  grid-template-rows: 1fr;
-  opacity: 1;
-}
-
-.mk-collapse > div {
-  overflow: hidden;
-}
-
-/* Stagger & State Fade Motion */
-@keyframes mkFadeSlideUp {
-  from {
-    opacity: 0;
-    transform: translate3d(0, calc(12 * var(--u)), 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-.animate-mk-enter {
-  animation: mkFadeSlideUp var(--dur-state) var(--ease-enter) both;
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
