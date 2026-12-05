@@ -506,9 +506,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           </div>
         </div>
 
-        {/* Kartu Ringkasan Saldo — Borderless + Ambient Shadow 4% Slate */}
+        {/* Kartu Ringkasan Saldo — Borderless + Ambient Shadow 3% Slate */}
         <div className="px-[calc(16*var(--u))] -mt-[calc(50*var(--u))]">
-          <div className="bg-white rounded-[calc(10*var(--u))] p-[calc(16*var(--u))] shadow-[0_2px_18px_rgba(15,23,42,0.04)]">
+          <div className="bg-white rounded-[calc(10*var(--u))] p-[calc(16*var(--u))] shadow-[0_2px_18px_rgba(15,23,42,0.03)]">
             <div className="flex items-start justify-between gap-[calc(8*var(--u))]">
               <div>
                 <div className="flex items-center gap-[calc(6*var(--u))]">
@@ -528,7 +528,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                           : 'Hide amounts'
                     }
                     aria-pressed={hideAmounts}
-                    className="relative w-[calc(24*var(--u))] h-[calc(24*var(--u))] -my-[calc(4*var(--u))] rounded-full text-[#64748B] hover:bg-[#F7F7F7] active:bg-[#E2E8F0]/70 flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                    className="relative w-[calc(24*var(--u))] h-[calc(24*var(--u))] -my-[calc(4*var(--u))] rounded-full text-[#64748B] hover:bg-[#FAFAFA] active:bg-[#E2E8F0]/70 flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
                   >
                     <Eye
                       className={`absolute w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] transition-[opacity,transform] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
@@ -610,186 +610,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
       {/* Generous Whitespace antar-section */}
       <div className="px-[calc(16*var(--u))] mt-[calc(20*var(--u))] space-y-[calc(20*var(--u))]">
-        {/* 2. Rincian Wallet — Full-Width Edge-to-Edge Putih (#FFFFFF) + Kartu Surface #F7F7F7 */}
-        <section className="-mx-[calc(16*var(--u))] px-[calc(16*var(--u))] py-[calc(16*var(--u))] bg-white shadow-[0_2px_18px_rgba(15,23,42,0.04)]">
-          <div className="flex items-center justify-between mb-[calc(10*var(--u))]">
-            <h2 className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
-              {language === 'id' ? 'Rincian Wallet' : 'Wallet Breakdown'}
-            </h2>
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic(8);
-                onOpenWallets ? onOpenWallets() : onNavigateTab?.('profil');
-              }}
-              className="inline-flex items-center gap-[calc(1.5*var(--u))] text-[calc(11.5*var(--u))] font-medium text-[#730217] transition-opacity duration-[240ms] active:opacity-65"
-            >
-              <span>{t.beranda.seeAll}</span>
-              <ChevronRight className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]" />
-            </button>
-          </div>
-
-          <div
-            ref={walletScrollRef}
-            onScroll={handleWalletScroll}
-            className="-mx-[calc(16*var(--u))] px-[calc(16*var(--u))] flex gap-[calc(8*var(--u))] overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-pl-[calc(16*var(--u))]"
-          >
-            {wallets.map((wallet, idx) => {
-              const FallbackIcon = getWalletFallbackIcon(wallet.kind);
-              const iconSrc = resolveWalletImageSrc(wallet);
-              const hasFailed = Boolean(failedWalletIcons[wallet.id]);
-              const statusBadge = getWalletStatusBadge(wallet, idx, language);
-
-              return (
-                <button
-                  key={wallet.id}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(10);
-                    onSelectWallet?.(wallet.id);
-                  }}
-                  className="snap-start min-w-[calc(150*var(--u))] shrink-0 bg-[#F7F7F7] rounded-[calc(10*var(--u))] px-[calc(12*var(--u))] py-[calc(11*var(--u))] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96]"
-                >
-                  <div className="flex items-center justify-between gap-[calc(6*var(--u))]">
-                    <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
-                      <span className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] bg-white text-[#0F172A] flex items-center justify-center shrink-0 overflow-hidden">
-                        {!hasFailed ? (
-                          <img
-                            src={iconSrc}
-                            alt={wallet.name}
-                            onError={() =>
-                              setFailedWalletIcons((prev) => ({
-                                ...prev,
-                                [wallet.id]: true
-                              }))
-                            }
-                            className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] object-contain"
-                          />
-                        ) : (
-                          <FallbackIcon
-                            className="w-[calc(12*var(--u))] h-[calc(12*var(--u))] text-[#475569]"
-                            strokeWidth={2.2}
-                          />
-                        )}
-                      </span>
-                      <span className="text-[calc(11*var(--u))] font-medium text-[#64748B] truncate">
-                        {wallet.name}
-                      </span>
-                    </div>
-
-                    <span
-                      className={`px-[calc(5.5*var(--u))] py-[calc(2*var(--u))] rounded-[calc(5*var(--u))] text-[calc(9*var(--u))] font-semibold leading-none shrink-0 ${statusBadge.className}`}
-                    >
-                      {statusBadge.label}
-                    </span>
-                  </div>
-
-                  <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.02em] text-[#0F172A] mt-[calc(8*var(--u))] truncate">
-                    <span className={amountMotionClass}>
-                      {displayAmount(wallet.balance)}
-                    </span>
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Indikator Titik Carousel */}
-          <div className="flex items-center justify-center gap-[calc(5*var(--u))] mt-[calc(10*var(--u))]">
-            {(wallets.length > 0 ? wallets : [1, 2, 3]).map((item, idx) => (
-              <span
-                key={typeof item === 'number' ? item : item.id}
-                className={`h-[calc(4.5*var(--u))] rounded-full transition-all duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                  activeWalletDot === idx
-                    ? 'w-[calc(14*var(--u))] bg-[#730217]'
-                    : 'w-[calc(4.5*var(--u))] bg-[#CBD5E1]'
-                }`}
-              />
-            ))}
-          </div>
-        </section>
-
-        {/* 3. Kartu Anggaran Bulan Ini — Bold Solid Maroon + Ambient Shadow 4% */}
-        <section
-          onClick={() => {
-            triggerHaptic(10);
-            onNavigateTab?.('analisis');
-          }}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              onNavigateTab?.('analisis');
-            }
-          }}
-          className="bg-[#730217] text-white rounded-[calc(10*var(--u))] pt-[calc(14*var(--u))] pl-[calc(16*var(--u))] pr-[calc(94*var(--u))] pb-[calc(14*var(--u))] shadow-[0_2px_18px_rgba(15,23,42,0.04)] relative overflow-hidden cursor-pointer transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
-        >
-          <div className="relative z-10">
-            <div className="flex items-center gap-[calc(6*var(--u))]">
-              <Target
-                className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))] text-white shrink-0"
-                strokeWidth={2.2}
-              />
-              <h2 className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-white leading-none">
-                {language === 'id' ? 'Anggaran Bulan Ini' : 'Monthly Budget'}
-              </h2>
-            </div>
-
-            <div className="relative h-[calc(18*var(--u))] rounded-full bg-white/20 overflow-hidden flex items-center mt-[calc(11*var(--u))]">
-              <div
-                style={{ width: `${budgetPercentage}%` }}
-                className="h-full rounded-full bg-[#F28C0F] transition-all duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
-              />
-              <span className="ml-auto h-full px-[calc(8*var(--u))] rounded-full bg-white text-[#0F172A] text-[calc(10*var(--u))] font-semibold flex items-center justify-center shrink-0">
-                {budgetPercentage}%
-              </span>
-            </div>
-
-            {/* Total Anggaran digeser sedikit ke kiri */}
-            <div className="flex items-center gap-[calc(4*var(--u))] mt-[calc(11*var(--u))]">
-              <div className="flex items-center gap-[calc(5*var(--u))] min-w-0 flex-1">
-                <span className="w-[calc(7.5*var(--u))] h-[calc(7.5*var(--u))] rounded-full bg-[#F28C0F] shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[calc(8.5*var(--u))] font-normal text-white/80 leading-none whitespace-nowrap">
-                    {language === 'id' ? 'Sisa Anggaran' : 'Remaining'}
-                  </p>
-                  <p className="text-[calc(11*var(--u))] font-semibold text-white leading-tight tracking-[-0.015em] whitespace-nowrap mt-[calc(3*var(--u))]">
-                    <span className={amountMotionClass}>
-                      {displayAmount(remainingBudget)}
-                    </span>
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-[calc(5*var(--u))] pl-[calc(2*var(--u))] min-w-0 flex-1">
-                <span className="w-[calc(7.5*var(--u))] h-[calc(7.5*var(--u))] rounded-full bg-white shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[calc(8.5*var(--u))] font-normal text-white/80 leading-none whitespace-nowrap">
-                    {language === 'id' ? 'Total Anggaran' : 'Total Budget'}
-                  </p>
-                  <p className="text-[calc(11*var(--u))] font-semibold text-white leading-tight tracking-[-0.015em] whitespace-nowrap mt-[calc(3*var(--u))]">
-                    <span className={amountMotionClass}>
-                      {displayAmount(totalBudget)}
-                    </span>
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {!budgetIllustrationError && (
-            <img
-              src="/images/mykas/beranda/budget-clipboard.png"
-              alt=""
-              aria-hidden="true"
-              onError={() => setBudgetIllustrationError(true)}
-              className="h-[calc(114*var(--u))] w-auto max-w-none absolute -right-[calc(32*var(--u))] top-[calc(50%+3px)] -translate-y-[42%] object-contain pointer-events-none select-none z-0"
-            />
-          )}
-        </section>
-
-        {/* 4. Aksi Cepat — Tanpa Kartu & Tanpa Wadah Ikon, Ukuran Ilustrasi Penuh */}
+        {/* 2. Aksi Cepat — Di Atas Rincian Wallet, Tanpa Kartu & Tanpa Wadah Ikon */}
         <section>
           <div className="flex items-center justify-between mb-[calc(10*var(--u))]">
             <h2
@@ -858,6 +679,185 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           </div>
         </section>
 
+        {/* 3. Rincian Wallet — Full-Width Edge-to-Edge Putih (#FFFFFF) + Kartu Surface #FAFAFA */}
+        <section className="-mx-[calc(16*var(--u))] px-[calc(16*var(--u))] py-[calc(16*var(--u))] bg-white shadow-[0_2px_18px_rgba(15,23,42,0.03)]">
+          <div className="flex items-center justify-between mb-[calc(10*var(--u))]">
+            <h2 className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
+              {language === 'id' ? 'Rincian Wallet' : 'Wallet Breakdown'}
+            </h2>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                onOpenWallets ? onOpenWallets() : onNavigateTab?.('profil');
+              }}
+              className="inline-flex items-center gap-[calc(1.5*var(--u))] text-[calc(11.5*var(--u))] font-medium text-[#730217] transition-opacity duration-[240ms] active:opacity-65"
+            >
+              <span>{t.beranda.seeAll}</span>
+              <ChevronRight className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]" />
+            </button>
+          </div>
+
+          <div
+            ref={walletScrollRef}
+            onScroll={handleWalletScroll}
+            className="-mx-[calc(16*var(--u))] px-[calc(16*var(--u))] flex gap-[calc(8*var(--u))] overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-pl-[calc(16*var(--u))]"
+          >
+            {wallets.map((wallet, idx) => {
+              const FallbackIcon = getWalletFallbackIcon(wallet.kind);
+              const iconSrc = resolveWalletImageSrc(wallet);
+              const hasFailed = Boolean(failedWalletIcons[wallet.id]);
+              const statusBadge = getWalletStatusBadge(wallet, idx, language);
+
+              return (
+                <button
+                  key={wallet.id}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(10);
+                    onSelectWallet?.(wallet.id);
+                  }}
+                  className="snap-start min-w-[calc(150*var(--u))] shrink-0 bg-[#FAFAFA] rounded-[calc(10*var(--u))] px-[calc(12*var(--u))] py-[calc(11*var(--u))] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96]"
+                >
+                  <div className="flex items-center justify-between gap-[calc(6*var(--u))]">
+                    <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+                      <span className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] bg-white text-[#0F172A] flex items-center justify-center shrink-0 overflow-hidden">
+                        {!hasFailed ? (
+                          <img
+                            src={iconSrc}
+                            alt={wallet.name}
+                            onError={() =>
+                              setFailedWalletIcons((prev) => ({
+                                ...prev,
+                                [wallet.id]: true
+                              }))
+                            }
+                            className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] object-contain"
+                          />
+                        ) : (
+                          <FallbackIcon
+                            className="w-[calc(12*var(--u))] h-[calc(12*var(--u))] text-[#475569]"
+                            strokeWidth={2.2}
+                          />
+                        )}
+                      </span>
+                      <span className="text-[calc(11*var(--u))] font-medium text-[#64748B] truncate">
+                        {wallet.name}
+                      </span>
+                    </div>
+
+                    <span
+                      className={`px-[calc(5.5*var(--u))] py-[calc(2*var(--u))] rounded-[calc(5*var(--u))] text-[calc(9*var(--u))] font-semibold leading-none shrink-0 ${statusBadge.className}`}
+                    >
+                      {statusBadge.label}
+                    </span>
+                  </div>
+
+                  <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.02em] text-[#0F172A] mt-[calc(8*var(--u))] truncate">
+                    <span className={amountMotionClass}>
+                      {displayAmount(wallet.balance)}
+                    </span>
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Indikator Titik Carousel */}
+          <div className="flex items-center justify-center gap-[calc(5*var(--u))] mt-[calc(10*var(--u))]">
+            {(wallets.length > 0 ? wallets : [1, 2, 3]).map((item, idx) => (
+              <span
+                key={typeof item === 'number' ? item : item.id}
+                className={`h-[calc(4.5*var(--u))] rounded-full transition-all duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  activeWalletDot === idx
+                    ? 'w-[calc(14*var(--u))] bg-[#730217]'
+                    : 'w-[calc(4.5*var(--u))] bg-[#CBD5E1]'
+                }`}
+              />
+            ))}
+          </div>
+        </section>
+
+        {/* 4. Kartu Anggaran Bulan Ini — Bold Solid Maroon + Ambient Shadow 3% */}
+        <section
+          onClick={() => {
+            triggerHaptic(10);
+            onNavigateTab?.('analisis');
+          }}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onNavigateTab?.('analisis');
+            }
+          }}
+          className="bg-[#730217] text-white rounded-[calc(10*var(--u))] pt-[calc(14*var(--u))] pl-[calc(16*var(--u))] pr-[calc(94*var(--u))] pb-[calc(14*var(--u))] shadow-[0_2px_18px_rgba(15,23,42,0.03)] relative overflow-hidden cursor-pointer transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
+        >
+          <div className="relative z-10">
+            <div className="flex items-center gap-[calc(6*var(--u))]">
+              <Target
+                className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))] text-white shrink-0"
+                strokeWidth={2.2}
+              />
+              <h2 className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-white leading-none">
+                {language === 'id' ? 'Anggaran Bulan Ini' : 'Monthly Budget'}
+              </h2>
+            </div>
+
+            <div className="relative h-[calc(18*var(--u))] rounded-full bg-white/20 overflow-hidden flex items-center mt-[calc(11*var(--u))]">
+              <div
+                style={{ width: `${budgetPercentage}%` }}
+                className="h-full rounded-full bg-[#F28C0F] transition-all duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+              />
+              <span className="ml-auto h-full px-[calc(8*var(--u))] rounded-full bg-white text-[#0F172A] text-[calc(10*var(--u))] font-semibold flex items-center justify-center shrink-0">
+                {budgetPercentage}%
+              </span>
+            </div>
+
+            {/* Total Anggaran digeser sedikit ke kiri */}
+            <div className="flex items-center gap-[calc(4*var(--u))] mt-[calc(11*var(--u))]">
+              <div className="flex items-center gap-[calc(5*var(--u))] min-w-0 flex-1">
+                <span className="w-[calc(7.5*var(--u))] h-[calc(7.5*var(--u))] rounded-full bg-[#F28C0F] shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[calc(8.5*var(--u))] font-normal text-white/80 leading-none whitespace-nowrap">
+                    {language === 'id' ? 'Sisa Anggaran' : 'Remaining'}
+                  </p>
+                  <p className="text-[calc(11*var(--u))] font-semibold text-white leading-tight tracking-[-0.015em] whitespace-nowrap mt-[calc(3*var(--u))]">
+                    <span className={amountMotionClass}>
+                      {displayAmount(remainingBudget)}
+                    </span>
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-[calc(5*var(--u))] pl-[calc(2*var(--u))] min-w-0 flex-1">
+                <span className="w-[calc(7.5*var(--u))] h-[calc(7.5*var(--u))] rounded-full bg-white shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[calc(8.5*var(--u))] font-normal text-white/80 leading-none whitespace-nowrap">
+                    {language === 'id' ? 'Total Anggaran' : 'Total Budget'}
+                  </p>
+                  <p className="text-[calc(11*var(--u))] font-semibold text-white leading-tight tracking-[-0.015em] whitespace-nowrap mt-[calc(3*var(--u))]">
+                    <span className={amountMotionClass}>
+                      {displayAmount(totalBudget)}
+                    </span>
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {!budgetIllustrationError && (
+            <img
+              src="/images/mykas/beranda/budget-clipboard.png"
+              alt=""
+              aria-hidden="true"
+              onError={() => setBudgetIllustrationError(true)}
+              className="h-[calc(114*var(--u))] w-auto max-w-none absolute -right-[calc(32*var(--u))] top-[calc(50%+3px)] -translate-y-[42%] object-contain pointer-events-none select-none z-0"
+            />
+          )}
+        </section>
+
         {/* 5. Transaksi Terbaru — Lepas Tanpa Kartu saat Kosong, Kartu Putih saat Ada Transaksi */}
         <section>
           <div className="flex items-center justify-between mb-[calc(10*var(--u))]">
@@ -900,7 +900,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               </p>
             </div>
           ) : (
-            <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_2px_18px_rgba(15,23,42,0.04)] px-[calc(14*var(--u))] py-[calc(6*var(--u))] space-y-[calc(4*var(--u))]">
+            <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_2px_18px_rgba(15,23,42,0.03)] px-[calc(14*var(--u))] py-[calc(6*var(--u))] space-y-[calc(4*var(--u))]">
               {recentTransactions.map((tx) => {
                 const { iconBg, iconText, Icon: IconComp } = getCategoryVisual(
                   tx.categoryKey,
