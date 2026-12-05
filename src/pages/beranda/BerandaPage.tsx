@@ -410,18 +410,18 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           style={{ paddingTop: 'calc(10 * var(--u) + var(--sat))' }}
           className="bg-gradient-to-b from-[#174EBA] to-[#276BF2] text-white px-[calc(16*var(--u))] pb-[calc(66*var(--u))]"
         >
-          {/* Baris Logo MyKas Putih dengan Tulisan Sejajar Kiri dengan Halo + Lonceng */}
-          <div className="flex items-center justify-between">
-            <div className="flex items-center">
+          {/* Baris Logo MyKas Putih dengan Tulisan Sejajar Horizontal dengan Notifikasi */}
+          <div className="flex items-center justify-between h-[calc(32*var(--u))]">
+            <div className="flex items-center h-full">
               {!logoError ? (
                 <img
                   src="/images/mykas/logo/logo-putih-tulisan.svg"
                   alt={t.appName}
                   onError={() => setLogoError(true)}
-                  className="h-[calc(24*var(--u))] w-auto object-contain"
+                  className="h-[calc(32*var(--u))] w-auto object-contain object-left block"
                 />
               ) : (
-                <span className="text-[calc(18*var(--u))] font-bold tracking-tight text-white">
+                <span className="text-[calc(20*var(--u))] font-bold tracking-tight text-white leading-none">
                   {t.appName}
                 </span>
               )}
@@ -434,14 +434,14 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 onOpenNotifications?.();
               }}
               aria-label={language === 'id' ? 'Notifikasi' : 'Notifications'}
-              className="relative w-[calc(32*var(--u))] h-[calc(32*var(--u))] flex items-center justify-end text-white transition-transform duration-200 active:scale-90"
+              className="relative h-[calc(32*var(--u))] w-[calc(32*var(--u))] flex items-center justify-end text-white transition-transform duration-200 active:scale-90"
             >
               <Bell
-                className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
+                className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
                 strokeWidth={2}
               />
               {unreadNotifications > 0 && (
-                <span className="absolute -top-[calc(1*var(--u))] -right-[calc(3*var(--u))] min-w-[calc(15*var(--u))] h-[calc(15*var(--u))] px-[calc(3.5*var(--u))] rounded-full bg-[#E11D48] text-white text-[calc(9*var(--u))] font-bold flex items-center justify-center">
+                <span className="absolute top-[calc(1*var(--u))] -right-[calc(3*var(--u))] min-w-[calc(16*var(--u))] h-[calc(16*var(--u))] px-[calc(3.5*var(--u))] rounded-full bg-[#E11D48] text-white text-[calc(9.5*var(--u))] font-bold flex items-center justify-center">
                   {unreadNotifications > 99 ? '99+' : unreadNotifications}
                 </span>
               )}
