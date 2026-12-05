@@ -451,11 +451,11 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
       <section className="relative">
         <div
           style={{ paddingTop: 'calc(12 * var(--u) + var(--sat))' }}
-          className="bg-[#730217] text-white px-[calc(16*var(--u))] pb-[calc(64*var(--u))]"
+          className="bg-[#730217] text-white px-[calc(16*var(--u))] pb-[calc(70*var(--u))]"
         >
-          {/* Baris Logo MyKas Putih Sejajar Horizontal dengan Notifikasi */}
+          {/* Baris Logo MyKas Putih (geser kanan 2px) Sejajar Horizontal dengan Notifikasi */}
           <div className="flex items-center justify-between h-[calc(32*var(--u))]">
-            <div className="flex items-center h-full">
+            <div className="flex items-center h-full pl-[2px]">
               {!logoError ? (
                 <img
                   src="/images/mykas/logo/logo-putih-tulisan.svg"
@@ -491,8 +491,8 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </button>
           </div>
 
-          {/* Sapaan Halo Ringkas 1 Baris */}
-          <div className="mt-[calc(16*var(--u))]">
+          {/* Sapaan Halo Ringkas (geser bawah & kanan 2px) */}
+          <div className="mt-[calc(24*var(--u))] pl-[2px]">
             <h1 className="text-[calc(16.5*var(--u))] font-semibold tracking-[-0.015em] text-white leading-tight">
               {language === 'id'
                 ? `Halo, ${userName} 👋`
@@ -782,19 +782,19 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </div>
           </div>
 
-          {/* Ilustrasi Clipboard 3D Diperbesar & Digeser Sedikit ke Bawah */}
+          {/* Ilustrasi Clipboard 3D — Sedikit Geser ke Kanan & ke Atas */}
           {!budgetIllustrationError && (
             <img
               src="/images/mykas/beranda/budget-clipboard.png"
               alt=""
               aria-hidden="true"
               onError={() => setBudgetIllustrationError(true)}
-              className="h-[calc(118*var(--u))] w-auto max-w-none absolute -right-[calc(28*var(--u))] top-1/2 -translate-y-[34%] object-contain pointer-events-none select-none z-0"
+              className="h-[calc(118*var(--u))] w-auto max-w-none absolute -right-[calc(34*var(--u))] top-1/2 -translate-y-[42%] object-contain pointer-events-none select-none z-0"
             />
           )}
         </section>
 
-        {/* 4. Aksi Cepat — Ukuran Ilustrasi Besar & Jarak Label Proporsional */}
+        {/* 4. Aksi Cepat — Tanpa Kotak Ikon, Dipisah Divider Tipis */}
         <section>
           <div className="flex items-center justify-between mb-[calc(8*var(--u))]">
             <h2
@@ -821,7 +821,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </h2>
           </div>
 
-          <div className="bg-white rounded-[calc(10*var(--u))] border border-[#E5E7EB] py-[calc(11*var(--u))] px-[calc(6*var(--u))] grid grid-cols-4 gap-[calc(4*var(--u))]">
+          <div className="bg-white rounded-[calc(10*var(--u))] border border-[#E5E7EB] py-[calc(11*var(--u))] grid grid-cols-4 divide-x divide-[#EEF2F7]">
             {quickActionIds.map((actionId) => {
               const meta = getQuickActionMeta(actionId);
               const FallbackIcon = meta.FallbackIcon;
@@ -832,9 +832,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   key={actionId}
                   type="button"
                   onClick={() => handleQuickActionTap(actionId)}
-                  className="group flex flex-col items-center justify-start text-center px-[calc(2*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94]"
+                  className="group flex flex-col items-center justify-start text-center px-[calc(4*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94]"
                 >
-                  <div className="w-[calc(58*var(--u))] h-[calc(58*var(--u))] rounded-[calc(10*var(--u))] bg-[#730217]/[0.045] flex items-center justify-center overflow-hidden">
+                  <div className="w-[calc(58*var(--u))] h-[calc(58*var(--u))] flex items-center justify-center">
                     {!imgFailed ? (
                       <img
                         src={meta.imageSrc}
@@ -863,7 +863,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           </div>
         </section>
 
-        {/* 5. Transaksi Terbaru */}
+        {/* 5. Transaksi Terbaru — Container Putih Semi-Rounded */}
         <section>
           <div className="flex items-center justify-between mb-[calc(8*var(--u))]">
             <h2 className="text-[calc(14.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
@@ -883,26 +883,28 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           </div>
 
           {recentTransactions.length === 0 ? (
-            <div className="py-[calc(6*var(--u))] px-[calc(16*var(--u))] flex flex-col items-center justify-center text-center select-none opacity-80">
-              {!emptyTxIllustrationError && (
-                <img
-                  src="/images/mykas/beranda/transaksi-terbaru.png"
-                  alt=""
-                  aria-hidden="true"
-                  onError={() => setEmptyTxIllustrationError(true)}
-                  className="w-[calc(168*var(--u))] h-[calc(132*var(--u))] p-0 -mb-[calc(8*var(--u))] object-contain pointer-events-none"
-                />
-              )}
-              <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.01em] text-[#64748B]">
-                {language === 'id'
-                  ? 'Belum Ada Transaksi'
-                  : 'No Transactions Yet'}
-              </p>
-              <p className="mt-[calc(2*var(--u))] text-[calc(11.5*var(--u))] font-normal text-[#94A3B8] max-w-[calc(230*var(--u))] leading-snug">
-                {language === 'id'
-                  ? 'Mulai catat transaksi pertamamu di MyKas.'
-                  : 'Start recording your first transaction in MyKas.'}
-              </p>
+            <div className="bg-white rounded-[calc(10*var(--u))] border border-[#E5E7EB] pt-[calc(8*var(--u))] pb-[calc(16*var(--u))] px-[calc(16*var(--u))] flex flex-col items-center justify-center text-center select-none overflow-hidden">
+              <div className="flex flex-col items-center justify-center opacity-80">
+                {!emptyTxIllustrationError && (
+                  <img
+                    src="/images/mykas/beranda/transaksi-terbaru.png"
+                    alt=""
+                    aria-hidden="true"
+                    onError={() => setEmptyTxIllustrationError(true)}
+                    className="w-[calc(168*var(--u))] h-[calc(132*var(--u))] p-0 -mb-[calc(14*var(--u))] object-contain pointer-events-none"
+                  />
+                )}
+                <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.01em] text-[#64748B]">
+                  {language === 'id'
+                    ? 'Belum Ada Transaksi'
+                    : 'No Transactions Yet'}
+                </p>
+                <p className="mt-[calc(2*var(--u))] text-[calc(11.5*var(--u))] font-normal text-[#94A3B8] max-w-[calc(230*var(--u))] leading-snug">
+                  {language === 'id'
+                    ? 'Mulai catat transaksi pertamamu di MyKas.'
+                    : 'Start recording your first transaction in MyKas.'}
+                </p>
+              </div>
             </div>
           ) : (
             <div className="bg-white rounded-[calc(10*var(--u))] px-[calc(13*var(--u))] py-[calc(2*var(--u))] border border-[#E5E7EB] divide-y divide-[#F1F5F9]">
