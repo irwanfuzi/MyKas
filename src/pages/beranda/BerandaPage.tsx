@@ -3,13 +3,17 @@ import {
   ArrowDown,
   ArrowLeftRight,
   ArrowUp,
+  BarChart3,
   Bell,
   ChevronRight,
   Fuel,
   HeartPulse,
   Home,
   Landmark,
+  LayoutGrid,
   Receipt,
+  Repeat,
+  ScanLine,
   ShoppingCart,
   Smartphone,
   Sparkles,
@@ -24,7 +28,6 @@ import {
   writeContextPreference
 } from '../../lib/context';
 import CustomizeQuickActionsSheet, {
-  DEFAULT_QUICK_ACTION_IDS,
   QuickActionId
 } from '../../components/CustomizeQuickActionsSheet';
 import { MainTabKey } from '../../components/MkBottomNavBar';
@@ -33,6 +36,19 @@ import {
   MyKasTransaction,
   MyKasWallet
 } from '../../types/finance';
+
+export type BerandaQuickActionId =
+  | QuickActionId
+  | 'scan_receipt'
+  | 'recurring_transaction'
+  | 'manage_categories';
+
+const BERANDA_DEFAULT_QUICK_ACTIONS: BerandaQuickActionId[] = [
+  'scan_receipt',
+  'recurring_transaction',
+  'manage_categories',
+  'financial_report'
+];
 
 export interface BerandaPageProps {
   userName?: string;
@@ -45,7 +61,7 @@ export interface BerandaPageProps {
   onOpenWallets?: () => void;
   onSelectWallet?: (walletId: string) => void;
   onSelectTransaction?: (transactionId: string) => void;
-  onTriggerQuickAction?: (actionId: QuickActionId) => void;
+  onTriggerQuickAction?: (actionId: BerandaQuickActionId) => void;
   onOverlayOpenChange?: (
     overlayId: string,
     isOpen: boolean,
@@ -55,7 +71,7 @@ export interface BerandaPageProps {
 
 function formatIDRCompact(amount: number): string {
   return (
-    'Rp' +
+    'Rp ' +
     new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(amount)
   );
 }
@@ -84,6 +100,57 @@ function getWalletFallbackIcon(kind: MyKasWallet['kind']) {
       return Smartphone;
     default:
       return Wallet;
+  }
+}
+
+function getQuickActionMeta(actionId: BerandaQuickActionId): {
+  label: { id: string; en: string };
+  imageSrc: string;
+  FallbackIcon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+} {
+  switch (actionId) {
+    case 'scan_receipt':
+      return {
+        label: { id: 'Scan Struk', en: 'Scan Receipt' },
+        imageSrc: '/images/mykas/beranda/aksicepat-scan-struk.png',
+        FallbackIcon: ScanLine
+      };
+    case 'recurring_transaction':
+      return {
+        label: { id: 'Transaksi Berulang', en: 'Recurring' },
+        imageSrc: '/images/mykas/beranda/aksicepat-transaksi-berulang.png',
+        FallbackIcon: Repeat
+      };
+    case 'manage_categories':
+      return {
+        label: { id: 'Kelola Kategori', en: 'Categories' },
+        imageSrc: '/images/mykas/beranda/aksicepat-kelola-kategori.png',
+        FallbackIcon: LayoutGrid
+      };
+    case 'financial_report':
+      return {
+        label: { id: 'Laporan Keuangan', en: 'Finance Report' },
+        imageSrc: '/images/mykas/beranda/aksicepat-laporan-keuangan.png',
+        FallbackIcon: BarChart3
+      };
+    case 'manage_wallets':
+      return {
+        label: { id: 'Kelola Wallet', en: 'Manage Wallets' },
+        imageSrc: '/images/mykas/beranda/kelola-wallet.png',
+        FallbackIcon: Wallet
+      };
+    case 'manage_budget':
+      return {
+        label: { id: 'Kelola Budget', en: 'Manage Budget' },
+        imageSrc: '/images/mykas/beranda/kelola-budget.png',
+        FallbackIcon: Target
+      };
+    default:
+      return {
+        label: { id: 'Catat Transaksi', en: 'Record Tx' },
+        imageSrc: '/images/mykas/beranda/catat-transaksi.png',
+        FallbackIcon: Receipt
+      };
   }
 }
 
@@ -174,93 +241,6 @@ function formatTxTimeLabel(tx: MyKasTransaction, lang: 'id' | 'en'): string {
   return timePart ? `${tx.dateISO}, ${timePart}` : tx.dateISO;
 }
 
-const QuickActionPhosphorGlyph: React.FC<{ id: QuickActionId }> = ({ id }) => {
-  switch (id) {
-    case 'record_transaction':
-    case 'record_expense':
-      return (
-        <svg
-          viewBox="0 0 256 256"
-          className="w-[calc(23*var(--u))] h-[calc(23*var(--u))] fill-current"
-          aria-hidden="true"
-        >
-          <path d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z" />
-        </svg>
-      );
-    case 'manage_wallets':
-      return (
-        <svg
-          viewBox="0 0 256 256"
-          className="w-[calc(23*var(--u))] h-[calc(23*var(--u))] fill-current"
-          aria-hidden="true"
-        >
-          <path d="M216,72H56a8,8,0,0,1,0-16H192a8,8,0,0,0,0-16H56A24,24,0,0,0,32,64V192a24,24,0,0,0,24,24H216a16,16,0,0,0,16-16V88A16,16,0,0,0,216,72Zm-36,80a12,12,0,1,1,12-12A12,12,0,0,1,180,152Z" />
-        </svg>
-      );
-    case 'financial_report':
-      return (
-        <svg
-          viewBox="0 0 256 256"
-          className="w-[calc(23*var(--u))] h-[calc(23*var(--u))] fill-current"
-          aria-hidden="true"
-        >
-          <path d="M224,200h-8V40a8,8,0,0,0-8-8H152a8,8,0,0,0-8,8V80H96a8,8,0,0,0-8,8v40H48a8,8,0,0,0-8,8v64H32a8,8,0,0,0,0,16H224a8,8,0,0,0,0-16ZM160,48h40V200H160ZM104,96h40V200H104ZM56,144H88v56H56Z" />
-        </svg>
-      );
-    case 'manage_budget':
-      return (
-        <svg
-          viewBox="0 0 256 256"
-          className="w-[calc(23*var(--u))] h-[calc(23*var(--u))] fill-current"
-          aria-hidden="true"
-        >
-          <path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm71.87,53.27L136,114.14V40.37A88,88,0,0,1,199.87,77.27ZM128,216A88,88,0,0,1,120,40.37v83.48l75.89,43.82A88,88,0,0,1,128,216Z" />
-        </svg>
-      );
-    case 'record_income':
-      return (
-        <svg
-          viewBox="0 0 256 256"
-          className="w-[calc(23*var(--u))] h-[calc(23*var(--u))] fill-current"
-          aria-hidden="true"
-        >
-          <path d="M205.66,149.66l-72,72a8,8,0,0,1-11.32,0l-72-72A8,8,0,0,1,56,136h64V40a8,8,0,0,1,16,0v96h64a8,8,0,0,1,5.66,13.66Z" />
-        </svg>
-      );
-    case 'transfer_wallet':
-      return (
-        <svg
-          viewBox="0 0 256 256"
-          className="w-[calc(23*var(--u))] h-[calc(23*var(--u))] fill-current"
-          aria-hidden="true"
-        >
-          <path d="M213.66,181.66l-32,32A8,8,0,0,1,168,208V184H48a8,8,0,0,1,0-16H168V144a8,8,0,0,1,13.66-5.66l32,32A8,8,0,0,1,213.66,181.66ZM74.34,117.66A8,8,0,0,0,88,112V88H208a8,8,0,0,0,0-16H88V48a8,8,0,0,0-13.66-5.66l-32,32a8,8,0,0,0,0,11.32Z" />
-        </svg>
-      );
-    default:
-      return (
-        <svg
-          viewBox="0 0 256 256"
-          className="w-[calc(23*var(--u))] h-[calc(23*var(--u))] fill-current"
-          aria-hidden="true"
-        >
-          <path d="M200,32H56A16,16,0,0,0,40,48V208a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V48A16,16,0,0,0,200,32ZM176,168H80a8,8,0,0,1,0-16h96a8,8,0,0,1,0,16Zm0-32H80a8,8,0,0,1,0-16h96a8,8,0,0,1,0,16Zm0-32H80a8,8,0,0,1,0-16h96a8,8,0,0,1,0,16Z" />
-        </svg>
-      );
-  }
-};
-
-const QUICK_ACTION_LABELS: Record<QuickActionId, { id: string; en: string }> = {
-  record_transaction: { id: 'Catat Transaksi', en: 'Record Tx' },
-  record_expense: { id: 'Catat Keluar', en: 'Add Expense' },
-  record_income: { id: 'Catat Masuk', en: 'Add Income' },
-  transfer_wallet: { id: 'Transfer', en: 'Transfer' },
-  manage_wallets: { id: 'Kelola Wallet', en: 'Manage Wallets' },
-  financial_report: { id: 'Laporan Keuangan', en: 'Finance Report' },
-  manage_budget: { id: 'Kelola Budget', en: 'Manage Budget' },
-  pay_bills: { id: 'Bayar Tagihan', en: 'Pay Bills' }
-};
-
 export const BerandaPage: React.FC<BerandaPageProps> = ({
   userName = 'Budi Santoso',
   wallets,
@@ -277,11 +257,12 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 }) => {
   const { language, t } = useAppLanguage();
 
-  const [quickActionIds, setQuickActionIds] = useState<QuickActionId[]>(() =>
-    readContextPreference<QuickActionId[]>(
-      'beranda_quick_actions',
-      DEFAULT_QUICK_ACTION_IDS
-    )
+  const [quickActionIds, setQuickActionIds] = useState<BerandaQuickActionId[]>(
+    () =>
+      readContextPreference<BerandaQuickActionId[]>(
+        'beranda_quick_actions_v2',
+        BERANDA_DEFAULT_QUICK_ACTIONS
+      )
   );
 
   const [customizeOpen, setCustomizeOpen] = useState(false);
@@ -289,8 +270,13 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   const [failedWalletIcons, setFailedWalletIcons] = useState<
     Record<string, boolean>
   >({});
+  const [failedQuickActionImages, setFailedQuickActionImages] = useState<
+    Record<string, boolean>
+  >({});
   const [logoError, setLogoError] = useState(false);
   const [budgetIllustrationError, setBudgetIllustrationError] = useState(false);
+  const [emptyTxIllustrationError, setEmptyTxIllustrationError] =
+    useState(false);
 
   const walletScrollRef = useRef<HTMLDivElement | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
@@ -312,7 +298,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
   const handleSaveQuickActions = (nextIds: QuickActionId[]) => {
     setQuickActionIds(nextIds);
-    writeContextPreference('beranda_quick_actions', nextIds);
+    writeContextPreference('beranda_quick_actions_v2', nextIds);
   };
 
   const handleWalletScroll = () => {
@@ -328,7 +314,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
     setActiveWalletDot(Math.min(wallets.length - 1, Math.max(0, index)));
   };
 
-  const handleQuickActionTap = (actionId: QuickActionId) => {
+  const handleQuickActionTap = (actionId: BerandaQuickActionId) => {
     triggerHaptic(12);
     if (onTriggerQuickAction) {
       onTriggerQuickAction(actionId);
@@ -336,6 +322,8 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
     }
 
     switch (actionId) {
+      case 'scan_receipt':
+      case 'recurring_transaction':
       case 'record_transaction':
       case 'record_expense':
       case 'record_income':
@@ -343,8 +331,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
       case 'pay_bills':
         onNavigateTab?.('catat');
         break;
+      case 'manage_categories':
       case 'manage_wallets':
-        if (onOpenWallets) {
+        if (actionId === 'manage_wallets' && onOpenWallets) {
           onOpenWallets();
         } else {
           onNavigateTab?.('profil');
@@ -404,13 +393,13 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
   return (
     <div className="pb-[calc(8*var(--u))]">
-      {/* 1. Header Biru Datar Tanpa Lengkungan + Kartu Ringkasan Saldo Compact */}
+      {/* 1. Header Biru Datar + Kartu Ringkasan Saldo */}
       <section className="relative">
         <div
           style={{ paddingTop: 'calc(12 * var(--u) + var(--sat))' }}
-          className="bg-gradient-to-b from-[#174EBA] to-[#276BF2] text-white px-[calc(16*var(--u))] pb-[calc(72*var(--u))]"
+          className="bg-gradient-to-b from-[#174EBA] to-[#276BF2] text-white px-[calc(16*var(--u))] pb-[calc(68*var(--u))]"
         >
-          {/* Baris Logo MyKas Putih dengan Tulisan Sejajar Horizontal dengan Notifikasi */}
+          {/* Baris Logo MyKas Putih Sejajar Horizontal dengan Notifikasi */}
           <div className="flex items-center justify-between h-[calc(32*var(--u))]">
             <div className="flex items-center h-full">
               {!logoError ? (
@@ -448,14 +437,14 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </button>
           </div>
 
-          {/* Sapaan Halo dengan Jarak yang Nyaman dari Logo */}
-          <div className="mt-[calc(18*var(--u))]">
+          {/* Sapaan Halo — Rapat Secara Vertikal */}
+          <div className="mt-[calc(16*var(--u))]">
             <h1 className="text-[calc(17*var(--u))] font-bold text-white leading-tight">
               {language === 'id'
                 ? `Halo, ${userName} 👋`
                 : `Hello, ${userName} 👋`}
             </h1>
-            <p className="text-[calc(11.5*var(--u))] text-white/90 mt-[calc(4*var(--u))] leading-snug max-w-[calc(245*var(--u))]">
+            <p className="text-[calc(11.5*var(--u))] text-white/90 mt-[calc(1.5*var(--u))] leading-tight max-w-[calc(245*var(--u))]">
               {language === 'id'
                 ? 'Kelola keuanganmu dengan lebih mudah dan terencana.'
                 : 'Manage your finances more easily and thoughtfully.'}
@@ -463,15 +452,15 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           </div>
         </div>
 
-        {/* Kartu Ringkasan Saldo Compact */}
-        <div className="px-[calc(16*var(--u))] -mt-[calc(54*var(--u))]">
+        {/* Kartu Ringkasan Saldo */}
+        <div className="px-[calc(16*var(--u))] -mt-[calc(52*var(--u))]">
           <div className="bg-white rounded-[calc(20*var(--u))] px-[calc(15*var(--u))] py-[calc(13*var(--u))] border border-[#E2E8F0]">
             <div className="flex items-start justify-between gap-[calc(8*var(--u))]">
               <div>
                 <p className="text-[calc(11.5*var(--u))] font-semibold text-[#64748B]">
                   {t.beranda.totalBalance}
                 </p>
-                <p className="text-[calc(24*var(--u))] font-bold text-[#0F172A] tracking-tight leading-tight mt-[calc(1*var(--u))]">
+                <p className="text-[calc(23*var(--u))] font-bold text-[#0F172A] tracking-tight leading-tight mt-[calc(1*var(--u))]">
                   {formatIDRCompact(totalBalance)}
                 </p>
               </div>
@@ -490,12 +479,15 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               </div>
             </div>
 
-            {/* Kotak Pemasukan & Pengeluaran Compact */}
-            <div className="flex items-stretch gap-[calc(8*var(--u))] mt-[calc(11*var(--u))]">
-              <div className="flex-1 min-w-0 rounded-[calc(12*var(--u))] bg-[#059669]/[0.06] px-[calc(9*var(--u))] py-[calc(7.5*var(--u))] flex items-center gap-[calc(8*var(--u))]">
-                <span className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full bg-[#059669]/15 text-[#059669] flex items-center justify-center shrink-0">
+            {/* Garis Divider Tipis antara Total Saldo dan Pemasukan–Pengeluaran */}
+            <div className="h-[1px] bg-[#E2E8F0]/80 my-[calc(10*var(--u))]" />
+
+            {/* Pemasukan & Pengeluaran Digabung Tanpa Divider dengan Variasi Latar Halus */}
+            <div className="flex items-stretch rounded-[calc(13*var(--u))] overflow-hidden border border-[#E2E8F0]/70">
+              <div className="flex-1 min-w-0 bg-gradient-to-r from-[#059669]/[0.08] to-[#059669]/[0.03] px-[calc(10*var(--u))] py-[calc(8*var(--u))] flex items-center gap-[calc(8*var(--u))]">
+                <span className="w-[calc(29*var(--u))] h-[calc(29*var(--u))] rounded-full bg-[#059669]/15 text-[#059669] flex items-center justify-center shrink-0">
                   <ArrowDown
-                    className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
+                    className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]"
                     strokeWidth={2.5}
                   />
                 </span>
@@ -503,18 +495,16 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   <p className="text-[calc(10.5*var(--u))] text-[#64748B] leading-none">
                     {t.common.income}
                   </p>
-                  <p className="text-[calc(13*var(--u))] font-bold text-[#0F172A] truncate mt-[calc(3*var(--u))]">
+                  <p className="text-[calc(12.5*var(--u))] font-bold text-[#0F172A] truncate mt-[calc(3*var(--u))]">
                     {formatIDRCompact(monthlyIncome)}
                   </p>
                 </div>
               </div>
 
-              <div className="w-[1px] bg-[#E2E8F0] my-[calc(3*var(--u))] shrink-0" />
-
-              <div className="flex-1 min-w-0 rounded-[calc(12*var(--u))] bg-[#E11D48]/[0.06] px-[calc(9*var(--u))] py-[calc(7.5*var(--u))] flex items-center gap-[calc(8*var(--u))]">
-                <span className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full bg-[#E11D48]/15 text-[#E11D48] flex items-center justify-center shrink-0">
+              <div className="flex-1 min-w-0 bg-gradient-to-l from-[#E11D48]/[0.08] to-[#E11D48]/[0.03] px-[calc(10*var(--u))] py-[calc(8*var(--u))] flex items-center gap-[calc(8*var(--u))]">
+                <span className="w-[calc(29*var(--u))] h-[calc(29*var(--u))] rounded-full bg-[#E11D48]/15 text-[#E11D48] flex items-center justify-center shrink-0">
                   <ArrowUp
-                    className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
+                    className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]"
                     strokeWidth={2.5}
                   />
                 </span>
@@ -522,7 +512,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   <p className="text-[calc(10.5*var(--u))] text-[#64748B] leading-none">
                     {t.common.expense}
                   </p>
-                  <p className="text-[calc(13*var(--u))] font-bold text-[#0F172A] truncate mt-[calc(3*var(--u))]">
+                  <p className="text-[calc(12.5*var(--u))] font-bold text-[#0F172A] truncate mt-[calc(3*var(--u))]">
                     {formatIDRCompact(monthlyExpense)}
                   </p>
                 </div>
@@ -533,7 +523,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
       </section>
 
       <div className="px-[calc(16*var(--u))] mt-[calc(14*var(--u))] space-y-[calc(14*var(--u))]">
-        {/* 2. Rincian Wallet Compact dengan Ikon SVG dari public/images/mykas/wallets & Latar Netral */}
+        {/* 2. Rincian Wallet */}
         <section>
           <div className="flex items-center justify-between mb-[calc(8*var(--u))]">
             <h2 className="text-[calc(15*var(--u))] font-bold text-[#0F172A]">
@@ -606,7 +596,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                     </span>
                   </div>
 
-                  <p className="text-[calc(12.5*var(--u))] font-bold text-[#0F172A] mt-[calc(5*var(--u))] truncate">
+                  <p className="text-[calc(12*var(--u))] font-bold text-[#0F172A] mt-[calc(5*var(--u))] truncate">
                     {formatIDRCompact(wallet.balance)}
                   </p>
                 </button>
@@ -629,7 +619,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           </div>
         </section>
 
-        {/* 3. Kartu Anggaran Bulan Ini — Tinggi Ramping Identik Master Referensi */}
+        {/* 3. Kartu Anggaran Bulan Ini — Progress Bar & Nominal Rapi Tanpa Terpotong */}
         <section
           onClick={() => {
             triggerHaptic(10);
@@ -643,7 +633,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               onNavigateTab?.('analisis');
             }
           }}
-          className="bg-gradient-to-r from-[#0255C7] to-[#0E69E2] text-white rounded-[calc(16*var(--u))] pt-[calc(10*var(--u))] pl-[calc(13*var(--u))] pr-[calc(92*var(--u))] pb-[calc(9*var(--u))] relative overflow-hidden cursor-pointer transition-transform duration-200 active:scale-[0.99]"
+          className="bg-gradient-to-r from-[#0255C7] to-[#0E69E2] text-white rounded-[calc(16*var(--u))] pt-[calc(10*var(--u))] pl-[calc(13*var(--u))] pr-[calc(84*var(--u))] pb-[calc(10*var(--u))] relative overflow-hidden cursor-pointer transition-transform duration-200 active:scale-[0.99]"
         >
           <div className="relative z-10">
             {/* Baris Atas: Ikon Target + Anggaran Bulan Ini */}
@@ -658,7 +648,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </div>
 
             {/* Bar Progres Kuning dengan Pill Putih Persentase di Ujung Kanan */}
-            <div className="relative h-[calc(18*var(--u))] rounded-full bg-white/25 overflow-hidden flex items-center mt-[calc(7*var(--u))]">
+            <div className="relative h-[calc(18*var(--u))] rounded-full bg-white/25 overflow-hidden flex items-center mt-[calc(8*var(--u))]">
               <div
                 style={{ width: `${budgetPercentage}%` }}
                 className="h-full rounded-full bg-[#FFF000] transition-all duration-500"
@@ -669,26 +659,26 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </div>
 
             {/* Baris Bawah: Sisa Anggaran (kiri) & Total Anggaran (kanan) */}
-            <div className="grid grid-cols-2 gap-[calc(6*var(--u))] mt-[calc(8*var(--u))]">
-              <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
-                <span className="w-[calc(10*var(--u))] h-[calc(10*var(--u))] rounded-full bg-[#FFF000] shrink-0" />
+            <div className="grid grid-cols-2 gap-[calc(4*var(--u))] mt-[calc(8*var(--u))]">
+              <div className="flex items-center gap-[calc(5*var(--u))] min-w-0">
+                <span className="w-[calc(9*var(--u))] h-[calc(9*var(--u))] rounded-full bg-[#FFF000] shrink-0" />
                 <div className="min-w-0">
                   <p className="text-[calc(9*var(--u))] text-white/90 leading-none truncate">
                     {language === 'id' ? 'Sisa Anggaran' : 'Remaining'}
                   </p>
-                  <p className="text-[calc(11.5*var(--u))] font-bold text-white leading-tight truncate mt-[calc(2*var(--u))]">
+                  <p className="text-[calc(11*var(--u))] font-bold text-white leading-tight tracking-tight whitespace-nowrap mt-[calc(2*var(--u))]">
                     {formatIDRCompact(remainingBudget)}
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-[calc(6*var(--u))] border-l border-white/25 pl-[calc(7*var(--u))] min-w-0">
-                <span className="w-[calc(10*var(--u))] h-[calc(10*var(--u))] rounded-full bg-white shrink-0" />
+              <div className="flex items-center gap-[calc(5*var(--u))] border-l border-white/25 pl-[calc(6*var(--u))] min-w-0">
+                <span className="w-[calc(9*var(--u))] h-[calc(9*var(--u))] rounded-full bg-white shrink-0" />
                 <div className="min-w-0">
                   <p className="text-[calc(9*var(--u))] text-white/90 leading-none truncate">
                     {language === 'id' ? 'Total Anggaran' : 'Total Budget'}
                   </p>
-                  <p className="text-[calc(11.5*var(--u))] font-bold text-white leading-tight truncate mt-[calc(2*var(--u))]">
+                  <p className="text-[calc(11*var(--u))] font-bold text-white leading-tight tracking-tight whitespace-nowrap mt-[calc(2*var(--u))]">
                     {formatIDRCompact(totalBudget)}
                   </p>
                 </div>
@@ -696,21 +686,21 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </div>
           </div>
 
-          {/* Ilustrasi Clipboard 3D Proporsional — Sedikit Geser ke Kiri & Bawah */}
+          {/* Ilustrasi Clipboard 3D Proporsional di Pojok Kanan */}
           {!budgetIllustrationError && (
             <img
               src="/images/mykas/beranda/budget-clipboard.png"
               alt=""
               aria-hidden="true"
               onError={() => setBudgetIllustrationError(true)}
-              className="h-[calc(106*var(--u))] w-auto max-w-none absolute -right-[calc(26*var(--u))] top-1/2 -translate-y-[42%] object-contain pointer-events-none select-none z-0"
+              className="h-[calc(104*var(--u))] w-auto max-w-none absolute -right-[calc(30*var(--u))] top-1/2 -translate-y-[42%] object-contain pointer-events-none select-none z-0"
             />
           )}
         </section>
 
-        {/* 4. Aksi Cepat dengan Ikon Solid Phosphor */}
+        {/* 4. Aksi Cepat dengan Ilustrasi public/images/mykas/beranda & Garis Divider Tipis */}
         <section>
-          <div className="flex items-center justify-between mb-[calc(9*var(--u))]">
+          <div className="flex items-center justify-between mb-[calc(8*var(--u))]">
             <h2
               onPointerDown={() => {
                 longPressTimerRef.current = window.setTimeout(() => {
@@ -735,22 +725,47 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </h2>
           </div>
 
-          <div className="grid grid-cols-4 gap-[calc(8*var(--u))]">
-            {quickActionIds.map((actionId) => (
-              <button
-                key={actionId}
-                type="button"
-                onClick={() => handleQuickActionTap(actionId)}
-                className="flex flex-col items-center text-center gap-[calc(6*var(--u))] transition-transform duration-200 active:scale-90"
-              >
-                <div className="w-[calc(48*var(--u))] h-[calc(48*var(--u))] rounded-[calc(15*var(--u))] bg-[#276BF2] text-white flex items-center justify-center">
-                  <QuickActionPhosphorGlyph id={actionId} />
-                </div>
-                <span className="text-[calc(11*var(--u))] font-semibold text-[#0F172A] leading-[1.22] line-clamp-2">
-                  {QUICK_ACTION_LABELS[actionId][language]}
-                </span>
-              </button>
-            ))}
+          <div className="bg-white rounded-[calc(16*var(--u))] border border-[#E2E8F0] py-[calc(11*var(--u))] grid grid-cols-4 divide-x divide-[#E2E8F0]/80">
+            {quickActionIds.map((actionId) => {
+              const meta = getQuickActionMeta(actionId);
+              const FallbackIcon = meta.FallbackIcon;
+              const imgFailed = Boolean(failedQuickActionImages[actionId]);
+
+              return (
+                <button
+                  key={actionId}
+                  type="button"
+                  onClick={() => handleQuickActionTap(actionId)}
+                  className="flex flex-col items-center justify-start text-center px-[calc(5*var(--u))] gap-[calc(6*var(--u))] transition-transform duration-200 active:scale-95"
+                >
+                  <div className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-[calc(12*var(--u))] flex items-center justify-center overflow-hidden">
+                    {!imgFailed ? (
+                      <img
+                        src={meta.imageSrc}
+                        alt={meta.label[language]}
+                        onError={() =>
+                          setFailedQuickActionImages((prev) => ({
+                            ...prev,
+                            [actionId]: true
+                          }))
+                        }
+                        className="w-full h-full object-contain"
+                      />
+                    ) : (
+                      <span className="w-full h-full rounded-[calc(12*var(--u))] bg-[#276BF2]/10 text-[#276BF2] flex items-center justify-center">
+                        <FallbackIcon
+                          className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]"
+                          strokeWidth={2}
+                        />
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[calc(10.5*var(--u))] font-semibold text-[#0F172A] leading-[1.2] line-clamp-2">
+                    {meta.label[language]}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </section>
 
@@ -774,17 +789,26 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           </div>
 
           {recentTransactions.length === 0 ? (
-            <div className="bg-white rounded-[calc(18*var(--u))] p-[calc(16*var(--u))] border border-[#E2E8F0] text-center space-y-[calc(8*var(--u))]">
-              <p className="text-[calc(12.5*var(--u))] font-semibold text-[#64748B]">
-                {t.beranda.emptyTransactions}
+            <div className="py-[calc(18*var(--u))] px-[calc(16*var(--u))] flex flex-col items-center justify-center text-center select-none">
+              {!emptyTxIllustrationError && (
+                <img
+                  src="/images/mykas/beranda/transaksi-terbaru.png"
+                  alt=""
+                  aria-hidden="true"
+                  onError={() => setEmptyTxIllustrationError(true)}
+                  className="w-[calc(108*var(--u))] h-[calc(108*var(--u))] object-contain opacity-45 grayscale-[15%] pointer-events-none"
+                />
+              )}
+              <p className="text-[calc(13*var(--u))] font-semibold text-[#94A3B8] mt-[calc(6*var(--u))]">
+                {language === 'id'
+                  ? 'Belum Ada Transaksi'
+                  : 'No Transactions Yet'}
               </p>
-              <button
-                type="button"
-                onClick={() => onNavigateTab?.('catat')}
-                className="px-[calc(14*var(--u))] py-[calc(6*var(--u))] rounded-full bg-[#276BF2] text-white text-[calc(11.5*var(--u))] font-semibold"
-              >
-                {language === 'id' ? '+ Catat Sekarang' : '+ Record Now'}
-              </button>
+              <p className="text-[calc(11*var(--u))] text-[#94A3B8]/80 mt-[calc(2*var(--u))] max-w-[calc(220*var(--u))]">
+                {language === 'id'
+                  ? 'Mulai catat transaksi pertamamu di MyKas.'
+                  : 'Start recording your first transaction in MyKas.'}
+              </p>
             </div>
           ) : (
             <div className="bg-white rounded-[calc(18*var(--u))] px-[calc(13*var(--u))] py-[calc(2*var(--u))] border border-[#E2E8F0] divide-y divide-[#F1F5F9]">
@@ -850,7 +874,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
       <CustomizeQuickActionsSheet
         open={customizeOpen}
         onClose={closeCustomizeSheet}
-        activeIds={quickActionIds}
+        activeIds={quickActionIds as QuickActionId[]}
         onSave={handleSaveQuickActions}
       />
     </div>
