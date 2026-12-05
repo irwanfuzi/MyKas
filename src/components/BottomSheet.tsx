@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { useAppLanguage } from '../lib/language';
 import { triggerHaptic } from '../lib/context';
 
 export interface BottomSheetProps {
@@ -37,6 +38,8 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   footer,
   children
 }) => {
+  const { language } = useAppLanguage();
+
   const [rendered, setRendered] = useState(open);
   const [visible, setVisible] = useState(false);
   const [dragY, setDragY] = useState(0);
@@ -78,20 +81,29 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     };
   }, [open]);
 
-  // Kunci scroll body saat Bottom Sheet terbuka
-  useEffect(() => {
-    if (!rendered) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [rendered]);
-
   const requestDismiss = useCallback(() => {
     triggerHaptic(8);
     onClose();
   }, [onClose]);
+
+  // Kunci scroll body dan dukung tombol Escape saat Bottom Sheet terbuka
+  useEffect(() => {
+    if (!rendered) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        requestDismiss();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [rendered, requestDismiss]);
 
   const isExcludedFromDrag = (target: EventTarget | null): boolean => {
     if (!(target instanceof HTMLElement)) return false;
@@ -154,6 +166,13 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     }
   };
 
+  const handleTouchCancel = () => {
+    canDragRef.current = false;
+    touchStartYRef.current = null;
+    setIsDragging(false);
+    setDragY(0);
+  };
+
   if (!rendered) return null;
 
   const translateStyle = visible
@@ -173,7 +192,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       aria-modal="true"
       aria-label={title || 'Bottom Sheet'}
     >
-      {/* Backdrop */}
+      {/* Backdrop Flat & GPU-Only */}
       <div
         onClick={requestDismiss}
         style={{
@@ -182,15 +201,16 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             ? 'none'
             : 'opacity 420ms cubic-bezier(0.16, 1, 0.3, 1)'
         }}
-        className="fixed inset-0 bg-[#0F172A]/45 backdrop-blur-[2px]"
+        className="fixed inset-0 bg-[#0F172A]/45 will-change-[opacity]"
       />
 
-      {/* Panel Sheet */}
+      {/* Panel Sheet — Semi-Rounded */}
       <div
         ref={sheetRef}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchCancel}
         style={{
           transform: translateStyle,
           transition: transitionStyle,
@@ -198,25 +218,25 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
           maxHeight: fixedHeight ? heightValue : '88dvh',
           paddingBottom: 'calc(16 * var(--u) + var(--sab))'
         }}
-        className="gpu-layer relative z-10 w-full max-w-[680px] bg-white rounded-t-[calc(24*var(--u))] border-t border-[#E2E8F0] flex flex-col overflow-hidden"
+        className="will-change-transform relative z-10 w-full max-w-[680px] bg-white rounded-t-[calc(14*var(--u))] border-t border-[#E5E7EB] flex flex-col overflow-hidden"
       >
         {/* Drag Handle Pill */}
-        <div className="w-full pt-[calc(10*var(--u))] pb-[calc(6*var(--u))] flex justify-center shrink-0 cursor-grab active:cursor-grabbing">
-          <span className="w-[calc(40*var(--u))] h-[calc(4*var(--u))] rounded-full bg-[#CBD5E1]" />
+        <div className="w-full pt-[calc(10*var(--u))] pb-[calc(6*var(--u))] flex justify-center shrink-0 cursor-grab active:cursor-grabbing select-none">
+          <span className="w-[calc(38*var(--u))] h-[calc(4*var(--u))] rounded-full bg-[#CBD5E1]" />
         </div>
 
         {/* Header */}
         {(title || showCloseButton || headerExtra) && (
-          <div className="px-[calc(20*var(--u))] pt-[calc(4*var(--u))] pb-[calc(12*var(--u))] border-b border-[#F1F5F9] shrink-0">
+          <div className="px-[calc(18*var(--u))] pt-[calc(4*var(--u))] pb-[calc(12*var(--u))] border-b border-[#F1F5F9] shrink-0">
             <div className="flex items-start justify-between gap-[calc(12*var(--u))]">
               <div className="min-w-0 flex-1">
                 {title && (
-                  <h2 className="text-[calc(17*var(--u))] font-bold text-[#0F172A] leading-snug truncate">
+                  <h2 className="text-[calc(16*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-snug truncate">
                     {title}
                   </h2>
                 )}
                 {subtitle && (
-                  <p className="text-[calc(12.5*var(--u))] text-[#64748B] mt-[calc(2*var(--u))] leading-normal">
+                  <p className="text-[calc(12*var(--u))] text-[#64748B] mt-[calc(2*var(--u))] leading-normal">
                     {subtitle}
                   </p>
                 )}
@@ -226,10 +246,10 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
                 <button
                   type="button"
                   onClick={requestDismiss}
-                  aria-label="Close"
-                  className="w-[calc(32*var(--u))] h-[calc(32*var(--u))] rounded-full bg-[#F2F2F2] text-[#64748B] flex items-center justify-center shrink-0 transition-transform duration-200 active:scale-90"
+                  aria-label={language === 'id' ? 'Tutup' : 'Close'}
+                  className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] text-[#64748B] hover:text-[#730217] active:bg-[#730217]/10 active:text-[#730217] flex items-center justify-center shrink-0 transition-[transform,colors] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
                 >
-                  <X className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]" />
+                  <X className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]" />
                 </button>
               )}
             </div>
@@ -243,14 +263,14 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         {/* Scrollable Content Area */}
         <div
           data-sheet-scroll="true"
-          className="flex-1 overflow-y-auto overscroll-contain px-[calc(20*var(--u))] py-[calc(14*var(--u))]"
+          className="flex-1 overflow-y-auto overscroll-contain px-[calc(18*var(--u))] py-[calc(14*var(--u))]"
         >
           {children}
         </div>
 
         {/* Optional Sticky Footer */}
         {footer && (
-          <div className="px-[calc(20*var(--u))] pt-[calc(12*var(--u))] border-t border-[#F1F5F9] bg-white shrink-0">
+          <div className="px-[calc(18*var(--u))] pt-[calc(12*var(--u))] border-t border-[#F1F5F9] bg-white shrink-0">
             {footer}
           </div>
         )}
