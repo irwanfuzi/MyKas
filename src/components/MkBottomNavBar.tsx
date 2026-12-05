@@ -4,7 +4,7 @@ import {
   Home,
   PieChart,
   Plus,
-  User
+  UserRound
 } from 'lucide-react';
 import { useAppLanguage } from '../lib/language';
 import { triggerHaptic } from '../lib/context';
@@ -44,7 +44,7 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
     {
       key: 'beranda',
       Icon: Home,
-      activeDetailClass: '[&>path:last-of-type]:stroke-white'
+      activeDetailClass: '[&>path:first-of-type]:stroke-white'
     },
     {
       key: 'analisis',
@@ -58,7 +58,7 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
     },
     {
       key: 'profil',
-      Icon: User,
+      Icon: UserRound,
       activeDetailClass: ''
     }
   ];
@@ -76,16 +76,16 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
           onSelectTab(key);
         }}
         aria-current={isActive ? 'page' : undefined}
-        className="flex-1 h-full flex flex-col items-center justify-center gap-[calc(3*var(--u))] transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+        className="flex-1 h-full flex flex-col items-center justify-end pb-[calc(7*var(--u))] gap-[calc(3*var(--u))] transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
       >
         <Icon
           fill={isActive ? 'currentColor' : 'none'}
-          className={`w-[calc(21*var(--u))] h-[calc(21*var(--u))] transition-colors duration-[240ms] ${
+          className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] transition-[color,fill,transform] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
             isActive
-              ? `text-[#730217] ${activeDetailClass}`
-              : 'text-[#94A3B8]'
+              ? `text-[#730217] scale-[1.06] ${activeDetailClass}`
+              : 'text-[#94A3B8] scale-100'
           }`}
-          strokeWidth={isActive ? 2 : 1.9}
+          strokeWidth={isActive ? 1.9 : 1.85}
         />
         <span
           className={`text-[calc(10*var(--u))] leading-none transition-colors duration-[240ms] ${
@@ -113,11 +113,11 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
       }`}
     >
       <div className="w-full max-w-[680px] bg-white shadow-[0_-4px_20px_rgba(15,23,42,0.04)] pointer-events-auto">
-        <div className="relative h-[calc(62*var(--u))] px-[calc(6*var(--u))] flex items-center justify-between">
+        <div className="relative h-[calc(54*var(--u))] px-[calc(6*var(--u))] flex items-end justify-between">
           {renderTabButton(navItems[0])}
           {renderTabButton(navItems[1])}
 
-          {/* Docked FAB Catat — Tanpa Bayangan, Border Putih, Sedikit Menonjol + Label Catat */}
+          {/* Docked FAB Catat — Lebih Besar (50u), Tanpa Bayangan, Border Putih, Label Sejajar */}
           <button
             type="button"
             onClick={() => {
@@ -126,15 +126,17 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
             }}
             aria-label={labels.catat}
             aria-current={isCatatActive ? 'page' : undefined}
-            className="flex-1 h-full flex flex-col items-center justify-center gap-[calc(3*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+            className="relative flex-1 h-full flex flex-col items-center justify-end pb-[calc(7*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
           >
             <span
-              className={`-mt-[calc(18*var(--u))] w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full border-[calc(3*var(--u))] border-white flex items-center justify-center text-white transition-colors duration-[240ms] ${
-                isCatatActive ? 'bg-[#BF0B2C]' : 'bg-[#730217]'
+              className={`absolute -top-[calc(16*var(--u))] left-1/2 -translate-x-1/2 w-[calc(50*var(--u))] h-[calc(50*var(--u))] rounded-full border-[calc(3*var(--u))] border-white flex items-center justify-center text-white transition-[background-color,transform] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                isCatatActive
+                  ? 'bg-[#BF0B2C] scale-[1.04]'
+                  : 'bg-[#730217] scale-100'
               }`}
             >
               <Plus
-                className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
+                className="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
                 strokeWidth={2.5}
               />
             </span>
