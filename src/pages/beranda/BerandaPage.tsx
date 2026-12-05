@@ -629,7 +629,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           </div>
         </section>
 
-        {/* 3. Kartu Anggaran Bulan Ini — Ilustrasi Proporsional, Sisa (Kiri) & Total (Kanan) */}
+        {/* 3. Kartu Anggaran Bulan Ini — Tinggi Ramping Identik Master Referensi */}
         <section
           onClick={() => {
             triggerHaptic(10);
@@ -643,52 +643,52 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               onNavigateTab?.('analisis');
             }
           }}
-          className="bg-gradient-to-r from-[#0255C7] to-[#0E69E2] text-white rounded-[calc(18*var(--u))] pt-[calc(13*var(--u))] pl-[calc(14*var(--u))] pr-[calc(100*var(--u))] pb-[calc(12*var(--u))] relative overflow-hidden cursor-pointer transition-transform duration-200 active:scale-[0.99]"
+          className="bg-gradient-to-r from-[#0255C7] to-[#0E69E2] text-white rounded-[calc(16*var(--u))] pt-[calc(10*var(--u))] pl-[calc(13*var(--u))] pr-[calc(92*var(--u))] pb-[calc(9*var(--u))] relative overflow-hidden cursor-pointer transition-transform duration-200 active:scale-[0.99]"
         >
           <div className="relative z-10">
             {/* Baris Atas: Ikon Target + Anggaran Bulan Ini */}
             <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
               <Target
-                className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-white shrink-0"
+                className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-white shrink-0"
                 strokeWidth={2.2}
               />
-              <h2 className="text-[calc(14*var(--u))] font-bold text-white truncate">
+              <h2 className="text-[calc(13.5*var(--u))] font-bold text-white leading-none truncate">
                 {language === 'id' ? 'Anggaran Bulan Ini' : 'Monthly Budget'}
               </h2>
             </div>
 
-            {/* Bar Progres Kuning Tebal dengan Pill Putih Persentase di Ujung Kanan */}
-            <div className="relative h-[calc(23*var(--u))] rounded-full bg-white/25 overflow-hidden flex items-center mt-[calc(10*var(--u))]">
+            {/* Bar Progres Kuning dengan Pill Putih Persentase di Ujung Kanan */}
+            <div className="relative h-[calc(18*var(--u))] rounded-full bg-white/25 overflow-hidden flex items-center mt-[calc(7*var(--u))]">
               <div
                 style={{ width: `${budgetPercentage}%` }}
                 className="h-full rounded-full bg-[#FFF000] transition-all duration-500"
               />
-              <span className="ml-auto h-full px-[calc(10*var(--u))] rounded-full bg-white text-[#0F172A] text-[calc(11*var(--u))] font-bold flex items-center justify-center shrink-0">
+              <span className="ml-auto h-full px-[calc(8*var(--u))] rounded-full bg-white text-[#0F172A] text-[calc(10*var(--u))] font-bold flex items-center justify-center shrink-0">
                 {budgetPercentage}%
               </span>
             </div>
 
             {/* Baris Bawah: Sisa Anggaran (kiri) & Total Anggaran (kanan) */}
-            <div className="grid grid-cols-2 gap-[calc(6*var(--u))] mt-[calc(11*var(--u))]">
+            <div className="grid grid-cols-2 gap-[calc(6*var(--u))] mt-[calc(8*var(--u))]">
               <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
-                <span className="w-[calc(11*var(--u))] h-[calc(11*var(--u))] rounded-full bg-[#FFF000] shrink-0" />
+                <span className="w-[calc(10*var(--u))] h-[calc(10*var(--u))] rounded-full bg-[#FFF000] shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-[calc(9.5*var(--u))] text-white/90 leading-none truncate">
+                  <p className="text-[calc(9*var(--u))] text-white/90 leading-none truncate">
                     {language === 'id' ? 'Sisa Anggaran' : 'Remaining'}
                   </p>
-                  <p className="text-[calc(12*var(--u))] font-bold text-white truncate mt-[calc(3*var(--u))]">
+                  <p className="text-[calc(11.5*var(--u))] font-bold text-white leading-tight truncate mt-[calc(2*var(--u))]">
                     {formatIDRCompact(remainingBudget)}
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-[calc(6*var(--u))] border-l border-white/25 pl-[calc(7*var(--u))] min-w-0">
-                <span className="w-[calc(11*var(--u))] h-[calc(11*var(--u))] rounded-full bg-white shrink-0" />
+                <span className="w-[calc(10*var(--u))] h-[calc(10*var(--u))] rounded-full bg-white shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-[calc(9.5*var(--u))] text-white/90 leading-none truncate">
+                  <p className="text-[calc(9*var(--u))] text-white/90 leading-none truncate">
                     {language === 'id' ? 'Total Anggaran' : 'Total Budget'}
                   </p>
-                  <p className="text-[calc(12*var(--u))] font-bold text-white truncate mt-[calc(3*var(--u))]">
+                  <p className="text-[calc(11.5*var(--u))] font-bold text-white leading-tight truncate mt-[calc(2*var(--u))]">
                     {formatIDRCompact(totalBudget)}
                   </p>
                 </div>
@@ -696,14 +696,14 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </div>
           </div>
 
-          {/* Ilustrasi Clipboard 3D Proporsional di Pojok Kanan Tanpa Menutupi Nominal */}
+          {/* Ilustrasi Clipboard 3D Proporsional di Pojok Kanan */}
           {!budgetIllustrationError && (
             <img
               src="/images/mykas/beranda/budget-clipboard.png"
               alt=""
               aria-hidden="true"
               onError={() => setBudgetIllustrationError(true)}
-              className="h-[calc(122*var(--u))] w-auto max-w-none absolute -right-[calc(36*var(--u))] top-1/2 -translate-y-[48%] object-contain pointer-events-none select-none z-0"
+              className="h-[calc(106*var(--u))] w-auto max-w-none absolute -right-[calc(32*var(--u))] top-1/2 -translate-y-[47%] object-contain pointer-events-none select-none z-0"
             />
           )}
         </section>
