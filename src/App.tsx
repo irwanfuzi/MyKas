@@ -587,7 +587,7 @@ export default function App() {
           <img
             src="/images/mykas/logo/logo_mykas.png"
             alt="MyKas"
-            className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(12*var(--u))] object-contain"
+            className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(10*var(--u))] object-contain"
           />
           <p className="text-[calc(13*var(--u))] font-semibold text-[#64748B]">
             {t.common.loading}
@@ -662,16 +662,16 @@ export default function App() {
         }`}
       >
         {!isBerandaRoot && (
-          <header className="flex items-center justify-between gap-[calc(12*var(--u))] pb-[calc(16*var(--u))]">
+          <header className="flex items-center justify-between gap-[calc(12*var(--u))] pb-[calc(14*var(--u))]">
             <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
               {isSubpageOpen ? (
                 <button
                   type="button"
                   onClick={handleUnifiedBack}
                   aria-label={language === 'id' ? 'Kembali' : 'Back'}
-                  className="w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-full bg-white border border-[#E2E8F0] flex items-center justify-center text-[#0F172A] transition-transform duration-200 active:scale-90"
+                  className="w-[calc(35*var(--u))] h-[calc(35*var(--u))] rounded-[calc(8*var(--u))] bg-white border border-[#E5E7EB] flex items-center justify-center text-[#0F172A] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
                 >
-                  <ArrowLeft className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]" />
+                  <ArrowLeft className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
                 </button>
               ) : (
                 <img
@@ -680,11 +680,11 @@ export default function App() {
                   onError={(e) => {
                     e.currentTarget.style.display = 'none';
                   }}
-                  className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-[calc(9*var(--u))] object-contain shrink-0"
+                  className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-[calc(8*var(--u))] object-contain shrink-0"
                 />
               )}
 
-              <h1 className="text-[calc(18*var(--u))] font-bold text-[#0F172A] leading-tight truncate">
+              <h1 className="text-[calc(17.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-tight truncate">
                 {getHeaderTitle()}
               </h1>
             </div>
@@ -696,7 +696,7 @@ export default function App() {
                 pushGuardHistory();
                 setLanguageSheetOpen(true);
               }}
-              className="h-[calc(34*var(--u))] px-[calc(10*var(--u))] rounded-full bg-white border border-[#E2E8F0] flex items-center gap-[calc(6*var(--u))] text-[calc(12*var(--u))] font-semibold text-[#0F172A] transition-transform duration-200 active:scale-95"
+              className="h-[calc(33*var(--u))] px-[calc(10*var(--u))] rounded-[calc(8*var(--u))] bg-white border border-[#E5E7EB] flex items-center gap-[calc(6*var(--u))] text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
             >
               <img
                 src={
@@ -708,7 +708,7 @@ export default function App() {
                 onError={(e) => {
                   e.currentTarget.style.display = 'none';
                 }}
-                className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] rounded-full object-cover"
+                className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] rounded-full object-cover"
               />
               <span>{language.toUpperCase()}</span>
             </button>
@@ -750,12 +750,16 @@ export default function App() {
                 } else if (
                   actionId === 'record_transaction' ||
                   actionId === 'record_expense' ||
-                  actionId === 'pay_bills'
+                  actionId === 'pay_bills' ||
+                  actionId === 'scan_receipt' ||
+                  actionId === 'recurring_transaction'
                 ) {
                   setCatatInitialType('expense');
                   handleSelectTab('catat');
                 } else if (actionId === 'manage_wallets') {
                   openSubpage({ id: 'wallets-all' });
+                } else if (actionId === 'manage_categories') {
+                  handleSelectTab('profil');
                 } else if (
                   actionId === 'financial_report' ||
                   actionId === 'manage_budget'
@@ -832,7 +836,7 @@ export default function App() {
         onClose={() => setLanguageSheetOpen(false)}
         title={t.profil.selectLanguage}
       >
-        <div className="space-y-[calc(10*var(--u))]">
+        <div className="space-y-[calc(8*var(--u))]">
           {LANGUAGE_OPTIONS.map((opt) => {
             const active = language === opt.code;
             return (
@@ -844,10 +848,10 @@ export default function App() {
                   setLanguage(opt.code);
                   setLanguageSheetOpen(false);
                 }}
-                className={`w-full p-[calc(14*var(--u))] rounded-[calc(14*var(--u))] border flex items-center justify-between transition-transform active:scale-[0.99] ${
+                className={`w-full p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] border flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
                   active
-                    ? 'border-[#276BF2] bg-[#276BF2]/[0.05]'
-                    : 'border-[#E2E8F0] bg-white'
+                    ? 'border-[#730217] bg-[#730217]/[0.05]'
+                    : 'border-[#E5E7EB] bg-white'
                 }`}
               >
                 <div className="flex items-center gap-[calc(12*var(--u))]">
@@ -857,25 +861,25 @@ export default function App() {
                     onError={(e) => {
                       e.currentTarget.style.display = 'none';
                     }}
-                    className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-full object-cover border border-[#E2E8F0]"
+                    className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-full object-cover border border-[#E5E7EB]"
                   />
                   <div className="text-left">
-                    <p className="text-[calc(14*var(--u))] font-semibold text-[#0F172A]">
+                    <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
                       {opt.label}
                     </p>
-                    <p className="text-[calc(12*var(--u))] text-[#64748B]">
+                    <p className="text-[calc(11.5*var(--u))] text-[#64748B]">
                       {opt.nativeLabel}
                     </p>
                   </div>
                 </div>
 
                 <span
-                  className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full border-2 flex items-center justify-center ${
-                    active ? 'border-[#276BF2]' : 'border-[#CBD5E1]'
+                  className={`w-[calc(19*var(--u))] h-[calc(19*var(--u))] rounded-full border-2 flex items-center justify-center ${
+                    active ? 'border-[#730217]' : 'border-[#CBD5E1]'
                   }`}
                 >
                   {active && (
-                    <span className="w-[calc(10*var(--u))] h-[calc(10*var(--u))] rounded-full bg-[#276BF2]" />
+                    <span className="w-[calc(9.5*var(--u))] h-[calc(9.5*var(--u))] rounded-full bg-[#730217]" />
                   )}
                 </span>
               </button>
@@ -925,7 +929,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
   const [deletingWallet, setDeletingWallet] = useState(false);
 
   const formatIDR = (val: number) =>
-    'Rp' +
+    'Rp ' +
     new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(val);
 
   if (subpage.id === 'notifications') {
@@ -949,21 +953,21 @@ const SubpageView: React.FC<SubpageViewProps> = ({
         {notifications.map((item) => (
           <div
             key={item.id}
-            className="bg-white rounded-[calc(18*var(--u))] p-[calc(16*var(--u))] border border-[#E2E8F0] flex items-start gap-[calc(12*var(--u))]"
+            className="bg-white rounded-[calc(10*var(--u))] p-[calc(14*var(--u))] border border-[#E5E7EB] flex items-start gap-[calc(12*var(--u))]"
           >
-            <span className="w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-[calc(12*var(--u))] bg-[#276BF2]/10 text-[#276BF2] flex items-center justify-center shrink-0">
-              <Bell className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]" />
+            <span className="w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217]/10 text-[#730217] flex items-center justify-center shrink-0">
+              <Bell className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
             </span>
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
-                <p className="text-[calc(14*var(--u))] font-bold text-[#0F172A] truncate">
+                <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate">
                   {item.title}
                 </p>
                 <span className="text-[calc(11*var(--u))] text-[#94A3B8] shrink-0">
                   {item.time}
                 </span>
               </div>
-              <p className="text-[calc(12.5*var(--u))] text-[#64748B] mt-[calc(3*var(--u))]">
+              <p className="text-[calc(12*var(--u))] text-[#64748B] mt-[calc(3*var(--u))]">
                 {item.desc}
               </p>
             </div>
@@ -1008,16 +1012,16 @@ const SubpageView: React.FC<SubpageViewProps> = ({
     };
 
     return (
-      <div className="space-y-[calc(14*var(--u))]">
+      <div className="space-y-[calc(12*var(--u))]">
         {/* Kartu Ringkasan Total Saldo Semua Wallet */}
-        <div className="bg-[#276BF2] text-white rounded-[calc(20*var(--u))] p-[calc(18*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]">
-          <div>
-            <p className="text-[calc(12*var(--u))] text-white/80">
+        <div className="bg-[#730217] text-white rounded-[calc(10*var(--u))] p-[calc(16*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]">
+          <div className="min-w-0">
+            <p className="text-[calc(11.5*var(--u))] font-normal text-white/85">
               {language === 'id'
                 ? `Total Saldo (${wallets.length} Wallet)`
                 : `Total Balance (${wallets.length} Wallets)`}
             </p>
-            <p className="text-[calc(22*var(--u))] font-bold tracking-tight mt-[calc(2*var(--u))]">
+            <p className="text-[calc(21*var(--u))] font-bold tracking-[-0.02em] mt-[calc(2*var(--u))] truncate">
               {formatIDR(totalAllWallets)}
             </p>
           </div>
@@ -1025,15 +1029,15 @@ const SubpageView: React.FC<SubpageViewProps> = ({
           <button
             type="button"
             onClick={() => openWalletForm(null)}
-            className="h-[calc(38*var(--u))] px-[calc(14*var(--u))] rounded-full bg-white text-[#276BF2] text-[calc(12.5*var(--u))] font-bold flex items-center gap-[calc(5*var(--u))] shrink-0 transition-transform active:scale-95"
+            className="h-[calc(36*var(--u))] px-[calc(12*var(--u))] rounded-[calc(8*var(--u))] bg-white text-[#730217] text-[calc(12*var(--u))] font-semibold flex items-center gap-[calc(5*var(--u))] shrink-0 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
           >
-            <Plus className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]" />
+            <Plus className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" />
             <span>{language === 'id' ? 'Tambah' : 'Add'}</span>
           </button>
         </div>
 
         {/* Daftar Wallet */}
-        <div className="space-y-[calc(10*var(--u))]">
+        <div className="space-y-[calc(8*var(--u))]">
           {wallets.map((w) => {
             const IconComp =
               w.kind === 'bank'
@@ -1049,19 +1053,19 @@ const SubpageView: React.FC<SubpageViewProps> = ({
             return (
               <div
                 key={w.id}
-                className={`bg-white rounded-[calc(18*var(--u))] p-[calc(15*var(--u))] border flex items-center justify-between gap-[calc(10*var(--u))] ${
-                  highlighted ? 'border-[#276BF2]' : 'border-[#E2E8F0]'
+                className={`bg-white rounded-[calc(10*var(--u))] p-[calc(13.5*var(--u))] border flex items-center justify-between gap-[calc(10*var(--u))] ${
+                  highlighted ? 'border-[#730217]' : 'border-[#E5E7EB]'
                 }`}
               >
-                <div className="flex items-center gap-[calc(12*var(--u))] min-w-0">
-                  <span className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-[calc(12*var(--u))] bg-[#276BF2]/10 text-[#276BF2] flex items-center justify-center shrink-0">
-                    <IconComp className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]" />
+                <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
+                  <span className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217]/10 text-[#730217] flex items-center justify-center shrink-0">
+                    <IconComp className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]" />
                   </span>
                   <div className="min-w-0">
-                    <p className="text-[calc(14.5*var(--u))] font-bold text-[#0F172A] truncate">
+                    <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate">
                       {w.name}
                     </p>
-                    <p className="text-[calc(14*var(--u))] font-semibold text-[#276BF2] mt-[calc(1*var(--u))]">
+                    <p className="text-[calc(13*var(--u))] font-semibold text-[#730217] mt-[calc(1.5*var(--u))] truncate">
                       {formatIDR(w.balance)}
                     </p>
                   </div>
@@ -1072,9 +1076,9 @@ const SubpageView: React.FC<SubpageViewProps> = ({
                     type="button"
                     onClick={() => openWalletForm(w)}
                     aria-label={t.common.edit}
-                    className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-[calc(10*var(--u))] bg-[#F2F2F2] text-[#0F172A] flex items-center justify-center transition-transform active:scale-90"
+                    className="w-[calc(33*var(--u))] h-[calc(33*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] text-[#0F172A] flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
                   >
-                    <Edit3 className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" />
+                    <Edit3 className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]" />
                   </button>
 
                   {wallets.length > 1 && (
@@ -1082,9 +1086,9 @@ const SubpageView: React.FC<SubpageViewProps> = ({
                       type="button"
                       onClick={() => openDeleteWalletConfirm(w)}
                       aria-label={t.common.delete}
-                      className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-[calc(10*var(--u))] bg-[#F2F2F2] text-[#64748B] hover:text-[#E11D48] flex items-center justify-center transition-transform active:scale-90"
+                      className="w-[calc(33*var(--u))] h-[calc(33*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] text-[#64748B] hover:text-[#BF0B2C] flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
                     >
-                      <Trash2 className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" />
+                      <Trash2 className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]" />
                     </button>
                   )}
                 </div>
@@ -1114,20 +1118,20 @@ const SubpageView: React.FC<SubpageViewProps> = ({
         >
           {pendingDeleteWallet && (
             <div className="space-y-[calc(14*var(--u))]">
-              <div className="p-[calc(14*var(--u))] rounded-[calc(14*var(--u))] bg-[#F2F2F2] flex items-center justify-between">
-                <span className="text-[calc(14*var(--u))] font-bold text-[#0F172A]">
+              <div className="p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] flex items-center justify-between gap-[calc(10*var(--u))]">
+                <span className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] truncate">
                   {pendingDeleteWallet.name}
                 </span>
-                <span className="text-[calc(14*var(--u))] font-bold text-[#276BF2]">
+                <span className="text-[calc(13.5*var(--u))] font-semibold text-[#730217] shrink-0">
                   {formatIDR(pendingDeleteWallet.balance)}
                 </span>
               </div>
 
-              <div className="flex items-center gap-[calc(10*var(--u))]">
+              <div className="flex items-center gap-[calc(8*var(--u))]">
                 <button
                   type="button"
                   onClick={closeDeleteWalletConfirm}
-                  className="flex-1 h-[calc(44*var(--u))] rounded-[calc(12*var(--u))] bg-[#F2F2F2] text-[#0F172A] text-[calc(13.5*var(--u))] font-semibold"
+                  className="flex-1 h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] text-[#0F172A] text-[calc(13*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
                 >
                   {t.common.cancel}
                 </button>
@@ -1144,7 +1148,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
                       setDeletingWallet(false);
                     }
                   }}
-                  className="flex-1 h-[calc(44*var(--u))] rounded-[calc(12*var(--u))] bg-[#E11D48] text-white text-[calc(13.5*var(--u))] font-semibold disabled:opacity-50"
+                  className="flex-1 h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold disabled:opacity-50 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
                 >
                   {deletingWallet ? t.common.loading : t.common.delete}
                 </button>
@@ -1159,10 +1163,10 @@ const SubpageView: React.FC<SubpageViewProps> = ({
   const matchedTx = transactions.find((tItem) => tItem.id === subpage.transactionId);
 
   return (
-    <section className="bg-white rounded-[calc(20*var(--u))] p-[calc(20*var(--u))] border border-[#E2E8F0] space-y-[calc(14*var(--u))]">
+    <section className="bg-white rounded-[calc(10*var(--u))] p-[calc(18*var(--u))] border border-[#E5E7EB] space-y-[calc(14*var(--u))]">
       <div className="flex items-center gap-[calc(10*var(--u))] text-[#059669]">
-        <CheckCircle2 className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]" />
-        <span className="text-[calc(14.5*var(--u))] font-bold text-[#0F172A]">
+        <CheckCircle2 className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]" />
+        <span className="text-[calc(14.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A]">
           {matchedTx
             ? matchedTx.categoryLabel[language]
             : language === 'id'
@@ -1172,16 +1176,16 @@ const SubpageView: React.FC<SubpageViewProps> = ({
       </div>
 
       {matchedTx ? (
-        <div className="p-[calc(14*var(--u))] rounded-[calc(14*var(--u))] bg-[#F2F2F2] space-y-[calc(8*var(--u))] text-[calc(13*var(--u))]">
-          <div className="flex justify-between">
+        <div className="p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] space-y-[calc(8*var(--u))] text-[calc(12.5*var(--u))]">
+          <div className="flex justify-between gap-[calc(10*var(--u))]">
             <span className="text-[#64748B]">
               {language === 'id' ? 'Nominal' : 'Amount'}
             </span>
-            <span className="font-bold text-[#0F172A]">
+            <span className="font-semibold text-[#0F172A]">
               {formatIDR(matchedTx.amount)}
             </span>
           </div>
-          <div className="flex justify-between">
+          <div className="flex justify-between gap-[calc(10*var(--u))]">
             <span className="text-[#64748B]">Wallet</span>
             <span className="font-semibold text-[#0F172A]">
               {matchedTx.type === 'transfer' && matchedTx.toWalletName
@@ -1189,7 +1193,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
                 : matchedTx.walletName}
             </span>
           </div>
-          <div className="flex justify-between">
+          <div className="flex justify-between gap-[calc(10*var(--u))]">
             <span className="text-[#64748B]">
               {language === 'id' ? 'Tanggal' : 'Date'}
             </span>
@@ -1198,23 +1202,23 @@ const SubpageView: React.FC<SubpageViewProps> = ({
             </span>
           </div>
           {matchedTx.note && (
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-[calc(10*var(--u))]">
               <span className="text-[#64748B]">
                 {language === 'id' ? 'Catatan' : 'Note'}
               </span>
-              <span className="font-semibold text-[#0F172A]">
+              <span className="font-semibold text-[#0F172A] text-right">
                 {matchedTx.note}
               </span>
             </div>
           )}
         </div>
       ) : (
-        <div className="p-[calc(14*var(--u))] rounded-[calc(14*var(--u))] bg-[#F2F2F2] flex items-center justify-between text-[calc(13*var(--u))]">
+        <div className="p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] flex items-center justify-between text-[calc(12.5*var(--u))]">
           <span className="text-[#64748B] flex items-center gap-[calc(6*var(--u))]">
-            <ReceiptText className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" />
+            <ReceiptText className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]" />
             <span>ID</span>
           </span>
-          <span className="font-bold text-[#0F172A]">
+          <span className="font-semibold text-[#0F172A]">
             {subpage.transactionId}
           </span>
         </div>
@@ -1223,7 +1227,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
       <button
         type="button"
         onClick={onBack}
-        className="w-full h-[calc(44*var(--u))] rounded-[calc(12*var(--u))] bg-[#276BF2] text-white text-[calc(13.5*var(--u))] font-semibold transition-transform active:scale-[0.98]"
+        className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
       >
         {language === 'id' ? 'Kembali' : 'Back'}
       </button>
