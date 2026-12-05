@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ArrowLeftRight,
   Calendar,
@@ -24,12 +24,18 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
   hidden = false
 }) => {
   const { language } = useAppLanguage();
+  const [pressedTab, setPressedTab] = useState<MainTabKey | null>(null);
 
   if (hidden) return null;
 
   const handleTap = (tab: MainTabKey) => {
+    triggerHaptic(tab === 'catat' ? 14 : 10);
+    setPressedTab(tab);
+    window.setTimeout(() => {
+      setPressedTab((prev) => (prev === tab ? null : prev));
+    }, 260);
+
     if (tab === activeTab) return;
-    triggerHaptic(10);
     onSelectTab(tab);
   };
 
@@ -40,7 +46,7 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
   }> = [
     {
       key: 'beranda',
-      label: language === 'id' ? 'Dashboard' : 'Dashboard',
+      label: 'Dashboard',
       Icon: Home
     },
     {
@@ -50,7 +56,7 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
     },
     {
       key: 'analisis',
-      label: language === 'id' ? 'Budget' : 'Budget',
+      label: 'Budget',
       Icon: Calendar
     },
     {
@@ -60,86 +66,94 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
     }
   ];
 
+  const renderTabButton = ({
+    key,
+    label,
+    Icon
+  }: {
+    key: Exclude<MainTabKey, 'catat'>;
+    label: string;
+    Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+  }) => {
+    const isActive = activeTab === key;
+    const isBouncing = pressedTab === key;
+
+    return (
+      <button
+        key={key}
+        type="button"
+        onClick={() => handleTap(key)}
+        className="flex flex-col items-center justify-center focus:outline-none select-none"
+      >
+        <div
+          style={{
+            transform: isBouncing
+              ? 'translate3d(0, 0, 0) scale(0.9)'
+              : isActive
+                ? 'translate3d(0, -1px, 0) scale(1)'
+                : 'translate3d(0, 0, 0) scale(1)',
+            transition:
+              'transform 280ms cubic-bezier(0.16, 1, 0.3, 1), background-color 260ms ease, color 260ms ease'
+          }}
+          className={`px-[calc(11*var(--u))] py-[calc(5*var(--u))] rounded-[calc(13*var(--u))] flex flex-col items-center justify-center gap-[calc(2*var(--u))] ${
+            isActive ? 'bg-[#276BF2]/12 text-[#276BF2]' : 'text-[#64748B]'
+          }`}
+        >
+          <Icon
+            className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
+            strokeWidth={isActive ? 2.4 : 2}
+          />
+          <span className="text-[calc(10.5*var(--u))] font-semibold leading-none">
+            {label}
+          </span>
+        </div>
+      </button>
+    );
+  };
+
+  const isFabPressed = pressedTab === 'catat' || activeTab === 'catat';
+
   return (
     <nav
       aria-label="Navigasi Utama MyKas"
       style={{
-        paddingBottom: 'calc(8 * var(--u) + var(--sab))',
-        paddingTop: 'calc(8 * var(--u))'
+        paddingBottom: 'calc(6 * var(--u) + var(--sab))',
+        paddingTop: 'calc(6 * var(--u))'
       }}
-      className="fixed bottom-0 inset-x-0 z-40 bg-white border-t border-[#E2E8F0] px-[calc(12*var(--u))]"
+      className="fixed bottom-0 inset-x-0 z-40 bg-white border-t border-[#E2E8F0] px-[calc(10*var(--u))]"
     >
       <div className="max-w-[680px] mx-auto grid grid-cols-5 items-center">
-        {navItems.slice(0, 2).map(({ key, label, Icon }) => {
-          const isActive = activeTab === key;
-          return (
-            <button
-              key={key}
-              type="button"
-              onClick={() => handleTap(key)}
-              className="flex flex-col items-center justify-center transition-transform duration-200 active:scale-90"
-            >
-              <div
-                className={`px-[calc(12*var(--u))] py-[calc(6*var(--u))] rounded-[calc(14*var(--u))] flex flex-col items-center justify-center gap-[calc(3*var(--u))] transition-colors duration-200 ${
-                  isActive
-                    ? 'bg-[#276BF2]/12 text-[#276BF2]'
-                    : 'text-[#64748B]'
-                }`}
-              >
-                <Icon
-                  className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
-                  strokeWidth={isActive ? 2.4 : 2}
-                />
-                <span className="text-[calc(11*var(--u))] font-semibold leading-none">
-                  {label}
-                </span>
-              </div>
-            </button>
-          );
-        })}
+        {navItems.slice(0, 2).map(renderTabButton)}
 
-        {/* Tombol FAB Tengah Solid Primary Blue (#276BF2) */}
+        {/* Tombol FAB Tengah Solid Primary Blue (#276BF2) dengan Micro-Interaction */}
         <div className="flex items-center justify-center">
           <button
             type="button"
             onClick={() => handleTap('catat')}
-            aria-label={language === 'id' ? 'Catat Transaksi' : 'Record Transaction'}
-            className="w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full bg-[#276BF2] text-white flex items-center justify-center transition-transform duration-200 active:scale-90"
+            aria-label={
+              language === 'id' ? 'Catat Transaksi' : 'Record Transaction'
+            }
+            style={{
+              transform:
+                pressedTab === 'catat'
+                  ? 'translate3d(0, 0, 0) scale(0.88)'
+                  : 'translate3d(0, 0, 0) scale(1)',
+              transition: 'transform 280ms cubic-bezier(0.16, 1, 0.3, 1)'
+            }}
+            className="w-[calc(48*var(--u))] h-[calc(48*var(--u))] rounded-full bg-[#276BF2] text-white flex items-center justify-center"
           >
             <Plus
-              className="w-[calc(26*var(--u))] h-[calc(26*var(--u))]"
+              style={{
+                transform: isFabPressed ? 'rotate(90deg)' : 'rotate(0deg)',
+                transition: 'transform 300ms cubic-bezier(0.16, 1, 0.3, 1)'
+              }}
+              className="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
               strokeWidth={2.5}
             />
           </button>
         </div>
 
-        {navItems.slice(2, 4).map(({ key, label, Icon }) => {
-          const isActive = activeTab === key;
-          return (
-            <button
-              key={key}
-              type="button"
-              onClick={() => handleTap(key)}
-              className="flex flex-col items-center justify-center transition-transform duration-200 active:scale-90"
-            >
-              <div
-                className={`px-[calc(12*var(--u))] py-[calc(6*var(--u))] rounded-[calc(14*var(--u))] flex flex-col items-center justify-center gap-[calc(3*var(--u))] transition-colors duration-200 ${
-                  isActive
-                    ? 'bg-[#276BF2]/12 text-[#276BF2]'
-                    : 'text-[#64748B]'
-                }`}
-              >
-                <Icon
-                  className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
-                  strokeWidth={isActive ? 2.4 : 2}
-                />
-                <span className="text-[calc(11*var(--u))] font-semibold leading-none">
-                  {label}
-                </span>
-              </div>
-            </button>
-          );
-        })}
+        {navItems.slice(2, 4).map(renderTabButton)}
       </div>
     </nav>
   );
