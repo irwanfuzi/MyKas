@@ -506,9 +506,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           </div>
         </div>
 
-        {/* Kartu Ringkasan Saldo — Borderless + Ambient Shadow 5% Slate */}
+        {/* Kartu Ringkasan Saldo — Borderless + Ambient Shadow 4% Slate */}
         <div className="px-[calc(16*var(--u))] -mt-[calc(50*var(--u))]">
-          <div className="bg-white rounded-[calc(10*var(--u))] p-[calc(16*var(--u))] shadow-[0_2px_18px_rgba(15,23,42,0.05)]">
+          <div className="bg-white rounded-[calc(10*var(--u))] p-[calc(16*var(--u))] shadow-[0_2px_18px_rgba(15,23,42,0.04)]">
             <div className="flex items-start justify-between gap-[calc(8*var(--u))]">
               <div>
                 <div className="flex items-center gap-[calc(6*var(--u))]">
@@ -528,7 +528,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                           : 'Hide amounts'
                     }
                     aria-pressed={hideAmounts}
-                    className="relative w-[calc(24*var(--u))] h-[calc(24*var(--u))] -my-[calc(4*var(--u))] rounded-full text-[#64748B] hover:bg-[#F1F5F9] active:bg-[#E2E8F0]/70 flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                    className="relative w-[calc(24*var(--u))] h-[calc(24*var(--u))] -my-[calc(4*var(--u))] rounded-full text-[#64748B] hover:bg-[#F7F7F7] active:bg-[#E2E8F0]/70 flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
                   >
                     <Eye
                       className={`absolute w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] transition-[opacity,transform] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
@@ -610,8 +610,8 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
       {/* Generous Whitespace antar-section */}
       <div className="px-[calc(16*var(--u))] mt-[calc(20*var(--u))] space-y-[calc(20*var(--u))]">
-        {/* 2. Rincian Wallet — Full-Width Edge-to-Edge Putih (#FFFFFF) + Kartu Surface #F1F5F9 */}
-        <section className="-mx-[calc(16*var(--u))] px-[calc(16*var(--u))] py-[calc(16*var(--u))] bg-white shadow-[0_2px_18px_rgba(15,23,42,0.05)]">
+        {/* 2. Rincian Wallet — Full-Width Edge-to-Edge Putih (#FFFFFF) + Kartu Surface #F7F7F7 */}
+        <section className="-mx-[calc(16*var(--u))] px-[calc(16*var(--u))] py-[calc(16*var(--u))] bg-white shadow-[0_2px_18px_rgba(15,23,42,0.04)]">
           <div className="flex items-center justify-between mb-[calc(10*var(--u))]">
             <h2 className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
               {language === 'id' ? 'Rincian Wallet' : 'Wallet Breakdown'}
@@ -648,7 +648,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                     triggerHaptic(10);
                     onSelectWallet?.(wallet.id);
                   }}
-                  className="snap-start min-w-[calc(150*var(--u))] shrink-0 bg-[#F1F5F9] rounded-[calc(10*var(--u))] px-[calc(12*var(--u))] py-[calc(11*var(--u))] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96]"
+                  className="snap-start min-w-[calc(150*var(--u))] shrink-0 bg-[#F7F7F7] rounded-[calc(10*var(--u))] px-[calc(12*var(--u))] py-[calc(11*var(--u))] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96]"
                 >
                   <div className="flex items-center justify-between gap-[calc(6*var(--u))]">
                     <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
@@ -709,7 +709,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           </div>
         </section>
 
-        {/* 3. Kartu Anggaran Bulan Ini — Bold Solid Maroon + Ambient Shadow */}
+        {/* 3. Kartu Anggaran Bulan Ini — Bold Solid Maroon + Ambient Shadow 4% */}
         <section
           onClick={() => {
             triggerHaptic(10);
@@ -723,7 +723,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               onNavigateTab?.('analisis');
             }
           }}
-          className="bg-[#730217] text-white rounded-[calc(10*var(--u))] pt-[calc(14*var(--u))] pl-[calc(16*var(--u))] pr-[calc(94*var(--u))] pb-[calc(14*var(--u))] shadow-[0_2px_18px_rgba(15,23,42,0.05)] relative overflow-hidden cursor-pointer transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
+          className="bg-[#730217] text-white rounded-[calc(10*var(--u))] pt-[calc(14*var(--u))] pl-[calc(16*var(--u))] pr-[calc(94*var(--u))] pb-[calc(14*var(--u))] shadow-[0_2px_18px_rgba(15,23,42,0.04)] relative overflow-hidden cursor-pointer transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
         >
           <div className="relative z-10">
             <div className="flex items-center gap-[calc(6*var(--u))]">
@@ -900,7 +900,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               </p>
             </div>
           ) : (
-            <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_2px_18px_rgba(15,23,42,0.05)] px-[calc(14*var(--u))] py-[calc(6*var(--u))] space-y-[calc(4*var(--u))]">
+            <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_2px_18px_rgba(15,23,42,0.04)] px-[calc(14*var(--u))] py-[calc(6*var(--u))] space-y-[calc(4*var(--u))]">
               {recentTransactions.map((tx) => {
                 const { iconBg, iconText, Icon: IconComp } = getCategoryVisual(
                   tx.categoryKey,
