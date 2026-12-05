@@ -4,7 +4,6 @@
   --u: clamp(0.85px, 0.2564vw, 1.1px);
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
-  --font-display: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
   --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
@@ -23,14 +22,6 @@
     color: #0f172a;
     margin: 0;
     overscroll-behavior-y: none;
-  }
-
-  h1,
-  h2,
-  h3,
-  h4,
-  .font-display {
-    font-family: var(--font-display);
   }
 
   input:focus,
