@@ -62,18 +62,18 @@ function formatIDRCompact(amount: number): string {
 
 function resolveWalletImageSrc(wallet: MyKasWallet): string {
   const normalized = wallet.name.trim().toLowerCase();
-  if (normalized.includes('bca')) return '/images/mykas/wallets/bca.png';
-  if (normalized.includes('gopay')) return '/images/mykas/wallets/gopay.png';
+  if (normalized.includes('bca')) return '/images/mykas/wallets/bca.svg';
+  if (normalized.includes('gopay')) return '/images/mykas/wallets/gopay.svg';
   if (normalized.includes('tunai') || normalized.includes('cash')) {
-    return '/images/mykas/wallets/tunai.png';
+    return '/images/mykas/wallets/tunai.svg';
   }
-  if (normalized.includes('mandiri')) return '/images/mykas/wallets/mandiri.png';
-  if (normalized.includes('bri')) return '/images/mykas/wallets/bri.png';
-  if (normalized.includes('bni')) return '/images/mykas/wallets/bni.png';
-  if (normalized.includes('ovo')) return '/images/mykas/wallets/ovo.png';
-  if (normalized.includes('dana')) return '/images/mykas/wallets/dana.png';
-  if (normalized.includes('shopee')) return '/images/mykas/wallets/shopeepay.png';
-  return `/images/mykas/wallets/${wallet.kind}.png`;
+  if (normalized.includes('mandiri')) return '/images/mykas/wallets/mandiri.svg';
+  if (normalized.includes('bri')) return '/images/mykas/wallets/bri.svg';
+  if (normalized.includes('bni')) return '/images/mykas/wallets/bni.svg';
+  if (normalized.includes('ovo')) return '/images/mykas/wallets/ovo.svg';
+  if (normalized.includes('dana')) return '/images/mykas/wallets/dana.svg';
+  if (normalized.includes('shopee')) return '/images/mykas/wallets/shopeepay.svg';
+  return `/images/mykas/wallets/${wallet.kind}.svg`;
 }
 
 function getWalletFallbackIcon(kind: MyKasWallet['kind']) {
@@ -531,7 +531,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
       </section>
 
       <div className="px-[calc(16*var(--u))] mt-[calc(14*var(--u))] space-y-[calc(14*var(--u))]">
-        {/* 2. Rincian Wallet Compact dengan Ikon dari public/images/mykas/wallets & Latar Netral */}
+        {/* 2. Rincian Wallet Compact dengan Ikon SVG dari public/images/mykas/wallets & Latar Netral */}
         <section>
           <div className="flex items-center justify-between mb-[calc(8*var(--u))]">
             <h2 className="text-[calc(15*var(--u))] font-bold text-[#0F172A]">
