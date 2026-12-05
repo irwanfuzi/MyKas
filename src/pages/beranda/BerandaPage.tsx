@@ -289,6 +289,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   const [failedWalletIcons, setFailedWalletIcons] = useState<
     Record<string, boolean>
   >({});
+  const [logoError, setLogoError] = useState(false);
   const [budgetIllustrationError, setBudgetIllustrationError] = useState(false);
 
   const walletScrollRef = useRef<HTMLDivElement | null>(null);
@@ -407,22 +408,23 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
       <section className="relative">
         <div
           style={{ paddingTop: 'calc(10 * var(--u) + var(--sat))' }}
-          className="bg-gradient-to-b from-[#174EBA] to-[#276BF2] text-white px-[calc(16*var(--u))] pb-[calc(70*var(--u))]"
+          className="bg-gradient-to-b from-[#174EBA] to-[#276BF2] text-white px-[calc(16*var(--u))] pb-[calc(66*var(--u))]"
         >
-          {/* Baris Logo MyKas Putih Sejajar Kiri dengan Halo + Lonceng */}
+          {/* Baris Logo MyKas Putih dengan Tulisan Sejajar Kiri dengan Halo + Lonceng */}
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-[calc(7*var(--u))]">
-              <img
-                src="/images/mykas/logo/logo_mykas_putih.png"
-                alt="MyKas"
-                onError={(e) => {
-                  e.currentTarget.style.display = 'none';
-                }}
-                className="w-[calc(23*var(--u))] h-[calc(23*var(--u))] object-contain"
-              />
-              <span className="text-[calc(18*var(--u))] font-bold tracking-tight text-white">
-                {t.appName}
-              </span>
+            <div className="flex items-center">
+              {!logoError ? (
+                <img
+                  src="/images/mykas/logo/logo-putih-tulisan.svg"
+                  alt={t.appName}
+                  onError={() => setLogoError(true)}
+                  className="h-[calc(24*var(--u))] w-auto object-contain"
+                />
+              ) : (
+                <span className="text-[calc(18*var(--u))] font-bold tracking-tight text-white">
+                  {t.appName}
+                </span>
+              )}
             </div>
 
             <button
@@ -435,7 +437,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               className="relative w-[calc(32*var(--u))] h-[calc(32*var(--u))] flex items-center justify-end text-white transition-transform duration-200 active:scale-90"
             >
               <Bell
-                className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]"
+                className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
                 strokeWidth={2}
               />
               {unreadNotifications > 0 && (
@@ -447,13 +449,13 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           </div>
 
           {/* Sapaan Halo Ringkas */}
-          <div className="mt-[calc(11*var(--u))]">
-            <h1 className="text-[calc(18.5*var(--u))] font-bold text-white leading-tight">
+          <div className="mt-[calc(10*var(--u))]">
+            <h1 className="text-[calc(17*var(--u))] font-bold text-white leading-tight">
               {language === 'id'
                 ? `Halo, ${userName} 👋`
                 : `Hello, ${userName} 👋`}
             </h1>
-            <p className="text-[calc(12*var(--u))] text-white/90 mt-[calc(3*var(--u))] leading-snug max-w-[calc(255*var(--u))]">
+            <p className="text-[calc(11.5*var(--u))] text-white/90 mt-[calc(3*var(--u))] leading-snug max-w-[calc(240*var(--u))]">
               {language === 'id'
                 ? 'Kelola keuanganmu dengan lebih mudah dan terencana.'
                 : 'Manage your finances more easily and thoughtfully.'}
@@ -462,7 +464,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         </div>
 
         {/* Kartu Ringkasan Saldo Compact */}
-        <div className="px-[calc(16*var(--u))] -mt-[calc(54*var(--u))]">
+        <div className="px-[calc(16*var(--u))] -mt-[calc(52*var(--u))]">
           <div className="bg-white rounded-[calc(20*var(--u))] px-[calc(15*var(--u))] py-[calc(13*var(--u))] border border-[#E2E8F0]">
             <div className="flex items-start justify-between gap-[calc(8*var(--u))]">
               <div>
