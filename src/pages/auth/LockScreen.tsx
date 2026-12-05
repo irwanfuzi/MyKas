@@ -21,6 +21,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
 
   const [pinInput, setPinInput] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string>('');
+  const [infoMessage, setInfoMessage] = useState<string>('');
   const [failedAttempts, setFailedAttempts] = useState<number>(0);
   const [cooldownLeft, setCooldownLeft] = useState<number>(0);
   const [forgotSheetOpen, setForgotSheetOpen] = useState<boolean>(false);
@@ -40,6 +41,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
     if (candidate === savedPin) {
       triggerHaptic([12, 30, 15]);
       setErrorMessage('');
+      setInfoMessage('');
       setFailedAttempts(0);
       setPinInput('');
       onUnlock();
@@ -49,6 +51,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
     const nextAttempts = failedAttempts + 1;
     setFailedAttempts(nextAttempts);
     setPinInput('');
+    setInfoMessage('');
 
     if (nextAttempts >= MAX_ATTEMPTS) {
       triggerHaptic([40, 50, 40]);
@@ -68,6 +71,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
     if (cooldownLeft > 0 || pinInput.length >= PIN_LENGTH) return;
     triggerHaptic(10);
     setErrorMessage('');
+    setInfoMessage('');
     const next = pinInput + digit;
     setPinInput(next);
 
@@ -90,7 +94,8 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
     setFailedAttempts(0);
     setCooldownLeft(0);
     setPinInput('');
-    setErrorMessage(
+    setErrorMessage('');
+    setInfoMessage(
       language === 'id'
         ? 'PIN telah diatur ulang ke default: 123456'
         : 'PIN has been reset to default: 123456'
@@ -100,7 +105,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
   const keypadKeys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'DEL'];
 
   return (
-    <div className="min-h-dvh w-full bg-[#F2F2F2] text-[#0F172A] flex justify-center">
+    <div className="min-h-dvh w-full bg-[#F2F2F2] text-[#0F172A] flex justify-center select-none">
       <div
         style={{
           paddingTop: 'calc(32 * var(--u) + var(--sat))',
@@ -119,22 +124,22 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
               }}
               className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-[calc(7*var(--u))] object-contain"
             />
-            <span className="text-[calc(17*var(--u))] font-bold text-[#276BF2] tracking-tight">
+            <span className="text-[calc(17*var(--u))] font-bold text-[#730217] tracking-[-0.015em]">
               {t.appName}
             </span>
           </div>
 
-          <div className="w-[calc(60*var(--u))] h-[calc(60*var(--u))] rounded-[calc(20*var(--u))] bg-[#276BF2]/10 text-[#276BF2] flex items-center justify-center mb-[calc(16*var(--u))]">
+          <div className="w-[calc(58*var(--u))] h-[calc(58*var(--u))] rounded-[calc(10*var(--u))] bg-[#730217]/10 text-[#730217] flex items-center justify-center mb-[calc(16*var(--u))]">
             <Lock
-              className="w-[calc(28*var(--u))] h-[calc(28*var(--u))]"
+              className="w-[calc(26*var(--u))] h-[calc(26*var(--u))]"
               strokeWidth={2.2}
             />
           </div>
 
-          <h1 className="text-[calc(20*var(--u))] font-bold text-[#0F172A]">
+          <h1 className="text-[calc(19*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
             {t.lock.title}
           </h1>
-          <p className="text-[calc(13*var(--u))] text-[#64748B] mt-[calc(4*var(--u))] max-w-[calc(280*var(--u))]">
+          <p className="text-[calc(12.5*var(--u))] font-normal text-[#64748B] mt-[calc(4*var(--u))] max-w-[calc(280*var(--u))]">
             {t.lock.subtitle}
           </p>
 
@@ -146,11 +151,11 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
               return (
                 <span
                   key={index}
-                  className={`w-[calc(13*var(--u))] h-[calc(13*var(--u))] rounded-full transition-all duration-200 ${
+                  className={`w-[calc(13*var(--u))] h-[calc(13*var(--u))] rounded-full transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     filled
-                      ? 'bg-[#276BF2] scale-115'
+                      ? 'bg-[#730217] scale-115'
                       : hasError
-                        ? 'bg-[#E11D48]/35'
+                        ? 'bg-[#BF0B2C]/35'
                         : 'bg-[#CBD5E1]'
                   }`}
                 />
@@ -161,14 +166,18 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
           {/* Pesan Status / Error */}
           <div className="min-h-[calc(22*var(--u))] flex items-center justify-center">
             {cooldownLeft > 0 ? (
-              <p className="text-[calc(12.5*var(--u))] font-semibold text-[#E11D48]">
+              <p className="text-[calc(12*var(--u))] font-semibold text-[#BF0B2C]">
                 {language === 'id'
                   ? `Coba lagi dalam ${cooldownLeft} detik`
                   : `Try again in ${cooldownLeft} seconds`}
               </p>
             ) : errorMessage ? (
-              <p className="text-[calc(12.5*var(--u))] font-semibold text-[#E11D48]">
+              <p className="text-[calc(12*var(--u))] font-semibold text-[#BF0B2C]">
                 {errorMessage}
+              </p>
+            ) : infoMessage ? (
+              <p className="text-[calc(12*var(--u))] font-semibold text-[#059669]">
+                {infoMessage}
               </p>
             ) : (
               <p className="text-[calc(11.5*var(--u))] text-[#94A3B8]">
@@ -182,7 +191,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
 
         {/* Bagian Bawah: Keypad Numerik */}
         <div className="w-full max-w-[calc(296*var(--u))] space-y-[calc(16*var(--u))]">
-          <div className="grid grid-cols-3 gap-[calc(12*var(--u))]">
+          <div className="grid grid-cols-3 gap-[calc(10*var(--u))]">
             {keypadKeys.map((key, idx) => {
               if (key === '') {
                 return <div key={`empty-${idx}`} />;
@@ -196,9 +205,9 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
                     disabled={cooldownLeft > 0 || pinInput.length === 0}
                     onClick={handleBackspace}
                     aria-label={language === 'id' ? 'Hapus digit' : 'Delete digit'}
-                    className="h-[calc(58*var(--u))] rounded-[calc(18*var(--u))] bg-white border border-[#E2E8F0] text-[#0F172A] flex items-center justify-center disabled:opacity-40 transition-transform duration-150 active:scale-92"
+                    className="h-[calc(56*var(--u))] rounded-[calc(10*var(--u))] bg-white border border-[#E5E7EB] text-[#0F172A] flex items-center justify-center disabled:opacity-40 transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94] active:bg-[#730217]/[0.06]"
                   >
-                    <Delete className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]" />
+                    <Delete className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]" />
                   </button>
                 );
               }
@@ -209,7 +218,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
                   type="button"
                   disabled={cooldownLeft > 0}
                   onClick={() => handleDigitPress(key)}
-                  className="h-[calc(58*var(--u))] rounded-[calc(18*var(--u))] bg-white border border-[#E2E8F0] text-[calc(21*var(--u))] font-bold text-[#0F172A] flex items-center justify-center disabled:opacity-40 transition-transform duration-150 active:scale-92"
+                  className="h-[calc(56*var(--u))] rounded-[calc(10*var(--u))] bg-white border border-[#E5E7EB] text-[calc(20*var(--u))] font-semibold text-[#0F172A] flex items-center justify-center disabled:opacity-40 transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94] active:bg-[#730217]/[0.06]"
                 >
                   {key}
                 </button>
@@ -224,9 +233,9 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
                 triggerHaptic(8);
                 setForgotSheetOpen(true);
               }}
-              className="inline-flex items-center gap-[calc(5*var(--u))] text-[calc(13*var(--u))] font-semibold text-[#276BF2] py-[calc(6*var(--u))] px-[calc(12*var(--u))] rounded-full transition-opacity active:opacity-70"
+              className="inline-flex items-center gap-[calc(5*var(--u))] text-[calc(12.5*var(--u))] font-semibold text-[#730217] py-[calc(6*var(--u))] px-[calc(12*var(--u))] rounded-[calc(8*var(--u))] transition-opacity duration-[240ms] active:opacity-65"
             >
-              <RotateCcw className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]" />
+              <RotateCcw className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]" />
               <span>{t.lock.forgotPin}</span>
             </button>
           </div>
@@ -245,8 +254,8 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
         }
       >
         <div className="space-y-[calc(14*var(--u))]">
-          <div className="p-[calc(12*var(--u))] rounded-[calc(14*var(--u))] bg-[#F29F05]/12 text-[#B45309] flex items-start gap-[calc(10*var(--u))] text-[calc(12.5*var(--u))]">
-            <ShieldAlert className="w-[calc(18*var(--u))] h-[calc(18*var(--u))] shrink-0 mt-[calc(1*var(--u))]" />
+          <div className="p-[calc(12*var(--u))] rounded-[calc(8*var(--u))] bg-[#F28C0F]/15 text-[#B45309] flex items-start gap-[calc(10*var(--u))] text-[calc(12*var(--u))]">
+            <ShieldAlert className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] shrink-0 mt-[calc(1*var(--u))]" />
             <p>
               {language === 'id'
                 ? 'Segera ubah kembali PIN Anda di menu Profil → Keamanan & Kunci PIN setelah berhasil masuk.'
@@ -254,18 +263,18 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
             </p>
           </div>
 
-          <div className="flex items-center gap-[calc(10*var(--u))]">
+          <div className="flex items-center gap-[calc(8*var(--u))]">
             <button
               type="button"
               onClick={() => setForgotSheetOpen(false)}
-              className="flex-1 h-[calc(44*var(--u))] rounded-[calc(12*var(--u))] bg-[#F2F2F2] text-[#0F172A] text-[calc(13.5*var(--u))] font-semibold transition-transform active:scale-95"
+              className="flex-1 h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] text-[#0F172A] text-[calc(13*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
             >
               {t.common.cancel}
             </button>
             <button
               type="button"
               onClick={handleResetPinToDefault}
-              className="flex-1 h-[calc(44*var(--u))] rounded-[calc(12*var(--u))] bg-[#276BF2] text-white text-[calc(13.5*var(--u))] font-semibold transition-transform active:scale-95"
+              className="flex-1 h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
             >
               {language === 'id' ? 'Reset ke 123456' : 'Reset to 123456'}
             </button>
