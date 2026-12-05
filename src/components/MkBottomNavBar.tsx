@@ -1,58 +1,21 @@
 import React from 'react';
 import {
-  BarChart3,
   Clock,
   Home,
+  PieChart,
   Plus,
   User
 } from 'lucide-react';
 import { useAppLanguage } from '../lib/language';
 import { triggerHaptic } from '../lib/context';
 
-export type MainTabKey =
-  | 'beranda'
-  | 'analisis'
-  | 'catat'
-  | 'riwayat'
-  | 'profil';
+export type MainTabKey = 'beranda' | 'analisis' | 'catat' | 'riwayat' | 'profil';
 
 export interface MkBottomNavBarProps {
   activeTab: MainTabKey;
   onSelectTab: (tab: MainTabKey) => void;
   hidden?: boolean;
 }
-
-interface NavItemConfig {
-  key: Exclude<MainTabKey, 'catat'>;
-  label: { id: string; en: string };
-  Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
-}
-
-const LEFT_NAV_ITEMS: NavItemConfig[] = [
-  {
-    key: 'beranda',
-    label: { id: 'Beranda', en: 'Home' },
-    Icon: Home
-  },
-  {
-    key: 'analisis',
-    label: { id: 'Analisis', en: 'Analytics' },
-    Icon: BarChart3
-  }
-];
-
-const RIGHT_NAV_ITEMS: NavItemConfig[] = [
-  {
-    key: 'riwayat',
-    label: { id: 'Riwayat', en: 'History' },
-    Icon: Clock
-  },
-  {
-    key: 'profil',
-    label: { id: 'Profil', en: 'Profile' },
-    Icon: User
-  }
-];
 
 export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
   activeTab,
@@ -61,45 +24,54 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
 }) => {
   const { language } = useAppLanguage();
 
-  if (hidden) return null;
-
-  const handleSelect = (tab: MainTabKey) => {
-    triggerHaptic(tab === 'catat' ? 14 : 10);
-    onSelectTab(tab);
+  const labels: Record<MainTabKey, string> = {
+    beranda: language === 'id' ? 'Beranda' : 'Home',
+    analisis: language === 'id' ? 'Analisis' : 'Analytics',
+    catat: language === 'id' ? 'Catat' : 'Record',
+    riwayat: language === 'id' ? 'Riwayat' : 'History',
+    profil: language === 'id' ? 'Profil' : 'Profile'
   };
 
-  const renderNavItem = (item: NavItemConfig) => {
-    const isActive = activeTab === item.key;
-    const IconComp = item.Icon;
+  const navItems: Array<{
+    key: Exclude<MainTabKey, 'catat'>;
+    Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+  }> = [
+    { key: 'beranda', Icon: Home },
+    { key: 'analisis', Icon: PieChart },
+    { key: 'riwayat', Icon: Clock },
+    { key: 'profil', Icon: User }
+  ];
 
+  const renderTabButton = (
+    key: Exclude<MainTabKey, 'catat'>,
+    Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>
+  ) => {
+    const isActive = activeTab === key;
     return (
       <button
-        key={item.key}
+        key={key}
         type="button"
-        onClick={() => handleSelect(item.key)}
+        onClick={() => {
+          triggerHaptic(10);
+          onSelectTab(key);
+        }}
         aria-current={isActive ? 'page' : undefined}
-        className="flex-1 flex flex-col items-center justify-center py-[calc(6*var(--u))] gap-[calc(3*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 select-none"
+        className="flex-1 h-full flex flex-col items-center justify-center gap-[calc(3*var(--u))] transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
       >
-        <span
-          className={`flex items-center justify-center w-[calc(38*var(--u))] h-[calc(26*var(--u))] rounded-[calc(8*var(--u))] transition-colors duration-[240ms] ${
-            isActive
-              ? 'bg-[#730217]/10 text-[#730217]'
-              : 'bg-transparent text-[#64748B]'
+        <Icon
+          className={`w-[calc(21*var(--u))] h-[calc(21*var(--u))] transition-colors duration-[240ms] ${
+            isActive ? 'text-[#730217]' : 'text-[#94A3B8]'
           }`}
-        >
-          <IconComp
-            className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
-            strokeWidth={isActive ? 2.3 : 1.9}
-          />
-        </span>
+          strokeWidth={isActive ? 2.3 : 1.9}
+        />
         <span
-          className={`text-[calc(10*var(--u))] leading-none tracking-[-0.01em] transition-colors duration-[240ms] ${
+          className={`text-[calc(10*var(--u))] leading-none transition-colors duration-[240ms] ${
             isActive
               ? 'font-semibold text-[#730217]'
-              : 'font-medium text-[#64748B]'
+              : 'font-medium text-[#94A3B8]'
           }`}
         >
-          {item.label[language]}
+          {labels[key]}
         </span>
       </button>
     );
@@ -108,36 +80,41 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
   return (
     <nav
       aria-label={language === 'id' ? 'Navigasi Utama' : 'Main Navigation'}
-      style={{ paddingBottom: 'calc(6 * var(--u) + var(--sab))' }}
-      className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[680px] z-40 bg-white border-t border-[#E5E7EB] px-[calc(8*var(--u))] pt-[calc(2*var(--u))]"
+      style={{ paddingBottom: 'var(--sab)' }}
+      className={`fixed bottom-0 inset-x-0 z-40 flex justify-center pointer-events-none transition-[transform,opacity] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        hidden
+          ? 'translate-y-full opacity-0'
+          : 'translate-y-0 opacity-100'
+      }`}
     >
-      <div className="flex items-end justify-between">
-        {/* Kiri: Beranda & Analisis */}
-        <div className="flex flex-1 items-center">
-          {LEFT_NAV_ITEMS.map(renderNavItem)}
-        </div>
+      <div className="w-full max-w-[680px] bg-white shadow-[0_-4px_20px_rgba(15,23,42,0.04)] pointer-events-auto">
+        <div className="relative h-[calc(62*var(--u))] px-[calc(6*var(--u))] flex items-center justify-between">
+          {renderTabButton(navItems[0].key, navItems[0].Icon)}
+          {renderTabButton(navItems[1].key, navItems[1].Icon)}
 
-        {/* Tengah: Docked FAB Catat Transaksi */}
-        <div className="px-[calc(6*var(--u))] -mt-[calc(18*var(--u))] flex flex-col items-center shrink-0">
-          <button
-            type="button"
-            onClick={() => handleSelect('catat')}
-            aria-label={
-              language === 'id' ? 'Catat Transaksi' : 'Record Transaction'
-            }
-            aria-current={activeTab === 'catat' ? 'page' : undefined}
-            className="w-[calc(50*var(--u))] h-[calc(50*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white border-[3px] border-white flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
-          >
-            <Plus
-              className="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
-              strokeWidth={2.5}
-            />
-          </button>
-        </div>
+          {/* Docked FAB Catat di Tengah */}
+          <div className="flex-1 flex items-center justify-center">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(14);
+                onSelectTab('catat');
+              }}
+              aria-label={labels.catat}
+              aria-current={activeTab === 'catat' ? 'page' : undefined}
+              className={`-mt-[calc(24*var(--u))] w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full flex items-center justify-center text-white shadow-[0_6px_16px_rgba(115,2,23,0.28)] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 ${
+                activeTab === 'catat' ? 'bg-[#BF0B2C]' : 'bg-[#730217]'
+              }`}
+            >
+              <Plus
+                className="w-[calc(25*var(--u))] h-[calc(25*var(--u))]"
+                strokeWidth={2.5}
+              />
+            </button>
+          </div>
 
-        {/* Kanan: Riwayat & Profil */}
-        <div className="flex flex-1 items-center">
-          {RIGHT_NAV_ITEMS.map(renderNavItem)}
+          {renderTabButton(navItems[2].key, navItems[2].Icon)}
+          {renderTabButton(navItems[3].key, navItems[3].Icon)}
         </div>
       </div>
     </nav>
