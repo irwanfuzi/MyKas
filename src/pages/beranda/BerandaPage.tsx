@@ -609,7 +609,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
       {/* Ritme Vertikal Seragam: 24px antar-bagian, 12px judul ke konten */}
       <div className="px-[calc(16*var(--u))] mt-[calc(24*var(--u))] space-y-[calc(24*var(--u))]">
-        {/* 2. Rincian Wallet — Tanpa Blok Luar, Kartu Putih (#FFFFFF) Radius 12px */}
+        {/* 2. Rincian Wallet — Batas Slide Sejajar Margin Kiri/Kanan, Shadow Blur 4px */}
         <section>
           <div className="flex items-center justify-between mb-[calc(12*var(--u))]">
             <h2 className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
@@ -630,7 +630,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           <div
             ref={walletScrollRef}
             onScroll={handleWalletScroll}
-            className="-mx-[calc(16*var(--u))] px-[calc(16*var(--u))] py-[calc(14*var(--u))] -my-[calc(14*var(--u))] flex gap-[calc(8*var(--u))] overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-pl-[calc(16*var(--u))]"
+            className="py-[calc(6*var(--u))] -my-[calc(6*var(--u))] flex gap-[calc(8*var(--u))] overflow-x-auto no-scrollbar snap-x snap-mandatory"
           >
             {wallets.map((wallet, idx) => {
               const FallbackIcon = getWalletFallbackIcon(wallet.kind);
@@ -646,7 +646,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                     triggerHaptic(10);
                     onSelectWallet?.(wallet.id);
                   }}
-                  className="snap-start min-w-[calc(150*var(--u))] shrink-0 bg-white rounded-[calc(12*var(--u))] px-[calc(12*var(--u))] py-[calc(11*var(--u))] shadow-[0_1px_8px_rgba(15,23,42,0.03)] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96]"
+                  className="snap-start min-w-[calc(150*var(--u))] shrink-0 bg-white rounded-[calc(12*var(--u))] px-[calc(12*var(--u))] py-[calc(11*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96]"
                 >
                   <div className="flex items-center justify-between gap-[calc(6*var(--u))]">
                     <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
