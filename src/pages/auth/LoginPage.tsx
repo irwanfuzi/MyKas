@@ -197,10 +197,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         className="w-full max-w-[680px] flex flex-col justify-between"
       >
         <div>
-          {/* 1. Hero Header Biru (#276BF2) Menyatu */}
+          {/* 1. Hero Header Solid Primary Maroon (#730217) */}
           <header
             style={{ paddingTop: 'calc(16 * var(--u) + var(--sat))' }}
-            className="bg-[#276BF2] text-white px-[calc(20*var(--u))] pb-[calc(64*var(--u))] rounded-b-[calc(28*var(--u))]"
+            className="bg-[#730217] text-white px-[calc(20*var(--u))] pb-[calc(62*var(--u))]"
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-[calc(8*var(--u))]">
@@ -210,9 +210,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   onError={(e) => {
                     e.currentTarget.style.display = 'none';
                   }}
-                  className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-[calc(9*var(--u))] object-contain bg-white/15 p-[calc(2*var(--u))]"
+                  className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-[calc(7*var(--u))] object-contain bg-white/15 p-[calc(2*var(--u))]"
                 />
-                <span className="text-[calc(19*var(--u))] font-bold tracking-tight">
+                <span className="text-[calc(18*var(--u))] font-bold tracking-[-0.015em]">
                   {t.appName}
                 </span>
               </div>
@@ -224,7 +224,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   triggerHaptic(8);
                   setLanguageSheetOpen(true);
                 }}
-                className="h-[calc(32*var(--u))] px-[calc(10*var(--u))] rounded-full bg-white/15 text-white flex items-center gap-[calc(6*var(--u))] text-[calc(12*var(--u))] font-semibold transition-transform active:scale-95"
+                className="h-[calc(30*var(--u))] px-[calc(10*var(--u))] rounded-[calc(8*var(--u))] bg-white/15 text-white flex items-center gap-[calc(6*var(--u))] text-[calc(11.5*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
               >
                 <img
                   src={
@@ -242,8 +242,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               </button>
             </div>
 
-            <div className="mt-[calc(20*var(--u))]">
-              <h1 className="text-[calc(23*var(--u))] font-bold leading-snug">
+            <div className="mt-[calc(18*var(--u))]">
+              <h1 className="text-[calc(21*var(--u))] font-semibold tracking-[-0.02em] leading-snug">
                 {mode === 'login'
                   ? language === 'id'
                     ? 'Selamat Datang Kembali'
@@ -252,7 +252,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     ? 'Buat Akun MyKas'
                     : 'Create MyKas Account'}
               </h1>
-              <p className="text-[calc(13*var(--u))] text-white/85 mt-[calc(4*var(--u))] leading-relaxed">
+              <p className="text-[calc(12.5*var(--u))] font-normal text-white/85 mt-[calc(3*var(--u))] leading-relaxed">
                 {mode === 'login'
                   ? language === 'id'
                     ? 'Masuk untuk menyinkronkan saldo, anggaran, dan catatan keuanganmu.'
@@ -264,17 +264,17 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             </div>
           </header>
 
-          {/* 2. Kartu Formulir Autentikasi Mengambang */}
-          <main className="px-[calc(16*var(--u))] -mt-[calc(44*var(--u))]">
-            <section className="animate-mk-enter bg-white rounded-[calc(22*var(--u))] p-[calc(20*var(--u))] border border-[#E2E8F0] space-y-[calc(16*var(--u))]">
+          {/* 2. Kartu Formulir Autentikasi Semi-Rounded */}
+          <main className="px-[calc(16*var(--u))] -mt-[calc(42*var(--u))]">
+            <section className="animate-mk-enter bg-white rounded-[calc(10*var(--u))] p-[calc(18*var(--u))] border border-[#E5E7EB] space-y-[calc(14*var(--u))]">
               {/* Segmented Switch Masuk / Daftar */}
-              <div className="p-[calc(4*var(--u))] rounded-[calc(14*var(--u))] bg-[#F2F2F2] grid grid-cols-2 gap-[calc(4*var(--u))]">
+              <div className="p-[calc(4*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] grid grid-cols-2 gap-[calc(4*var(--u))]">
                 <button
                   type="button"
                   onClick={() => switchMode('login')}
-                  className={`h-[calc(38*var(--u))] rounded-[calc(11*var(--u))] text-[calc(13*var(--u))] font-bold transition-colors ${
+                  className={`h-[calc(36*var(--u))] rounded-[calc(6*var(--u))] text-[calc(12.5*var(--u))] font-semibold transition-all duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] ${
                     mode === 'login'
-                      ? 'bg-[#276BF2] text-white'
+                      ? 'bg-[#730217] text-white'
                       : 'text-[#64748B]'
                   }`}
                 >
@@ -283,9 +283,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 <button
                   type="button"
                   onClick={() => switchMode('register')}
-                  className={`h-[calc(38*var(--u))] rounded-[calc(11*var(--u))] text-[calc(13*var(--u))] font-bold transition-colors ${
+                  className={`h-[calc(36*var(--u))] rounded-[calc(6*var(--u))] text-[calc(12.5*var(--u))] font-semibold transition-all duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] ${
                     mode === 'register'
-                      ? 'bg-[#276BF2] text-white'
+                      ? 'bg-[#730217] text-white'
                       : 'text-[#64748B]'
                   }`}
                 >
@@ -295,7 +295,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
               {/* Peringatan jika env Firebase belum diisi */}
               {!isFirebaseConfigured && (
-                <div className="p-[calc(12*var(--u))] rounded-[calc(14*var(--u))] bg-[#F29F05]/15 text-[#B45309] flex items-start gap-[calc(8*var(--u))] text-[calc(12*var(--u))]">
+                <div className="p-[calc(11*var(--u))] rounded-[calc(8*var(--u))] bg-[#F28C0F]/15 text-[#B45309] flex items-start gap-[calc(8*var(--u))] text-[calc(12*var(--u))]">
                   <AlertCircle className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] shrink-0 mt-[calc(1*var(--u))]" />
                   <p>
                     {language === 'id'
@@ -306,16 +306,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               )}
 
               {/* Form Input */}
-              <form onSubmit={handleSubmit} className="space-y-[calc(13*var(--u))]">
+              <form onSubmit={handleSubmit} className="space-y-[calc(12*var(--u))]">
                 {mode === 'register' && (
                   <>
                     {/* Nama Lengkap */}
                     <div className="space-y-[calc(5*var(--u))]">
-                      <label className="block text-[calc(12*var(--u))] font-semibold text-[#64748B]">
+                      <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
                         {language === 'id' ? 'Nama Lengkap' : 'Full Name'}
                       </label>
-                      <div className="flex items-center gap-[calc(10*var(--u))] px-[calc(12*var(--u))] h-[calc(46*var(--u))] rounded-[calc(13*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#276BF2] transition-colors">
-                        <UserRound className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#64748B] shrink-0" />
+                      <div className="flex items-center gap-[calc(10*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
+                        <UserRound className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] text-[#64748B] shrink-0" />
                         <input
                           type="text"
                           value={fullName}
@@ -325,18 +325,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                               ? 'Contoh: Budi Santoso'
                               : 'e.g. Budi Santoso'
                           }
-                          className="w-full bg-transparent text-[calc(14*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8]"
+                          className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8]"
                         />
                       </div>
                     </div>
 
                     {/* Username */}
                     <div className="space-y-[calc(5*var(--u))]">
-                      <label className="block text-[calc(12*var(--u))] font-semibold text-[#64748B]">
+                      <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
                         Username
                       </label>
-                      <div className="flex items-center gap-[calc(10*var(--u))] px-[calc(12*var(--u))] h-[calc(46*var(--u))] rounded-[calc(13*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#276BF2] transition-colors">
-                        <AtSign className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#64748B] shrink-0" />
+                      <div className="flex items-center gap-[calc(10*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
+                        <AtSign className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] text-[#64748B] shrink-0" />
                         <input
                           type="text"
                           value={username}
@@ -348,7 +348,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                             )
                           }
                           placeholder="budisantoso"
-                          className="w-full bg-transparent text-[calc(14*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8]"
+                          className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8]"
                         />
                       </div>
                     </div>
@@ -357,11 +357,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
                 {/* Email */}
                 <div className="space-y-[calc(5*var(--u))]">
-                  <label className="block text-[calc(12*var(--u))] font-semibold text-[#64748B]">
+                  <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
                     Email
                   </label>
-                  <div className="flex items-center gap-[calc(10*var(--u))] px-[calc(12*var(--u))] h-[calc(46*var(--u))] rounded-[calc(13*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#276BF2] transition-colors">
-                    <Mail className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#64748B] shrink-0" />
+                  <div className="flex items-center gap-[calc(10*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
+                    <Mail className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] text-[#64748B] shrink-0" />
                     <input
                       type="email"
                       autoComplete="email"
@@ -371,7 +371,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                         setEmail(e.target.value);
                       }}
                       placeholder="nama@email.com"
-                      className="w-full bg-transparent text-[calc(14*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8]"
+                      className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8]"
                     />
                   </div>
                 </div>
@@ -379,7 +379,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 {/* Kata Sandi */}
                 <div className="space-y-[calc(5*var(--u))]">
                   <div className="flex items-center justify-between">
-                    <label className="block text-[calc(12*var(--u))] font-semibold text-[#64748B]">
+                    <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
                       {language === 'id' ? 'Kata Sandi' : 'Password'}
                     </label>
                     {mode === 'login' && (
@@ -391,7 +391,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                           setResetFeedback(null);
                           setResetSheetOpen(true);
                         }}
-                        className="text-[calc(12*var(--u))] font-semibold text-[#276BF2] transition-opacity active:opacity-70"
+                        className="text-[calc(11.5*var(--u))] font-semibold text-[#730217] transition-opacity duration-[240ms] active:opacity-65"
                       >
                         {language === 'id'
                           ? 'Lupa Kata Sandi?'
@@ -400,8 +400,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     )}
                   </div>
 
-                  <div className="flex items-center gap-[calc(10*var(--u))] px-[calc(12*var(--u))] h-[calc(46*var(--u))] rounded-[calc(13*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#276BF2] transition-colors">
-                    <Lock className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#64748B] shrink-0" />
+                  <div className="flex items-center gap-[calc(10*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
+                    <Lock className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] text-[#64748B] shrink-0" />
                     <input
                       type={showPassword ? 'text' : 'password'}
                       autoComplete={
@@ -417,7 +417,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                           ? 'Minimal 6 karakter'
                           : 'Minimum 6 characters'
                       }
-                      className="w-full bg-transparent text-[calc(14*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8]"
+                      className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8]"
                     />
                     <button
                       type="button"
@@ -427,24 +427,37 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       }}
                       aria-label={
                         showPassword
-                          ? 'Sembunyikan sandi'
-                          : 'Tampilkan sandi'
+                          ? language === 'id'
+                            ? 'Sembunyikan sandi'
+                            : 'Hide password'
+                          : language === 'id'
+                            ? 'Tampilkan sandi'
+                            : 'Show password'
                       }
-                      className="p-[calc(4*var(--u))] text-[#64748B]"
+                      className="relative w-[calc(26*var(--u))] h-[calc(26*var(--u))] flex items-center justify-center text-[#64748B] shrink-0 transition-transform duration-[240ms] active:scale-90"
                     >
-                      {showPassword ? (
-                        <EyeOff className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
-                      ) : (
-                        <Eye className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
-                      )}
+                      <Eye
+                        className={`absolute w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] transition-[opacity,transform] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                          showPassword
+                            ? 'opacity-0 scale-75 -rotate-12'
+                            : 'opacity-100 scale-100 rotate-0'
+                        }`}
+                      />
+                      <EyeOff
+                        className={`absolute w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] transition-[opacity,transform] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                          showPassword
+                            ? 'opacity-100 scale-100 rotate-0'
+                            : 'opacity-0 scale-75 rotate-12'
+                        }`}
+                      />
                     </button>
                   </div>
                 </div>
 
                 {/* Pesan Error Autentikasi */}
                 {errorMessage && (
-                  <div className="p-[calc(11*var(--u))] rounded-[calc(12*var(--u))] bg-[#E11D48]/10 text-[#E11D48] flex items-center gap-[calc(8*var(--u))] text-[calc(12.5*var(--u))] font-medium">
-                    <AlertCircle className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] shrink-0" />
+                  <div className="p-[calc(11*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C]/10 text-[#BF0B2C] flex items-center gap-[calc(8*var(--u))] text-[calc(12*var(--u))] font-medium">
+                    <AlertCircle className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))] shrink-0" />
                     <span>{errorMessage}</span>
                   </div>
                 )}
@@ -453,9 +466,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 <button
                   type="submit"
                   disabled={!isFormValid || submitting || !isFirebaseConfigured}
-                  className={`w-full h-[calc(48*var(--u))] rounded-[calc(14*var(--u))] text-[calc(14.5*var(--u))] font-bold flex items-center justify-center gap-[calc(8*var(--u))] transition-all duration-200 mt-[calc(4*var(--u))] ${
+                  className={`w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] text-[calc(14*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] transition-all duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] mt-[calc(4*var(--u))] ${
                     isFormValid && !submitting && isFirebaseConfigured
-                      ? 'bg-[#276BF2] text-white active:scale-[0.98]'
+                      ? 'bg-[#730217] active:bg-[#BF0B2C] text-white active:scale-[0.98]'
                       : 'bg-[#CBD5E1] text-white cursor-not-allowed'
                   }`}
                 >
@@ -471,21 +484,21 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                           : 'Register & Start'}
                   </span>
                   {!submitting && (
-                    <ArrowRight className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]" />
+                    <ArrowRight className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
                   )}
                 </button>
               </form>
 
               {/* Opsi Lanjut Mode Lokal Tanpa Login */}
               {onContinueOfflineDemo && (
-                <div className="pt-[calc(4*var(--u))] border-t border-[#F1F5F9] text-center">
+                <div className="pt-[calc(6*var(--u))] border-t border-[#F1F5F9] text-center">
                   <button
                     type="button"
                     onClick={() => {
                       triggerHaptic(10);
                       onContinueOfflineDemo();
                     }}
-                    className="text-[calc(13*var(--u))] font-semibold text-[#64748B] hover:text-[#276BF2] py-[calc(6*var(--u))] transition-colors"
+                    className="text-[calc(12.5*var(--u))] font-semibold text-[#64748B] hover:text-[#730217] py-[calc(6*var(--u))] transition-colors duration-[240ms]"
                   >
                     {language === 'id'
                       ? 'Lanjutkan tanpa akun (Mode Lokal)'
@@ -508,7 +521,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         onClose={() => setLanguageSheetOpen(false)}
         title={t.profil.selectLanguage}
       >
-        <div className="space-y-[calc(10*var(--u))]">
+        <div className="space-y-[calc(8*var(--u))]">
           {LANGUAGE_OPTIONS.map((opt) => {
             const active = language === opt.code;
             return (
@@ -520,10 +533,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   setLanguage(opt.code);
                   setLanguageSheetOpen(false);
                 }}
-                className={`w-full p-[calc(14*var(--u))] rounded-[calc(14*var(--u))] border flex items-center justify-between transition-transform active:scale-[0.99] ${
+                className={`w-full p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] border flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
                   active
-                    ? 'border-[#276BF2] bg-[#276BF2]/[0.05]'
-                    : 'border-[#E2E8F0] bg-white'
+                    ? 'border-[#730217] bg-[#730217]/[0.05]'
+                    : 'border-[#E5E7EB] bg-white'
                 }`}
               >
                 <div className="flex items-center gap-[calc(12*var(--u))]">
@@ -533,25 +546,25 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     onError={(e) => {
                       e.currentTarget.style.display = 'none';
                     }}
-                    className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-full object-cover border border-[#E2E8F0]"
+                    className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-full object-cover border border-[#E5E7EB]"
                   />
                   <div className="text-left">
-                    <p className="text-[calc(14*var(--u))] font-semibold text-[#0F172A]">
+                    <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
                       {opt.label}
                     </p>
-                    <p className="text-[calc(12*var(--u))] text-[#64748B]">
+                    <p className="text-[calc(11.5*var(--u))] text-[#64748B]">
                       {opt.nativeLabel}
                     </p>
                   </div>
                 </div>
 
                 <span
-                  className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full border-2 flex items-center justify-center ${
-                    active ? 'border-[#276BF2]' : 'border-[#CBD5E1]'
+                  className={`w-[calc(19*var(--u))] h-[calc(19*var(--u))] rounded-full border-2 flex items-center justify-center ${
+                    active ? 'border-[#730217]' : 'border-[#CBD5E1]'
                   }`}
                 >
                   {active && (
-                    <span className="w-[calc(10*var(--u))] h-[calc(10*var(--u))] rounded-full bg-[#276BF2]" />
+                    <span className="w-[calc(9.5*var(--u))] h-[calc(9.5*var(--u))] rounded-full bg-[#730217]" />
                   )}
                 </span>
               </button>
@@ -573,9 +586,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             : 'Enter your MyKas account email to receive a recovery link.'
         }
       >
-        <form onSubmit={handlePasswordReset} className="space-y-[calc(14*var(--u))]">
-          <div className="flex items-center gap-[calc(10*var(--u))] px-[calc(12*var(--u))] h-[calc(46*var(--u))] rounded-[calc(13*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#276BF2]">
-            <KeyRound className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#64748B] shrink-0" />
+        <form onSubmit={handlePasswordReset} className="space-y-[calc(12*var(--u))]">
+          <div className="flex items-center gap-[calc(10*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
+            <KeyRound className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] text-[#64748B] shrink-0" />
             <input
               type="email"
               value={resetEmail}
@@ -584,22 +597,22 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 setResetEmail(e.target.value);
               }}
               placeholder="nama@email.com"
-              className="w-full bg-transparent text-[calc(14*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8]"
+              className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8]"
             />
           </div>
 
           {resetFeedback && (
             <div
-              className={`p-[calc(12*var(--u))] rounded-[calc(12*var(--u))] flex items-start gap-[calc(8*var(--u))] text-[calc(12.5*var(--u))] font-medium ${
+              className={`p-[calc(11*var(--u))] rounded-[calc(8*var(--u))] flex items-start gap-[calc(8*var(--u))] text-[calc(12*var(--u))] font-medium ${
                 resetFeedback.type === 'success'
                   ? 'bg-[#059669]/12 text-[#059669]'
-                  : 'bg-[#E11D48]/10 text-[#E11D48]'
+                  : 'bg-[#BF0B2C]/10 text-[#BF0B2C]'
               }`}
             >
               {resetFeedback.type === 'success' ? (
-                <CheckCircle2 className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] shrink-0 mt-[calc(1*var(--u))]" />
+                <CheckCircle2 className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))] shrink-0 mt-[calc(1*var(--u))]" />
               ) : (
-                <AlertCircle className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] shrink-0 mt-[calc(1*var(--u))]" />
+                <AlertCircle className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))] shrink-0 mt-[calc(1*var(--u))]" />
               )}
               <span>{resetFeedback.message}</span>
             </div>
@@ -608,7 +621,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           <button
             type="submit"
             disabled={resetSubmitting}
-            className="w-full h-[calc(46*var(--u))] rounded-[calc(14*var(--u))] bg-[#276BF2] text-white text-[calc(14*var(--u))] font-semibold transition-transform active:scale-[0.98]"
+            className="w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold disabled:opacity-50 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
           >
             {resetSubmitting
               ? t.common.loading
