@@ -783,7 +783,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               alt=""
               aria-hidden="true"
               onError={() => setBudgetIllustrationError(true)}
-              className="h-[calc(114*var(--u))] w-auto max-w-none absolute -right-[calc(32*var(--u))] top-1/2 -translate-y-[42%] object-contain pointer-events-none select-none z-0"
+              className="h-[calc(114*var(--u))] w-auto max-w-none absolute -right-[calc(32*var(--u))] top-[calc(50%+1px)] -translate-y-[42%] object-contain pointer-events-none select-none z-0"
             />
           )}
         </section>
