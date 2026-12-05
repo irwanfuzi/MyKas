@@ -696,14 +696,14 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </div>
           </div>
 
-          {/* Ilustrasi Clipboard 3D Proporsional di Pojok Kanan */}
+          {/* Ilustrasi Clipboard 3D Proporsional — Sedikit Geser ke Kiri & Bawah */}
           {!budgetIllustrationError && (
             <img
               src="/images/mykas/beranda/budget-clipboard.png"
               alt=""
               aria-hidden="true"
               onError={() => setBudgetIllustrationError(true)}
-              className="h-[calc(106*var(--u))] w-auto max-w-none absolute -right-[calc(32*var(--u))] top-1/2 -translate-y-[47%] object-contain pointer-events-none select-none z-0"
+              className="h-[calc(106*var(--u))] w-auto max-w-none absolute -right-[calc(26*var(--u))] top-1/2 -translate-y-[42%] object-contain pointer-events-none select-none z-0"
             />
           )}
         </section>
