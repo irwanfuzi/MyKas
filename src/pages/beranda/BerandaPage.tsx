@@ -629,7 +629,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           </div>
         </section>
 
-        {/* 3. Kartu Anggaran Bulan Ini — Ilustrasi Clipboard Tinggi Penuh di Pojok Kanan */}
+        {/* 3. Kartu Anggaran Bulan Ini — Ilustrasi Mepet Tepi Kanan & Tinggi Penuh */}
         <section
           onClick={() => {
             triggerHaptic(10);
@@ -643,7 +643,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               onNavigateTab?.('analisis');
             }
           }}
-          className="bg-gradient-to-r from-[#0255C7] to-[#0E69E2] text-white rounded-[calc(18*var(--u))] pt-[calc(13*var(--u))] pl-[calc(14*var(--u))] pr-[calc(94*var(--u))] pb-[calc(12*var(--u))] relative overflow-hidden cursor-pointer transition-transform duration-200 active:scale-[0.99]"
+          className="bg-gradient-to-r from-[#0255C7] to-[#0E69E2] text-white rounded-[calc(18*var(--u))] pt-[calc(13*var(--u))] pl-[calc(14*var(--u))] pr-[calc(92*var(--u))] pb-[calc(12*var(--u))] relative overflow-hidden cursor-pointer transition-transform duration-200 active:scale-[0.99]"
         >
           <div className="relative z-10">
             {/* Baris Atas: Ikon Target + Anggaran Bulan Ini (kiri) & Total: Rp... (kanan) */}
@@ -702,14 +702,14 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </div>
           </div>
 
-          {/* Ilustrasi Clipboard 3D Tinggi Penuh Hampir Menyentuh Atas & Bawah Kartu */}
+          {/* Ilustrasi Clipboard 3D Mepet Tepi Kanan & Hampir Menyentuh Atas-Bawah Kartu */}
           {!budgetIllustrationError && (
             <img
               src="/images/mykas/beranda/budget-clipboard.png"
               alt=""
               aria-hidden="true"
               onError={() => setBudgetIllustrationError(true)}
-              className="h-[calc(118*var(--u))] w-auto absolute -right-[calc(10*var(--u))] top-1/2 -translate-y-[47%] object-contain pointer-events-none select-none z-20"
+              className="h-[calc(132*var(--u))] w-auto max-w-none absolute -right-[calc(34*var(--u))] top-1/2 -translate-y-[48%] object-contain pointer-events-none select-none z-20"
             />
           )}
         </section>
