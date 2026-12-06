@@ -76,7 +76,7 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
           onSelectTab(key);
         }}
         aria-current={isActive ? 'page' : undefined}
-        className="flex-1 h-full flex flex-col items-center justify-end pb-[calc(7*var(--u))] gap-[calc(3*var(--u))] transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+        className="flex-1 h-full flex flex-col items-center justify-end pb-[calc(9*var(--u))] gap-[calc(3*var(--u))] transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
       >
         <Icon
           fill={isActive ? 'currentColor' : 'none'}
@@ -105,19 +105,22 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
   return (
     <nav
       aria-label={language === 'id' ? 'Navigasi Utama' : 'Main Navigation'}
-      style={{ paddingBottom: 'var(--sab)' }}
-      className={`fixed bottom-0 inset-x-0 z-40 flex justify-center pointer-events-none transition-[transform,opacity] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+      onContextMenu={(e) => e.preventDefault()}
+      className={`fixed bottom-0 inset-x-0 z-40 flex justify-center pointer-events-none select-none transition-[transform,opacity] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
         hidden
           ? 'translate-y-full opacity-0'
           : 'translate-y-0 opacity-100'
       }`}
     >
-      <div className="w-full max-w-[680px] bg-white shadow-[0_-4px_20px_rgba(15,23,42,0.04)] pointer-events-auto">
-        <div className="relative h-[calc(54*var(--u))] px-[calc(6*var(--u))] flex items-end justify-between">
+      <div
+        style={{ paddingBottom: 'calc(var(--sab) + 4 * var(--u))' }}
+        className="w-full max-w-[680px] bg-white shadow-[0_-4px_20px_rgba(15,23,42,0.04)] pointer-events-auto"
+      >
+        <div className="relative h-[calc(56*var(--u))] px-[calc(6*var(--u))] flex items-end justify-between">
           {renderTabButton(navItems[0])}
           {renderTabButton(navItems[1])}
 
-          {/* Docked FAB Catat — Lebih Besar (50u), Tanpa Bayangan, Border Putih, Label Sejajar */}
+          {/* Docked FAB Catat — 50u, Tanpa Bayangan, Border Putih, Label Sejajar */}
           <button
             type="button"
             onClick={() => {
@@ -126,7 +129,7 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
             }}
             aria-label={labels.catat}
             aria-current={isCatatActive ? 'page' : undefined}
-            className="relative flex-1 h-full flex flex-col items-center justify-end pb-[calc(7*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+            className="relative flex-1 h-full flex flex-col items-center justify-end pb-[calc(9*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
           >
             <span
               className={`absolute -top-[calc(16*var(--u))] left-1/2 -translate-x-1/2 w-[calc(50*var(--u))] h-[calc(50*var(--u))] rounded-full border-[calc(3*var(--u))] border-white flex items-center justify-center text-white transition-[background-color,transform] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
