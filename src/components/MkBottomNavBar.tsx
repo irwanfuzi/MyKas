@@ -1,11 +1,5 @@
 import React from 'react';
-import {
-  Clock,
-  Home,
-  PieChart,
-  Plus,
-  UserRound
-} from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useAppLanguage } from '../lib/language';
 import { triggerHaptic } from '../lib/context';
 
@@ -17,45 +11,102 @@ export interface MkBottomNavBarProps {
   hidden?: boolean;
 }
 
-const SolidHomeIcon: React.FC<{ className?: string }> = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <path d="M11.47 3.841a.75.75 0 0 1 1.06 0l8.69 8.69a.75.75 0 1 0 1.06-1.061l-8.689-8.69a2.25 2.25 0 0 0-3.182 0l-8.69 8.69a.75.75 0 1 0 1.061 1.06l8.69-8.689Z" />
-    <path d="m12 5.432 8.159 8.159c.03.03.06.058.091.086v6.198c0 1.035-.84 1.875-1.875 1.875H15a.75.75 0 0 1-.75-.75v-4.5a.75.75 0 0 0-.75-.75h-3a.75.75 0 0 0-.75.75V21a.75.75 0 0 1-.75.75H5.625a1.875 1.875 0 0 1-1.875-1.875v-6.198a2.29 2.29 0 0 0 .091-.086L12 5.432Z" />
+/* 1. Beranda — Gaya GoPay / C-Access (Soft-Rounded House) */
+const HomeOutlineIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.85}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <path d="M3.75 10.65a2.25 2.25 0 0 1 .84-1.76l6.02-4.82a2.25 2.25 0 0 1 2.78 0l6.02 4.82a2.25 2.25 0 0 1 .84 1.76v7.6a2.25 2.25 0 0 1-2.25 2.25h-3.25a.75.75 0 0 1-.75-.75v-3.75a2 2 0 1 0-4 0v3.75a.75.75 0 0 1-.75.75H6a2.25 2.25 0 0 1-2.25-2.25v-7.6Z" />
   </svg>
 );
 
-const SolidPieChartIcon: React.FC<{ className?: string }> = ({ className }) => (
+const HomeSolidIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path d="M13.66 3.36a2.65 2.65 0 0 0-3.32 0L4.1 8.35a2.65 2.65 0 0 0-.98 2.07v7.83A2.75 2.75 0 0 0 5.87 21h3.38a1 1 0 0 0 1-1v-3.85a1.75 1.75 0 1 1 3.5 0V20a1 1 0 0 0 1 1h3.38a2.75 2.75 0 0 0 2.75-2.75v-7.83a2.65 2.65 0 0 0-.98-2.07l-6.24-4.99Z" />
+  </svg>
+);
+
+/* 2. Analisis — Soft-Rounded Pie Chart */
+const AnalisisOutlineIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.85}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <path d="M10.75 4.25a7.75 7.75 0 1 0 7.75 7.75h-6.75a1 1 0 0 1-1-1V4.25Z" />
+    <path d="M14.25 3.75a6.5 6.5 0 0 1 6 6h-5a1 1 0 0 1-1-1v-5Z" />
+  </svg>
+);
+
+const AnalisisSolidIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path d="M10.75 3.5a8.5 8.5 0 1 0 8.5 8.5.9.9 0 0 0-.9-.9H12.9a1.25 1.25 0 0 1-1.25-1.25V4.4a.9.9 0 0 0-.9-.9Z" />
+    <path d="M14.4 3.05a.9.9 0 0 0-.9.9v5.4c0 .69.56 1.25 1.25 1.25h5.4a.9.9 0 0 0 .9-.9 6.65 6.65 0 0 0-6.65-6.65Z" />
+  </svg>
+);
+
+/* 3. Riwayat — Gaya GoPay / C-Access (Soft-Rounded Receipt / Document List) */
+const RiwayatOutlineIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.85}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <rect x="4.5" y="3.5" width="15" height="17" rx="3" />
+    <path d="M8.5 8.75h7" />
+    <path d="M8.5 12.25h7" />
+    <path d="M8.5 15.75h4.25" />
+  </svg>
+);
+
+const RiwayatSolidIcon: React.FC<{ className?: string }> = ({ className }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
     <path
       fillRule="evenodd"
       clipRule="evenodd"
-      d="M2.25 13.5a8.25 8.25 0 0 1 8.25-8.25.75.75 0 0 1 .75.75v6.75H18a.75.75 0 0 1 .75.75 8.25 8.25 0 0 1-16.5 0Z"
-    />
-    <path
-      fillRule="evenodd"
-      clipRule="evenodd"
-      d="M12.75 3a.75.75 0 0 1 .75-.75 8.25 8.25 0 0 1 8.25 8.25.75.75 0 0 1-.75.75h-7.5a.75.75 0 0 1-.75-.75V3Z"
+      d="M7.25 2.75A3.25 3.25 0 0 0 4 6v12a3.25 3.25 0 0 0 3.25 3.25h9.5A3.25 3.25 0 0 0 20 18V6a3.25 3.25 0 0 0-3.25-3.25h-9.5Zm1.25 5.15a.85.85 0 0 0 0 1.7h7a.85.85 0 0 0 0-1.7h-7Zm0 3.5a.85.85 0 0 0 0 1.7h7a.85.85 0 0 0 0-1.7h-7Zm0 3.5a.85.85 0 0 0 0 1.7h4.25a.85.85 0 0 0 0-1.7H8.5Z"
     />
   </svg>
 );
 
-const SolidClockIcon: React.FC<{ className?: string }> = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <path
-      fillRule="evenodd"
-      clipRule="evenodd"
-      d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25ZM12.75 6a.75.75 0 0 0-1.5 0v6c0 .414.336.75.75.75h4.5a.75.75 0 0 0 0-1.5h-3.75V6Z"
-    />
+/* 4. Profil — Gaya GoPay (Soft-Rounded User) */
+const ProfilOutlineIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.85}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <circle cx="12" cy="8" r="3.75" />
+    <path d="M5.25 19.25a6.75 6.75 0 0 1 13.5 0" />
   </svg>
 );
 
-const SolidUserIcon: React.FC<{ className?: string }> = ({ className }) => (
+const ProfilSolidIcon: React.FC<{ className?: string }> = ({ className }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <path
-      fillRule="evenodd"
-      clipRule="evenodd"
-      d="M7.5 6a4.5 4.5 0 1 1 9 0 4.5 4.5 0 0 1-9 0ZM3.751 20.105a8.25 8.25 0 0 1 16.498 0 .75.75 0 0 1-.437.695A18.683 18.683 0 0 1 12 22.5c-2.786 0-5.433-.608-7.812-1.7a.75.75 0 0 1-.437-.695Z"
-    />
+    <circle cx="12" cy="7.75" r="4.25" />
+    <path d="M4.5 19.25c0-3.31 3.36-5.75 7.5-5.75s7.5 2.44 7.5 5.75a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.5-1.5Z" />
   </svg>
 );
 
@@ -76,13 +127,13 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
 
   const navItems: Array<{
     key: Exclude<MainTabKey, 'catat'>;
-    OutlineIcon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+    OutlineIcon: React.ComponentType<{ className?: string }>;
     SolidIcon: React.ComponentType<{ className?: string }>;
   }> = [
-    { key: 'beranda', OutlineIcon: Home, SolidIcon: SolidHomeIcon },
-    { key: 'analisis', OutlineIcon: PieChart, SolidIcon: SolidPieChartIcon },
-    { key: 'riwayat', OutlineIcon: Clock, SolidIcon: SolidClockIcon },
-    { key: 'profil', OutlineIcon: UserRound, SolidIcon: SolidUserIcon }
+    { key: 'beranda', OutlineIcon: HomeOutlineIcon, SolidIcon: HomeSolidIcon },
+    { key: 'analisis', OutlineIcon: AnalisisOutlineIcon, SolidIcon: AnalisisSolidIcon },
+    { key: 'riwayat', OutlineIcon: RiwayatOutlineIcon, SolidIcon: RiwayatSolidIcon },
+    { key: 'profil', OutlineIcon: ProfilOutlineIcon, SolidIcon: ProfilSolidIcon }
   ];
 
   const renderTabButton = (item: (typeof navItems)[number]) => {
@@ -101,14 +152,14 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
         className="flex-1 h-full flex flex-col items-center justify-end pb-[calc(11*var(--u))] gap-[calc(3*var(--u))] transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
       >
         <span
-          className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          className={`w-[calc(21*var(--u))] h-[calc(21*var(--u))] flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
             isActive ? 'text-[#730217] scale-[1.06]' : 'text-[#94A3B8] scale-100'
           }`}
         >
           {isActive ? (
             <SolidIcon className="w-full h-full" />
           ) : (
-            <OutlineIcon className="w-full h-full" strokeWidth={1.85} />
+            <OutlineIcon className="w-full h-full" />
           )}
         </span>
         <span
