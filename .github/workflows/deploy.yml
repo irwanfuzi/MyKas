@@ -6,6 +6,10 @@ on:
       - main
   workflow_dispatch:
 
+concurrency:
+  group: mykas-production-deploy
+  cancel-in-progress: true
+
 env:
   VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
   VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
@@ -17,10 +21,11 @@ jobs:
       - name: Checkout Kode
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js & Cache NPM
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: 'npm'
 
       - name: Install Vercel CLI
         run: npm install --global vercel@latest
