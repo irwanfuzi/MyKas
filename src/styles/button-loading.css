@@ -1,0 +1,38 @@
+/* MyKas Button Loading Spinner — GPU-Only 60fps, 800ms Linear 360deg */
+
+@keyframes mykas-btn-spinner-rotate {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.mykas-btn-spinner {
+  display: inline-block;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  border-style: solid;
+  border-width: 2px;
+  will-change: transform;
+  animation: mykas-btn-spinner-rotate 800ms linear infinite;
+}
+
+.mykas-btn-spinner--white {
+  border-color: rgba(255, 255, 255, 0.28);
+  border-top-color: #ffffff;
+}
+
+.mykas-btn-spinner--burgundy {
+  border-color: rgba(115, 2, 23, 0.2);
+  border-top-color: #730217;
+}
+
+/* Aksesibilitas: hormati prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .mykas-btn-spinner {
+    animation: none !important;
+    transform: rotate(45deg) !important;
+  }
+}
