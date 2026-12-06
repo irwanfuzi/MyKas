@@ -6,9 +6,16 @@ const PTR_DAMPING = 165;
 const PTR_THRESHOLD = 56;
 const PTR_HOLD_HEIGHT = 54;
 
+export interface MkPullToRefreshRenderState {
+  isRefreshing: boolean;
+  isPulling: boolean;
+}
+
 export interface MkPullToRefreshProps {
   onRefresh?: () => Promise<void> | void;
-  children: React.ReactNode;
+  children:
+    | React.ReactNode
+    | ((state: MkPullToRefreshRenderState) => React.ReactNode);
   className?: string;
 }
 
@@ -174,7 +181,9 @@ export const MkPullToRefresh: React.FC<MkPullToRefreshProps> = ({
         }}
         className="will-change-transform"
       >
-        {children}
+        {typeof children === 'function'
+          ? children({ isRefreshing, isPulling })
+          : children}
       </div>
     </div>
   );
