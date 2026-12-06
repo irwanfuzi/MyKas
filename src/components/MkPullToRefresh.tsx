@@ -113,7 +113,7 @@ export const MkPullToRefresh: React.FC<MkPullToRefreshProps> = ({
       onTouchCancel={handleTouchEnd}
       className={`relative ${className}`}
     >
-      {/* Indikator Custom Pull-to-Refresh Beridentitas MyKas */}
+      {/* Indikator Custom Pull-to-Refresh Maskot MyKas */}
       <div
         aria-live="polite"
         style={{
@@ -127,7 +127,7 @@ export const MkPullToRefresh: React.FC<MkPullToRefreshProps> = ({
         }}
         className="absolute inset-x-0 top-0 z-10 flex flex-col items-center justify-center pointer-events-none"
       >
-        <div className="relative w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-full bg-white shadow-[0_2px_10px_rgba(15,23,42,0.08)] flex items-center justify-center">
+        <div className="relative w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-white shadow-[0_2px_10px_rgba(15,23,42,0.08)] flex items-center justify-center">
           <svg
             viewBox="0 0 36 36"
             className={`absolute inset-0 w-full h-full -rotate-90 ${
@@ -158,10 +158,10 @@ export const MkPullToRefresh: React.FC<MkPullToRefreshProps> = ({
             />
           </svg>
           <img
-            src="/images/mykas/logo/logo_mykas.png"
+            src="/images/mykas/mascot/mascot-head.png"
             alt=""
             draggable={false}
-            className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] object-contain pointer-events-none ${
+            className={`w-[calc(25*var(--u))] h-[calc(25*var(--u))] object-contain pointer-events-none ${
               isRefreshing ? 'animate-mk-breathe' : ''
             }`}
           />
