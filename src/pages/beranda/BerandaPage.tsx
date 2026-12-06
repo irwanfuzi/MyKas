@@ -13,7 +13,6 @@ import {
   Landmark,
   LayoutGrid,
   Receipt,
-  RefreshCw,
   Repeat,
   ScanLine,
   ShoppingCart,
@@ -55,7 +54,7 @@ const BERANDA_DEFAULT_QUICK_ACTIONS: BerandaQuickActionId[] = [
 const PTR_MAX_PULL = 96;
 const PTR_DAMPING = 135;
 const PTR_THRESHOLD = 54;
-const PTR_HOLD_HEIGHT = 64;
+const PTR_HOLD_HEIGHT = 66;
 
 export interface BerandaPageProps {
   userName?: string;
@@ -63,6 +62,7 @@ export interface BerandaPageProps {
   transactions: MyKasTransaction[];
   monthlyBudget: MonthlyBudgetPlan | null;
   unreadNotifications?: number;
+  isLoading?: boolean;
   onRefresh?: () => Promise<void> | void;
   onNavigateTab?: (tab: MainTabKey) => void;
   onOpenNotifications?: () => void;
@@ -278,6 +278,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   transactions,
   monthlyBudget,
   unreadNotifications = 7,
+  isLoading = false,
   onRefresh,
   onNavigateTab,
   onOpenNotifications,
@@ -315,7 +316,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   const [emptyTxIllustrationError, setEmptyTxIllustrationError] =
     useState(false);
 
-  // State Custom Elastic Pull-to-Refresh (Gaya MOKU)
+  // State Custom Elastic Pull-to-Refresh Beridentitas MyKas
   const [pullDistance, setPullDistance] = useState(0);
   const [isPulling, setIsPulling] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -350,7 +351,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
     const dy = currentY - touchStartYRef.current;
     const dx = Math.abs(currentX - touchStartXRef.current);
 
-    // Abaikan jika scroll halaman tidak di paling atas atau gestur horizontal
     if (
       (typeof window !== 'undefined' && window.scrollY > 2) ||
       dy <= 0 ||
@@ -363,7 +363,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
       return;
     }
 
-    // Kurva rubber-band eksponensial: max * (1 - Math.exp(-delta / damping))
     const damped = PTR_MAX_PULL * (1 - Math.exp(-dy / PTR_DAMPING));
     setIsPulling(true);
     setPullDistance(damped);
@@ -405,6 +404,8 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   };
 
   const pullProgress = Math.min(1, pullDistance / PTR_THRESHOLD);
+  const ringCircumference = 2 * Math.PI * 15;
+  const ringDashOffset = ringCircumference * (1 - pullProgress * 0.85);
 
   const toggleHideAmounts = () => {
     triggerHaptic(10);
@@ -614,14 +615,14 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         </div>
       </div>
 
-      {/* Indikator Pull-to-Refresh Gaya MOKU (Muncul di Ruang Lentur Maroon) */}
+      {/* Indikator Custom Pull-to-Refresh Beridentitas MyKas */}
       <div
         aria-live="polite"
         style={{
           top: 'calc(54 * var(--u) + var(--sat))',
           opacity: isRefreshing ? 1 : Math.min(1, pullProgress * 1.15),
-          transform: `translate3d(0, ${Math.max(0, pullDistance * 0.22 - 8)}px, 0) scale(${
-            isRefreshing ? 1 : 0.72 + pullProgress * 0.28
+          transform: `translate3d(0, ${Math.max(0, pullDistance * 0.2 - 6)}px, 0) scale(${
+            isRefreshing ? 1 : 0.76 + pullProgress * 0.24
           })`,
           transition: isPulling
             ? 'none'
@@ -629,43 +630,56 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         }}
         className="absolute inset-x-0 z-10 flex flex-col items-center justify-center pointer-events-none"
       >
-        <div className="relative w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-full bg-white shadow-[0_2px_10px_rgba(0,0,0,0.16)] flex items-center justify-center">
-          {/* Cincin Spinner */}
-          <span
-            className={`absolute inset-[2px] rounded-full border-2 border-[#730217]/15 ${
-              isRefreshing
-                ? 'border-t-[#F28C0F] border-r-[#730217] animate-spin'
-                : 'border-t-[#730217]'
-            }`}
-            style={
-              isRefreshing
-                ? undefined
-                : { transform: `rotate(${pullProgress * 260}deg)` }
-            }
-          />
-          <RefreshCw
-            className={`w-[calc(15*var(--u))] h-[calc(15*var(--u))] text-[#730217] ${
+        <div className="relative w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-full bg-white shadow-[0_2px_10px_rgba(0,0,0,0.16)] flex items-center justify-center">
+          <svg
+            viewBox="0 0 36 36"
+            className={`absolute inset-0 w-full h-full -rotate-90 ${
               isRefreshing ? 'animate-spin' : ''
             }`}
-            style={
-              isRefreshing
-                ? undefined
-                : { transform: `rotate(${pullProgress * 180}deg)` }
-            }
-            strokeWidth={2.3}
+            aria-hidden="true"
+          >
+            <circle
+              cx="18"
+              cy="18"
+              r="15"
+              fill="none"
+              stroke="rgba(115,2,23,0.14)"
+              strokeWidth="2.2"
+            />
+            <circle
+              cx="18"
+              cy="18"
+              r="15"
+              fill="none"
+              stroke={isRefreshing ? '#F28C0F' : '#730217'}
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeDasharray={ringCircumference}
+              strokeDashoffset={
+                isRefreshing ? ringCircumference * 0.32 : ringDashOffset
+              }
+            />
+          </svg>
+          <img
+            src="/images/mykas/logo/logo_mykas.png"
+            alt=""
+            draggable={false}
+            className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] object-contain pointer-events-none ${
+              isRefreshing ? 'animate-mk-breathe' : ''
+            }`}
           />
         </div>
         <span className="mt-[calc(5*var(--u))] text-[calc(10*var(--u))] font-medium text-white/90 tracking-[-0.01em]">
           {isRefreshing
             ? language === 'id'
-              ? 'Memuat data...'
-              : 'Loading data...'
+              ? 'Menyinkronkan MyKas...'
+              : 'Syncing MyKas...'
             : pullDistance >= PTR_THRESHOLD
               ? language === 'id'
-                ? 'Lepas untuk memuat ulang'
+                ? 'Lepas untuk memperbarui'
                 : 'Release to refresh'
               : language === 'id'
-                ? 'Tarik untuk memuat ulang'
+                ? 'Tarik untuk memperbarui'
                 : 'Pull to refresh'}
         </span>
       </div>
@@ -697,103 +711,119 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
           {/* Kartu Ringkasan Saldo — Borderless, Radius 10px, Shadow Blur 4px */}
           <div className="relative px-[calc(16*var(--u))] -mt-[calc(64*var(--u))]">
-            <div className="bg-white rounded-[calc(10*var(--u))] p-[calc(16*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
-              <div className="flex items-start justify-between gap-[calc(8*var(--u))]">
-                <div>
-                  <div className="flex items-center gap-[calc(6*var(--u))]">
-                    <p className="text-[calc(10.5*var(--u))] font-medium tracking-[0.01em] text-[#64748B]">
-                      {t.beranda.totalBalance}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={toggleHideAmounts}
-                      aria-label={
-                        hideAmounts
-                          ? language === 'id'
-                            ? 'Tampilkan nominal'
-                            : 'Show amounts'
-                          : language === 'id'
-                            ? 'Sembunyikan nominal'
-                            : 'Hide amounts'
-                      }
-                      aria-pressed={hideAmounts}
-                      className="relative w-[calc(24*var(--u))] h-[calc(24*var(--u))] -my-[calc(4*var(--u))] rounded-full text-[#64748B] hover:bg-[#FAFAFA] active:bg-[#E2E8F0]/70 flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
-                    >
-                      <Eye
-                        className={`absolute w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] transition-[opacity,transform] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                          hideAmounts
-                            ? 'opacity-0 scale-75 -rotate-12'
-                            : 'opacity-100 scale-100 rotate-0'
-                        }`}
-                        strokeWidth={2.1}
-                      />
-                      <EyeOff
-                        className={`absolute w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] transition-[opacity,transform] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                          hideAmounts
-                            ? 'opacity-100 scale-100 rotate-0'
-                            : 'opacity-0 scale-75 rotate-12'
-                        }`}
-                        strokeWidth={2.1}
-                      />
-                    </button>
+            {isLoading ? (
+              <div className="bg-white rounded-[calc(10*var(--u))] p-[calc(16*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] space-y-[calc(14*var(--u))]">
+                <div className="flex items-start justify-between">
+                  <div className="space-y-[calc(8*var(--u))]">
+                    <div className="mk-skeleton h-[calc(11*var(--u))] w-[calc(76*var(--u))] rounded-[calc(4*var(--u))]" />
+                    <div className="mk-skeleton h-[calc(26*var(--u))] w-[calc(168*var(--u))] rounded-[calc(6*var(--u))]" />
                   </div>
-                  <p className="text-[calc(24*var(--u))] font-bold text-[#0F172A] tracking-[-0.03em] leading-tight mt-[calc(4*var(--u))]">
-                    <span className={amountMotionClass}>
-                      {displayAmount(totalBalance, 'Rp ••••••••')}
-                    </span>
-                  </p>
+                  <div className="mk-skeleton h-[calc(22*var(--u))] w-[calc(54*var(--u))] rounded-[calc(6*var(--u))]" />
                 </div>
-
-                <span className="inline-flex items-center gap-[calc(3*var(--u))] px-[calc(8*var(--u))] py-[calc(3*var(--u))] rounded-[calc(6*var(--u))] bg-[#059669]/[0.09] text-[#059669] text-[calc(10.5*var(--u))] font-semibold shrink-0">
-                  <ArrowUp
-                    className="w-[calc(10.5*var(--u))] h-[calc(10.5*var(--u))]"
-                    strokeWidth={2.5}
-                  />
-                  <span>{growthBadgeText}</span>
-                </span>
+                <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
+                  <div className="mk-skeleton h-[calc(50*var(--u))] rounded-[calc(8*var(--u))]" />
+                  <div className="mk-skeleton h-[calc(50*var(--u))] rounded-[calc(8*var(--u))]" />
+                </div>
               </div>
-
-              {/* Sub-kartu Pemasukan & Pengeluaran — Tonal Surface Separation */}
-              <div className="grid grid-cols-2 gap-[calc(10*var(--u))] mt-[calc(14*var(--u))]">
-                <div className="min-w-0 rounded-[calc(8*var(--u))] bg-[#059669]/[0.06] px-[calc(11*var(--u))] py-[calc(10*var(--u))] flex items-center gap-[calc(9*var(--u))]">
-                  <span className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-full bg-[#059669]/[0.14] text-[#059669] flex items-center justify-center shrink-0">
-                    <ArrowDown
-                      className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]"
-                      strokeWidth={2.4}
-                    />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-[calc(10*var(--u))] font-medium text-[#64748B] leading-none">
-                      {t.common.income}
-                    </p>
-                    <p className="text-[calc(13*var(--u))] font-semibold tracking-[-0.02em] text-[#0F172A] truncate mt-[calc(4*var(--u))]">
+            ) : (
+              <div className="bg-white rounded-[calc(10*var(--u))] p-[calc(16*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+                <div className="flex items-start justify-between gap-[calc(8*var(--u))]">
+                  <div>
+                    <div className="flex items-center gap-[calc(6*var(--u))]">
+                      <p className="text-[calc(10.5*var(--u))] font-medium tracking-[0.01em] text-[#64748B]">
+                        {t.beranda.totalBalance}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={toggleHideAmounts}
+                        aria-label={
+                          hideAmounts
+                            ? language === 'id'
+                              ? 'Tampilkan nominal'
+                              : 'Show amounts'
+                            : language === 'id'
+                              ? 'Sembunyikan nominal'
+                              : 'Hide amounts'
+                        }
+                        aria-pressed={hideAmounts}
+                        className="relative w-[calc(24*var(--u))] h-[calc(24*var(--u))] -my-[calc(4*var(--u))] rounded-full text-[#64748B] hover:bg-[#FAFAFA] active:bg-[#E2E8F0]/70 flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                      >
+                        <Eye
+                          className={`absolute w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] transition-[opacity,transform] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                            hideAmounts
+                              ? 'opacity-0 scale-75 -rotate-12'
+                              : 'opacity-100 scale-100 rotate-0'
+                          }`}
+                          strokeWidth={2.1}
+                        />
+                        <EyeOff
+                          className={`absolute w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] transition-[opacity,transform] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                            hideAmounts
+                              ? 'opacity-100 scale-100 rotate-0'
+                              : 'opacity-0 scale-75 rotate-12'
+                          }`}
+                          strokeWidth={2.1}
+                        />
+                      </button>
+                    </div>
+                    <p className="text-[calc(24*var(--u))] font-bold text-[#0F172A] tracking-[-0.03em] leading-tight mt-[calc(4*var(--u))]">
                       <span className={amountMotionClass}>
-                        {displayAmount(monthlyIncome)}
+                        {displayAmount(totalBalance, 'Rp ••••••••')}
                       </span>
                     </p>
                   </div>
-                </div>
 
-                <div className="min-w-0 rounded-[calc(8*var(--u))] bg-[#BF0B2C]/[0.06] px-[calc(11*var(--u))] py-[calc(10*var(--u))] flex items-center gap-[calc(9*var(--u))]">
-                  <span className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-full bg-[#BF0B2C]/[0.14] text-[#BF0B2C] flex items-center justify-center shrink-0">
+                  <span className="inline-flex items-center gap-[calc(3*var(--u))] px-[calc(8*var(--u))] py-[calc(3*var(--u))] rounded-[calc(6*var(--u))] bg-[#059669]/[0.09] text-[#059669] text-[calc(10.5*var(--u))] font-semibold shrink-0">
                     <ArrowUp
-                      className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]"
-                      strokeWidth={2.4}
+                      className="w-[calc(10.5*var(--u))] h-[calc(10.5*var(--u))]"
+                      strokeWidth={2.5}
                     />
+                    <span>{growthBadgeText}</span>
                   </span>
-                  <div className="min-w-0">
-                    <p className="text-[calc(10*var(--u))] font-medium text-[#64748B] leading-none">
-                      {t.common.expense}
-                    </p>
-                    <p className="text-[calc(13*var(--u))] font-semibold tracking-[-0.02em] text-[#0F172A] truncate mt-[calc(4*var(--u))]">
-                      <span className={amountMotionClass}>
-                        {displayAmount(monthlyExpense)}
-                      </span>
-                    </p>
+                </div>
+
+                {/* Sub-kartu Pemasukan & Pengeluaran — Tonal Surface Separation */}
+                <div className="grid grid-cols-2 gap-[calc(10*var(--u))] mt-[calc(14*var(--u))]">
+                  <div className="min-w-0 rounded-[calc(8*var(--u))] bg-[#059669]/[0.06] px-[calc(11*var(--u))] py-[calc(10*var(--u))] flex items-center gap-[calc(9*var(--u))]">
+                    <span className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-full bg-[#059669]/[0.14] text-[#059669] flex items-center justify-center shrink-0">
+                      <ArrowDown
+                        className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]"
+                        strokeWidth={2.4}
+                      />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[calc(10*var(--u))] font-medium text-[#64748B] leading-none">
+                        {t.common.income}
+                      </p>
+                      <p className="text-[calc(13*var(--u))] font-semibold tracking-[-0.02em] text-[#0F172A] truncate mt-[calc(4*var(--u))]">
+                        <span className={amountMotionClass}>
+                          {displayAmount(monthlyIncome)}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="min-w-0 rounded-[calc(8*var(--u))] bg-[#BF0B2C]/[0.06] px-[calc(11*var(--u))] py-[calc(10*var(--u))] flex items-center gap-[calc(9*var(--u))]">
+                    <span className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-full bg-[#BF0B2C]/[0.14] text-[#BF0B2C] flex items-center justify-center shrink-0">
+                      <ArrowUp
+                        className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]"
+                        strokeWidth={2.4}
+                      />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[calc(10*var(--u))] font-medium text-[#64748B] leading-none">
+                        {t.common.expense}
+                      </p>
+                      <p className="text-[calc(13*var(--u))] font-semibold tracking-[-0.02em] text-[#0F172A] truncate mt-[calc(4*var(--u))]">
+                        <span className={amountMotionClass}>
+                          {displayAmount(monthlyExpense)}
+                        </span>
+                      </p>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
+            )}
           </div>
         </section>
 
@@ -817,85 +847,101 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               </button>
             </div>
 
-            <div
-              ref={walletScrollRef}
-              onScroll={handleWalletScroll}
-              className="py-[calc(6*var(--u))] -my-[calc(6*var(--u))] flex gap-[calc(8*var(--u))] overflow-x-auto no-scrollbar snap-x snap-mandatory"
-            >
-              {wallets.map((wallet, idx) => {
-                const FallbackIcon = getWalletFallbackIcon(wallet.kind);
-                const iconSrc = resolveWalletImageSrc(wallet);
-                const hasFailed = Boolean(failedWalletIcons[wallet.id]);
-                const statusBadge = getWalletStatusBadge(wallet, idx, language);
-
-                return (
-                  <button
-                    key={wallet.id}
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(10);
-                      onSelectWallet?.(wallet.id);
-                    }}
-                    className="snap-start min-w-[calc(150*var(--u))] shrink-0 bg-white rounded-[calc(10*var(--u))] px-[calc(12*var(--u))] py-[calc(11*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96]"
+            {isLoading ? (
+              <div className="flex gap-[calc(8*var(--u))] overflow-hidden">
+                {[1, 2, 3].map((item) => (
+                  <div
+                    key={item}
+                    className="min-w-[calc(150*var(--u))] h-[calc(70*var(--u))] shrink-0 bg-white rounded-[calc(10*var(--u))] p-[calc(12*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] space-y-[calc(10*var(--u))]"
                   >
-                    <div className="flex items-center justify-between gap-[calc(6*var(--u))]">
-                      <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
-                        <span className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] bg-[#FAFAFA] text-[#0F172A] flex items-center justify-center shrink-0 overflow-hidden">
-                          {!hasFailed ? (
-                            <img
-                              src={iconSrc}
-                              alt={wallet.name}
-                              draggable={false}
-                              onError={() =>
-                                setFailedWalletIcons((prev) => ({
-                                  ...prev,
-                                  [wallet.id]: true
-                                }))
-                              }
-                              className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] object-contain pointer-events-none"
-                            />
-                          ) : (
-                            <FallbackIcon
-                              className="w-[calc(12*var(--u))] h-[calc(12*var(--u))] text-[#475569]"
-                              strokeWidth={2.2}
-                            />
-                          )}
-                        </span>
-                        <span className="text-[calc(11*var(--u))] font-medium text-[#64748B] truncate">
-                          {wallet.name}
-                        </span>
-                      </div>
+                    <div className="mk-skeleton h-[calc(16*var(--u))] w-[calc(90*var(--u))] rounded-[calc(5*var(--u))]" />
+                    <div className="mk-skeleton h-[calc(16*var(--u))] w-[calc(110*var(--u))] rounded-[calc(5*var(--u))]" />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <>
+                <div
+                  ref={walletScrollRef}
+                  onScroll={handleWalletScroll}
+                  className="py-[calc(6*var(--u))] -my-[calc(6*var(--u))] flex gap-[calc(8*var(--u))] overflow-x-auto no-scrollbar snap-x snap-mandatory"
+                >
+                  {wallets.map((wallet, idx) => {
+                    const FallbackIcon = getWalletFallbackIcon(wallet.kind);
+                    const iconSrc = resolveWalletImageSrc(wallet);
+                    const hasFailed = Boolean(failedWalletIcons[wallet.id]);
+                    const statusBadge = getWalletStatusBadge(wallet, idx, language);
 
-                      <span
-                        className={`px-[calc(5.5*var(--u))] py-[calc(2*var(--u))] rounded-[calc(5*var(--u))] text-[calc(9*var(--u))] font-semibold leading-none shrink-0 ${statusBadge.className}`}
+                    return (
+                      <button
+                        key={wallet.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(10);
+                          onSelectWallet?.(wallet.id);
+                        }}
+                        className="snap-start min-w-[calc(150*var(--u))] shrink-0 bg-white rounded-[calc(10*var(--u))] px-[calc(12*var(--u))] py-[calc(11*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96]"
                       >
-                        {statusBadge.label}
-                      </span>
-                    </div>
+                        <div className="flex items-center justify-between gap-[calc(6*var(--u))]">
+                          <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+                            <span className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] bg-[#FAFAFA] text-[#0F172A] flex items-center justify-center shrink-0 overflow-hidden">
+                              {!hasFailed ? (
+                                <img
+                                  src={iconSrc}
+                                  alt={wallet.name}
+                                  draggable={false}
+                                  onError={() =>
+                                    setFailedWalletIcons((prev) => ({
+                                      ...prev,
+                                      [wallet.id]: true
+                                    }))
+                                  }
+                                  className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] object-contain pointer-events-none"
+                                />
+                              ) : (
+                                <FallbackIcon
+                                  className="w-[calc(12*var(--u))] h-[calc(12*var(--u))] text-[#475569]"
+                                  strokeWidth={2.2}
+                                />
+                              )}
+                            </span>
+                            <span className="text-[calc(11*var(--u))] font-medium text-[#64748B] truncate">
+                              {wallet.name}
+                            </span>
+                          </div>
 
-                    <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.02em] text-[#0F172A] mt-[calc(8*var(--u))] truncate">
-                      <span className={amountMotionClass}>
-                        {displayAmount(wallet.balance)}
-                      </span>
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
+                          <span
+                            className={`px-[calc(5.5*var(--u))] py-[calc(2*var(--u))] rounded-[calc(5*var(--u))] text-[calc(9*var(--u))] font-semibold leading-none shrink-0 ${statusBadge.className}`}
+                          >
+                            {statusBadge.label}
+                          </span>
+                        </div>
 
-            {/* Indikator Titik Carousel */}
-            <div className="flex items-center justify-center gap-[calc(5*var(--u))] mt-[calc(10*var(--u))]">
-              {(wallets.length > 0 ? wallets : [1, 2, 3]).map((item, idx) => (
-                <span
-                  key={typeof item === 'number' ? item : item.id}
-                  className={`h-[calc(4.5*var(--u))] rounded-full transition-all duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                    activeWalletDot === idx
-                      ? 'w-[calc(14*var(--u))] bg-[#730217]'
-                      : 'w-[calc(4.5*var(--u))] bg-[#CBD5E1]'
-                  }`}
-                />
-              ))}
-            </div>
+                        <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.02em] text-[#0F172A] mt-[calc(8*var(--u))] truncate">
+                          <span className={amountMotionClass}>
+                            {displayAmount(wallet.balance)}
+                          </span>
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Indikator Titik Carousel */}
+                <div className="flex items-center justify-center gap-[calc(5*var(--u))] mt-[calc(10*var(--u))]">
+                  {(wallets.length > 0 ? wallets : [1, 2, 3]).map((item, idx) => (
+                    <span
+                      key={typeof item === 'number' ? item : item.id}
+                      className={`h-[calc(4.5*var(--u))] rounded-full transition-all duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                        activeWalletDot === idx
+                          ? 'w-[calc(14*var(--u))] bg-[#730217]'
+                          : 'w-[calc(4.5*var(--u))] bg-[#CBD5E1]'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
           </section>
 
           {/* 3. Aksi Cepat — Di Bawah Rincian Wallet, Ilustrasi 62u (Kelola Kategori 66u, Laporan Keuangan 63u) */}
@@ -1055,7 +1101,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             )}
           </section>
 
-          {/* 5. Transaksi Terbaru — Lepas Tanpa Kartu saat Kosong, Kartu Radius 10px Shadow 4px saat Ada */}
+          {/* 5. Transaksi Terbaru — Skeleton / Empty State / Kartu Radius 10px Shadow 4px */}
           <section>
             <div className="flex items-center justify-between mb-[calc(12*var(--u))]">
               <h2 className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
@@ -1073,7 +1119,25 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               </button>
             </div>
 
-            {recentTransactions.length === 0 ? (
+            {isLoading ? (
+              <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(14*var(--u))] space-y-[calc(12*var(--u))]">
+                {[1, 2, 3].map((row) => (
+                  <div
+                    key={row}
+                    className="flex items-center justify-between gap-[calc(10*var(--u))]"
+                  >
+                    <div className="flex items-center gap-[calc(12*var(--u))]">
+                      <div className="mk-skeleton w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-[calc(8*var(--u))]" />
+                      <div className="space-y-[calc(6*var(--u))]">
+                        <div className="mk-skeleton h-[calc(13*var(--u))] w-[calc(112*var(--u))] rounded-[calc(4*var(--u))]" />
+                        <div className="mk-skeleton h-[calc(10*var(--u))] w-[calc(84*var(--u))] rounded-[calc(4*var(--u))]" />
+                      </div>
+                    </div>
+                    <div className="mk-skeleton h-[calc(13*var(--u))] w-[calc(70*var(--u))] rounded-[calc(4*var(--u))]" />
+                  </div>
+                ))}
+              </div>
+            ) : recentTransactions.length === 0 ? (
               <div className="pt-[calc(6*var(--u))] pb-[calc(12*var(--u))] px-[calc(16*var(--u))] flex flex-col items-center justify-center text-center select-none opacity-80">
                 {!emptyTxIllustrationError && (
                   <img
