@@ -33,7 +33,7 @@ const HomeSolidIcon: React.FC<{ className?: string }> = ({ className }) => (
   </svg>
 );
 
-/* 2. Analisis — Soft-Rounded Pie Chart */
+/* 2. Analisis — Chart Square (Soft-Rounded Square + 3 Bar) */
 const AnalisisOutlineIcon: React.FC<{ className?: string }> = ({ className }) => (
   <svg
     viewBox="0 0 24 24"
@@ -45,15 +45,20 @@ const AnalisisOutlineIcon: React.FC<{ className?: string }> = ({ className }) =>
     className={className}
     aria-hidden="true"
   >
-    <path d="M10.75 4.25a7.75 7.75 0 1 0 7.75 7.75h-6.75a1 1 0 0 1-1-1V4.25Z" />
-    <path d="M14.25 3.75a6.5 6.5 0 0 1 6 6h-5a1 1 0 0 1-1-1v-5Z" />
+    <rect x="4" y="4" width="16" height="16" rx="3.25" />
+    <path d="M8.5 15.75v-3.25" />
+    <path d="M12 15.75v-7.25" />
+    <path d="M15.5 15.75v-5" />
   </svg>
 );
 
 const AnalisisSolidIcon: React.FC<{ className?: string }> = ({ className }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <path d="M10.75 3.5a8.5 8.5 0 1 0 8.5 8.5.9.9 0 0 0-.9-.9H12.9a1.25 1.25 0 0 1-1.25-1.25V4.4a.9.9 0 0 0-.9-.9Z" />
-    <path d="M14.4 3.05a.9.9 0 0 0-.9.9v5.4c0 .69.56 1.25 1.25 1.25h5.4a.9.9 0 0 0 .9-.9 6.65 6.65 0 0 0-6.65-6.65Z" />
+    <path
+      fillRule="evenodd"
+      clipRule="evenodd"
+      d="M7 3.5H17A3.5 3.5 0 0 1 20.5 7V17A3.5 3.5 0 0 1 17 20.5H7A3.5 3.5 0 0 1 3.5 17V7A3.5 3.5 0 0 1 7 3.5Zm1.5 8.1a.9.9 0 0 1 .9.9v3.1a.9.9 0 1 1-1.8 0v-3.1a.9.9 0 0 1 .9-.9Zm3.5-4.1a.9.9 0 0 1 .9.9v7.2a.9.9 0 1 1-1.8 0V8.4a.9.9 0 0 1 .9-.9Zm3.5 2.3a.9.9 0 0 1 .9.9v4.9a.9.9 0 1 1-1.8 0v-4.9a.9.9 0 0 1 .9-.9Z"
+    />
   </svg>
 );
 
