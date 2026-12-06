@@ -601,21 +601,19 @@ export default function App() {
     }
   };
 
-  /* Splash Loading Beridentitas MyKas */
+  /* Splash Loading Maskot MyKas */
   if (!authReady) {
     return (
       <div className="min-h-dvh w-full bg-[#FAFAFA] flex items-center justify-center px-[calc(24*var(--u))] select-none">
-        <div className="flex flex-col items-center gap-[calc(14*var(--u))]">
-          <div className="w-[calc(64*var(--u))] h-[calc(64*var(--u))] rounded-[calc(16*var(--u))] bg-white shadow-[0_4px_20px_rgba(115,2,23,0.08)] flex items-center justify-center animate-mk-breathe">
-            <img
-              src="/images/mykas/logo/logo_mykas.png"
-              alt="MyKas"
-              draggable={false}
-              className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] object-contain pointer-events-none"
-            />
-          </div>
+        <div className="flex flex-col items-center gap-[calc(12*var(--u))]">
+          <img
+            src="/images/mykas/mascot/mascot-full.png"
+            alt="MyKas"
+            draggable={false}
+            className="w-[calc(112*var(--u))] h-[calc(112*var(--u))] object-contain pointer-events-none animate-mk-breathe"
+          />
 
-          <div className="w-[calc(112*var(--u))] h-[calc(3.5*var(--u))] rounded-full bg-[#730217]/10 overflow-hidden">
+          <div className="w-[calc(116*var(--u))] h-[calc(3.5*var(--u))] rounded-full bg-[#730217]/10 overflow-hidden">
             <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-[#730217] to-[#F28C0F] animate-mk-indeterminate" />
           </div>
 
