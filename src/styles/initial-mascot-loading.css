@@ -1,0 +1,129 @@
+/* MyKas Initial Mascot Loading — GPU-Only 60fps Motion */
+
+@keyframes mykas-mascot-soft-bounce {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale3d(0.94, 0.94, 1);
+  }
+  58% {
+    opacity: 1;
+    transform: translate3d(0, -5px, 0) scale3d(1.02, 1.02, 1);
+  }
+  82% {
+    opacity: 1;
+    transform: translate3d(0, 2px, 0) scale3d(0.995, 0.995, 1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
+/* Gentle Floating: naik-turun 8px, siklus 2.400ms, ease-in-out, tanpa jeda */
+@keyframes mykas-mascot-gentle-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -8px, 0);
+  }
+}
+
+/* Subtle Head / Body Movement: kemiringan halus ramah */
+@keyframes mykas-mascot-subtle-tilt {
+  0%,
+  100% {
+    transform: rotate(-1.6deg);
+  }
+  50% {
+    transform: rotate(1.6deg);
+  }
+}
+
+/* Hand Waving (aktif khusus jika aset berlapis disediakan): 12–18 deg, siklus 1.200ms */
+@keyframes mykas-mascot-hand-wave {
+  0%,
+  100% {
+    transform: rotate(-14deg);
+  }
+  50% {
+    transform: rotate(16deg);
+  }
+}
+
+/* Indikator loading horizontal #730217 berbasis transform GPU-only */
+@keyframes mykas-loading-bar-slide {
+  0% {
+    transform: translate3d(-100%, 0, 0) scaleX(0.35);
+  }
+  50% {
+    transform: translate3d(25%, 0, 0) scaleX(0.65);
+  }
+  100% {
+    transform: translate3d(115%, 0, 0) scaleX(0.35);
+  }
+}
+
+.mykas-mascot-bounce {
+  will-change: transform, opacity;
+  animation: mykas-mascot-soft-bounce 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.mykas-mascot-float {
+  will-change: transform;
+  animation: mykas-mascot-gentle-float 2400ms ease-in-out 560ms infinite;
+}
+
+.mykas-mascot-tilt {
+  will-change: transform;
+  transform-origin: 50% 62%;
+  animation: mykas-mascot-subtle-tilt 3600ms ease-in-out 560ms infinite;
+}
+
+.mykas-mascot-arm-wave {
+  will-change: transform;
+  transform-origin: 78% 72%;
+  animation: mykas-mascot-hand-wave 1200ms ease-in-out infinite;
+}
+
+.mykas-mascot-eyes {
+  will-change: transform, opacity;
+  transform-origin: 50% 50%;
+  transition: transform 75ms ease-in-out, opacity 75ms ease-in-out;
+}
+
+.mykas-mascot-eyes--blinking {
+  transform: scale3d(1, 0.08, 1);
+  opacity: 0.85;
+}
+
+.mykas-loading-bar-indeterminate {
+  will-change: transform;
+  transform-origin: left center;
+  animation: mykas-loading-bar-slide 1450ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Aksesibilitas: hormati prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .mykas-mascot-bounce,
+  .mykas-mascot-float,
+  .mykas-mascot-tilt,
+  .mykas-mascot-arm-wave {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+
+  .mykas-mascot-eyes,
+  .mykas-mascot-eyes--blinking {
+    transition: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+
+  .mykas-loading-bar-indeterminate {
+    animation: none !important;
+    transform: translate3d(0, 0, 0) scaleX(0.55) !important;
+  }
+}
