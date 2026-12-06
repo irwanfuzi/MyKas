@@ -601,45 +601,6 @@ export default function App() {
     }
   };
 
-  /* Splash Loading Maskot MyKas */
-  if (!authReady) {
-    return (
-      <div className="min-h-dvh w-full bg-[#FAFAFA] flex items-center justify-center px-[calc(24*var(--u))] select-none">
-        <div className="flex flex-col items-center gap-[calc(12*var(--u))]">
-          <img
-            src="/images/mykas/mascot/mascot-full.png"
-            alt="MyKas"
-            draggable={false}
-            className="w-[calc(112*var(--u))] h-[calc(112*var(--u))] object-contain pointer-events-none animate-mk-breathe"
-          />
-
-          <div className="w-[calc(116*var(--u))] h-[calc(3.5*var(--u))] rounded-full bg-[#730217]/10 overflow-hidden">
-            <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-[#730217] to-[#F28C0F] animate-mk-indeterminate" />
-          </div>
-
-          <p className="text-[calc(12*var(--u))] font-medium text-[#64748B] tracking-[-0.01em]">
-            {language === 'id' ? 'Menyiapkan MyKas...' : 'Preparing MyKas...'}
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  if (isFirebaseConfigured && !firebaseUser && !offlineDemoMode) {
-    return (
-      <LoginPage
-        onContinueOfflineDemo={() => {
-          setOfflineDemoMode(true);
-          writeContextPreference('offline_demo_mode', true);
-        }}
-      />
-    );
-  }
-
-  if (isLocked) {
-    return <LockScreen onUnlock={() => setIsLocked(false)} />;
-  }
-
   const getHeaderTitle = (): string => {
     if (subpage) {
       switch (subpage.id) {
@@ -666,6 +627,25 @@ export default function App() {
         return t.profil.title;
     }
   };
+
+  if (!authReady) {
+    return null;
+  }
+
+  if (isFirebaseConfigured && !firebaseUser && !offlineDemoMode) {
+    return (
+      <LoginPage
+        onContinueOfflineDemo={() => {
+          setOfflineDemoMode(true);
+          writeContextPreference('offline_demo_mode', true);
+        }}
+      />
+    );
+  }
+
+  if (isLocked) {
+    return <LockScreen onUnlock={() => setIsLocked(false)} />;
+  }
 
   return (
     <div
@@ -1051,7 +1031,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
                 ? `Total Saldo (${wallets.length} Wallet)`
                 : `Total Balance (${wallets.length} Wallets)`}
             </p>
-            <p className="text-[calc(21*var(--u))] font-bold tracking-[-0.02em] mt-[calc(2*var(--u))] truncate">
+            <p className="text-[calc(21*var(--u))] font-bold tracking-[-0.02em] mt-[calc(2*var(--u))] truncate [font-variant-numeric:tabular-nums]">
               {formatIDR(totalAllWallets)}
             </p>
           </div>
@@ -1095,7 +1075,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
                     <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate">
                       {w.name}
                     </p>
-                    <p className="text-[calc(13*var(--u))] font-semibold text-[#730217] mt-[calc(1.5*var(--u))] truncate">
+                    <p className="text-[calc(13*var(--u))] font-semibold text-[#730217] mt-[calc(1.5*var(--u))] truncate [font-variant-numeric:tabular-nums]">
                       {formatIDR(w.balance)}
                     </p>
                   </div>
@@ -1152,7 +1132,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
                 <span className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] truncate">
                   {pendingDeleteWallet.name}
                 </span>
-                <span className="text-[calc(13.5*var(--u))] font-semibold text-[#730217] shrink-0">
+                <span className="text-[calc(13.5*var(--u))] font-semibold text-[#730217] shrink-0 [font-variant-numeric:tabular-nums]">
                   {formatIDR(pendingDeleteWallet.balance)}
                 </span>
               </div>
@@ -1190,7 +1170,9 @@ const SubpageView: React.FC<SubpageViewProps> = ({
     );
   }
 
-  const matchedTx = transactions.find((tItem) => tItem.id === subpage.transactionId);
+  const matchedTx = transactions.find(
+    (tItem) => tItem.id === subpage.transactionId
+  );
 
   return (
     <section className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(18*var(--u))] space-y-[calc(14*var(--u))]">
@@ -1211,7 +1193,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
             <span className="text-[#64748B]">
               {language === 'id' ? 'Nominal' : 'Amount'}
             </span>
-            <span className="font-semibold text-[#0F172A]">
+            <span className="font-semibold text-[#0F172A] [font-variant-numeric:tabular-nums]">
               {formatIDR(matchedTx.amount)}
             </span>
           </div>
@@ -1227,7 +1209,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
             <span className="text-[#64748B]">
               {language === 'id' ? 'Tanggal' : 'Date'}
             </span>
-            <span className="font-semibold text-[#0F172A]">
+            <span className="font-semibold text-[#0F172A] [font-variant-numeric:tabular-nums]">
               {matchedTx.dateISO}
             </span>
           </div>
