@@ -1,0 +1,125 @@
+/* MyKas Helpful Mascot Long Process Loader — GPU-Only 60fps Motion */
+
+/* A. Gentle Floating: naik turun 6px, durasi 2.400ms */
+@keyframes mykas-helpful-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+/* E. Subtle Head Movement: kepala bergerak perlahan memeriksa pekerjaan */
+@keyframes mykas-helpful-head-inspect {
+  0%,
+  100% {
+    transform: rotate(-2deg);
+  }
+  50% {
+    transform: rotate(2deg);
+  }
+}
+
+/* C. Clipboard Movement: miring ringan 3–5 derajat (aktif pada aset berlapis) */
+@keyframes mykas-helpful-clipboard-tilt {
+  0%,
+  100% {
+    transform: rotate(-3.5deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+
+/* D. Pointing Gesture: gerakan halus mengikuti checklist (aktif pada aset berlapis) */
+@keyframes mykas-helpful-point-check {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  35% {
+    transform: translate3d(1.5px, 2px, 0) rotate(2.5deg);
+  }
+  70% {
+    transform: translate3d(0.5px, 4px, 0) rotate(4deg);
+  }
+}
+
+/* Indeterminate Progress Bar (#730217) saat persentase aktual tidak tersedia */
+@keyframes mykas-process-bar-indeterminate {
+  0% {
+    transform: translate3d(-100%, 0, 0) scaleX(0.32);
+  }
+  50% {
+    transform: translate3d(28%, 0, 0) scaleX(0.62);
+  }
+  100% {
+    transform: translate3d(118%, 0, 0) scaleX(0.32);
+  }
+}
+
+.mykas-helpful-float {
+  will-change: transform;
+  animation: mykas-helpful-float 2400ms ease-in-out infinite;
+}
+
+.mykas-helpful-head {
+  will-change: transform;
+  transform-origin: 50% 60%;
+  animation: mykas-helpful-head-inspect 3400ms ease-in-out infinite;
+}
+
+.mykas-helpful-clipboard {
+  will-change: transform;
+  transform-origin: 42% 64%;
+  animation: mykas-helpful-clipboard-tilt 2600ms ease-in-out infinite;
+}
+
+.mykas-helpful-pointer {
+  will-change: transform;
+  transform-origin: 68% 58%;
+  animation: mykas-helpful-point-check 2200ms ease-in-out infinite;
+}
+
+.mykas-helpful-eyes {
+  will-change: transform, opacity;
+  transform-origin: 50% 50%;
+  transition: transform 75ms ease-in-out, opacity 75ms ease-in-out;
+}
+
+.mykas-helpful-eyes--blinking {
+  transform: scale3d(1, 0.08, 1);
+  opacity: 0.85;
+}
+
+.mykas-process-bar-indeterminate {
+  will-change: transform;
+  transform-origin: left center;
+  animation: mykas-process-bar-indeterminate 1500ms cubic-bezier(0.4, 0, 0.2, 1)
+    infinite;
+}
+
+/* Aksesibilitas: hormati prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .mykas-helpful-float,
+  .mykas-helpful-head,
+  .mykas-helpful-clipboard,
+  .mykas-helpful-pointer {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  .mykas-helpful-eyes,
+  .mykas-helpful-eyes--blinking {
+    transition: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+
+  .mykas-process-bar-indeterminate {
+    animation: none !important;
+    transform: translate3d(0, 0, 0) scaleX(0.5) !important;
+  }
+}
