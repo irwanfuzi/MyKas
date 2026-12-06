@@ -1,200 +1,171 @@
-import React, { useRef, useState } from 'react';
-import { useAppLanguage } from '../lib/language';
-import { triggerHaptic } from '../lib/context';
+import React, { useCallback, useRef, useState } from "react";
+import { useAppLanguage } from "../lib/language";
+import "../styles/mykas-ptr.css";
 
-const PTR_MAX_PULL = 88;
-const PTR_DAMPING = 130;
-const PTR_THRESHOLD = 52;
-const PTR_HOLD_HEIGHT = 60;
-
-export interface MkPullToRefreshProps {
-  onRefresh?: () => Promise<void> | void;
+interface MyKasPullToRefreshProps {
+  onRefresh: () => Promise<void> | void;
+  isRefreshing: boolean;
   children: React.ReactNode;
-  className?: string;
+  scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
 }
 
-export const MkPullToRefresh: React.FC<MkPullToRefreshProps> = ({
+const MAX_PULL_PX = 84;
+const THRESHOLD_PX = 52;
+const DAMPING = 110;
+const REFRESH_HOLD_PX = 44;
+
+export const MyKasPullToRefresh: React.FC<MyKasPullToRefreshProps> = ({
   onRefresh,
+  isRefreshing,
   children,
-  className = ''
+  scrollContainerRef,
 }) => {
   const { language } = useAppLanguage();
-  const [pullDistance, setPullDistance] = useState(0);
-  const [isPulling, setIsPulling] = useState(false);
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const internalScrollRef = useRef<HTMLDivElement | null>(null);
+  const containerRef = scrollContainerRef ?? internalScrollRef;
 
-  const touchStartYRef = useRef<number | null>(null);
-  const touchStartXRef = useRef<number | null>(null);
-  const thresholdReachedRef = useRef(false);
+  const startYRef = useRef<number | null>(null);
+  const isPullingRef = useRef<boolean>(false);
 
-  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (isRefreshing || e.touches.length !== 1) return;
-    if (typeof window !== 'undefined' && window.scrollY > 2) return;
-    touchStartYRef.current = e.touches[0].clientY;
-    touchStartXRef.current = e.touches[0].clientX;
-    thresholdReachedRef.current = false;
-  };
+  const [pullOffset, setPullOffset] = useState<number>(0);
+  const [isDragging, setIsDragging] = useState<boolean>(false);
 
-  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (
-      isRefreshing ||
-      touchStartYRef.current === null ||
-      touchStartXRef.current === null
-    ) {
-      return;
-    }
+  const progress = Math.min(pullOffset / THRESHOLD_PX, 1);
+  const isReadyToRelease = pullOffset >= THRESHOLD_PX;
 
-    const currentY = e.touches[0].clientY;
-    const currentX = e.touches[0].clientX;
-    const dy = currentY - touchStartYRef.current;
-    const dx = Math.abs(currentX - touchStartXRef.current);
+  const handleTouchStart = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      if (isRefreshing) return;
+      const el = containerRef.current;
+      if (!el || el.scrollTop > 0) return;
 
-    if (
-      (typeof window !== 'undefined' && window.scrollY > 2) ||
-      dy <= 0 ||
-      (!isPulling && dx > dy)
-    ) {
-      if (isPulling) {
-        setIsPulling(false);
-        setPullDistance(0);
+      startYRef.current = e.touches[0].clientY;
+      isPullingRef.current = true;
+      setIsDragging(true);
+    },
+    [containerRef, isRefreshing]
+  );
+
+  const handleTouchMove = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      if (!isPullingRef.current || startYRef.current === null || isRefreshing) {
+        return;
       }
-      return;
-    }
 
-    const damped = PTR_MAX_PULL * (1 - Math.exp(-dy / PTR_DAMPING));
-    setIsPulling(true);
-    setPullDistance(damped);
+      const el = containerRef.current;
+      if (!el || el.scrollTop > 0) {
+        isPullingRef.current = false;
+        setIsDragging(false);
+        setPullOffset(0);
+        return;
+      }
 
-    if (damped >= PTR_THRESHOLD && !thresholdReachedRef.current) {
-      thresholdReachedRef.current = true;
-      triggerHaptic(12);
-    } else if (damped < PTR_THRESHOLD && thresholdReachedRef.current) {
-      thresholdReachedRef.current = false;
-    }
-  };
+      const deltaY = e.touches[0].clientY - startYRef.current;
+      if (deltaY <= 0) {
+        setPullOffset(0);
+        return;
+      }
 
-  const handleTouchEnd = async () => {
-    if (!isPulling) {
-      touchStartYRef.current = null;
-      touchStartXRef.current = null;
-      return;
-    }
+      // Kurva rubber-band eksponensial (tanpa haptic getar)
+      const damped = MAX_PULL_PX * (1 - Math.exp(-deltaY / DAMPING));
+      setPullOffset(damped);
+    },
+    [containerRef, isRefreshing]
+  );
 
-    touchStartYRef.current = null;
-    touchStartXRef.current = null;
-    setIsPulling(false);
+  const handleTouchEnd = useCallback(async () => {
+    if (!isPullingRef.current) return;
 
-    if (pullDistance >= PTR_THRESHOLD && !isRefreshing) {
-      setIsRefreshing(true);
-      setPullDistance(PTR_HOLD_HEIGHT);
-      triggerHaptic([10, 20]);
+    isPullingRef.current = false;
+    startYRef.current = null;
+    setIsDragging(false);
 
-      const minDelay = new Promise((resolve) => setTimeout(resolve, 850));
+    if (pullOffset >= THRESHOLD_PX && !isRefreshing) {
+      setPullOffset(REFRESH_HOLD_PX);
       try {
-        await Promise.all([Promise.resolve(onRefresh?.()), minDelay]);
+        await onRefresh();
       } finally {
-        setIsRefreshing(false);
-        setPullDistance(0);
+        setPullOffset(0);
       }
     } else {
-      setPullDistance(0);
+      setPullOffset(0);
     }
-  };
+  }, [isRefreshing, onRefresh, pullOffset]);
 
-  const pullProgress = Math.min(1, pullDistance / PTR_THRESHOLD);
-  const ringCircumference = 2 * Math.PI * 15;
-  const ringDashOffset = ringCircumference * (1 - pullProgress * 0.85);
+  const activeOffset = isRefreshing ? REFRESH_HOLD_PX : pullOffset;
+
+  const statusText = isRefreshing
+    ? language === "en"
+      ? "Updating MyKas data..."
+      : "Memperbarui data MyKas..."
+    : isReadyToRelease
+      ? language === "en"
+        ? "Release to refresh"
+        : "Lepaskan untuk memperbarui"
+      : language === "en"
+        ? "Pull to refresh"
+        : "Tarik untuk memperbarui";
+
+  const indicatorOpacity = isRefreshing
+    ? 1
+    : Math.min(Math.max((pullOffset - 8) / 28, 0), 1);
 
   return (
     <div
+      ref={containerRef}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchEnd}
-      className={`relative ${className}`}
+      onContextMenu={(e) => e.preventDefault()}
+      className="relative flex-1 overflow-y-auto overscroll-y-none mykas-no-scrollbar select-none"
     >
-      {/* Indikator Custom Pull-to-Refresh Maskot MyKas */}
+      {/* Header Elastic Bar — Opsi 1 (Menyatu dengan #730217 + Warm Amber #F28C0F) */}
       <div
         aria-live="polite"
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col items-center justify-center bg-[#730217] px-[calc(16*var(--u))]"
         style={{
-          opacity: isRefreshing ? 1 : Math.min(1, pullProgress * 1.15),
-          transform: `translate3d(0, ${Math.max(0, pullDistance * 0.18 - 6)}px, 0) scale(${
-            isRefreshing ? 1 : 0.78 + pullProgress * 0.22
-          })`,
-          transition: isPulling
-            ? 'none'
-            : 'opacity 300ms cubic-bezier(0.22, 1, 0.36, 1), transform 420ms cubic-bezier(0.22, 1, 0.36, 1)'
+          height: `${REFRESH_HOLD_PX}px`,
+          opacity: indicatorOpacity,
+          transform: `translate3d(0, ${Math.min(activeOffset - REFRESH_HOLD_PX, 0)}px, 0)`,
+          transition: isDragging
+            ? "none"
+            : "transform 400ms cubic-bezier(0.16, 1, 0.3, 1), opacity 280ms cubic-bezier(0.16, 1, 0.3, 1)",
         }}
-        className="absolute inset-x-0 top-0 z-10 flex flex-col items-center justify-center pointer-events-none"
       >
-        <div className="relative w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-white shadow-[0_2px_10px_rgba(15,23,42,0.08)] flex items-center justify-center">
-          <svg
-            viewBox="0 0 36 36"
-            className={`absolute inset-0 w-full h-full -rotate-90 ${
-              isRefreshing ? 'animate-spin' : ''
-            }`}
-            aria-hidden="true"
-          >
-            <circle
-              cx="18"
-              cy="18"
-              r="15"
-              fill="none"
-              stroke="rgba(115,2,23,0.12)"
-              strokeWidth="2.2"
-            />
-            <circle
-              cx="18"
-              cy="18"
-              r="15"
-              fill="none"
-              stroke={isRefreshing ? '#F28C0F' : '#730217'}
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              strokeDasharray={ringCircumference}
-              strokeDashoffset={
-                isRefreshing ? ringCircumference * 0.32 : ringDashOffset
-              }
-            />
-          </svg>
-          <img
-            src="/images/mykas/mascot/mascot-head.png"
-            alt=""
-            draggable={false}
-            className={`w-[calc(25*var(--u))] h-[calc(25*var(--u))] object-contain pointer-events-none ${
-              isRefreshing ? 'animate-mk-breathe' : ''
-            }`}
-          />
-        </div>
-        <span className="mt-[calc(4*var(--u))] text-[calc(10*var(--u))] font-medium text-[#64748B] tracking-[-0.01em]">
-          {isRefreshing
-            ? language === 'id'
-              ? 'Menyinkronkan MyKas...'
-              : 'Syncing MyKas...'
-            : pullDistance >= PTR_THRESHOLD
-              ? language === 'id'
-                ? 'Lepas untuk memperbarui'
-                : 'Release to refresh'
-              : language === 'id'
-                ? 'Tarik untuk memperbarui'
-                : 'Pull to refresh'}
+        <span className="font-['Inter'] text-[calc(11*var(--u))] font-medium tracking-[-0.01em] text-white/90">
+          {statusText}
         </span>
+
+        <div className="relative mt-[calc(6*var(--u))] h-[calc(3*var(--u))] w-[calc(128*var(--u))] overflow-hidden rounded-full bg-white/15">
+          {isRefreshing ? (
+            <div className="mykas-elastic-bar-loading h-full w-full rounded-full bg-[#F28C0F]" />
+          ) : (
+            <div
+              className="h-full w-full origin-center rounded-full bg-[#F28C0F]"
+              style={{
+                transform: `scaleX(${Math.max(progress, 0.08)})`,
+                transition: isDragging
+                  ? "none"
+                  : "transform 320ms cubic-bezier(0.16, 1, 0.3, 1)",
+              }}
+            />
+          )}
+        </div>
       </div>
 
-      {/* Konten Utama */}
+      {/* Konten utama bergeser GPU-only via translate3d */}
       <div
         style={{
-          transform: `translate3d(0, ${pullDistance}px, 0)`,
-          transition: isPulling
-            ? 'none'
-            : 'transform 420ms cubic-bezier(0.22, 1, 0.36, 1)'
+          transform: `translate3d(0, ${activeOffset}px, 0)`,
+          transition: isDragging
+            ? "none"
+            : "transform 400ms cubic-bezier(0.16, 1, 0.3, 1)",
+          willChange: "transform",
         }}
-        className="will-change-transform"
       >
         {children}
       </div>
     </div>
   );
 };
-
-export default MkPullToRefresh;
