@@ -550,11 +550,13 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
     [transactions]
   );
 
-  // Flag hasData per bagian: cegah kedipan skeleton saat pull-to-refresh jika data valid sudah ada
-  const hasWalletData = wallets.length > 0;
-  const hasTransactionData = transactions.length > 0;
+  // Skeleton tampil saat initial load maupun setiap kali pull-to-refresh aktif
+  const showSkeleton = isLoading || isRefreshing;
+  const hasWalletData = !isRefreshing && wallets.length > 0;
+  const hasTransactionData = !isRefreshing && transactions.length > 0;
   const hasBalanceData = hasWalletData || hasTransactionData;
-  const hasBudgetData = monthlyBudget !== null || hasTransactionData;
+  const hasBudgetData =
+    !isRefreshing && (monthlyBudget !== null || transactions.length > 0);
 
   const elasticTransition = isPulling
     ? 'none'
@@ -727,7 +729,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           {/* Kartu Ringkasan Saldo — Borderless, Radius 10px, Shadow Blur 4px */}
           <div className="relative px-[calc(16*var(--u))] -mt-[calc(64*var(--u))]">
             <SkeletonSection
-              isLoading={isLoading}
+              isLoading={showSkeleton}
               hasData={hasBalanceData}
               fallback={<SkeletonBalance showSummaryRow />}
             >
@@ -853,7 +855,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </div>
 
             <SkeletonSection
-              isLoading={isLoading}
+              isLoading={showSkeleton}
               hasData={hasWalletData}
               fallback={
                 <div className="flex gap-[calc(8*var(--u))] overflow-hidden lg:grid lg:grid-cols-3 lg:gap-4">
@@ -1043,7 +1045,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
           {/* 4. Kartu Anggaran Bulan Ini — Bold Solid Maroon, Radius 10px */}
           <SkeletonSection
-            isLoading={isLoading}
+            isLoading={showSkeleton}
             hasData={hasBudgetData}
             fallback={
               <SkeletonCard className="p-[calc(16*var(--u))] lg:p-5">
@@ -1165,7 +1167,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </div>
 
             <SkeletonSection
-              isLoading={isLoading}
+              isLoading={showSkeleton}
               hasData={hasTransactionData}
               fallback={<SkeletonList count={3} variant="transaction" />}
             >
