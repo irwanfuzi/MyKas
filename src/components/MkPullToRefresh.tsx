@@ -169,3 +169,6 @@ export const MyKasPullToRefresh: React.FC<MyKasPullToRefreshProps> = ({
     </div>
   );
 };
+
+export const MkPullToRefresh = MyKasPullToRefresh;
+export default MyKasPullToRefresh;
