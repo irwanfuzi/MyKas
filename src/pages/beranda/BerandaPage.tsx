@@ -60,11 +60,11 @@ const BERANDA_DEFAULT_QUICK_ACTIONS: BerandaQuickActionId[] = [
   'financial_report'
 ];
 
-const PTR_MAX_PULL = 96;
-const PTR_DAMPING = 135;
-const PTR_THRESHOLD = 54;
-const PTR_HOLD_HEIGHT = 66;
-const PTR_BACKDROP_EXTRA = 110;
+const PTR_MAX_PULL = 136;
+const PTR_DAMPING = 175;
+const PTR_THRESHOLD = 58;
+const PTR_HOLD_HEIGHT = 56;
+const PTR_BACKDROP_EXTRA = 150;
 
 export interface BerandaPageProps {
   userName?: string;
@@ -361,14 +361,16 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
     const dy = currentY - touchStartYRef.current;
     const dx = Math.abs(currentX - touchStartXRef.current);
 
-    if (
-      (typeof window !== 'undefined' && window.scrollY > 2) ||
-      dy <= 0 ||
-      (!isPulling && dx > dy)
-    ) {
-      if (isPulling) {
-        setIsPulling(false);
+    if (!isPulling && !thresholdReachedRef.current && dx > dy) {
+      return;
+    }
+
+    // Jika didorong balik ke atas hingga 0 atau mulai scroll, kembalikan posisi ke 0
+    // tetapi JANGAN reset thresholdReachedRef agar refresh tetap berjalan saat jari dilepas
+    if ((typeof window !== 'undefined' && window.scrollY > 2) || dy <= 0) {
+      if (pullDistance > 0 || isPulling) {
         setPullDistance(0);
+        setIsPulling(false);
       }
       return;
     }
@@ -380,23 +382,19 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
     if (damped >= PTR_THRESHOLD && !thresholdReachedRef.current) {
       thresholdReachedRef.current = true;
       triggerHaptic(12);
-    } else if (damped < PTR_THRESHOLD && thresholdReachedRef.current) {
-      thresholdReachedRef.current = false;
     }
   };
 
   const handleTouchEnd = async () => {
-    if (!isPulling) {
-      touchStartYRef.current = null;
-      touchStartXRef.current = null;
-      return;
-    }
+    const shouldRefresh = thresholdReachedRef.current;
 
     touchStartYRef.current = null;
     touchStartXRef.current = null;
+    thresholdReachedRef.current = false;
     setIsPulling(false);
 
-    if (pullDistance >= PTR_THRESHOLD && !isRefreshing) {
+    // Refresh tetap berjalan saat tangan dilepas jika sebelumnya sudah melewati ambang tarik
+    if (shouldRefresh && !isRefreshing) {
       setIsRefreshing(true);
       setPullDistance(PTR_HOLD_HEIGHT);
       triggerHaptic([10, 20]);
@@ -632,20 +630,20 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         </div>
       </div>
 
-      {/* Indikator Custom Pull-to-Refresh Maskot MyKas */}
+      {/* Indikator Custom Pull-to-Refresh Maskot MyKas (Tanpa Teks) */}
       <div
-        aria-live="polite"
+        aria-hidden={!isPulling && !isRefreshing}
         style={{
-          top: 'calc(54 * var(--u) + var(--sat))',
+          top: 'calc(56 * var(--u) + var(--sat))',
           opacity: isRefreshing ? 1 : Math.min(1, pullProgress * 1.15),
-          transform: `translate3d(0, ${Math.max(0, pullDistance * 0.2 - 6)}px, 0) scale(${
+          transform: `translate3d(0, ${Math.max(0, pullDistance * 0.24 - 6)}px, 0) scale(${
             isRefreshing ? 1 : 0.76 + pullProgress * 0.24
           })`,
           transition: isPulling
             ? 'none'
             : 'opacity 300ms cubic-bezier(0.22, 1, 0.36, 1), transform 420ms cubic-bezier(0.22, 1, 0.36, 1)'
         }}
-        className="absolute inset-x-0 z-10 flex flex-col items-center justify-center pointer-events-none"
+        className="absolute inset-x-0 z-10 flex items-center justify-center pointer-events-none"
       >
         <div className="relative w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-white shadow-[0_2px_10px_rgba(0,0,0,0.16)] flex items-center justify-center">
           <svg
@@ -686,19 +684,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             }`}
           />
         </div>
-        <span className="mt-[calc(5*var(--u))] text-[calc(10*var(--u))] font-medium text-white/90 tracking-[-0.01em]">
-          {isRefreshing
-            ? language === 'id'
-              ? 'Menyinkronkan MyKas...'
-              : 'Syncing MyKas...'
-            : pullDistance >= PTR_THRESHOLD
-              ? language === 'id'
-                ? 'Lepas untuk memperbarui'
-                : 'Release to refresh'
-              : language === 'id'
-                ? 'Tarik untuk memperbarui'
-                : 'Pull to refresh'}
-        </span>
       </div>
 
       {/* Konten Utama yang Ikut Turun Lentur (GPU translate3d 60fps) */}
@@ -1079,7 +1064,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   onNavigateTab?.('analisis');
                 }
               }}
-              className="bg-[#730217] text-white rounded-[calc(10*var(--u))] pt-[calc(14*var(--u))] pl-[calc(16*var(--u))] pr-[calc(94*var(--u))] pb-[calc(14*var(--u))] shadow-[0_2px_18px_rgba(15,23,42,0.03)] relative overflow-hidden cursor-pointer transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
+              className="bg-[#730217] text-white rounded-[calc(10*var(--u))] pt-[calc(14*var(--u))] pl-[calc(16*var(--u))] pr-[calc(94*var(--u))] pb-[calc(14*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] relative overflow-hidden cursor-pointer transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
             >
               <div className="relative z-10">
                 <div className="flex items-center gap-[calc(6*var(--u))]">
