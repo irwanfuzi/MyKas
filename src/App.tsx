@@ -154,6 +154,26 @@ export default function App() {
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   }, []);
 
+  const isSubpageOpen = subpage !== null;
+  const isBerandaRoot =
+    authReady &&
+    !(isFirebaseConfigured && !firebaseUser && !offlineDemoMode) &&
+    !isLocked &&
+    !isSubpageOpen &&
+    activeTab === 'beranda';
+
+  // Sinkronkan theme-color & warna dasar html/body agar bebas garis putih di status bar
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const topColor = isBerandaRoot ? '#730217' : '#FAFAFA';
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', topColor);
+    }
+    document.documentElement.style.backgroundColor = topColor;
+    document.body.style.backgroundColor = topColor;
+  }, [isBerandaRoot]);
+
   // 1. Langganan Status Autentikasi Firebase
   useEffect(() => {
     if (!isFirebaseConfigured) {
@@ -612,9 +632,6 @@ export default function App() {
     return <LockScreen onUnlock={() => setIsLocked(false)} />;
   }
 
-  const isSubpageOpen = subpage !== null;
-  const isBerandaRoot = !isSubpageOpen && activeTab === 'beranda';
-
   const getHeaderTitle = (): string => {
     if (subpage) {
       switch (subpage.id) {
@@ -646,7 +663,8 @@ export default function App() {
     <div
       onTouchStart={handleShellTouchStart}
       onTouchEnd={handleShellTouchEnd}
-      className="min-h-dvh w-full bg-[#FAFAFA] text-[#0F172A] flex justify-center"
+      onContextMenu={(e) => e.preventDefault()}
+      className="min-h-dvh w-full bg-[#FAFAFA] text-[#0F172A] flex justify-center overscroll-y-none"
     >
       <div
         style={{
@@ -669,7 +687,7 @@ export default function App() {
                   type="button"
                   onClick={handleUnifiedBack}
                   aria-label={language === 'id' ? 'Kembali' : 'Back'}
-                  className="w-[calc(35*var(--u))] h-[calc(35*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_2px_18px_rgba(15,23,42,0.03)] flex items-center justify-center text-[#0F172A] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                  className="w-[calc(35*var(--u))] h-[calc(35*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center justify-center text-[#0F172A] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
                 >
                   <ArrowLeft className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
                 </button>
@@ -696,7 +714,7 @@ export default function App() {
                 pushGuardHistory();
                 setLanguageSheetOpen(true);
               }}
-              className="h-[calc(33*var(--u))] px-[calc(10*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_2px_18px_rgba(15,23,42,0.03)] flex items-center gap-[calc(6*var(--u))] text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
+              className="h-[calc(33*var(--u))] px-[calc(10*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center gap-[calc(6*var(--u))] text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
             >
               <img
                 src={
@@ -717,7 +735,7 @@ export default function App() {
 
         <main
           key={`${activeTab}-${subpage?.id || 'root'}`}
-          className="animate-mk-enter flex-1"
+          className={isBerandaRoot ? 'flex-1' : 'animate-mk-enter flex-1'}
         >
           {isSubpageOpen ? (
             <SubpageView
@@ -953,7 +971,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
         {notifications.map((item) => (
           <div
             key={item.id}
-            className="bg-white rounded-[calc(10*var(--u))] shadow-[0_2px_18px_rgba(15,23,42,0.03)] p-[calc(14*var(--u))] flex items-start gap-[calc(12*var(--u))]"
+            className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(14*var(--u))] flex items-start gap-[calc(12*var(--u))]"
           >
             <span className="w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217]/10 text-[#730217] flex items-center justify-center shrink-0">
               <Bell className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
@@ -1014,7 +1032,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
     return (
       <div className="space-y-[calc(12*var(--u))]">
         {/* Kartu Ringkasan Total Saldo Semua Wallet */}
-        <div className="bg-[#730217] text-white rounded-[calc(10*var(--u))] shadow-[0_2px_18px_rgba(15,23,42,0.03)] p-[calc(16*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]">
+        <div className="bg-[#730217] text-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(16*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]">
           <div className="min-w-0">
             <p className="text-[calc(11.5*var(--u))] font-normal text-white/85">
               {language === 'id'
@@ -1053,7 +1071,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
             return (
               <div
                 key={w.id}
-                className={`bg-white rounded-[calc(10*var(--u))] shadow-[0_2px_18px_rgba(15,23,42,0.03)] p-[calc(13.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] ${
+                className={`bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(13.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] ${
                   highlighted ? 'ring-1 ring-[#730217]' : ''
                 }`}
               >
@@ -1163,7 +1181,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
   const matchedTx = transactions.find((tItem) => tItem.id === subpage.transactionId);
 
   return (
-    <section className="bg-white rounded-[calc(10*var(--u))] shadow-[0_2px_18px_rgba(15,23,42,0.03)] p-[calc(18*var(--u))] space-y-[calc(14*var(--u))]">
+    <section className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(18*var(--u))] space-y-[calc(14*var(--u))]">
       <div className="flex items-center gap-[calc(10*var(--u))] text-[#059669]">
         <CheckCircle2 className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]" />
         <span className="text-[calc(14.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A]">
