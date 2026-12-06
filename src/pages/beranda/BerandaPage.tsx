@@ -450,7 +450,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
       <section className="relative">
         <div
           style={{ paddingTop: 'calc(14 * var(--u) + var(--sat))' }}
-          className="bg-[#730217] text-white px-[calc(16*var(--u))] pb-[calc(76*var(--u))]"
+          className="bg-[#730217] text-white px-[calc(16*var(--u))] pb-[calc(78*var(--u))]"
         >
           {/* Baris Logo MyKas Putih & Notifikasi */}
           <div className="flex items-center justify-between h-[calc(32*var(--u))]">
@@ -505,9 +505,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           </div>
         </div>
 
-        {/* Kartu Ringkasan Saldo — Borderless, Radius 12px, Shadow Blur 4px */}
-        <div className="px-[calc(16*var(--u))] -mt-[calc(60*var(--u))]">
-          <div className="bg-white rounded-[calc(12*var(--u))] p-[calc(16*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+        {/* Kartu Ringkasan Saldo — Borderless, Radius 10px, Shadow Blur 4px */}
+        <div className="px-[calc(16*var(--u))] -mt-[calc(62*var(--u))]">
+          <div className="bg-white rounded-[calc(10*var(--u))] p-[calc(16*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
             <div className="flex items-start justify-between gap-[calc(8*var(--u))]">
               <div>
                 <div className="flex items-center gap-[calc(6*var(--u))]">
@@ -609,7 +609,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
       {/* Ritme Vertikal Seragam: 24px antar-bagian, 12px judul ke konten */}
       <div className="px-[calc(16*var(--u))] mt-[calc(24*var(--u))] space-y-[calc(24*var(--u))]">
-        {/* 2. Rincian Wallet — Batas Slide Sejajar Margin Kiri/Kanan, Shadow Blur 4px */}
+        {/* 2. Rincian Wallet — Batas Slide Sejajar Margin Kiri/Kanan, Radius 10px, Shadow Blur 4px */}
         <section>
           <div className="flex items-center justify-between mb-[calc(12*var(--u))]">
             <h2 className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
@@ -646,7 +646,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                     triggerHaptic(10);
                     onSelectWallet?.(wallet.id);
                   }}
-                  className="snap-start min-w-[calc(150*var(--u))] shrink-0 bg-white rounded-[calc(12*var(--u))] px-[calc(12*var(--u))] py-[calc(11*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96]"
+                  className="snap-start min-w-[calc(150*var(--u))] shrink-0 bg-white rounded-[calc(10*var(--u))] px-[calc(12*var(--u))] py-[calc(11*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96]"
                 >
                   <div className="flex items-center justify-between gap-[calc(6*var(--u))]">
                     <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
@@ -707,7 +707,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           </div>
         </section>
 
-        {/* 3. Aksi Cepat — Di Bawah Rincian Wallet, Ilustrasi 62u (Kelola Kategori 64u) */}
+        {/* 3. Aksi Cepat — Di Bawah Rincian Wallet, Ilustrasi 62u (Kelola Kategori 66u, Laporan Keuangan 61u) */}
         <section>
           <div className="flex items-center justify-between mb-[calc(12*var(--u))]">
             <h2
@@ -739,7 +739,12 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               const meta = getQuickActionMeta(actionId);
               const FallbackIcon = meta.FallbackIcon;
               const imgFailed = Boolean(failedQuickActionImages[actionId]);
-              const isManageCategories = actionId === 'manage_categories';
+              const imageSizeClass =
+                actionId === 'manage_categories'
+                  ? 'w-[calc(66*var(--u))] h-[calc(66*var(--u))]'
+                  : actionId === 'financial_report'
+                    ? 'w-[calc(61*var(--u))] h-[calc(61*var(--u))]'
+                    : 'w-full h-full';
 
               return (
                 <button
@@ -759,11 +764,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                             [actionId]: true
                           }))
                         }
-                        className={`${
-                          isManageCategories
-                            ? 'w-[calc(64*var(--u))] h-[calc(64*var(--u))]'
-                            : 'w-full h-full'
-                        } object-contain scale-[1.08] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-100`}
+                        className={`${imageSizeClass} object-contain scale-[1.08] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-100`}
                       />
                     ) : (
                       <FallbackIcon
@@ -781,7 +782,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           </div>
         </section>
 
-        {/* 4. Kartu Anggaran Bulan Ini — Bold Solid Maroon, Radius 12px */}
+        {/* 4. Kartu Anggaran Bulan Ini — Bold Solid Maroon, Radius 10px */}
         <section
           onClick={() => {
             triggerHaptic(10);
@@ -795,7 +796,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               onNavigateTab?.('analisis');
             }
           }}
-          className="bg-[#730217] text-white rounded-[calc(12*var(--u))] pt-[calc(14*var(--u))] pl-[calc(16*var(--u))] pr-[calc(94*var(--u))] pb-[calc(14*var(--u))] shadow-[0_2px_18px_rgba(15,23,42,0.03)] relative overflow-hidden cursor-pointer transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
+          className="bg-[#730217] text-white rounded-[calc(10*var(--u))] pt-[calc(14*var(--u))] pl-[calc(16*var(--u))] pr-[calc(94*var(--u))] pb-[calc(14*var(--u))] shadow-[0_2px_18px_rgba(15,23,42,0.03)] relative overflow-hidden cursor-pointer transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
         >
           <div className="relative z-10">
             <div className="flex items-center gap-[calc(6*var(--u))]">
@@ -861,7 +862,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           )}
         </section>
 
-        {/* 5. Transaksi Terbaru — Lepas Tanpa Kartu saat Kosong, Kartu Radius 12px Shadow 4px saat Ada */}
+        {/* 5. Transaksi Terbaru — Lepas Tanpa Kartu saat Kosong, Kartu Radius 10px Shadow 4px saat Ada */}
         <section>
           <div className="flex items-center justify-between mb-[calc(12*var(--u))]">
             <h2 className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
@@ -902,7 +903,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               </p>
             </div>
           ) : (
-            <div className="bg-white rounded-[calc(12*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(14*var(--u))] py-[calc(6*var(--u))] space-y-[calc(4*var(--u))]">
+            <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(14*var(--u))] py-[calc(6*var(--u))] space-y-[calc(4*var(--u))]">
               {recentTransactions.map((tx) => {
                 const { iconBg, iconText, Icon: IconComp } = getCategoryVisual(
                   tx.categoryKey,
