@@ -698,16 +698,25 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         <section className="relative">
           <div className="bg-[#730217] text-white px-[calc(16*var(--u))] pt-[calc(28*var(--u))] pb-[calc(80*var(--u))]">
             <div className="pl-[2px]">
-              <h1 className="text-[calc(17*var(--u))] font-semibold tracking-[-0.02em] text-white leading-tight">
-                {language === 'id'
-                  ? `Halo, ${userName} 👋`
-                  : `Hello, ${userName} 👋`}
-              </h1>
-              <p className="text-[calc(11.5*var(--u))] font-normal text-white/80 mt-[calc(3*var(--u))] leading-tight truncate">
-                {language === 'id'
-                  ? 'Ringkasan keuanganmu bulan ini.'
-                  : 'Your monthly finance summary.'}
-              </p>
+              {showSkeleton ? (
+                <div className="space-y-[calc(6*var(--u))] py-[calc(1*var(--u))]">
+                  <div className="mykas-skeleton !bg-white/20 h-[calc(18*var(--u))] w-[calc(176*var(--u))] rounded-[calc(6*var(--u))]" />
+                  <div className="mykas-skeleton !bg-white/15 h-[calc(12*var(--u))] w-[calc(210*var(--u))] rounded-[calc(5*var(--u))]" />
+                </div>
+              ) : (
+                <div className="mykas-skeleton-reveal">
+                  <h1 className="text-[calc(17*var(--u))] font-semibold tracking-[-0.02em] text-white leading-tight">
+                    {language === 'id'
+                      ? `Halo, ${userName} 👋`
+                      : `Hello, ${userName} 👋`}
+                  </h1>
+                  <p className="text-[calc(11.5*var(--u))] font-normal text-white/80 mt-[calc(3*var(--u))] leading-tight truncate">
+                    {language === 'id'
+                      ? 'Ringkasan keuanganmu bulan ini.'
+                      : 'Your monthly finance summary.'}
+                  </p>
+                </div>
+              )}
             </div>
           </div>
 
@@ -824,19 +833,28 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           {/* 2. Rincian Wallet — Batas Slide Sejajar Margin Kiri/Kanan, Radius 10px, Shadow Blur 4px */}
           <section>
             <div className="flex items-center justify-between mb-[calc(12*var(--u))]">
-              <h2 className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
-                {language === 'id' ? 'Rincian Wallet' : 'Wallet Breakdown'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic(8);
-                  onOpenWallets ? onOpenWallets() : onNavigateTab?.('profil');
-                }}
-                className="text-[calc(11.5*var(--u))] font-medium text-[#730217] transition-opacity duration-[240ms] active:opacity-65"
-              >
-                {t.beranda.seeAll}
-              </button>
+              {showSkeleton ? (
+                <>
+                  <SkeletonTitle width="112px" size="sm" />
+                  <SkeletonText width="64px" size="xs" />
+                </>
+              ) : (
+                <>
+                  <h2 className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] mykas-skeleton-reveal">
+                    {language === 'id' ? 'Rincian Wallet' : 'Wallet Breakdown'}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      onOpenWallets ? onOpenWallets() : onNavigateTab?.('profil');
+                    }}
+                    className="text-[calc(11.5*var(--u))] font-medium text-[#730217] transition-opacity duration-[240ms] active:opacity-65 mykas-skeleton-reveal"
+                  >
+                    {t.beranda.seeAll}
+                  </button>
+                </>
+              )}
             </div>
 
             <SkeletonSection
@@ -952,80 +970,103 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </SkeletonSection>
           </section>
 
-          {/* 3. Aksi Cepat — Di Bawah Rincian Wallet, Ilustrasi 62u (Kelola Kategori 66u, Laporan Keuangan 63u) */}
+          {/* 3. Aksi Cepat — Judul & 4 Ilustrasi Ikut Skeleton saat Loading/Refreshing */}
           <section>
             <div className="flex items-center justify-between mb-[calc(12*var(--u))]">
-              <h2
-                onPointerDown={() => {
-                  longPressTimerRef.current = window.setTimeout(() => {
-                    openCustomizeSheet();
-                  }, 550);
-                }}
-                onPointerUp={() => {
-                  if (longPressTimerRef.current) {
-                    clearTimeout(longPressTimerRef.current);
-                    longPressTimerRef.current = null;
-                  }
-                }}
-                onPointerLeave={() => {
-                  if (longPressTimerRef.current) {
-                    clearTimeout(longPressTimerRef.current);
-                    longPressTimerRef.current = null;
-                  }
-                }}
-                className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] select-none"
-              >
-                {t.beranda.quickActions}
-              </h2>
+              {showSkeleton ? (
+                <SkeletonTitle width="92px" size="sm" />
+              ) : (
+                <h2
+                  onPointerDown={() => {
+                    longPressTimerRef.current = window.setTimeout(() => {
+                      openCustomizeSheet();
+                    }, 550);
+                  }}
+                  onPointerUp={() => {
+                    if (longPressTimerRef.current) {
+                      clearTimeout(longPressTimerRef.current);
+                      longPressTimerRef.current = null;
+                    }
+                  }}
+                  onPointerLeave={() => {
+                    if (longPressTimerRef.current) {
+                      clearTimeout(longPressTimerRef.current);
+                      longPressTimerRef.current = null;
+                    }
+                  }}
+                  className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] select-none mykas-skeleton-reveal"
+                >
+                  {t.beranda.quickActions}
+                </h2>
+              )}
             </div>
 
-            <div className="grid grid-cols-4 gap-[calc(4*var(--u))]">
-              {quickActionIds.map((actionId) => {
-                const meta = getQuickActionMeta(actionId);
-                const FallbackIcon = meta.FallbackIcon;
-                const imgFailed = Boolean(failedQuickActionImages[actionId]);
-                const imageSizeClass =
-                  actionId === 'manage_categories'
-                    ? 'w-[calc(66*var(--u))] h-[calc(66*var(--u))]'
-                    : actionId === 'financial_report'
-                      ? 'w-[calc(63*var(--u))] h-[calc(63*var(--u))]'
-                      : 'w-full h-full';
-
-                return (
-                  <button
-                    key={actionId}
-                    type="button"
-                    onClick={() => handleQuickActionTap(actionId)}
-                    className="group flex flex-col items-center justify-start text-center px-[calc(2*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94]"
+            {showSkeleton ? (
+              <div className="grid grid-cols-4 gap-[calc(4*var(--u))]">
+                {[1, 2, 3, 4].map((slot) => (
+                  <div
+                    key={slot}
+                    className="flex flex-col items-center justify-start px-[calc(2*var(--u))]"
                   >
-                    <div className="w-[calc(62*var(--u))] h-[calc(62*var(--u))] p-0 flex items-center justify-center overflow-visible">
-                      {!imgFailed ? (
-                        <img
-                          src={meta.imageSrc}
-                          alt={meta.label[language]}
-                          draggable={false}
-                          onError={() =>
-                            setFailedQuickActionImages((prev) => ({
-                              ...prev,
-                              [actionId]: true
-                            }))
-                          }
-                          className={`${imageSizeClass} object-contain scale-[1.08] pointer-events-none transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-100`}
-                        />
-                      ) : (
-                        <FallbackIcon
-                          className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] text-[#730217]"
-                          strokeWidth={2}
-                        />
-                      )}
+                    <div className="w-[calc(62*var(--u))] h-[calc(62*var(--u))] flex items-center justify-center">
+                      <div className="mykas-skeleton w-[calc(50*var(--u))] h-[calc(50*var(--u))] rounded-[calc(14*var(--u))]" />
                     </div>
-                    <span className="mt-[calc(2*var(--u))] text-[calc(10.5*var(--u))] font-medium text-[#0F172A] leading-[1.2] line-clamp-2">
-                      {meta.label[language]}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                    <div className="mt-[calc(4*var(--u))] flex flex-col items-center gap-[calc(4*var(--u))] w-full">
+                      <div className="mykas-skeleton h-[calc(9.5*var(--u))] w-[74%] rounded-[calc(4*var(--u))]" />
+                      <div className="mykas-skeleton h-[calc(9.5*var(--u))] w-[52%] rounded-[calc(4*var(--u))]" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-4 gap-[calc(4*var(--u))] mykas-skeleton-reveal">
+                {quickActionIds.map((actionId) => {
+                  const meta = getQuickActionMeta(actionId);
+                  const FallbackIcon = meta.FallbackIcon;
+                  const imgFailed = Boolean(failedQuickActionImages[actionId]);
+                  const imageSizeClass =
+                    actionId === 'manage_categories'
+                      ? 'w-[calc(66*var(--u))] h-[calc(66*var(--u))]'
+                      : actionId === 'financial_report'
+                        ? 'w-[calc(63*var(--u))] h-[calc(63*var(--u))]'
+                        : 'w-full h-full';
+
+                  return (
+                    <button
+                      key={actionId}
+                      type="button"
+                      onClick={() => handleQuickActionTap(actionId)}
+                      className="group flex flex-col items-center justify-start text-center px-[calc(2*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94]"
+                    >
+                      <div className="w-[calc(62*var(--u))] h-[calc(62*var(--u))] p-0 flex items-center justify-center overflow-visible">
+                        {!imgFailed ? (
+                          <img
+                            src={meta.imageSrc}
+                            alt={meta.label[language]}
+                            draggable={false}
+                            onError={() =>
+                              setFailedQuickActionImages((prev) => ({
+                                ...prev,
+                                [actionId]: true
+                              }))
+                            }
+                            className={`${imageSizeClass} object-contain scale-[1.08] pointer-events-none transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-100`}
+                          />
+                        ) : (
+                          <FallbackIcon
+                            className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] text-[#730217]"
+                            strokeWidth={2}
+                          />
+                        )}
+                      </div>
+                      <span className="mt-[calc(2*var(--u))] text-[calc(10.5*var(--u))] font-medium text-[#0F172A] leading-[1.2] line-clamp-2">
+                        {meta.label[language]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </section>
 
           {/* 4. Kartu Anggaran Bulan Ini — Bold Solid Maroon, Radius 10px */}
@@ -1133,22 +1174,31 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </section>
           </SkeletonSection>
 
-          {/* 5. Transaksi Terbaru — SkeletonSection / Empty State / Kartu Radius 10px Shadow 4px */}
+          {/* 5. Transaksi Terbaru — Judul & Konten Ikut Skeleton saat Loading/Refreshing */}
           <section>
             <div className="flex items-center justify-between mb-[calc(12*var(--u))]">
-              <h2 className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
-                {t.beranda.recentTransactions}
-              </h2>
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic(8);
-                  onNavigateTab?.('riwayat');
-                }}
-                className="text-[calc(11.5*var(--u))] font-medium text-[#730217] transition-opacity duration-[240ms] active:opacity-65"
-              >
-                {t.beranda.seeAll}
-              </button>
+              {showSkeleton ? (
+                <>
+                  <SkeletonTitle width="128px" size="sm" />
+                  <SkeletonText width="64px" size="xs" />
+                </>
+              ) : (
+                <>
+                  <h2 className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] mykas-skeleton-reveal">
+                    {t.beranda.recentTransactions}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      onNavigateTab?.('riwayat');
+                    }}
+                    className="text-[calc(11.5*var(--u))] font-medium text-[#730217] transition-opacity duration-[240ms] active:opacity-65 mykas-skeleton-reveal"
+                  >
+                    {t.beranda.seeAll}
+                  </button>
+                </>
+              )}
             </div>
 
             <SkeletonSection
