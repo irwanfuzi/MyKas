@@ -14,6 +14,7 @@ import {
   Wallet
 } from 'lucide-react';
 import MkBottomNavBar, { MainTabKey } from './components/MkBottomNavBar';
+import MkPullToRefresh from './components/MkPullToRefresh';
 import BottomSheet from './components/BottomSheet';
 import ManageWalletSheet from './components/ManageWalletSheet';
 import BerandaPage from './pages/beranda/BerandaPage';
@@ -600,17 +601,26 @@ export default function App() {
     }
   };
 
+  /* Splash Loading Beridentitas MyKas */
   if (!authReady) {
     return (
-      <div className="min-h-dvh w-full bg-[#FAFAFA] flex items-center justify-center">
-        <div className="flex flex-col items-center gap-[calc(12*var(--u))]">
-          <img
-            src="/images/mykas/logo/logo_mykas.png"
-            alt="MyKas"
-            className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(10*var(--u))] object-contain"
-          />
-          <p className="text-[calc(13*var(--u))] font-semibold text-[#64748B]">
-            {t.common.loading}
+      <div className="min-h-dvh w-full bg-[#FAFAFA] flex items-center justify-center px-[calc(24*var(--u))] select-none">
+        <div className="flex flex-col items-center gap-[calc(14*var(--u))]">
+          <div className="w-[calc(64*var(--u))] h-[calc(64*var(--u))] rounded-[calc(16*var(--u))] bg-white shadow-[0_4px_20px_rgba(115,2,23,0.08)] flex items-center justify-center animate-mk-breathe">
+            <img
+              src="/images/mykas/logo/logo_mykas.png"
+              alt="MyKas"
+              draggable={false}
+              className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] object-contain pointer-events-none"
+            />
+          </div>
+
+          <div className="w-[calc(112*var(--u))] h-[calc(3.5*var(--u))] rounded-full bg-[#730217]/10 overflow-hidden">
+            <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-[#730217] to-[#F28C0F] animate-mk-indeterminate" />
+          </div>
+
+          <p className="text-[calc(12*var(--u))] font-medium text-[#64748B] tracking-[-0.01em]">
+            {language === 'id' ? 'Menyiapkan MyKas...' : 'Preparing MyKas...'}
           </p>
         </div>
       </div>
@@ -804,21 +814,25 @@ export default function App() {
               onOverlayOpenChange={handleOverlayOpenChange}
             />
           ) : activeTab === 'analisis' ? (
-            <AnalisisPage
-              transactions={transactions}
-              monthlyBudget={monthlyBudget}
-              onSaveBudgetLimit={handleSaveBudgetLimit}
-              onOverlayOpenChange={handleOverlayOpenChange}
-            />
+            <MkPullToRefresh>
+              <AnalisisPage
+                transactions={transactions}
+                monthlyBudget={monthlyBudget}
+                onSaveBudgetLimit={handleSaveBudgetLimit}
+                onOverlayOpenChange={handleOverlayOpenChange}
+              />
+            </MkPullToRefresh>
           ) : activeTab === 'riwayat' ? (
-            <RiwayatPage
-              transactions={transactions}
-              onDeleteTransaction={handleDeleteTransaction}
-              onSelectTransaction={(transactionId) =>
-                openSubpage({ id: 'transaction-detail', transactionId })
-              }
-              onOverlayOpenChange={handleOverlayOpenChange}
-            />
+            <MkPullToRefresh>
+              <RiwayatPage
+                transactions={transactions}
+                onDeleteTransaction={handleDeleteTransaction}
+                onSelectTransaction={(transactionId) =>
+                  openSubpage({ id: 'transaction-detail', transactionId })
+                }
+                onOverlayOpenChange={handleOverlayOpenChange}
+              />
+            </MkPullToRefresh>
           ) : (
             <ProfilPage
               profileData={profileData}
