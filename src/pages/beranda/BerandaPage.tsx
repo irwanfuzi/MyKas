@@ -445,12 +445,19 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   );
 
   return (
-    <div className="pb-[calc(16*var(--u))]">
-      {/* 1. Bold Color-Block Header (#730217) + Borderless Total Balance Card */}
+    <div
+      onContextMenu={(e) => e.preventDefault()}
+      className="pb-[calc(16*var(--u))] select-none"
+    >
+      {/* 1. Bold Color-Block Header (#730217) + Top Bleed Anti Garis Putih Status Bar */}
       <section className="relative">
         <div
+          aria-hidden="true"
+          className="absolute inset-x-0 -top-[120px] h-[122px] bg-[#730217] pointer-events-none"
+        />
+        <div
           style={{ paddingTop: 'calc(14 * var(--u) + var(--sat))' }}
-          className="bg-[#730217] text-white px-[calc(16*var(--u))] pb-[calc(78*var(--u))]"
+          className="relative bg-[#730217] text-white px-[calc(16*var(--u))] pb-[calc(80*var(--u))]"
         >
           {/* Baris Logo MyKas Putih & Notifikasi */}
           <div className="flex items-center justify-between h-[calc(32*var(--u))]">
@@ -459,8 +466,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 <img
                   src="/images/mykas/logo/logo-putih-tulisan.svg"
                   alt={t.appName}
+                  draggable={false}
                   onError={() => setLogoError(true)}
-                  className="h-[calc(32*var(--u))] w-auto object-contain object-left block"
+                  className="h-[calc(32*var(--u))] w-auto object-contain object-left block pointer-events-none"
                 />
               ) : (
                 <span className="text-[calc(20*var(--u))] font-bold tracking-tight text-white leading-none">
@@ -506,7 +514,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         </div>
 
         {/* Kartu Ringkasan Saldo — Borderless, Radius 10px, Shadow Blur 4px */}
-        <div className="px-[calc(16*var(--u))] -mt-[calc(62*var(--u))]">
+        <div className="relative px-[calc(16*var(--u))] -mt-[calc(64*var(--u))]">
           <div className="bg-white rounded-[calc(10*var(--u))] p-[calc(16*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
             <div className="flex items-start justify-between gap-[calc(8*var(--u))]">
               <div>
@@ -655,13 +663,14 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                           <img
                             src={iconSrc}
                             alt={wallet.name}
+                            draggable={false}
                             onError={() =>
                               setFailedWalletIcons((prev) => ({
                                 ...prev,
                                 [wallet.id]: true
                               }))
                             }
-                            className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] object-contain"
+                            className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] object-contain pointer-events-none"
                           />
                         ) : (
                           <FallbackIcon
@@ -707,7 +716,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           </div>
         </section>
 
-        {/* 3. Aksi Cepat — Di Bawah Rincian Wallet, Ilustrasi 62u (Kelola Kategori 66u, Laporan Keuangan 61u) */}
+        {/* 3. Aksi Cepat — Di Bawah Rincian Wallet, Ilustrasi 62u (Kelola Kategori 66u, Laporan Keuangan 63u) */}
         <section>
           <div className="flex items-center justify-between mb-[calc(12*var(--u))]">
             <h2
@@ -743,7 +752,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 actionId === 'manage_categories'
                   ? 'w-[calc(66*var(--u))] h-[calc(66*var(--u))]'
                   : actionId === 'financial_report'
-                    ? 'w-[calc(61*var(--u))] h-[calc(61*var(--u))]'
+                    ? 'w-[calc(63*var(--u))] h-[calc(63*var(--u))]'
                     : 'w-full h-full';
 
               return (
@@ -758,13 +767,14 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                       <img
                         src={meta.imageSrc}
                         alt={meta.label[language]}
+                        draggable={false}
                         onError={() =>
                           setFailedQuickActionImages((prev) => ({
                             ...prev,
                             [actionId]: true
                           }))
                         }
-                        className={`${imageSizeClass} object-contain scale-[1.08] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-100`}
+                        className={`${imageSizeClass} object-contain scale-[1.08] pointer-events-none transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-100`}
                       />
                     ) : (
                       <FallbackIcon
@@ -856,6 +866,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               src="/images/mykas/beranda/budget-clipboard.png"
               alt=""
               aria-hidden="true"
+              draggable={false}
               onError={() => setBudgetIllustrationError(true)}
               className="h-[calc(114*var(--u))] w-auto max-w-none absolute -right-[calc(32*var(--u))] top-[calc(50%+3px)] -translate-y-[42%] object-contain pointer-events-none select-none z-0"
             />
@@ -887,6 +898,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   src="/images/mykas/beranda/transaksi-terbaru.png"
                   alt=""
                   aria-hidden="true"
+                  draggable={false}
                   onError={() => setEmptyTxIllustrationError(true)}
                   className="w-[calc(168*var(--u))] h-[calc(132*var(--u))] p-0 -mb-[calc(14*var(--u))] object-contain pointer-events-none"
                 />
