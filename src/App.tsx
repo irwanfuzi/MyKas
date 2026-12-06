@@ -17,7 +17,6 @@ import MkBottomNavBar, { MainTabKey } from './components/MkBottomNavBar';
 import MkPullToRefresh from './components/MkPullToRefresh';
 import BottomSheet from './components/BottomSheet';
 import ManageWalletSheet from './components/ManageWalletSheet';
-import { InitialMascotLoading } from './components/loading/InitialMascotLoading';
 import BerandaPage from './pages/beranda/BerandaPage';
 import CatatPage, { TransactionTypeKey } from './pages/catat/CatatPage';
 import AnalisisPage from './pages/analisis/AnalisisPage';
@@ -66,8 +65,6 @@ interface OverlayHandler {
   close: () => void;
 }
 
-const FRIENDLY_MASCOT_SRC = '/images/mykas/mascot/mykas-mascot-friendly.png';
-
 const LOCAL_FALLBACK_WALLETS: MyKasWallet[] = [
   {
     id: 'wallet-bca',
@@ -112,10 +109,8 @@ const LOCAL_DEFAULT_PROFILE: UserProfileData = {
 export default function App() {
   const { language, setLanguage, t } = useAppLanguage();
 
-  // State Inisialisasi Awal & Firebase Auth (hanya sekali saat cold start)
+  // State Firebase Auth
   const [authReady, setAuthReady] = useState<boolean>(!isFirebaseConfigured);
-  const [mascotReady, setMascotReady] = useState<boolean>(false);
-  const [initialBootDone, setInitialBootDone] = useState<boolean>(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [offlineDemoMode, setOfflineDemoMode] = useState<boolean>(() =>
     readContextPreference<boolean>('offline_demo_mode', false)
@@ -160,47 +155,8 @@ export default function App() {
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   }, []);
 
-  // Pre-decode aset maskot sekali saat startup agar tampil instan tanpa flicker
-  useEffect(() => {
-    let active = true;
-    const img = new Image();
-    const safetyTimer = window.setTimeout(() => {
-      if (active) setMascotReady(true);
-    }, 350);
-
-    const markReady = () => {
-      window.clearTimeout(safetyTimer);
-      if (active) setMascotReady(true);
-    };
-
-    img.onload = () => {
-      if (typeof img.decode === 'function') {
-        img.decode().then(markReady).catch(markReady);
-      } else {
-        markReady();
-      }
-    };
-    img.onerror = markReady;
-    img.src = FRIENDLY_MASCOT_SRC;
-
-    return () => {
-      active = false;
-      window.clearTimeout(safetyTimer);
-    };
-  }, []);
-
-  // Tandai bootstrap awal selesai segera setelah sesi & konfigurasi awal siap
-  useEffect(() => {
-    if (!initialBootDone && authReady && mascotReady) {
-      setInitialBootDone(true);
-    }
-  }, [authReady, mascotReady, initialBootDone]);
-
-  const isInitialLoading = !initialBootDone;
-
   const isSubpageOpen = subpage !== null;
   const isBerandaRoot =
-    !isInitialLoading &&
     authReady &&
     !(isFirebaseConfigured && !firebaseUser && !offlineDemoMode) &&
     !isLocked &&
@@ -210,18 +166,14 @@ export default function App() {
   // Sinkronkan theme-color & warna dasar html/body agar bebas garis putih di status bar
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    const topColor = isInitialLoading
-      ? '#FFFFFF'
-      : isBerandaRoot
-        ? '#730217'
-        : '#FAFAFA';
+    const topColor = isBerandaRoot ? '#730217' : '#FAFAFA';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       metaTheme.setAttribute('content', topColor);
     }
     document.documentElement.style.backgroundColor = topColor;
     document.body.style.backgroundColor = topColor;
-  }, [isInitialLoading, isBerandaRoot]);
+  }, [isBerandaRoot]);
 
   // 1. Langganan Status Autentikasi Firebase
   useEffect(() => {
@@ -649,6 +601,45 @@ export default function App() {
     }
   };
 
+  /* Splash Loading Maskot MyKas */
+  if (!authReady) {
+    return (
+      <div className="min-h-dvh w-full bg-[#FAFAFA] flex items-center justify-center px-[calc(24*var(--u))] select-none">
+        <div className="flex flex-col items-center gap-[calc(12*var(--u))]">
+          <img
+            src="/images/mykas/mascot/mascot-full.png"
+            alt="MyKas"
+            draggable={false}
+            className="w-[calc(112*var(--u))] h-[calc(112*var(--u))] object-contain pointer-events-none animate-mk-breathe"
+          />
+
+          <div className="w-[calc(116*var(--u))] h-[calc(3.5*var(--u))] rounded-full bg-[#730217]/10 overflow-hidden">
+            <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-[#730217] to-[#F28C0F] animate-mk-indeterminate" />
+          </div>
+
+          <p className="text-[calc(12*var(--u))] font-medium text-[#64748B] tracking-[-0.01em]">
+            {language === 'id' ? 'Menyiapkan MyKas...' : 'Preparing MyKas...'}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (isFirebaseConfigured && !firebaseUser && !offlineDemoMode) {
+    return (
+      <LoginPage
+        onContinueOfflineDemo={() => {
+          setOfflineDemoMode(true);
+          writeContextPreference('offline_demo_mode', true);
+        }}
+      />
+    );
+  }
+
+  if (isLocked) {
+    return <LockScreen onUnlock={() => setIsLocked(false)} />;
+  }
+
   const getHeaderTitle = (): string => {
     if (subpage) {
       switch (subpage.id) {
@@ -676,288 +667,257 @@ export default function App() {
     }
   };
 
-  const renderAppContent = () => {
-    if (!authReady) {
-      return null;
-    }
-
-    if (isFirebaseConfigured && !firebaseUser && !offlineDemoMode) {
-      return (
-        <LoginPage
-          onContinueOfflineDemo={() => {
-            setOfflineDemoMode(true);
-            writeContextPreference('offline_demo_mode', true);
-          }}
-        />
-      );
-    }
-
-    if (isLocked) {
-      return <LockScreen onUnlock={() => setIsLocked(false)} />;
-    }
-
-    return (
+  return (
+    <div
+      onTouchStart={handleShellTouchStart}
+      onTouchEnd={handleShellTouchEnd}
+      onContextMenu={(e) => e.preventDefault()}
+      className="min-h-dvh w-full bg-[#FAFAFA] text-[#0F172A] flex justify-center overscroll-y-none"
+    >
       <div
-        onTouchStart={handleShellTouchStart}
-        onTouchEnd={handleShellTouchEnd}
-        onContextMenu={(e) => e.preventDefault()}
-        className="min-h-dvh w-full bg-[#FAFAFA] text-[#0F172A] flex justify-center overscroll-y-none"
+        style={{
+          paddingTop: isBerandaRoot
+            ? '0px'
+            : 'calc(16 * var(--u) + var(--sat))',
+          paddingBottom: isSubpageOpen
+            ? 'calc(24 * var(--u) + var(--sab))'
+            : 'calc(88 * var(--u) + var(--sab))'
+        }}
+        className={`w-full max-w-[680px] flex flex-col ${
+          isBerandaRoot ? '' : 'px-[calc(16*var(--u))]'
+        }`}
       >
-        <div
-          style={{
-            paddingTop: isBerandaRoot
-              ? '0px'
-              : 'calc(16 * var(--u) + var(--sat))',
-            paddingBottom: isSubpageOpen
-              ? 'calc(24 * var(--u) + var(--sab))'
-              : 'calc(88 * var(--u) + var(--sab))'
-          }}
-          className={`w-full max-w-[680px] flex flex-col ${
-            isBerandaRoot ? '' : 'px-[calc(16*var(--u))]'
-          }`}
-        >
-          {!isBerandaRoot && (
-            <header className="flex items-center justify-between gap-[calc(12*var(--u))] pb-[calc(14*var(--u))]">
-              <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
-                {isSubpageOpen ? (
-                  <button
-                    type="button"
-                    onClick={handleUnifiedBack}
-                    aria-label={language === 'id' ? 'Kembali' : 'Back'}
-                    className="w-[calc(35*var(--u))] h-[calc(35*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center justify-center text-[#0F172A] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
-                  >
-                    <ArrowLeft className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
-                  </button>
-                ) : (
-                  <img
-                    src="/images/mykas/logo/logo_mykas.png"
-                    alt="MyKas"
-                    onError={(e) => {
-                      e.currentTarget.style.display = 'none';
-                    }}
-                    className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-[calc(8*var(--u))] object-contain shrink-0"
-                  />
-                )}
-
-                <h1 className="text-[calc(17.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-tight truncate">
-                  {getHeaderTitle()}
-                </h1>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic(8);
-                  pushGuardHistory();
-                  setLanguageSheetOpen(true);
-                }}
-                className="h-[calc(33*var(--u))] px-[calc(10*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center gap-[calc(6*var(--u))] text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
-              >
+        {!isBerandaRoot && (
+          <header className="flex items-center justify-between gap-[calc(12*var(--u))] pb-[calc(14*var(--u))]">
+            <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+              {isSubpageOpen ? (
+                <button
+                  type="button"
+                  onClick={handleUnifiedBack}
+                  aria-label={language === 'id' ? 'Kembali' : 'Back'}
+                  className="w-[calc(35*var(--u))] h-[calc(35*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center justify-center text-[#0F172A] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                >
+                  <ArrowLeft className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
+                </button>
+              ) : (
                 <img
-                  src={
-                    language === 'id'
-                      ? '/images/mykas/bahasa/bahasa-indonesia.png'
-                      : '/images/mykas/bahasa/bahasa-inggris.png'
-                  }
-                  alt={language.toUpperCase()}
+                  src="/images/mykas/logo/logo_mykas.png"
+                  alt="MyKas"
                   onError={(e) => {
                     e.currentTarget.style.display = 'none';
                   }}
-                  className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] rounded-full object-cover"
+                  className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-[calc(8*var(--u))] object-contain shrink-0"
                 />
-                <span>{language.toUpperCase()}</span>
-              </button>
-            </header>
-          )}
+              )}
 
-          <main
-            key={`${activeTab}-${subpage?.id || 'root'}`}
-            className={isBerandaRoot ? 'flex-1' : 'animate-mk-enter flex-1'}
-          >
-            {isSubpageOpen ? (
-              <SubpageView
-                subpage={subpage}
-                wallets={wallets}
-                transactions={transactions}
-                language={language}
-                onBack={handleUnifiedBack}
-                onSaveWallet={handleSaveWallet}
-                onDeleteWallet={handleDeleteWallet}
-                onOverlayOpenChange={handleOverlayOpenChange}
+              <h1 className="text-[calc(17.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-tight truncate">
+                {getHeaderTitle()}
+              </h1>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                pushGuardHistory();
+                setLanguageSheetOpen(true);
+              }}
+              className="h-[calc(33*var(--u))] px-[calc(10*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center gap-[calc(6*var(--u))] text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
+            >
+              <img
+                src={
+                  language === 'id'
+                    ? '/images/mykas/bahasa/bahasa-indonesia.png'
+                    : '/images/mykas/bahasa/bahasa-inggris.png'
+                }
+                alt={language.toUpperCase()}
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+                className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] rounded-full object-cover"
               />
-            ) : activeTab === 'beranda' ? (
-              <BerandaPage
-                userName={profileData.fullName}
-                wallets={wallets}
+              <span>{language.toUpperCase()}</span>
+            </button>
+          </header>
+        )}
+
+        <main
+          key={`${activeTab}-${subpage?.id || 'root'}`}
+          className={isBerandaRoot ? 'flex-1' : 'animate-mk-enter flex-1'}
+        >
+          {isSubpageOpen ? (
+            <SubpageView
+              subpage={subpage}
+              wallets={wallets}
+              transactions={transactions}
+              language={language}
+              onBack={handleUnifiedBack}
+              onSaveWallet={handleSaveWallet}
+              onDeleteWallet={handleDeleteWallet}
+              onOverlayOpenChange={handleOverlayOpenChange}
+            />
+          ) : activeTab === 'beranda' ? (
+            <BerandaPage
+              userName={profileData.fullName}
+              wallets={wallets}
+              transactions={transactions}
+              monthlyBudget={monthlyBudget}
+              onNavigateTab={(tab) => {
+                if (tab === 'catat') setCatatInitialType('expense');
+                handleSelectTab(tab);
+              }}
+              onTriggerQuickAction={(actionId) => {
+                if (actionId === 'record_income') {
+                  setCatatInitialType('income');
+                  handleSelectTab('catat');
+                } else if (actionId === 'transfer_wallet') {
+                  setCatatInitialType('transfer');
+                  handleSelectTab('catat');
+                } else if (
+                  actionId === 'record_transaction' ||
+                  actionId === 'record_expense' ||
+                  actionId === 'pay_bills' ||
+                  actionId === 'scan_receipt' ||
+                  actionId === 'recurring_transaction'
+                ) {
+                  setCatatInitialType('expense');
+                  handleSelectTab('catat');
+                } else if (actionId === 'manage_wallets') {
+                  openSubpage({ id: 'wallets-all' });
+                } else if (actionId === 'manage_categories') {
+                  handleSelectTab('profil');
+                } else if (
+                  actionId === 'financial_report' ||
+                  actionId === 'manage_budget'
+                ) {
+                  handleSelectTab('analisis');
+                }
+              }}
+              onOpenNotifications={() => openSubpage({ id: 'notifications' })}
+              onOpenWallets={() => openSubpage({ id: 'wallets-all' })}
+              onSelectWallet={(walletId) =>
+                openSubpage({ id: 'wallet-detail', walletId })
+              }
+              onSelectTransaction={(transactionId) =>
+                openSubpage({ id: 'transaction-detail', transactionId })
+              }
+              onOverlayOpenChange={handleOverlayOpenChange}
+            />
+          ) : activeTab === 'catat' ? (
+            <CatatPage
+              initialType={catatInitialType}
+              wallets={wallets}
+              onSubmitTransaction={handleCreateTransaction}
+              onDoneNavigate={() => handleSelectTab('beranda')}
+              onOverlayOpenChange={handleOverlayOpenChange}
+            />
+          ) : activeTab === 'analisis' ? (
+            <MkPullToRefresh>
+              <AnalisisPage
                 transactions={transactions}
                 monthlyBudget={monthlyBudget}
-                onNavigateTab={(tab) => {
-                  if (tab === 'catat') setCatatInitialType('expense');
-                  handleSelectTab(tab);
-                }}
-                onTriggerQuickAction={(actionId) => {
-                  if (actionId === 'record_income') {
-                    setCatatInitialType('income');
-                    handleSelectTab('catat');
-                  } else if (actionId === 'transfer_wallet') {
-                    setCatatInitialType('transfer');
-                    handleSelectTab('catat');
-                  } else if (
-                    actionId === 'record_transaction' ||
-                    actionId === 'record_expense' ||
-                    actionId === 'pay_bills' ||
-                    actionId === 'scan_receipt' ||
-                    actionId === 'recurring_transaction'
-                  ) {
-                    setCatatInitialType('expense');
-                    handleSelectTab('catat');
-                  } else if (actionId === 'manage_wallets') {
-                    openSubpage({ id: 'wallets-all' });
-                  } else if (actionId === 'manage_categories') {
-                    handleSelectTab('profil');
-                  } else if (
-                    actionId === 'financial_report' ||
-                    actionId === 'manage_budget'
-                  ) {
-                    handleSelectTab('analisis');
-                  }
-                }}
-                onOpenNotifications={() => openSubpage({ id: 'notifications' })}
-                onOpenWallets={() => openSubpage({ id: 'wallets-all' })}
-                onSelectWallet={(walletId) =>
-                  openSubpage({ id: 'wallet-detail', walletId })
-                }
+                onSaveBudgetLimit={handleSaveBudgetLimit}
+                onOverlayOpenChange={handleOverlayOpenChange}
+              />
+            </MkPullToRefresh>
+          ) : activeTab === 'riwayat' ? (
+            <MkPullToRefresh>
+              <RiwayatPage
+                transactions={transactions}
+                onDeleteTransaction={handleDeleteTransaction}
                 onSelectTransaction={(transactionId) =>
                   openSubpage({ id: 'transaction-detail', transactionId })
                 }
                 onOverlayOpenChange={handleOverlayOpenChange}
               />
-            ) : activeTab === 'catat' ? (
-              <CatatPage
-                initialType={catatInitialType}
-                wallets={wallets}
-                onSubmitTransaction={handleCreateTransaction}
-                onDoneNavigate={() => handleSelectTab('beranda')}
-                onOverlayOpenChange={handleOverlayOpenChange}
-              />
-            ) : activeTab === 'analisis' ? (
-              <MkPullToRefresh>
-                <AnalisisPage
-                  transactions={transactions}
-                  monthlyBudget={monthlyBudget}
-                  onSaveBudgetLimit={handleSaveBudgetLimit}
-                  onOverlayOpenChange={handleOverlayOpenChange}
-                />
-              </MkPullToRefresh>
-            ) : activeTab === 'riwayat' ? (
-              <MkPullToRefresh>
-                <RiwayatPage
-                  transactions={transactions}
-                  onDeleteTransaction={handleDeleteTransaction}
-                  onSelectTransaction={(transactionId) =>
-                    openSubpage({ id: 'transaction-detail', transactionId })
-                  }
-                  onOverlayOpenChange={handleOverlayOpenChange}
-                />
-              </MkPullToRefresh>
-            ) : (
-              <ProfilPage
-                profileData={profileData}
-                isCloudAuthenticated={Boolean(firebaseUser)}
-                onSaveProfile={handleSaveProfile}
-                onLockNow={() => setIsLocked(true)}
-                onLogout={async () => {
-                  await logoutMyKas();
-                  setOfflineDemoMode(false);
-                  writeContextPreference('offline_demo_mode', false);
-                }}
-                onRequestLogin={() => {
-                  setOfflineDemoMode(false);
-                  writeContextPreference('offline_demo_mode', false);
-                }}
-                onOverlayOpenChange={handleOverlayOpenChange}
-              />
-            )}
-          </main>
-        </div>
+            </MkPullToRefresh>
+          ) : (
+            <ProfilPage
+              profileData={profileData}
+              isCloudAuthenticated={Boolean(firebaseUser)}
+              onSaveProfile={handleSaveProfile}
+              onLockNow={() => setIsLocked(true)}
+              onLogout={async () => {
+                await logoutMyKas();
+                setOfflineDemoMode(false);
+                writeContextPreference('offline_demo_mode', false);
+              }}
+              onRequestLogin={() => {
+                setOfflineDemoMode(false);
+                writeContextPreference('offline_demo_mode', false);
+              }}
+              onOverlayOpenChange={handleOverlayOpenChange}
+            />
+          )}
+        </main>
+      </div>
 
-        <MkBottomNavBar
-          activeTab={activeTab}
-          onSelectTab={(tab) => {
-            if (tab === 'catat') setCatatInitialType('expense');
-            handleSelectTab(tab);
-          }}
-          hidden={isSubpageOpen}
-        />
+      <MkBottomNavBar
+        activeTab={activeTab}
+        onSelectTab={(tab) => {
+          if (tab === 'catat') setCatatInitialType('expense');
+          handleSelectTab(tab);
+        }}
+        hidden={isSubpageOpen}
+      />
 
-        <BottomSheet
-          open={languageSheetOpen}
-          onClose={() => setLanguageSheetOpen(false)}
-          title={t.profil.selectLanguage}
-        >
-          <div className="space-y-[calc(8*var(--u))]">
-            {LANGUAGE_OPTIONS.map((opt) => {
-              const active = language === opt.code;
-              return (
-                <button
-                  key={opt.code}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(12);
-                    setLanguage(opt.code);
-                    setLanguageSheetOpen(false);
-                  }}
-                  className={`w-full p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] border flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
-                    active
-                      ? 'border-[#730217] bg-[#730217]/[0.05]'
-                      : 'border-[#E5E7EB] bg-white'
+      <BottomSheet
+        open={languageSheetOpen}
+        onClose={() => setLanguageSheetOpen(false)}
+        title={t.profil.selectLanguage}
+      >
+        <div className="space-y-[calc(8*var(--u))]">
+          {LANGUAGE_OPTIONS.map((opt) => {
+            const active = language === opt.code;
+            return (
+              <button
+                key={opt.code}
+                type="button"
+                onClick={() => {
+                  triggerHaptic(12);
+                  setLanguage(opt.code);
+                  setLanguageSheetOpen(false);
+                }}
+                className={`w-full p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] border flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
+                  active
+                    ? 'border-[#730217] bg-[#730217]/[0.05]'
+                    : 'border-[#E5E7EB] bg-white'
+                }`}
+              >
+                <div className="flex items-center gap-[calc(12*var(--u))]">
+                  <img
+                    src={opt.flagSrc}
+                    alt={opt.label}
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                    }}
+                    className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-full object-cover border border-[#E5E7EB]"
+                  />
+                  <div className="text-left">
+                    <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
+                      {opt.label}
+                    </p>
+                    <p className="text-[calc(11.5*var(--u))] text-[#64748B]">
+                      {opt.nativeLabel}
+                    </p>
+                  </div>
+                </div>
+
+                <span
+                  className={`w-[calc(19*var(--u))] h-[calc(19*var(--u))] rounded-full border-2 flex items-center justify-center ${
+                    active ? 'border-[#730217]' : 'border-[#CBD5E1]'
                   }`}
                 >
-                  <div className="flex items-center gap-[calc(12*var(--u))]">
-                    <img
-                      src={opt.flagSrc}
-                      alt={opt.label}
-                      onError={(e) => {
-                        e.currentTarget.style.display = 'none';
-                      }}
-                      className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-full object-cover border border-[#E5E7EB]"
-                    />
-                    <div className="text-left">
-                      <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
-                        {opt.label}
-                      </p>
-                      <p className="text-[calc(11.5*var(--u))] text-[#64748B]">
-                        {opt.nativeLabel}
-                      </p>
-                    </div>
-                  </div>
-
-                  <span
-                    className={`w-[calc(19*var(--u))] h-[calc(19*var(--u))] rounded-full border-2 flex items-center justify-center ${
-                      active ? 'border-[#730217]' : 'border-[#CBD5E1]'
-                    }`}
-                  >
-                    {active && (
-                      <span className="w-[calc(9.5*var(--u))] h-[calc(9.5*var(--u))] rounded-full bg-[#730217]" />
-                    )}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </BottomSheet>
-      </div>
-    );
-  };
-
-  return (
-    <>
-      {renderAppContent()}
-      <InitialMascotLoading
-        isLoading={isInitialLoading}
-        mascotSrc={FRIENDLY_MASCOT_SRC}
-      />
-    </>
+                  {active && (
+                    <span className="w-[calc(9.5*var(--u))] h-[calc(9.5*var(--u))] rounded-full bg-[#730217]" />
+                  )}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </BottomSheet>
+    </div>
   );
 }
 
@@ -1091,7 +1051,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
                 ? `Total Saldo (${wallets.length} Wallet)`
                 : `Total Balance (${wallets.length} Wallets)`}
             </p>
-            <p className="text-[calc(21*var(--u))] font-bold tracking-[-0.02em] mt-[calc(2*var(--u))] truncate [font-variant-numeric:tabular-nums]">
+            <p className="text-[calc(21*var(--u))] font-bold tracking-[-0.02em] mt-[calc(2*var(--u))] truncate">
               {formatIDR(totalAllWallets)}
             </p>
           </div>
@@ -1135,7 +1095,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
                     <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate">
                       {w.name}
                     </p>
-                    <p className="text-[calc(13*var(--u))] font-semibold text-[#730217] mt-[calc(1.5*var(--u))] truncate [font-variant-numeric:tabular-nums]">
+                    <p className="text-[calc(13*var(--u))] font-semibold text-[#730217] mt-[calc(1.5*var(--u))] truncate">
                       {formatIDR(w.balance)}
                     </p>
                   </div>
@@ -1192,7 +1152,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
                 <span className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] truncate">
                   {pendingDeleteWallet.name}
                 </span>
-                <span className="text-[calc(13.5*var(--u))] font-semibold text-[#730217] shrink-0 [font-variant-numeric:tabular-nums]">
+                <span className="text-[calc(13.5*var(--u))] font-semibold text-[#730217] shrink-0">
                   {formatIDR(pendingDeleteWallet.balance)}
                 </span>
               </div>
@@ -1230,9 +1190,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
     );
   }
 
-  const matchedTx = transactions.find(
-    (tItem) => tItem.id === subpage.transactionId
-  );
+  const matchedTx = transactions.find((tItem) => tItem.id === subpage.transactionId);
 
   return (
     <section className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(18*var(--u))] space-y-[calc(14*var(--u))]">
@@ -1253,7 +1211,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
             <span className="text-[#64748B]">
               {language === 'id' ? 'Nominal' : 'Amount'}
             </span>
-            <span className="font-semibold text-[#0F172A] [font-variant-numeric:tabular-nums]">
+            <span className="font-semibold text-[#0F172A]">
               {formatIDR(matchedTx.amount)}
             </span>
           </div>
@@ -1269,7 +1227,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
             <span className="text-[#64748B]">
               {language === 'id' ? 'Tanggal' : 'Date'}
             </span>
-            <span className="font-semibold text-[#0F172A] [font-variant-numeric:tabular-nums]">
+            <span className="font-semibold text-[#0F172A]">
               {matchedTx.dateISO}
             </span>
           </div>
