@@ -12,6 +12,7 @@ export interface MyKasWallet {
 }
 
 export type TransactionType = 'expense' | 'income' | 'transfer';
+export type TransactionKind = TransactionType;
 
 export interface MyKasTransaction {
   id: string;
