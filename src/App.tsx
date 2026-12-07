@@ -1010,7 +1010,7 @@ export default function App() {
 }
 
 interface SubpageViewProps {
-  subpage: Exclude<SubpageRoute, { id: 'notifications' } | null>;
+  subpage: Exclude<SubpageRoute, null>;
   wallets: MyKasWallet[];
   transactions: MyKasTransaction[];
   language: 'id' | 'en';
@@ -1049,6 +1049,10 @@ const SubpageView: React.FC<SubpageViewProps> = ({
   const formatIDR = (val: number) =>
     'Rp ' +
     new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(val);
+
+  if (!subpage || subpage.id === 'notifications') {
+    return null;
+  }
 
   if (subpage.id === 'wallets-all' || subpage.id === 'wallet-detail') {
     const totalAllWallets = wallets.reduce((acc, w) => acc + w.balance, 0);
