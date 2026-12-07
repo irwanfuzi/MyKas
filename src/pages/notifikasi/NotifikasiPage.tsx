@@ -83,7 +83,7 @@ function AnimatedTrashParts({
   const lidRotate = active ? -14 : -clamped * 8;
   const lidLiftY = active ? -2.2 : -clamped * 1.2;
   const bodyShiftY = active ? 0.9 : clamped * 0.4;
-  const iconScale = active ? 1.08 : 0.8 + clamped * 0.24;
+  const iconScale = active ? 1.08 : 0.82 + clamped * 0.24;
 
   return (
     <svg
@@ -309,6 +309,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   const [shouldRenderBar, setShouldRenderBar] = useState(false);
   const [isBarClosing, setIsBarClosing] = useState(false);
   const [deleteIconActive, setDeleteIconActive] = useState(false);
+  const [batchWaveIds, setBatchWaveIds] = useState<string[]>([]);
+  const [batchClearingIds, setBatchClearingIds] = useState<string[]>([]);
 
   const [markingReadIds, setMarkingReadIds] = useState<string[]>([]);
   const [pulsingIconIds, setPulsingIconIds] = useState<string[]>([]);
@@ -344,7 +346,6 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   const restoreRafRef = useRef<number | null>(null);
   const suppressClickRef = useRef(false);
 
-  // Decode aset gambar notifikasi di memori agar siap instan tanpa berkedip saat buka ulang
   useEffect(() => {
     if (typeof window === 'undefined') return;
     NOTIFICATION_ASSET_PATHS.forEach((src) => {
@@ -498,7 +499,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
       setPulsingIconIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
       scheduleTimer(() => {
         setPulsingIconIds((prev) => prev.filter((itemId) => itemId !== id));
-      }, 300);
+      }, 320);
     },
     [scheduleTimer]
   );
@@ -521,11 +522,38 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   const toggleSelectAll = () => {
     triggerHaptic(10);
     if (allSelected) {
-      clearSelection();
+      const currentSelected = [...selectedIds];
+      setBatchClearingIds(currentSelected);
+      scheduleTimer(() => {
+        setSelectedIds([]);
+        setIsSelectionMode(false);
+      }, 140);
+      scheduleTimer(() => {
+        setBatchClearingIds([]);
+      }, 340);
       return;
     }
-    setSelectedIds(notifications.map((item) => item.id));
+
+    const allIds = notifications.map((item) => item.id);
     setIsSelectionMode(true);
+    setSelectedIds(allIds);
+    setBatchWaveIds(allIds);
+
+    allIds.forEach((id, index) => {
+      const delay = Math.min(index * 45, 320);
+      scheduleTimer(() => {
+        setPulsingIconIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+        scheduleTimer(() => {
+          setPulsingIconIds((prev) =>
+            prev.filter((itemId) => itemId !== id)
+          );
+        }, 260);
+      }, delay);
+    });
+
+    scheduleTimer(() => {
+      setBatchWaveIds([]);
+    }, 640);
   };
 
   const handleSingleMarkRead = (id: string) => {
@@ -680,10 +708,10 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
 
   const updateSwipeOffset = (id: string, rawDeltaX: number) => {
     let nextOffset = Math.min(0, rawDeltaX);
-    if (nextOffset < -96) {
-      nextOffset = -96 + (nextOffset + 96) * 0.35;
+    if (nextOffset < -112) {
+      nextOffset = -112 + (nextOffset + 112) * 0.35;
     }
-    nextOffset = Math.max(-170, nextOffset);
+    nextOffset = Math.max(-240, nextOffset);
 
     swipeOffsetRef.current = {
       ...swipeOffsetRef.current,
@@ -1046,6 +1074,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                     getNotificationVisual(item.kind);
                   const isUnread = !item.isRead;
                   const isChecked = selectedIds.includes(item.id);
+                  const isBatchWave = batchWaveIds.includes(item.id);
+                  const isBatchClearing = batchClearingIds.includes(item.id);
                   const isMarkingRead = markingReadIds.includes(item.id);
                   const isPulsingIcon = pulsingIconIds.includes(item.id);
                   const isRestoring = restoringIds.includes(item.id);
@@ -1054,7 +1084,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                   const isCollapsing = collapsingIds.includes(item.id);
                   const isSwipingThis = activeSwipeId === item.id;
                   const rawOffset = swipeOffsets[item.id] ?? 0;
-                  const offset = isSlidingOut ? -280 : rawOffset;
+                  const offset = isSlidingOut ? -320 : rawOffset;
+                  const swipeDistance = Math.abs(offset);
                   const swipeProgress = Math.min(
                     1,
                     Math.abs(rawOffset) / Math.abs(SWIPE_DELETE_THRESHOLD)
@@ -1089,21 +1120,26 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                       className="grid overflow-hidden"
                     >
                       <div className="relative min-h-0 overflow-hidden bg-[#FAFAFA]">
+                        {/* Latar Merah Fleksibel Mengikuti Geser Kartu Putih + Ikon Hapus +4px */}
                         {shouldShowDeleteTrack && (
                           <div
                             aria-hidden="true"
                             style={{
-                              opacity: Math.min(1, swipeProgress * 1.25),
+                              width: `${Math.max(
+                                48,
+                                Math.min(swipeDistance + 16, 480)
+                              )}px`,
+                              opacity: Math.min(1, swipeProgress * 1.3),
                               transition: isSwipingThis
                                 ? 'none'
-                                : 'opacity 240ms cubic-bezier(0.22, 1, 0.36, 1)'
+                                : 'width 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms cubic-bezier(0.22, 1, 0.36, 1)'
                             }}
-                            className="absolute inset-y-0 right-0 w-28 bg-[#BF0B2C] text-white flex items-center justify-end pr-[calc(20*var(--u))] pointer-events-none"
+                            className="absolute inset-y-0 right-0 bg-[#BF0B2C] text-white flex items-center justify-end pr-[calc(20*var(--u))] pointer-events-none will-change-[width,opacity]"
                           >
                             <AnimatedTrashParts
                               active={isDeleteArmed}
                               progress={swipeProgress}
-                              className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
+                              className="w-[calc(23*var(--u))] h-[calc(23*var(--u))]"
                             />
                           </div>
                         )}
@@ -1130,7 +1166,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                             opacity: cardOpacity,
                             transition: isSwipingThis
                               ? 'none'
-                              : 'transform 400ms cubic-bezier(0.22, 1, 0.36, 1), opacity 340ms cubic-bezier(0.22, 1, 0.36, 1), background-color 520ms cubic-bezier(0.22, 1, 0.36, 1)'
+                              : 'transform 400ms cubic-bezier(0.22, 1, 0.36, 1), opacity 340ms cubic-bezier(0.22, 1, 0.36, 1), background-color 420ms cubic-bezier(0.22, 1, 0.36, 1)'
                           }}
                           className={
                             isDesktop
@@ -1179,27 +1215,40 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                               }
                               style={{
                                 transform: isPulsingIcon
-                                  ? 'scale(0.88)'
-                                  : isChecked
-                                    ? 'scale(1.04)'
-                                    : isMarkingRead
-                                      ? 'scale(1.08)'
-                                      : 'scale(1)',
+                                  ? 'scale(0.86)'
+                                  : isBatchClearing
+                                    ? 'scale(0.92)'
+                                    : isChecked
+                                      ? 'scale(1.04)'
+                                      : isMarkingRead
+                                        ? 'scale(1.08)'
+                                        : 'scale(1)',
                                 transition:
-                                  'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), background-color 240ms cubic-bezier(0.22, 1, 0.36, 1), color 240ms cubic-bezier(0.22, 1, 0.36, 1)'
+                                  'transform 300ms cubic-bezier(0.22, 1, 0.36, 1), background-color 280ms cubic-bezier(0.22, 1, 0.36, 1), color 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms cubic-bezier(0.22, 1, 0.36, 1)'
                               }}
                               className={
                                 isChecked
                                   ? isDesktop
-                                    ? 'w-10 h-10 rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0 mt-0.5 cursor-pointer'
-                                    : 'w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0 mt-[calc(1*var(--u))]'
+                                    ? `w-10 h-10 rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0 mt-0.5 cursor-pointer will-change-transform ${
+                                        isBatchWave ? 'ring-2 ring-[#730217]/20' : ''
+                                      }`
+                                    : `w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0 mt-[calc(1*var(--u))] will-change-transform ${
+                                        isBatchWave ? 'ring-2 ring-[#730217]/20' : ''
+                                      }`
                                   : isDesktop
-                                    ? `w-10 h-10 rounded-full overflow-hidden ${badgeBg} ${badgeText} flex items-center justify-center shrink-0 mt-0.5 cursor-pointer`
-                                    : `w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-full overflow-hidden ${badgeBg} ${badgeText} flex items-center justify-center shrink-0 mt-[calc(1*var(--u))]`
+                                    ? `w-10 h-10 rounded-full overflow-hidden ${badgeBg} ${badgeText} flex items-center justify-center shrink-0 mt-0.5 cursor-pointer will-change-transform`
+                                    : `w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-full overflow-hidden ${badgeBg} ${badgeText} flex items-center justify-center shrink-0 mt-[calc(1*var(--u))] will-change-transform`
                               }
                             >
                               {isChecked ? (
                                 <Check
+                                  style={{
+                                    transform: isBatchClearing
+                                      ? 'scale(0.6)'
+                                      : 'scale(1)',
+                                    transition:
+                                      'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)'
+                                  }}
                                   className={
                                     isDesktop
                                       ? 'w-4 h-4'
@@ -1220,11 +1269,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                                       [item.kind]: true
                                     }))
                                   }
-                                  className={
-                                    isDesktop
-                                      ? 'w-full h-full object-contain pointer-events-none select-none'
-                                      : 'w-full h-full object-contain pointer-events-none select-none'
-                                  }
+                                  className="w-full h-full object-contain pointer-events-none select-none"
                                 />
                               ) : (
                                 <IconComp
@@ -1346,8 +1391,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
               onClick={toggleSelectAll}
               className={
                 isDesktop
-                  ? 'text-xs font-semibold text-[#730217] px-2.5 py-1 rounded-full hover:bg-[#730217]/[0.06] transition-colors cursor-pointer shrink-0'
-                  : 'text-[calc(11*var(--u))] font-semibold text-[#730217] px-[calc(8*var(--u))] py-[calc(4*var(--u))] rounded-full active:bg-[#730217]/[0.06] transition-colors shrink-0'
+                  ? 'text-xs font-semibold text-[#730217] px-2.5 py-1 rounded-full hover:bg-[#730217]/[0.06] transition-[transform,background-color] duration-240 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 cursor-pointer shrink-0'
+                  : 'text-[calc(11*var(--u))] font-semibold text-[#730217] px-[calc(8*var(--u))] py-[calc(4*var(--u))] rounded-full active:bg-[#730217]/[0.06] transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 shrink-0'
               }
             >
               {allSelected
@@ -1369,8 +1414,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
               }
               className={
                 isDesktop
-                  ? 'w-9 h-9 rounded-full bg-[#FAFAFA] text-[#730217] flex items-center justify-center hover:bg-[#730217]/[0.08] transition-transform duration-200 active:scale-90 cursor-pointer'
-                  : 'w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-[#FAFAFA] text-[#730217] flex items-center justify-center transition-transform duration-[240ms] active:scale-90'
+                  ? 'w-9 h-9 rounded-full bg-[#FAFAFA] text-[#730217] flex items-center justify-center hover:bg-[#730217]/[0.08] transition-transform duration-240 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 cursor-pointer'
+                  : 'w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-[#FAFAFA] text-[#730217] flex items-center justify-center transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90'
               }
             >
               <CheckCheck
@@ -1393,8 +1438,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                 }
                 className={
                   isDesktop
-                    ? 'w-9 h-9 rounded-full bg-[#730217] text-white flex items-center justify-center hover:bg-[#BF0B2C] transition-transform duration-200 active:scale-90 cursor-pointer'
-                    : 'w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center active:bg-[#BF0B2C] transition-transform duration-[240ms] active:scale-90'
+                    ? 'w-9 h-9 rounded-full bg-[#730217] text-white flex items-center justify-center hover:bg-[#BF0B2C] transition-transform duration-240 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 cursor-pointer'
+                    : 'w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center active:bg-[#BF0B2C] transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90'
                 }
               >
                 <AnimatedTrashParts
@@ -1402,8 +1447,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                   progress={deleteIconActive ? 1 : 0}
                   className={
                     isDesktop
-                      ? 'w-4 h-4'
-                      : 'w-[calc(16*var(--u))] h-[calc(16*var(--u))]'
+                      ? 'w-[19px] h-[19px]'
+                      : 'w-[calc(19*var(--u))] h-[calc(19*var(--u))]'
                   }
                 />
               </button>
@@ -1413,8 +1458,9 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
       )}
 
       {/* Toast / Snackbar Smooth + Bar Hitung Mundur */}
-      {snackbar && !shouldRenderBar && (
+      {snackbar && (
         <div
+          key={snackbar.id}
           style={
             isDesktop
               ? {
@@ -1438,13 +1484,15 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                   }`
                 }
               : {
-                  bottom: 'calc(16 * var(--u) + var(--sab))',
+                  bottom: shouldRenderBar
+                    ? 'calc(66 * var(--u) + var(--sab))'
+                    : 'calc(16 * var(--u) + var(--sab))',
                   transform:
                     isSnackbarEntered && !isSnackbarClosing
                       ? 'translate3d(0, 0, 0)'
                       : 'translate3d(0, calc(16 * var(--u)), 0)',
                   opacity: isSnackbarEntered && !isSnackbarClosing ? 1 : 0,
-                  transition: `transform ${
+                  transition: `bottom 300ms cubic-bezier(0.22, 1, 0.36, 1), transform ${
                     isSnackbarClosing ? SNACKBAR_EXIT_MS : SNACKBAR_ENTER_MS
                   }ms ${
                     isSnackbarClosing
@@ -1461,8 +1509,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
           }
           className={
             isDesktop
-              ? 'fixed bottom-6 right-6 z-40 max-w-sm w-[calc(100%-3rem)] rounded-[10px] bg-[#0F172A] text-white overflow-hidden shadow-[0_6px_20px_rgba(15,23,42,0.16)] will-change-[transform,opacity]'
-              : 'fixed inset-x-[calc(16*var(--u))] z-40 max-w-[648px] mx-auto rounded-[calc(8*var(--u))] bg-[#0F172A] text-white overflow-hidden shadow-[0_6px_20px_rgba(15,23,42,0.16)] will-change-[transform,opacity]'
+              ? 'fixed bottom-6 right-6 z-50 max-w-sm w-[calc(100%-3rem)] rounded-[10px] bg-[#0F172A] text-white overflow-hidden shadow-[0_6px_20px_rgba(15,23,42,0.16)] will-change-[transform,opacity]'
+              : 'fixed inset-x-[calc(16*var(--u))] z-50 max-w-[648px] mx-auto rounded-[calc(8*var(--u))] bg-[#0F172A] text-white overflow-hidden shadow-[0_6px_20px_rgba(15,23,42,0.16)] will-change-[transform,opacity]'
           }
         >
           <div
