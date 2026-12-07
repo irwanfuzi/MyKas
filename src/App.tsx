@@ -238,6 +238,40 @@ export default function App() {
     });
   }, []);
 
+  const handleDeleteNotifications = useCallback(
+    (notificationIds: string[]): MyKasNotification[] => {
+      const idSet = new Set(notificationIds);
+      const removedItems = notifications.filter((item) => idSet.has(item.id));
+      if (removedItems.length === 0) return [];
+
+      setNotifications((prev) => {
+        const next = prev.filter((item) => !idSet.has(item.id));
+        writeContextPreference('mykas_notifications_v1', next);
+        return next;
+      });
+
+      return removedItems;
+    },
+    [notifications]
+  );
+
+  const handleRestoreNotifications = useCallback(
+    (restoredItems: MyKasNotification[]) => {
+      if (restoredItems.length === 0) return;
+
+      setNotifications((prev) => {
+        const existingIds = new Set(prev.map((item) => item.id));
+        const toAdd = restoredItems.filter((item) => !existingIds.has(item.id));
+        const next = [...toAdd, ...prev].sort((a, b) =>
+          b.createdAt.localeCompare(a.createdAt)
+        );
+        writeContextPreference('mykas_notifications_v1', next);
+        return next;
+      });
+    },
+    []
+  );
+
   // 1. Langganan Status Autentikasi Firebase
   useEffect(() => {
     if (!isFirebaseConfigured) {
@@ -711,6 +745,8 @@ export default function App() {
         onBack={handleUnifiedBack}
         onMarkAsRead={handleMarkNotificationAsRead}
         onMarkAllAsRead={handleMarkAllNotificationsAsRead}
+        onDeleteNotifications={handleDeleteNotifications}
+        onRestoreNotifications={handleRestoreNotifications}
       />
     );
   }
