@@ -168,6 +168,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
     if (!item.isRead) {
       triggerHaptic(8);
       onMarkAsRead(item.id);
+    } else {
+      triggerHaptic(5);
     }
   };
 
@@ -182,7 +184,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
       onContextMenu={(e) => e.preventDefault()}
       className="min-h-dvh bg-[#FAFAFA] text-[#0F172A] select-none"
     >
-      {/* Header Maroon Solid */}
+      {/* Header Maroon Solid — Tombol Back Tanpa Container */}
       <header
         style={
           isDesktop
@@ -208,15 +210,15 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
               aria-label={language === 'id' ? 'Kembali' : 'Back'}
               className={
                 isDesktop
-                  ? 'w-9 h-9 rounded-lg bg-white/10 hover:bg-white/15 flex items-center justify-center text-white transition-transform duration-200 active:scale-95 shrink-0'
-                  : 'w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-[calc(8*var(--u))] bg-white/10 active:bg-white/15 flex items-center justify-center text-white transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 shrink-0'
+                  ? 'p-1.5 text-white hover:opacity-80 transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 cursor-pointer shrink-0'
+                  : 'p-[calc(4*var(--u))] -ml-[calc(4*var(--u))] text-white transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:opacity-75 shrink-0'
               }
             >
               <ArrowLeft
                 className={
                   isDesktop
-                    ? 'w-4 h-4'
-                    : 'w-[calc(18*var(--u))] h-[calc(18*var(--u))]'
+                    ? 'w-5 h-5'
+                    : 'w-[calc(20*var(--u))] h-[calc(20*var(--u))]'
                 }
                 strokeWidth={2.2}
               />
@@ -239,12 +241,12 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
             disabled={unreadCount === 0}
             className={
               isDesktop
-                ? `text-sm font-medium transition-opacity duration-200 shrink-0 ${
+                ? `text-sm font-medium transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 shrink-0 ${
                     unreadCount > 0
                       ? 'text-white hover:opacity-85 cursor-pointer'
                       : 'text-white/50 cursor-default'
                   }`
-                : `text-[calc(12.5*var(--u))] font-medium transition-opacity duration-[240ms] shrink-0 ${
+                : `text-[calc(12.5*var(--u))] font-medium transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 shrink-0 ${
                     unreadCount > 0
                       ? 'text-white active:opacity-70'
                       : 'text-white/50'
@@ -258,7 +260,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
         </div>
       </header>
 
-      {/* Daftar Notifikasi Terkelompok per Tanggal */}
+      {/* Daftar Notifikasi Edge-to-Edge Terkelompok per Tanggal */}
       <main
         style={
           isDesktop
@@ -269,16 +271,16 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
         }
         className={
           isDesktop
-            ? 'max-w-4xl mx-auto px-6 py-6 space-y-6'
-            : 'max-w-[680px] mx-auto px-[calc(16*var(--u))] pt-[calc(14*var(--u))] space-y-[calc(20*var(--u))]'
+            ? 'max-w-4xl mx-auto py-6 space-y-6 animate-mk-enter'
+            : 'max-w-[680px] mx-auto pt-[calc(14*var(--u))] space-y-[calc(18*var(--u))] animate-mk-enter'
         }
       >
         {groupedSections.length === 0 ? (
           <div
             className={
               isDesktop
-                ? 'py-16 text-center space-y-2 opacity-80'
-                : 'py-[calc(44*var(--u))] text-center space-y-[calc(6*var(--u))] opacity-80'
+                ? 'py-16 px-6 text-center space-y-2 opacity-80'
+                : 'py-[calc(44*var(--u))] px-[calc(16*var(--u))] text-center space-y-[calc(6*var(--u))] opacity-80'
             }
           >
             <div
@@ -322,30 +324,25 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
             <section
               key={group.dateKey}
               className={
-                isDesktop ? 'space-y-3' : 'space-y-[calc(10*var(--u))]'
+                isDesktop ? 'space-y-2.5' : 'space-y-[calc(8*var(--u))]'
               }
             >
               <h2
                 className={
                   isDesktop
-                    ? 'text-xs font-semibold text-[#64748B] px-1'
-                    : 'text-[calc(12*var(--u))] font-semibold text-[#64748B] px-[calc(2*var(--u))]'
+                    ? 'text-xs font-semibold text-[#64748B] px-6'
+                    : 'text-[calc(12*var(--u))] font-semibold text-[#64748B] px-[calc(16*var(--u))]'
                 }
               >
                 {group.dateLabel}
               </h2>
 
-              <div
-                className={
-                  isDesktop
-                    ? 'space-y-2'
-                    : 'space-y-[calc(6*var(--u))]'
-                }
-              >
-                {group.items.map((item) => {
+              <div className="w-full bg-white">
+                {group.items.map((item, idx) => {
                   const { badgeBg, badgeText, Icon: IconComp } =
                     getNotificationVisual(item.kind);
                   const isUnread = !item.isRead;
+                  const showDivider = idx < group.items.length - 1;
 
                   return (
                     <div
@@ -361,16 +358,16 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                       }}
                       className={
                         isDesktop
-                          ? `w-full px-5 py-3.5 rounded-[10px] shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-start justify-between gap-4 text-left cursor-pointer transition-colors duration-200 ${
+                          ? `w-full px-6 py-4 flex items-start justify-between gap-4 text-left cursor-pointer transition-[transform,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.992] ${
                               isUnread
                                 ? 'bg-[#730217]/[0.04]'
                                 : 'bg-white hover:bg-[#FAFAFA]'
-                            }`
-                          : `w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-start justify-between gap-[calc(10*var(--u))] text-left transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.99] ${
+                            } ${showDivider ? 'border-b border-[#F1F5F9]' : ''}`
+                          : `w-full px-[calc(16*var(--u))] py-[calc(12*var(--u))] flex items-start justify-between gap-[calc(10*var(--u))] text-left transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.988] ${
                               isUnread
                                 ? 'bg-[#730217]/[0.04]'
-                                : 'bg-white'
-                            }`
+                                : 'bg-white active:bg-[#FAFAFA]'
+                            } ${showDivider ? 'border-b border-[#F1F5F9]' : ''}`
                       }
                     >
                       <div
@@ -383,8 +380,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                         <span
                           className={
                             isDesktop
-                              ? `w-11 h-11 rounded-full ${badgeBg} ${badgeText} flex items-center justify-center shrink-0 mt-0.5`
-                              : `w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-full ${badgeBg} ${badgeText} flex items-center justify-center shrink-0 mt-[calc(1*var(--u))]`
+                              ? `w-11 h-11 rounded-full ${badgeBg} ${badgeText} flex items-center justify-center shrink-0 mt-0.5 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]`
+                              : `w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-full ${badgeBg} ${badgeText} flex items-center justify-center shrink-0 mt-[calc(1*var(--u))] transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)]`
                           }
                         >
                           <IconComp
@@ -435,16 +432,22 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                         >
                           {item.timeLabel}
                         </span>
-                        {isUnread && (
-                          <span
-                            aria-hidden="true"
-                            className={
-                              isDesktop
-                                ? 'w-2 h-2 rounded-full bg-[#BF0B2C] shrink-0'
-                                : 'w-[calc(7.5*var(--u))] h-[calc(7.5*var(--u))] rounded-full bg-[#BF0B2C] shrink-0'
-                            }
-                          />
-                        )}
+                        <span
+                          aria-hidden="true"
+                          className={
+                            isDesktop
+                              ? `w-2 h-2 rounded-full bg-[#BF0B2C] shrink-0 transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                                  isUnread
+                                    ? 'opacity-100 scale-100'
+                                    : 'opacity-0 scale-50'
+                                }`
+                              : `w-[calc(7.5*var(--u))] h-[calc(7.5*var(--u))] rounded-full bg-[#BF0B2C] shrink-0 transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                                  isUnread
+                                    ? 'opacity-100 scale-100'
+                                    : 'opacity-0 scale-50'
+                                }`
+                          }
+                        />
                       </div>
                     </div>
                   );
