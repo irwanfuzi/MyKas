@@ -1329,4 +1329,275 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                                 className={
                                   isDesktop
                                     ? 'text-[13.5px] font-semibold text-[#0F172A] leading-snug'
-                                    : 'text-[calc(13.5
+                                    : 'text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-snug'
+                                }
+                              >
+                                {item.title[language]}
+                              </p>
+                              <p
+                                className={
+                                  isDesktop
+                                    ? 'text-xs text-[#64748B] mt-1 leading-relaxed'
+                                    : 'text-[calc(11.5*var(--u))] text-[#64748B] mt-[calc(2*var(--u))] leading-[1.35]'
+                                }
+                              >
+                                {item.body[language]}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div
+                            className={
+                              isDesktop
+                                ? 'flex items-center gap-2 shrink-0 pt-0.5 tabular-nums'
+                                : 'flex items-center gap-[calc(6*var(--u))] shrink-0 pt-[calc(1*var(--u))] tabular-nums'
+                            }
+                          >
+                            <span
+                              className={
+                                isDesktop
+                                  ? 'text-xs text-[#64748B]'
+                                  : 'text-[calc(11*var(--u))] text-[#64748B]'
+                              }
+                            >
+                              {item.timeLabel}
+                            </span>
+                            <span
+                              aria-hidden="true"
+                              className={
+                                isDesktop
+                                  ? `w-2 h-2 rounded-full bg-[#BF0B2C] shrink-0 transition-[transform,opacity] duration-260 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                                      isUnread
+                                        ? 'opacity-100 scale-100'
+                                        : 'opacity-0 scale-50'
+                                    }`
+                                  : `w-[calc(7.5*var(--u))] h-[calc(7.5*var(--u))] rounded-full bg-[#BF0B2C] shrink-0 transition-[transform,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                                      isUnread
+                                        ? 'opacity-100 scale-100'
+                                        : 'opacity-0 scale-50'
+                                    }`
+                              }
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ))
+        )}
+      </main>
+
+      {/* Floating Bar Gabungan: Jumlah Dipilih + Pilih/Batal Semua + Aksi */}
+      {shouldRenderBar && (
+        <div
+          style={
+            isDesktop
+              ? undefined
+              : {
+                  bottom: 'calc(16 * var(--u) + var(--sab))'
+                }
+          }
+          className={
+            isDesktop
+              ? `fixed bottom-6 left-1/2 -translate-x-1/2 z-40 rounded-full bg-white shadow-[0_8px_24px_rgba(15,23,42,0.12)] px-4 py-2 flex items-center gap-4 transition-[transform,opacity] duration-280 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  isBarClosing
+                    ? 'opacity-0 translate-y-4'
+                    : 'opacity-100 translate-y-0 animate-mk-enter'
+                }`
+              : `fixed inset-x-[calc(16*var(--u))] z-40 max-w-[648px] mx-auto rounded-full bg-white shadow-[0_8px_24px_rgba(15,23,42,0.12)] px-[calc(14*var(--u))] py-[calc(8*var(--u))] flex items-center justify-between gap-[calc(8*var(--u))] transition-[transform,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  isBarClosing
+                    ? 'opacity-0 translate-y-[calc(16*var(--u))]'
+                    : 'opacity-100 translate-y-0 animate-mk-enter'
+                }`
+          }
+        >
+          <div className="flex items-center gap-[calc(8*var(--u))] min-w-0">
+            <span
+              className={
+                isDesktop
+                  ? 'text-xs font-bold text-[#0F172A] tabular-nums shrink-0'
+                  : 'text-[calc(12*var(--u))] font-bold text-[#0F172A] tabular-nums shrink-0'
+              }
+            >
+              {language === 'id'
+                ? `${displaySelectedCount} Dipilih`
+                : `${displaySelectedCount} Selected`}
+            </span>
+
+            <button
+              type="button"
+              onClick={toggleSelectAll}
+              className={
+                isDesktop
+                  ? 'text-xs font-semibold text-[#730217] px-2.5 py-1 rounded-full hover:bg-[#730217]/[0.06] transition-[transform,background-color] duration-240 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 cursor-pointer shrink-0'
+                  : 'text-[calc(11*var(--u))] font-semibold text-[#730217] px-[calc(8*var(--u))] py-[calc(4*var(--u))] rounded-full active:bg-[#730217]/[0.06] transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 shrink-0'
+              }
+            >
+              {allSelected
+                ? language === 'id'
+                  ? 'Batal Semua'
+                  : 'Deselect All'
+                : language === 'id'
+                  ? 'Pilih Semua'
+                  : 'Select All'}
+            </button>
+          </div>
+
+          <div className="flex items-center gap-[calc(6*var(--u))] shrink-0">
+            <button
+              type="button"
+              onClick={handleMarkSelectedAsRead}
+              aria-label={
+                language === 'id' ? 'Tandai sudah dibaca' : 'Mark as read'
+              }
+              className={
+                isDesktop
+                  ? 'w-9 h-9 rounded-full bg-[#FAFAFA] text-[#730217] flex items-center justify-center hover:bg-[#730217]/[0.08] transition-transform duration-240 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 cursor-pointer'
+                  : 'w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-[#FAFAFA] text-[#730217] flex items-center justify-center transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90'
+              }
+            >
+              <CheckCheck
+                className={
+                  isDesktop
+                    ? 'w-4 h-4'
+                    : 'w-[calc(16*var(--u))] h-[calc(16*var(--u))]'
+                }
+              />
+            </button>
+
+            {onDeleteNotifications && (
+              <button
+                type="button"
+                onClick={handleDeleteSelected}
+                aria-label={
+                  language === 'id'
+                    ? `Hapus ${displaySelectedCount} notifikasi`
+                    : `Delete ${displaySelectedCount} notifications`
+                }
+                className={
+                  isDesktop
+                    ? 'w-9 h-9 rounded-full bg-[#730217] text-white flex items-center justify-center hover:bg-[#BF0B2C] transition-transform duration-240 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 cursor-pointer'
+                    : 'w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center active:bg-[#BF0B2C] transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90'
+                }
+              >
+                <Trash2
+                  className={
+                    isDesktop
+                      ? 'w-[19px] h-[19px]'
+                      : 'w-[calc(19*var(--u))] h-[calc(19*var(--u))]'
+                  }
+                  strokeWidth={2.1}
+                />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Toast / Snackbar Smooth + Bar Hitung Mundur (Posisi Konsisten di Bawah) */}
+      {snackbar && (
+        <div
+          key={snackbar.id}
+          style={
+            isDesktop
+              ? {
+                  transform:
+                    isSnackbarEntered && !isSnackbarClosing
+                      ? 'translate3d(0, 0, 0)'
+                      : 'translate3d(0, 16px, 0)',
+                  opacity: isSnackbarEntered && !isSnackbarClosing ? 1 : 0,
+                  transition: `transform ${
+                    isSnackbarClosing ? SNACKBAR_EXIT_MS : SNACKBAR_ENTER_MS
+                  }ms ${
+                    isSnackbarClosing
+                      ? 'cubic-bezier(0.32, 0.72, 0, 1)'
+                      : 'cubic-bezier(0.22, 1, 0.36, 1)'
+                  }, opacity ${
+                    isSnackbarClosing ? SNACKBAR_EXIT_MS : SNACKBAR_ENTER_MS
+                  }ms ${
+                    isSnackbarClosing
+                      ? 'cubic-bezier(0.32, 0.72, 0, 1)'
+                      : 'cubic-bezier(0.22, 1, 0.36, 1)'
+                  }`
+                }
+              : {
+                  bottom: 'calc(16 * var(--u) + var(--sab))',
+                  transform:
+                    isSnackbarEntered && !isSnackbarClosing
+                      ? 'translate3d(0, 0, 0)'
+                      : 'translate3d(0, calc(16 * var(--u)), 0)',
+                  opacity: isSnackbarEntered && !isSnackbarClosing ? 1 : 0,
+                  transition: `transform ${
+                    isSnackbarClosing ? SNACKBAR_EXIT_MS : SNACKBAR_ENTER_MS
+                  }ms ${
+                    isSnackbarClosing
+                      ? 'cubic-bezier(0.32, 0.72, 0, 1)'
+                      : 'cubic-bezier(0.22, 1, 0.36, 1)'
+                  }, opacity ${
+                    isSnackbarClosing ? SNACKBAR_EXIT_MS : SNACKBAR_ENTER_MS
+                  }ms ${
+                    isSnackbarClosing
+                      ? 'cubic-bezier(0.32, 0.72, 0, 1)'
+                      : 'cubic-bezier(0.22, 1, 0.36, 1)'
+                  }`
+                }
+          }
+          className={
+            isDesktop
+              ? 'fixed bottom-6 right-6 z-50 max-w-sm w-[calc(100%-3rem)] rounded-[10px] bg-[#0F172A] text-white overflow-hidden shadow-[0_6px_20px_rgba(15,23,42,0.16)] will-change-[transform,opacity]'
+              : 'fixed inset-x-[calc(16*var(--u))] z-50 max-w-[648px] mx-auto rounded-[calc(8*var(--u))] bg-[#0F172A] text-white overflow-hidden shadow-[0_6px_20px_rgba(15,23,42,0.16)] will-change-[transform,opacity]'
+          }
+        >
+          <div
+            className={
+              isDesktop
+                ? 'px-4 py-3 flex items-center justify-between gap-3'
+                : 'px-[calc(14*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]'
+            }
+          >
+            <span
+              className={
+                isDesktop
+                  ? 'text-xs font-medium text-white truncate'
+                  : 'text-[calc(12*var(--u))] font-medium text-white truncate'
+              }
+            >
+              {snackbar.message}
+            </span>
+            {onRestoreNotifications && snackbar.deleted.length > 0 && (
+              <button
+                type="button"
+                onClick={handleUndo}
+                className={
+                  isDesktop
+                    ? 'text-xs font-semibold text-[#F28C0F] hover:opacity-85 transition-opacity shrink-0 cursor-pointer'
+                    : 'text-[calc(12*var(--u))] font-semibold text-[#F28C0F] active:opacity-70 transition-opacity shrink-0'
+                }
+              >
+                {language === 'id' ? 'URUNGKAN' : 'UNDO'}
+              </button>
+            )}
+          </div>
+
+          <div className="w-full h-[2.5px] bg-white/10">
+            <div
+              style={{
+                transform: countdownActive ? 'scaleX(0)' : 'scaleX(1)',
+                transformOrigin: 'left center',
+                transition: countdownActive
+                  ? `transform ${SNACKBAR_DURATION_MS}ms linear`
+                  : 'none'
+              }}
+              className="h-full w-full bg-[#F28C0F] will-change-transform"
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default NotifikasiPage;
