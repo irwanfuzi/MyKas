@@ -71,7 +71,7 @@ const NOTIFICATION_ASSET_PATHS: string[] = [
   '/images/mykas/notifikasi/transaksi-berulang-gagal.png'
 ];
 
-function AnimatedTrashSlideShake({
+function AnimatedTrashHinged({
   active,
   progress = 0,
   className = ''
@@ -81,7 +81,9 @@ function AnimatedTrashSlideShake({
   className?: string;
 }) {
   const clamped = Math.max(0, Math.min(1, progress));
-  const lidShiftX = active ? -4.2 : -clamped * 2.4;
+  const lidRotate = active ? 42 : clamped * 24;
+  const bodyLean = active ? -7 : -clamped * 4;
+  const bodyShiftX = active ? -1.4 : -clamped * 0.7;
   const iconScale = active ? 1.08 : 0.86 + clamped * 0.2;
 
   return (
@@ -95,29 +97,12 @@ function AnimatedTrashSlideShake({
       }}
       className={`${className} overflow-visible will-change-transform`}
     >
-      <style>{`
-        @keyframes mkTrashMicroShake {
-          0% {
-            transform: rotate(0deg);
-          }
-          30% {
-            transform: rotate(-3deg);
-          }
-          65% {
-            transform: rotate(3deg);
-          }
-          100% {
-            transform: rotate(0deg);
-          }
-        }
-      `}</style>
-
-      {/* Bagian Tutup Tong Sampah Geser Samping ke Kiri */}
+      {/* Tutup Tong Berputar pada Engsel Pojok Kanan (19.5px 6.5px) */}
       <g
         style={{
-          transformOrigin: '12px 6.5px',
-          transform: `translate3d(${lidShiftX}px, 0, 0)`,
-          transition: 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1)'
+          transformOrigin: '19.5px 6.5px',
+          transform: `rotate(${lidRotate}deg)`,
+          transition: 'transform 340ms cubic-bezier(0.22, 1.25, 0.36, 1)'
         }}
       >
         <path
@@ -135,13 +120,12 @@ function AnimatedTrashSlideShake({
         />
       </g>
 
-      {/* Bagian Badan Tong Sampah — Micro-Shake (-3deg -> 3deg -> 0deg) Saat Armed */}
+      {/* Badan Tong Sedikit Condong Mengikuti Arah Tarikan Jari ke Kiri */}
       <g
         style={{
-          transformOrigin: '12px 14px',
-          animation: active
-            ? 'mkTrashMicroShake 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards'
-            : 'none'
+          transformOrigin: '12px 20px',
+          transform: `translate3d(${bodyShiftX}px, 0, 0) rotate(${bodyLean}deg)`,
+          transition: 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)'
         }}
       >
         <path
@@ -354,6 +338,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
     vibrated: boolean;
   } | null>(null);
   const edgeSwipeRef = useRef<{ x: number; y: number } | null>(null);
+  const isSelectionModeRef = useRef(false);
   const selectionHistoryGuardRef = useRef(false);
   const swipeOffsetRef = useRef<Record<string, number>>({});
   const activeTimersRef = useRef<number[]>([]);
@@ -363,6 +348,10 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   const snackbarRafRef = useRef<number | null>(null);
   const restoreRafRef = useRef<number | null>(null);
   const suppressClickRef = useRef(false);
+
+  useEffect(() => {
+    isSelectionModeRef.current = isSelectionMode;
+  }, [isSelectionMode]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -514,26 +503,28 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
     }
   }, [isFloatingBarVisible, shouldRenderBar]);
 
+  const pushSelectionGuard = useCallback(() => {
+    if (typeof window === 'undefined' || selectionHistoryGuardRef.current) {
+      return;
+    }
+    window.history.pushState({ mykasNotifSelection: true }, '');
+    selectionHistoryGuardRef.current = true;
+  }, []);
+
   const clearSelection = useCallback(() => {
+    isSelectionModeRef.current = false;
+    selectionHistoryGuardRef.current = false;
     setSelectedIds([]);
     setIsSelectionMode(false);
   }, []);
 
-  // Guard history & tangkap popstate agar system back / browser swipe-back membatalkan mode pilih dulu
+  // Listener popstate persisten di fase capture agar system back / swipe-back membatalkan mode pilih dulu
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    if (isSelectionMode && !selectionHistoryGuardRef.current) {
-      window.history.pushState({ mykasNotifSelection: true }, '');
-      selectionHistoryGuardRef.current = true;
-    } else if (!isSelectionMode) {
-      selectionHistoryGuardRef.current = false;
-    }
-
     const handlePopState = (event: PopStateEvent) => {
-      if (!isSelectionMode) return;
+      if (!isSelectionModeRef.current) return;
       event.stopImmediatePropagation();
-      selectionHistoryGuardRef.current = false;
       triggerHaptic(10);
       clearSelection();
     };
@@ -542,13 +533,13 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
     return () => {
       window.removeEventListener('popstate', handlePopState, true);
     };
-  }, [isSelectionMode, clearSelection]);
+  }, [clearSelection]);
 
   // Gestur swipe-back dari tepi kiri layar: batalkan mode pilih jika aktif, atau kembali ke layar sebelumnya
   const handlePageTouchStart = (event: TouchEvent<HTMLDivElement>) => {
     if (isDesktop || event.touches.length !== 1) return;
     const touch = event.touches[0];
-    if (touch.clientX <= 28) {
+    if (touch.clientX <= 48) {
       edgeSwipeRef.current = { x: touch.clientX, y: touch.clientY };
     } else {
       edgeSwipeRef.current = null;
@@ -562,9 +553,9 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
     const dy = Math.abs(touch.clientY - edgeSwipeRef.current.y);
     edgeSwipeRef.current = null;
 
-    if (dx > 64 && dy < 48) {
+    if (dx > 50 && dy < 56) {
       triggerHaptic(10);
-      if (isSelectionMode) {
+      if (isSelectionModeRef.current) {
         clearSelection();
       } else {
         onBack();
@@ -572,25 +563,39 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
     }
   };
 
-  const toggleSelection = useCallback((id: string) => {
-    triggerHaptic(8);
-    setSelectedIds((prev) => {
-      const next = prev.includes(id)
-        ? prev.filter((itemId) => itemId !== id)
-        : [...prev, id];
-      setIsSelectionMode(next.length > 0);
-      return next;
-    });
-  }, []);
+  const toggleSelection = useCallback(
+    (id: string) => {
+      triggerHaptic(8);
+      setSelectedIds((prev) => {
+        const next = prev.includes(id)
+          ? prev.filter((itemId) => itemId !== id)
+          : [...prev, id];
+        const nextMode = next.length > 0;
+        if (nextMode && !isSelectionModeRef.current) {
+          pushSelectionGuard();
+        }
+        isSelectionModeRef.current = nextMode;
+        if (!nextMode) {
+          selectionHistoryGuardRef.current = false;
+        }
+        setIsSelectionMode(nextMode);
+        return next;
+      });
+    },
+    [pushSelectionGuard]
+  );
 
   const toggleSelectAll = () => {
     triggerHaptic(10);
     if (allSelected) {
-      setSelectedIds([]);
-      setIsSelectionMode(false);
+      clearSelection();
       return;
     }
 
+    if (!isSelectionModeRef.current) {
+      pushSelectionGuard();
+    }
+    isSelectionModeRef.current = true;
     setIsSelectionMode(true);
     setSelectedIds(notifications.map((item) => item.id));
   };
@@ -726,8 +731,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
     );
 
     triggerHaptic([10, 20]);
-    setSelectedIds([]);
-    setIsSelectionMode(false);
+    clearSelection();
     setShouldRenderBar(false);
     setIsBarClosing(false);
 
@@ -1152,13 +1156,13 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                       className="grid overflow-hidden"
                     >
                       <div className="relative min-h-0 overflow-hidden bg-white">
-                        {/* Latar Merah Full Hanya Saat Swipe Delete — Tutup Geser Samping + Micro-Shake */}
+                        {/* Latar Merah Full Hanya Saat Swipe Delete — Engsel Terbuka dari Samping */}
                         {shouldShowDeleteTrack && (
                           <div
                             aria-hidden="true"
                             className="absolute inset-0 w-full bg-[#BF0B2C] text-white flex items-center justify-end pr-[calc(20*var(--u))] pointer-events-none"
                           >
-                            <AnimatedTrashSlideShake
+                            <AnimatedTrashHinged
                               active={isDeleteArmed}
                               progress={swipeProgress}
                               className="w-[calc(23*var(--u))] h-[calc(23*var(--u))]"
