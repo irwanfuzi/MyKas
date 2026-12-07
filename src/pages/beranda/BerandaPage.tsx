@@ -415,8 +415,8 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   const ringDashOffset = ringCircumference * (1 - pullProgress * 0.85);
   const isIndicatorVisible = isPulling || isRefreshing || pullDistance > 0;
   const indicatorOffsetY = isIndicatorVisible
-    ? -38 + pullDistance * 0.84
-    : -48;
+    ? -42 + pullDistance * 0.88
+    : -64;
 
   const toggleHideAmounts = () => {
     triggerHaptic(10);
@@ -574,10 +574,10 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         className="absolute inset-x-0 -top-[120px] h-[122px] bg-[#730217] pointer-events-none"
       />
 
-      {/* Baris Top App Bar (Logo & Notifikasi) */}
+      {/* Baris Top App Bar (Logo & Notifikasi) — Latar Solid Maroon Menyatu dengan Header */}
       <div
         style={{ paddingTop: 'calc(14 * var(--u) + var(--sat))' }}
-        className="relative z-20 px-[calc(16*var(--u))] text-white"
+        className="relative z-20 bg-[#730217] px-[calc(16*var(--u))] text-white"
       >
         <div className="flex items-center justify-between h-[calc(32*var(--u))]">
           <div className="flex items-center h-full pl-[2px]">
@@ -799,7 +799,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                             <SkeletonAvatar
                               size="sm"
                               shape="rounded"
-                              className="!w-[calc(22*var(--u))] !h-[calc(22*var(--u))] lg:!w-6 lg:!h-6"
+                              className="!w-[calc(22*var(--sk-u))] !h-[calc(22*var(--sk-u))] lg:!w-6 lg:!h-6"
                             />
                             <SkeletonText width="56%" size="xs" />
                           </div>
