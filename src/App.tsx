@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { User } from 'firebase/auth';
 import {
   ArrowLeft,
-  Bell,
   CheckCircle2,
   Edit3,
   Landmark,
@@ -719,8 +718,6 @@ export default function App() {
   const getHeaderTitle = (): string => {
     if (subpage) {
       switch (subpage.id) {
-        case 'notifications':
-          return language === 'id' ? 'Notifikasi' : 'Notifications';
         case 'wallets-all':
         case 'wallet-detail':
           return language === 'id' ? 'Kelola Wallet' : 'Manage Wallets';
