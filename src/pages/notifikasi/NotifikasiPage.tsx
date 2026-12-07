@@ -18,6 +18,7 @@ import {
   CloudUpload,
   FileBarChart2,
   Laptop,
+  ListChecks,
   ShieldAlert,
   Target,
   Trash2,
@@ -43,6 +44,7 @@ export interface NotifikasiPageProps {
 
 const SWIPE_DELETE_THRESHOLD = -64;
 const FLOATING_BAR_EXIT_MS = 420;
+const SNACKBAR_DURATION_MS = 4500;
 const SNACKBAR_EXIT_MS = 320;
 
 function getNotificationVisual(kind: MyKasNotificationKind) {
@@ -167,9 +169,9 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
     id: number;
     message: string;
     deleted: MyKasNotification[];
-    readUndo?: Array<{ id: string; isRead: boolean }>;
   } | null>(null);
   const [isSnackbarClosing, setIsSnackbarClosing] = useState(false);
+  const [countdownActive, setCountdownActive] = useState(false);
 
   const touchStartRef = useRef<{
     id: string;
@@ -178,12 +180,12 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
     horizontal: boolean;
     vibrated: boolean;
   } | null>(null);
-  const longPressTimerRef = useRef<number | null>(null);
   const swipeOffsetRef = useRef<Record<string, number>>({});
   const activeTimersRef = useRef<number[]>([]);
   const barExitTimerRef = useRef<number | null>(null);
   const snackbarAutoTimerRef = useRef<number | null>(null);
   const snackbarExitTimerRef = useRef<number | null>(null);
+  const snackbarCountdownRafRef = useRef<number | null>(null);
   const suppressClickRef = useRef(false);
 
   const scheduleTimer = useCallback((fn: () => void, ms: number) => {
@@ -195,11 +197,31 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
     return id;
   }, []);
 
+  const clearSnackbarTimers = useCallback(() => {
+    if (snackbarAutoTimerRef.current !== null) {
+      window.clearTimeout(snackbarAutoTimerRef.current);
+      snackbarAutoTimerRef.current = null;
+    }
+    if (snackbarExitTimerRef.current !== null) {
+      window.clearTimeout(snackbarExitTimerRef.current);
+      snackbarExitTimerRef.current = null;
+    }
+    if (snackbarCountdownRafRef.current !== null) {
+      window.cancelAnimationFrame(snackbarCountdownRafRef.current);
+      snackbarCountdownRafRef.current = null;
+    }
+  }, []);
+
   const dismissSnackbar = useCallback(() => {
     if (snackbarAutoTimerRef.current !== null) {
       window.clearTimeout(snackbarAutoTimerRef.current);
       snackbarAutoTimerRef.current = null;
     }
+    if (snackbarCountdownRafRef.current !== null) {
+      window.cancelAnimationFrame(snackbarCountdownRafRef.current);
+      snackbarCountdownRafRef.current = null;
+    }
+    setCountdownActive(false);
     setIsSnackbarClosing(true);
     if (snackbarExitTimerRef.current !== null) {
       window.clearTimeout(snackbarExitTimerRef.current);
@@ -212,28 +234,23 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   }, []);
 
   const showSnackbar = useCallback(
-    (payload: {
-      message: string;
-      deleted: MyKasNotification[];
-      readUndo?: Array<{ id: string; isRead: boolean }>;
-    }) => {
-      if (snackbarAutoTimerRef.current !== null) {
-        window.clearTimeout(snackbarAutoTimerRef.current);
-        snackbarAutoTimerRef.current = null;
-      }
-      if (snackbarExitTimerRef.current !== null) {
-        window.clearTimeout(snackbarExitTimerRef.current);
-        snackbarExitTimerRef.current = null;
-      }
-
+    (message: string, deleted: MyKasNotification[]) => {
+      clearSnackbarTimers();
       setIsSnackbarClosing(false);
-      setSnackbar({ id: Date.now(), ...payload });
+      setCountdownActive(false);
+      setSnackbar({ id: Date.now(), message, deleted });
+
+      snackbarCountdownRafRef.current = window.requestAnimationFrame(() => {
+        snackbarCountdownRafRef.current = window.requestAnimationFrame(() => {
+          setCountdownActive(true);
+        });
+      });
 
       snackbarAutoTimerRef.current = window.setTimeout(() => {
         dismissSnackbar();
-      }, 4500);
+      }, SNACKBAR_DURATION_MS);
     },
-    [dismissSnackbar]
+    [clearSnackbarTimers, dismissSnackbar]
   );
 
   const unreadCount = useMemo(
@@ -269,7 +286,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   }, [notifications, language]);
 
   const selectedCount = selectedIds.length;
-  const isFloatingBarVisible = isSelectionMode && selectedCount > 0;
+  const isFloatingBarVisible = isSelectionMode;
   const allSelected =
     notifications.length > 0 &&
     notifications.every((item) => selectedIds.includes(item.id));
@@ -304,21 +321,25 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
     setIsSelectionMode(false);
   }, []);
 
+  const enterSelectionModeByIcon = () => {
+    triggerHaptic(8);
+    setIsSelectionMode(true);
+  };
+
   const toggleSelection = useCallback((id: string) => {
     triggerHaptic(8);
-    setSelectedIds((prev) => {
-      const next = prev.includes(id)
+    setIsSelectionMode(true);
+    setSelectedIds((prev) =>
+      prev.includes(id)
         ? prev.filter((itemId) => itemId !== id)
-        : [...prev, id];
-      setIsSelectionMode(next.length > 0);
-      return next;
-    });
+        : [...prev, id]
+    );
   }, []);
 
   const toggleSelectAll = () => {
     triggerHaptic(10);
     if (allSelected) {
-      clearSelection();
+      setSelectedIds([]);
       return;
     }
     setSelectedIds(notifications.map((item) => item.id));
@@ -338,7 +359,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
 
     scheduleTimer(() => {
       setMarkingReadIds((prev) => prev.filter((itemId) => itemId !== id));
-    }, 640);
+    }, 680);
   };
 
   const handleMarkAll = () => {
@@ -347,10 +368,6 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
     if (unreadTargets.length === 0) return;
 
     triggerHaptic(12);
-    const snapshot = unreadTargets.map((item) => ({
-      id: item.id,
-      isRead: item.isRead
-    }));
     setMarkingReadIds(unreadTargets.map((item) => item.id));
 
     unreadTargets.forEach((item, index) => {
@@ -362,16 +379,14 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
 
     scheduleTimer(() => {
       setMarkingReadIds([]);
-    }, 760);
+    }, 820);
 
-    showSnackbar({
-      message:
-        language === 'id'
-          ? `${unreadTargets.length} notifikasi ditandai sudah dibaca`
-          : `${unreadTargets.length} notifications marked as read`,
-      deleted: [],
-      readUndo: snapshot
-    });
+    showSnackbar(
+      language === 'id'
+        ? `${unreadTargets.length} notifikasi ditandai sudah dibaca`
+        : `${unreadTargets.length} notifications marked as read`,
+      []
+    );
   };
 
   const handleMarkSelectedAsRead = () => {
@@ -385,10 +400,6 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
     }
 
     triggerHaptic(10);
-    const snapshot = targets.map((item) => ({
-      id: item.id,
-      isRead: item.isRead
-    }));
     setMarkingReadIds(targets.map((item) => item.id));
 
     targets.forEach((item, index) => {
@@ -400,16 +411,14 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
 
     scheduleTimer(() => {
       setMarkingReadIds([]);
-    }, 820);
+    }, 860);
 
-    showSnackbar({
-      message:
-        language === 'id'
-          ? `${targets.length} notifikasi ditandai sudah dibaca`
-          : `${targets.length} notifications marked as read`,
-      deleted: [],
-      readUndo: snapshot
-    });
+    showSnackbar(
+      language === 'id'
+        ? `${targets.length} notifikasi ditandai sudah dibaca`
+        : `${targets.length} notifications marked as read`,
+      []
+    );
 
     clearSelection();
   };
@@ -432,10 +441,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
       setCollapsingIds((current) => current.filter((id) => !ids.includes(id)));
 
       if (removed.length > 0) {
-        showSnackbar({
-          message,
-          deleted: removed
-        });
+        showSnackbar(message, removed);
       }
     },
     [onDeleteNotifications, showSnackbar]
@@ -510,13 +516,6 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
     setSwipeOffsets(nextOffsets);
   };
 
-  const clearLongPress = () => {
-    if (longPressTimerRef.current !== null) {
-      window.clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = null;
-    }
-  };
-
   const handleTouchStart = (event: TouchEvent<HTMLDivElement>, id: string) => {
     if (
       isSelectionMode ||
@@ -539,13 +538,6 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
     };
 
     suppressClickRef.current = false;
-    clearLongPress();
-    longPressTimerRef.current = window.setTimeout(() => {
-      if (touchStartRef.current && !touchStartRef.current.horizontal) {
-        suppressClickRef.current = true;
-        toggleSelection(id);
-      }
-    }, 480);
   };
 
   const handleTouchMove = (event: TouchEvent<HTMLDivElement>, id: string) => {
@@ -555,10 +547,6 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
     const touch = event.touches[0];
     const deltaX = touch.clientX - start.x;
     const deltaY = touch.clientY - start.y;
-
-    if (Math.abs(deltaX) > 8 || Math.abs(deltaY) > 8) {
-      clearLongPress();
-    }
 
     if (
       !isDesktop &&
@@ -578,7 +566,6 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   };
 
   const handleTouchEnd = (id: string) => {
-    clearLongPress();
     const start = touchStartRef.current;
     if (!start || start.id !== id) {
       touchStartRef.current = null;
@@ -606,7 +593,6 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   };
 
   const handleTouchCancel = (id: string) => {
-    clearLongPress();
     touchStartRef.current = null;
     setActiveSwipeId(null);
     updateSwipeOffset(id, 0);
@@ -629,15 +615,18 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   };
 
   const handleUndo = () => {
-    if (!snackbar || snackbar.deleted.length === 0) return;
+    if (!snackbar || snackbar.deleted.length === 0 || !onRestoreNotifications) {
+      dismissSnackbar();
+      return;
+    }
     triggerHaptic(10);
-    onRestoreNotifications?.(snackbar.deleted);
+    onRestoreNotifications(snackbar.deleted);
     dismissSnackbar();
   };
 
   useEffect(() => {
     return () => {
-      clearLongPress();
+      clearSnackbarTimers();
       activeTimersRef.current.forEach((timerId) =>
         window.clearTimeout(timerId)
       );
@@ -645,14 +634,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
       if (barExitTimerRef.current !== null) {
         window.clearTimeout(barExitTimerRef.current);
       }
-      if (snackbarAutoTimerRef.current !== null) {
-        window.clearTimeout(snackbarAutoTimerRef.current);
-      }
-      if (snackbarExitTimerRef.current !== null) {
-        window.clearTimeout(snackbarExitTimerRef.current);
-      }
     };
-  }, []);
+  }, [clearSnackbarTimers]);
 
   const displaySelectedCount =
     selectedCount > 0 ? selectedCount : lastSelectedCount;
@@ -692,8 +675,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
               aria-label={
                 isSelectionMode
                   ? language === 'id'
-                    ? 'Batalkan pilihan'
-                    : 'Clear selection'
+                    ? 'Keluar dari mode pilih'
+                    : 'Exit selection mode'
                   : language === 'id'
                     ? 'Kembali'
                     : 'Back'
@@ -732,40 +715,62 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                   : 'text-[calc(16.5*var(--u))] font-semibold tracking-[-0.015em] text-white truncate'
               }
             >
-              {isSelectionMode
-                ? language === 'id'
-                  ? `${selectedCount} Dipilih`
-                  : `${selectedCount} Selected`
-                : language === 'id'
-                  ? 'Notifikasi'
-                  : 'Notifications'}
+              {language === 'id' ? 'Notifikasi' : 'Notifications'}
             </h1>
           </div>
 
-          {!isSelectionMode && (
-            <button
-              type="button"
-              onClick={handleMarkAll}
-              disabled={unreadCount === 0}
-              className={
-                isDesktop
-                  ? `text-xs font-medium transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 shrink-0 ${
-                      unreadCount > 0
-                        ? 'text-white hover:opacity-85 cursor-pointer'
-                        : 'text-white/50 cursor-default'
-                    }`
-                  : `text-[calc(12*var(--u))] font-medium transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 shrink-0 ${
-                      unreadCount > 0
-                        ? 'text-white active:opacity-70'
-                        : 'text-white/50'
-                    }`
-              }
-            >
-              {language === 'id'
-                ? `Baca Semua (${unreadCount})`
-                : `Read All (${unreadCount})`}
-            </button>
-          )}
+          <div className="flex items-center gap-[calc(10*var(--u))] shrink-0">
+            {!isSelectionMode && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleMarkAll}
+                  disabled={unreadCount === 0}
+                  className={
+                    isDesktop
+                      ? `text-xs font-medium transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
+                          unreadCount > 0
+                            ? 'text-white hover:opacity-85 cursor-pointer'
+                            : 'text-white/50 cursor-default'
+                        }`
+                      : `text-[calc(12*var(--u))] font-medium transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
+                          unreadCount > 0
+                            ? 'text-white active:opacity-70'
+                            : 'text-white/50'
+                        }`
+                  }
+                >
+                  {language === 'id'
+                    ? `Baca Semua (${unreadCount})`
+                    : `Read All (${unreadCount})`}
+                </button>
+
+                {notifications.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={enterSelectionModeByIcon}
+                    aria-label={
+                      language === 'id' ? 'Mode pilih' : 'Selection mode'
+                    }
+                    className={
+                      isDesktop
+                        ? 'p-1 text-white/90 hover:text-white transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 cursor-pointer'
+                        : 'p-[calc(3*var(--u))] -mr-[calc(3*var(--u))] text-white/90 active:text-white transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90'
+                    }
+                  >
+                    <ListChecks
+                      className={
+                        isDesktop
+                          ? 'w-4 h-4'
+                          : 'w-[calc(18*var(--u))] h-[calc(18*var(--u))]'
+                      }
+                      strokeWidth={2.1}
+                    />
+                  </button>
+                )}
+              </>
+            )}
+          </div>
         </div>
       </header>
 
@@ -775,13 +780,13 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
           isDesktop
             ? undefined
             : {
-                paddingBottom: 'calc(84 * var(--u) + var(--sab))'
+                paddingBottom: 'calc(92 * var(--u) + var(--sab))'
               }
         }
         className={
           isDesktop
-            ? 'max-w-4xl mx-auto py-4 space-y-4 animate-mk-enter'
-            : 'max-w-[680px] mx-auto pt-[calc(8*var(--u))] space-y-[calc(10*var(--u))] animate-mk-enter'
+            ? 'max-w-4xl mx-auto py-3 space-y-3 animate-mk-enter'
+            : 'max-w-[680px] mx-auto pt-[calc(6*var(--u))] space-y-[calc(8*var(--u))] animate-mk-enter'
         }
       >
         {groupedSections.length === 0 ? (
@@ -833,7 +838,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
             <section
               key={group.dateKey}
               className={
-                isDesktop ? 'space-y-1' : 'space-y-[calc(3*var(--u))]'
+                isDesktop ? 'space-y-1' : 'space-y-[calc(2*var(--u))]'
               }
             >
               <h2
@@ -862,8 +867,10 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                     1,
                     Math.abs(rawOffset) / Math.abs(SWIPE_DELETE_THRESHOLD)
                   );
-                  const isSwipeRevealed =
-                    !isDesktop && (isSwipingThis || isSlidingOut) && rawOffset < -2;
+                  const shouldShowDeleteTrack =
+                    !isDesktop &&
+                    (isSwipingThis || isSlidingOut) &&
+                    rawOffset < -1;
                   const showDivider = idx < group.items.length - 1;
 
                   return (
@@ -878,16 +885,9 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                       className="grid overflow-hidden"
                     >
                       <div className="relative min-h-0 overflow-hidden bg-white">
-                        {/* Latar Swipe Delete — Hanya Aktif Saat Baris Di-swipe (Anti Bocor Merah) */}
-                        {isSwipeRevealed && (
+                        {shouldShowDeleteTrack && (
                           <div
                             aria-hidden="true"
-                            style={{
-                              opacity: Math.min(1, swipeProgress * 1.25),
-                              transition: isSwipingThis
-                                ? 'none'
-                                : 'opacity 240ms cubic-bezier(0.22, 1, 0.36, 1)'
-                            }}
                             className="absolute inset-y-0 right-0 w-24 bg-[#BF0B2C] text-white flex items-center justify-end pr-[calc(18*var(--u))] pointer-events-none"
                           >
                             <Trash2
@@ -921,30 +921,32 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                           style={{
                             transform: isSlidingOut
                               ? 'translate3d(-100%, 0, 0)'
-                              : `translate3d(${offset}px, 0, 0)`,
+                              : isMarkingRead
+                                ? `translate3d(${offset}px, 0, 0) scale(0.992)`
+                                : `translate3d(${offset}px, 0, 0) scale(1)`,
                             opacity: isSlidingOut ? 0 : 1,
                             transition: isSwipingThis
                               ? 'none'
-                              : 'transform 400ms cubic-bezier(0.22, 1, 0.36, 1), opacity 320ms cubic-bezier(0.22, 1, 0.36, 1), background-color 480ms cubic-bezier(0.22, 1, 0.36, 1)'
+                              : 'transform 380ms cubic-bezier(0.22, 1, 0.36, 1), opacity 320ms cubic-bezier(0.22, 1, 0.36, 1), background-color 520ms cubic-bezier(0.22, 1, 0.36, 1)'
                           }}
                           className={
                             isDesktop
                               ? `relative z-10 w-full px-6 py-2.5 flex items-start justify-between gap-4 text-left cursor-pointer will-change-transform active:scale-[0.994] ${
                                   isChecked
                                     ? 'bg-[#730217]/[0.06]'
-                                    : isUnread
-                                      ? 'bg-[#730217]/[0.03]'
-                                      : isMarkingRead
-                                        ? 'bg-[#730217]/[0.02]'
+                                    : isMarkingRead
+                                      ? 'bg-[#730217]/[0.05]'
+                                      : isUnread
+                                        ? 'bg-[#730217]/[0.03]'
                                         : 'bg-white hover:bg-[#FAFAFA]'
                                 } ${showDivider ? 'border-b border-[#F1F5F9]' : ''}`
-                              : `relative z-10 w-full px-[calc(16*var(--u))] py-[calc(8.5*var(--u))] flex items-start justify-between gap-[calc(10*var(--u))] text-left will-change-transform active:scale-[0.99] ${
+                              : `relative z-10 w-full px-[calc(16*var(--u))] py-[calc(8*var(--u))] flex items-start justify-between gap-[calc(10*var(--u))] text-left will-change-transform active:scale-[0.99] ${
                                   isChecked
                                     ? 'bg-[#730217]/[0.06]'
-                                    : isUnread
-                                      ? 'bg-[#730217]/[0.03]'
-                                      : isMarkingRead
-                                        ? 'bg-[#730217]/[0.02]'
+                                    : isMarkingRead
+                                      ? 'bg-[#730217]/[0.05]'
+                                      : isUnread
+                                        ? 'bg-[#730217]/[0.03]'
                                         : 'bg-white active:bg-[#FAFAFA]'
                                 } ${showDivider ? 'border-b border-[#F1F5F9]' : ''}`
                           }
@@ -967,14 +969,14 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                                 }}
                                 className={
                                   isDesktop
-                                    ? `mt-2 w-5 h-5 rounded-[6px] border flex items-center justify-center shrink-0 transition-colors duration-200 ${
+                                    ? `mt-2 w-5 h-5 rounded-[6px] border flex items-center justify-center shrink-0 transition-[transform,background-color,border-color] duration-240 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 ${
                                         isChecked
-                                          ? 'bg-[#730217] border-[#730217] text-white'
+                                          ? 'bg-[#730217] border-[#730217] text-white scale-100'
                                           : 'bg-white border-[#CBD5E1] text-transparent'
                                       }`
-                                    : `mt-[calc(8*var(--u))] w-[calc(18*var(--u))] h-[calc(18*var(--u))] rounded-[calc(5*var(--u))] border flex items-center justify-center shrink-0 transition-colors duration-[240ms] ${
+                                    : `mt-[calc(8*var(--u))] w-[calc(18*var(--u))] h-[calc(18*var(--u))] rounded-[calc(5*var(--u))] border flex items-center justify-center shrink-0 transition-[transform,background-color,border-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 ${
                                         isChecked
-                                          ? 'bg-[#730217] border-[#730217] text-white'
+                                          ? 'bg-[#730217] border-[#730217] text-white scale-100'
                                           : 'bg-white border-[#CBD5E1] text-transparent'
                                       }`
                                 }
@@ -993,22 +995,22 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                             <span
                               style={{
                                 transform: isMarkingRead
-                                  ? 'scale(1.06)'
+                                  ? 'scale(1.08)'
                                   : 'scale(1)',
                                 transition:
-                                  'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)'
+                                  'transform 300ms cubic-bezier(0.22, 1, 0.36, 1)'
                               }}
                               className={
                                 isDesktop
                                   ? `w-9 h-9 rounded-full ${badgeBg} ${badgeText} flex items-center justify-center shrink-0 mt-0.5`
-                                  : `w-[calc(35*var(--u))] h-[calc(35*var(--u))] rounded-full ${badgeBg} ${badgeText} flex items-center justify-center shrink-0 mt-[calc(1*var(--u))]`
+                                  : `w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full ${badgeBg} ${badgeText} flex items-center justify-center shrink-0 mt-[calc(1*var(--u))]`
                               }
                             >
                               <IconComp
                                 className={
                                   isDesktop
                                     ? 'w-4 h-4'
-                                    : 'w-[calc(17*var(--u))] h-[calc(17*var(--u))]'
+                                    : 'w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))]'
                                 }
                                 strokeWidth={2.1}
                               />
@@ -1028,7 +1030,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                                 className={
                                   isDesktop
                                     ? 'text-xs text-[#64748B] mt-0.5 leading-snug'
-                                    : 'text-[calc(11*var(--u))] text-[#64748B] mt-[calc(1.5*var(--u))] leading-[1.3]'
+                                    : 'text-[calc(11*var(--u))] text-[#64748B] mt-[calc(1*var(--u))] leading-[1.28]'
                                 }
                               >
                                 {item.body[language]}
@@ -1056,12 +1058,12 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                               aria-hidden="true"
                               className={
                                 isDesktop
-                                  ? `w-2 h-2 rounded-full bg-[#BF0B2C] shrink-0 transition-[transform,opacity] duration-240 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                                  ? `w-2 h-2 rounded-full bg-[#BF0B2C] shrink-0 transition-[transform,opacity] duration-260 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                                       isUnread
                                         ? 'opacity-100 scale-100'
                                         : 'opacity-0 scale-50'
                                     }`
-                                  : `w-[calc(7*var(--u))] h-[calc(7*var(--u))] rounded-full bg-[#BF0B2C] shrink-0 transition-[transform,opacity] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                                  : `w-[calc(7*var(--u))] h-[calc(7*var(--u))] rounded-full bg-[#BF0B2C] shrink-0 transition-[transform,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
                                       isUnread
                                         ? 'opacity-100 scale-100'
                                         : 'opacity-0 scale-50'
@@ -1080,7 +1082,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
         )}
       </main>
 
-      {/* Floating Action Bar Mode Pilih */}
+      {/* Floating Bar Gabungan: Jumlah Dipilih + Pilih/Batal Semua + Aksi */}
       {shouldRenderBar && (
         <div
           style={
@@ -1092,7 +1094,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
           }
           className={
             isDesktop
-              ? `fixed bottom-6 left-1/2 -translate-x-1/2 z-40 rounded-full bg-white shadow-[0_8px_24px_rgba(15,23,42,0.12)] px-4 py-2 flex items-center gap-3 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              ? `fixed bottom-6 left-1/2 -translate-x-1/2 z-40 rounded-full bg-white shadow-[0_8px_24px_rgba(15,23,42,0.12)] px-4 py-2 flex items-center gap-4 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   isBarClosing
                     ? 'opacity-0 translate-y-4'
                     : 'opacity-100 translate-y-0 animate-mk-enter'
@@ -1104,35 +1106,56 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                 }`
           }
         >
-          <button
-            type="button"
-            onClick={toggleSelectAll}
-            className={
-              isDesktop
-                ? 'text-xs font-semibold text-[#0F172A] px-2.5 py-1.5 rounded-full hover:bg-[#FAFAFA] transition-colors cursor-pointer'
-                : 'text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] px-[calc(10*var(--u))] py-[calc(6*var(--u))] rounded-full active:bg-[#FAFAFA]'
-            }
-          >
-            {allSelected
-              ? language === 'id'
-                ? 'Batal Semua'
-                : 'Deselect All'
-              : language === 'id'
-                ? 'Pilih Semua'
-                : 'Select All'}
-          </button>
+          <div className="flex items-center gap-[calc(8*var(--u))] min-w-0">
+            <span
+              className={
+                isDesktop
+                  ? 'text-xs font-bold text-[#0F172A] tabular-nums shrink-0'
+                  : 'text-[calc(12*var(--u))] font-bold text-[#0F172A] tabular-nums shrink-0'
+              }
+            >
+              {language === 'id'
+                ? `${selectedCount} Dipilih`
+                : `${selectedCount} Selected`}
+            </span>
 
-          <div className="flex items-center gap-[calc(6*var(--u))]">
             <button
               type="button"
+              onClick={toggleSelectAll}
+              className={
+                isDesktop
+                  ? 'text-xs font-semibold text-[#730217] px-2.5 py-1 rounded-full hover:bg-[#730217]/[0.06] transition-colors cursor-pointer shrink-0'
+                  : 'text-[calc(11*var(--u))] font-semibold text-[#730217] px-[calc(8*var(--u))] py-[calc(4*var(--u))] rounded-full active:bg-[#730217]/[0.06] transition-colors shrink-0'
+              }
+            >
+              {allSelected
+                ? language === 'id'
+                  ? 'Batal Semua'
+                  : 'Deselect All'
+                : language === 'id'
+                  ? 'Pilih Semua'
+                  : 'Select All'}
+            </button>
+          </div>
+
+          <div className="flex items-center gap-[calc(6*var(--u))] shrink-0">
+            <button
+              type="button"
+              disabled={selectedCount === 0}
               onClick={handleMarkSelectedAsRead}
               aria-label={
                 language === 'id' ? 'Tandai sudah dibaca' : 'Mark as read'
               }
               className={
                 isDesktop
-                  ? 'w-9 h-9 rounded-full bg-[#FAFAFA] text-[#730217] flex items-center justify-center hover:bg-[#730217]/[0.08] transition-transform duration-200 active:scale-90 cursor-pointer'
-                  : 'w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-[#FAFAFA] text-[#730217] flex items-center justify-center transition-transform duration-[240ms] active:scale-90'
+                  ? `w-9 h-9 rounded-full bg-[#FAFAFA] text-[#730217] flex items-center justify-center transition-transform duration-200 active:scale-90 ${
+                      selectedCount > 0
+                        ? 'hover:bg-[#730217]/[0.08] cursor-pointer'
+                        : 'opacity-40 cursor-default'
+                    }`
+                  : `w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-[#FAFAFA] text-[#730217] flex items-center justify-center transition-transform duration-[240ms] active:scale-90 ${
+                      selectedCount > 0 ? '' : 'opacity-40'
+                    }`
               }
             >
               <CheckCheck
@@ -1147,6 +1170,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
             {onDeleteNotifications && (
               <button
                 type="button"
+                disabled={selectedCount === 0}
                 onClick={handleDeleteSelected}
                 aria-label={
                   language === 'id'
@@ -1155,8 +1179,14 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                 }
                 className={
                   isDesktop
-                    ? 'w-9 h-9 rounded-full bg-[#730217] text-white flex items-center justify-center hover:bg-[#BF0B2C] transition-transform duration-200 active:scale-90 cursor-pointer'
-                    : 'w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center active:bg-[#BF0B2C] transition-transform duration-[240ms] active:scale-90'
+                    ? `w-9 h-9 rounded-full bg-[#730217] text-white flex items-center justify-center transition-transform duration-200 active:scale-90 ${
+                        selectedCount > 0
+                          ? 'hover:bg-[#BF0B2C] cursor-pointer'
+                          : 'opacity-40 cursor-default'
+                      }`
+                    : `w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center active:bg-[#BF0B2C] transition-transform duration-[240ms] active:scale-90 ${
+                        selectedCount > 0 ? '' : 'opacity-40'
+                      }`
                 }
               >
                 <Trash2
@@ -1172,7 +1202,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
         </div>
       )}
 
-      {/* Snackbar URUNGKAN */}
+      {/* Toast / Snackbar dengan Animasi Bar Hitung Mundur */}
       {snackbar && !shouldRenderBar && (
         <div
           style={
@@ -1184,40 +1214,61 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
           }
           className={
             isDesktop
-              ? `fixed bottom-6 right-6 z-40 max-w-sm w-[calc(100%-3rem)] rounded-[10px] bg-[#0F172A] text-white px-4 py-3 shadow-[0_6px_20px_rgba(15,23,42,0.16)] flex items-center justify-between gap-3 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              ? `fixed bottom-6 right-6 z-40 max-w-sm w-[calc(100%-3rem)] rounded-[10px] bg-[#0F172A] text-white overflow-hidden shadow-[0_6px_20px_rgba(15,23,42,0.16)] transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   isSnackbarClosing
                     ? 'opacity-0 translate-y-3'
                     : 'opacity-100 translate-y-0 animate-mk-enter'
                 }`
-              : `fixed inset-x-[calc(16*var(--u))] z-40 max-w-[648px] mx-auto rounded-[calc(8*var(--u))] bg-[#0F172A] text-white px-[calc(14*var(--u))] py-[calc(10*var(--u))] shadow-[0_6px_20px_rgba(15,23,42,0.16)] flex items-center justify-between gap-[calc(12*var(--u))] transition-[transform,opacity] duration-[300ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              : `fixed inset-x-[calc(16*var(--u))] z-40 max-w-[648px] mx-auto rounded-[calc(8*var(--u))] bg-[#0F172A] text-white overflow-hidden shadow-[0_6px_20px_rgba(15,23,42,0.16)] transition-[transform,opacity] duration-[300ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   isSnackbarClosing
                     ? 'opacity-0 translate-y-[calc(12*var(--u))]'
                     : 'opacity-100 translate-y-0 animate-mk-enter'
                 }`
           }
         >
-          <span
+          <div
             className={
               isDesktop
-                ? 'text-xs font-medium text-white truncate'
-                : 'text-[calc(12*var(--u))] font-medium text-white truncate'
+                ? 'px-4 py-3 flex items-center justify-between gap-3'
+                : 'px-[calc(14*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]'
             }
           >
-            {snackbar.message}
-          </span>
-          {onRestoreNotifications && snackbar.deleted.length > 0 && (
-            <button
-              type="button"
-              onClick={handleUndo}
+            <span
               className={
                 isDesktop
-                  ? 'text-xs font-semibold text-[#F28C0F] hover:opacity-85 transition-opacity shrink-0 cursor-pointer'
-                  : 'text-[calc(12*var(--u))] font-semibold text-[#F28C0F] active:opacity-70 transition-opacity shrink-0'
+                  ? 'text-xs font-medium text-white truncate'
+                  : 'text-[calc(12*var(--u))] font-medium text-white truncate'
               }
             >
-              {language === 'id' ? 'URUNGKAN' : 'UNDO'}
-            </button>
-          )}
+              {snackbar.message}
+            </span>
+            {onRestoreNotifications && snackbar.deleted.length > 0 && (
+              <button
+                type="button"
+                onClick={handleUndo}
+                className={
+                  isDesktop
+                    ? 'text-xs font-semibold text-[#F28C0F] hover:opacity-85 transition-opacity shrink-0 cursor-pointer'
+                    : 'text-[calc(12*var(--u))] font-semibold text-[#F28C0F] active:opacity-70 transition-opacity shrink-0'
+                }
+              >
+                {language === 'id' ? 'URUNGKAN' : 'UNDO'}
+              </button>
+            )}
+          </div>
+
+          <div className="w-full h-[2.5px] bg-white/10">
+            <div
+              style={{
+                transform: countdownActive ? 'scaleX(0)' : 'scaleX(1)',
+                transformOrigin: 'left center',
+                transition: countdownActive
+                  ? `transform ${SNACKBAR_DURATION_MS}ms linear`
+                  : 'none'
+              }}
+              className="h-full w-full bg-[#F28C0F] will-change-transform"
+            />
+          </div>
         </div>
       )}
     </div>
