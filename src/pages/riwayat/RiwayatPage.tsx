@@ -298,11 +298,11 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
         fallback={
           <div className="space-y-[calc(20*var(--u))] pt-[calc(4*var(--u))]">
             <div className="space-y-[calc(10*var(--u))]">
-              <SkeletonTitle width="78px" size="xs" />
+              <SkeletonTitle width="78px" size="sm" />
               <SkeletonList count={3} variant="transaction" />
             </div>
             <div className="space-y-[calc(10*var(--u))]">
-              <SkeletonTitle width="96px" size="xs" />
+              <SkeletonTitle width="96px" size="sm" />
               <SkeletonList count={2} variant="transaction" />
             </div>
           </div>
