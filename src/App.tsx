@@ -22,6 +22,7 @@ import CatatPage, { TransactionTypeKey } from './pages/catat/CatatPage';
 import AnalisisPage from './pages/analisis/AnalisisPage';
 import RiwayatPage from './pages/riwayat/RiwayatPage';
 import ProfilPage, { UserProfileData } from './pages/profil/ProfilPage';
+import NotifikasiPage from './pages/notifikasi/NotifikasiPage';
 import LockScreen from './pages/auth/LockScreen';
 import LoginPage from './pages/auth/LoginPage';
 import { LANGUAGE_OPTIONS, useAppLanguage } from './lib/language';
@@ -30,6 +31,13 @@ import {
   triggerHaptic,
   writeContextPreference
 } from './lib/context';
+import {
+  buildInitialMyKasNotifications,
+  countUnreadNotifications,
+  evaluateSystemNotifications,
+  markAllNotificationsAsRead,
+  markNotificationAsRead
+} from './lib/notifications';
 import {
   createAtomicTransaction,
   deleteAtomicTransaction,
@@ -47,6 +55,7 @@ import {
 } from './lib/firebase';
 import {
   MonthlyBudgetPlan,
+  MyKasNotification,
   MyKasTransaction,
   MyKasWallet,
   NewTransactionInput,
@@ -134,6 +143,12 @@ export default function App() {
       LOCAL_DEFAULT_PROFILE
     )
   );
+  const [notifications, setNotifications] = useState<MyKasNotification[]>(() =>
+    readContextPreference<MyKasNotification[]>(
+      'mykas_notifications_v1',
+      buildInitialMyKasNotifications()
+    )
+  );
 
   // State Navigasi Utama
   const [activeTab, setActiveTab] = useState<MainTabKey>('beranda');
@@ -150,11 +165,29 @@ export default function App() {
   // Bottom Sheet Pemilih Bahasa di Top Header
   const [languageSheetOpen, setLanguageSheetOpen] = useState(false);
 
+  // Deteksi Konteks Desktop vs Mobile + PWA
+  const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => setIsDesktopViewport(window.innerWidth >= 1024);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
   const currentPeriodKey = useMemo(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   }, []);
 
+  const unreadNotificationsCount = useMemo(
+    () => countUnreadNotifications(notifications),
+    [notifications]
+  );
+
+  const isNotificationsSubpage = subpage?.id === 'notifications';
   const isSubpageOpen = subpage !== null;
   const isBerandaRoot =
     authReady &&
@@ -166,14 +199,45 @@ export default function App() {
   // Sinkronkan theme-color & warna dasar html/body agar bebas garis putih di status bar
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    const topColor = isBerandaRoot ? '#730217' : '#FAFAFA';
+    const topColor =
+      isBerandaRoot || isNotificationsSubpage ? '#730217' : '#FAFAFA';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       metaTheme.setAttribute('content', topColor);
     }
     document.documentElement.style.backgroundColor = topColor;
     document.body.style.backgroundColor = topColor;
-  }, [isBerandaRoot]);
+  }, [isBerandaRoot, isNotificationsSubpage]);
+
+  // Simpan notifikasi secara persisten & evaluasi aturan ambang anggaran (dengan deduplikasi)
+  useEffect(() => {
+    setNotifications((prev) => {
+      const evaluated = evaluateSystemNotifications({
+        existing: prev,
+        transactions,
+        monthlyBudget,
+        syncStatus: 'idle'
+      });
+      writeContextPreference('mykas_notifications_v1', evaluated);
+      return evaluated;
+    });
+  }, [transactions, monthlyBudget]);
+
+  const handleMarkNotificationAsRead = useCallback((notificationId: string) => {
+    setNotifications((prev) => {
+      const next = markNotificationAsRead(prev, notificationId);
+      writeContextPreference('mykas_notifications_v1', next);
+      return next;
+    });
+  }, []);
+
+  const handleMarkAllNotificationsAsRead = useCallback(() => {
+    setNotifications((prev) => {
+      const next = markAllNotificationsAsRead(prev);
+      writeContextPreference('mykas_notifications_v1', next);
+      return next;
+    });
+  }, []);
 
   // 1. Langganan Status Autentikasi Firebase
   useEffect(() => {
@@ -248,7 +312,7 @@ export default function App() {
     };
   }, [firebaseUser, currentPeriodKey]);
 
-  // Handler Simpan Transaksi
+  // Handler Simpan Transaksi (tidak memicu notifikasi rutin agar tidak spam)
   const handleCreateTransaction = useCallback(
     async (input: NewTransactionInput) => {
       if (firebaseUser) {
@@ -307,7 +371,7 @@ export default function App() {
     [firebaseUser]
   );
 
-  // Handler Hapus Transaksi
+  // Handler Hapus Transaksi (tidak memicu notifikasi rutin)
   const handleDeleteTransaction = useCallback(
     async (txId: string) => {
       if (firebaseUser) {
@@ -640,6 +704,18 @@ export default function App() {
     return <LockScreen onUnlock={() => setIsLocked(false)} />;
   }
 
+  if (isNotificationsSubpage) {
+    return (
+      <NotifikasiPage
+        notifications={notifications}
+        isDesktop={isDesktopViewport}
+        onBack={handleUnifiedBack}
+        onMarkAsRead={handleMarkNotificationAsRead}
+        onMarkAllAsRead={handleMarkAllNotificationsAsRead}
+      />
+    );
+  }
+
   const getHeaderTitle = (): string => {
     if (subpage) {
       switch (subpage.id) {
@@ -764,6 +840,7 @@ export default function App() {
               wallets={wallets}
               transactions={transactions}
               monthlyBudget={monthlyBudget}
+              unreadNotifications={unreadNotificationsCount}
               onNavigateTab={(tab) => {
                 if (tab === 'catat') setCatatInitialType('expense');
                 handleSelectTab(tab);
@@ -933,7 +1010,7 @@ export default function App() {
 }
 
 interface SubpageViewProps {
-  subpage: Exclude<SubpageRoute, null>;
+  subpage: Exclude<SubpageRoute, { id: 'notifications' } | null>;
   wallets: MyKasWallet[];
   transactions: MyKasTransaction[];
   language: 'id' | 'en';
@@ -972,51 +1049,6 @@ const SubpageView: React.FC<SubpageViewProps> = ({
   const formatIDR = (val: number) =>
     'Rp ' +
     new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(val);
-
-  if (subpage.id === 'notifications') {
-    const notifications = [
-      {
-        id: 'n1',
-        title:
-          language === 'id'
-            ? 'Sinkronisasi Real-Time Aktif'
-            : 'Real-Time Sync Active',
-        desc:
-          language === 'id'
-            ? 'Seluruh transaksi dan saldo wallet Anda terhubung langsung ke cloud MyKas.'
-            : 'All your transactions and wallet balances are synced live with MyKas cloud.',
-        time: 'Now'
-      }
-    ];
-
-    return (
-      <div className="space-y-[calc(10*var(--u))]">
-        {notifications.map((item) => (
-          <div
-            key={item.id}
-            className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(14*var(--u))] flex items-start gap-[calc(12*var(--u))]"
-          >
-            <span className="w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217]/10 text-[#730217] flex items-center justify-center shrink-0">
-              <Bell className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
-            </span>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
-                <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate">
-                  {item.title}
-                </p>
-                <span className="text-[calc(11*var(--u))] text-[#94A3B8] shrink-0">
-                  {item.time}
-                </span>
-              </div>
-              <p className="text-[calc(12*var(--u))] text-[#64748B] mt-[calc(3*var(--u))]">
-                {item.desc}
-              </p>
-            </div>
-          </div>
-        ))}
-      </div>
-    );
-  }
 
   if (subpage.id === 'wallets-all' || subpage.id === 'wallet-detail') {
     const totalAllWallets = wallets.reduce((acc, w) => acc + w.balance, 0);
