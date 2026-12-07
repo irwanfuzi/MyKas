@@ -703,10 +703,11 @@ export default function App() {
                 <img
                   src="/images/mykas/logo/logo_mykas.png"
                   alt="MyKas"
+                  draggable={false}
                   onError={(e) => {
                     e.currentTarget.style.display = 'none';
                   }}
-                  className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-[calc(8*var(--u))] object-contain shrink-0"
+                  className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-[calc(8*var(--u))] object-contain shrink-0 pointer-events-none"
                 />
               )}
 
@@ -731,10 +732,11 @@ export default function App() {
                     : '/images/mykas/bahasa/bahasa-inggris.png'
                 }
                 alt={language.toUpperCase()}
+                draggable={false}
                 onError={(e) => {
                   e.currentTarget.style.display = 'none';
                 }}
-                className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] rounded-full object-cover"
+                className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] rounded-full object-cover pointer-events-none"
               />
               <span>{language.toUpperCase()}</span>
             </button>
@@ -813,12 +815,15 @@ export default function App() {
             />
           ) : activeTab === 'analisis' ? (
             <MkPullToRefresh>
-              <AnalisisPage
-                transactions={transactions}
-                monthlyBudget={monthlyBudget}
-                onSaveBudgetLimit={handleSaveBudgetLimit}
-                onOverlayOpenChange={handleOverlayOpenChange}
-              />
+              {({ isRefreshing }) => (
+                <AnalisisPage
+                  transactions={transactions}
+                  monthlyBudget={monthlyBudget}
+                  isRefreshing={isRefreshing}
+                  onSaveBudgetLimit={handleSaveBudgetLimit}
+                  onOverlayOpenChange={handleOverlayOpenChange}
+                />
+              )}
             </MkPullToRefresh>
           ) : activeTab === 'riwayat' ? (
             <MkPullToRefresh>
@@ -878,23 +883,28 @@ export default function App() {
                   setLanguage(opt.code);
                   setLanguageSheetOpen(false);
                 }}
-                className={`w-full p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] border flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
+                className={`w-full p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
                   active
-                    ? 'border-[#730217] bg-[#730217]/[0.05]'
-                    : 'border-[#E5E7EB] bg-white'
+                    ? 'bg-[#730217]/[0.07]'
+                    : 'bg-[#FAFAFA]'
                 }`}
               >
                 <div className="flex items-center gap-[calc(12*var(--u))]">
                   <img
                     src={opt.flagSrc}
                     alt={opt.label}
+                    draggable={false}
                     onError={(e) => {
                       e.currentTarget.style.display = 'none';
                     }}
-                    className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-full object-cover border border-[#E5E7EB]"
+                    className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-full object-cover pointer-events-none"
                   />
                   <div className="text-left">
-                    <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
+                    <p
+                      className={`text-[calc(13.5*var(--u))] font-semibold ${
+                        active ? 'text-[#730217]' : 'text-[#0F172A]'
+                      }`}
+                    >
                       {opt.label}
                     </p>
                     <p className="text-[calc(11.5*var(--u))] text-[#64748B]">
@@ -1051,7 +1061,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
                 ? `Total Saldo (${wallets.length} Wallet)`
                 : `Total Balance (${wallets.length} Wallets)`}
             </p>
-            <p className="text-[calc(21*var(--u))] font-bold tracking-[-0.02em] mt-[calc(2*var(--u))] truncate">
+            <p className="text-[calc(21*var(--u))] font-bold tracking-[-0.02em] mt-[calc(2*var(--u))] truncate tabular-nums">
               {formatIDR(totalAllWallets)}
             </p>
           </div>
@@ -1095,7 +1105,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
                     <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate">
                       {w.name}
                     </p>
-                    <p className="text-[calc(13*var(--u))] font-semibold text-[#730217] mt-[calc(1.5*var(--u))] truncate">
+                    <p className="text-[calc(13*var(--u))] font-semibold text-[#730217] mt-[calc(1.5*var(--u))] truncate tabular-nums">
                       {formatIDR(w.balance)}
                     </p>
                   </div>
@@ -1152,7 +1162,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
                 <span className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] truncate">
                   {pendingDeleteWallet.name}
                 </span>
-                <span className="text-[calc(13.5*var(--u))] font-semibold text-[#730217] shrink-0">
+                <span className="text-[calc(13.5*var(--u))] font-semibold text-[#730217] shrink-0 tabular-nums">
                   {formatIDR(pendingDeleteWallet.balance)}
                 </span>
               </div>
@@ -1211,7 +1221,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
             <span className="text-[#64748B]">
               {language === 'id' ? 'Nominal' : 'Amount'}
             </span>
-            <span className="font-semibold text-[#0F172A]">
+            <span className="font-semibold text-[#0F172A] tabular-nums">
               {formatIDR(matchedTx.amount)}
             </span>
           </div>
@@ -1227,7 +1237,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
             <span className="text-[#64748B]">
               {language === 'id' ? 'Tanggal' : 'Date'}
             </span>
-            <span className="font-semibold text-[#0F172A]">
+            <span className="font-semibold text-[#0F172A] tabular-nums">
               {matchedTx.dateISO}
             </span>
           </div>
