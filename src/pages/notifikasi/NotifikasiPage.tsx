@@ -46,6 +46,30 @@ const SNACKBAR_DURATION_MS = 4500;
 const SNACKBAR_ENTER_MS = 340;
 const SNACKBAR_EXIT_MS = 340;
 
+const NOTIFICATION_ASSET_PATHS: string[] = [
+  '/images/mykas/notifikasi/anggaran-hampir-habis.png',
+  '/images/mykas/notifikasi/anggaran-kritis.png',
+  '/images/mykas/notifikasi/anggaran-telah-habis.png',
+  '/images/mykas/notifikasi/anggaran-terlampaui.png',
+  '/images/mykas/notifikasi/belum-mencatat-pengeluaran.png',
+  '/images/mykas/notifikasi/jangan-lupa-sisihkan-dana.png',
+  '/images/mykas/notifikasi/laporan-bulanan-tersedia.png',
+  '/images/mykas/notifikasi/login-dari-perangkat-baru.png',
+  '/images/mykas/notifikasi/pengeluaran-bulan-ini-meningkat.png',
+  '/images/mykas/notifikasi/pengingat-evaluasi-anggaran-bulanan.png',
+  '/images/mykas/notifikasi/pengingat-pencatatan-pengeluaran.png',
+  '/images/mykas/notifikasi/pengingat-transaksi-berulang.png',
+  '/images/mykas/notifikasi/peringatan-keamanan-akun.png',
+  '/images/mykas/notifikasi/sinkronisasi-berhasil.png',
+  '/images/mykas/notifikasi/sinkronisasi-gagal.png',
+  '/images/mykas/notifikasi/tagihan-segera-jatuh-tempo.png',
+  '/images/mykas/notifikasi/target-berpotensi-terlambat.png',
+  '/images/mykas/notifikasi/target-hampir-tercapai.png',
+  '/images/mykas/notifikasi/target-keuangan-mendekati.png',
+  '/images/mykas/notifikasi/target-keuangan-tercapai.png',
+  '/images/mykas/notifikasi/transaksi-berulang-gagal.png'
+];
+
 function AnimatedTrashParts({
   active,
   progress = 0,
@@ -72,7 +96,6 @@ function AnimatedTrashParts({
       }}
       className={`${className} will-change-transform`}
     >
-      {/* Bagian Tutup (Lid + Handle) */}
       <g
         style={{
           transformOrigin: '12px 6.5px',
@@ -95,7 +118,6 @@ function AnimatedTrashParts({
         />
       </g>
 
-      {/* Bagian Badan Tong (Bin Body + Garis Vertikal) */}
       <g
         style={{
           transformOrigin: '12px 14px',
@@ -124,91 +146,145 @@ function AnimatedTrashParts({
 function getNotificationVisual(kind: MyKasNotificationKind) {
   switch (kind) {
     case 'recurring_reminder':
+      return {
+        imageSrc:
+          '/images/mykas/notifikasi/pengingat-transaksi-berulang.png',
+        badgeBg: 'bg-[#F28C0F]/[0.12]',
+        badgeText: 'text-[#D97706]',
+        Icon: CalendarClock
+      };
     case 'bill_due_soon':
       return {
+        imageSrc: '/images/mykas/notifikasi/tagihan-segera-jatuh-tempo.png',
         badgeBg: 'bg-[#F28C0F]/[0.12]',
         badgeText: 'text-[#D97706]',
         Icon: CalendarClock
       };
     case 'recurring_failed':
       return {
+        imageSrc: '/images/mykas/notifikasi/transaksi-berulang-gagal.png',
         badgeBg: 'bg-[#BF0B2C]/[0.10]',
         badgeText: 'text-[#BF0B2C]',
         Icon: CalendarClock
       };
     case 'budget_warning':
+      return {
+        imageSrc: '/images/mykas/notifikasi/anggaran-hampir-habis.png',
+        badgeBg: 'bg-[#F28C0F]/[0.12]',
+        badgeText: 'text-[#D97706]',
+        Icon: AlertTriangle
+      };
     case 'budget_critical':
       return {
+        imageSrc: '/images/mykas/notifikasi/anggaran-kritis.png',
         badgeBg: 'bg-[#F28C0F]/[0.12]',
         badgeText: 'text-[#D97706]',
         Icon: AlertTriangle
       };
     case 'budget_depleted':
+      return {
+        imageSrc: '/images/mykas/notifikasi/anggaran-telah-habis.png',
+        badgeBg: 'bg-[#BF0B2C]/[0.10]',
+        badgeText: 'text-[#BF0B2C]',
+        Icon: Wallet
+      };
     case 'budget_exceeded':
       return {
+        imageSrc: '/images/mykas/notifikasi/anggaran-terlampaui.png',
         badgeBg: 'bg-[#BF0B2C]/[0.10]',
         badgeText: 'text-[#BF0B2C]',
         Icon: Wallet
       };
     case 'budget_evaluation_reminder':
       return {
+        imageSrc:
+          '/images/mykas/notifikasi/pengingat-evaluasi-anggaran-bulanan.png',
         badgeBg: 'bg-[#730217]/[0.08]',
         badgeText: 'text-[#730217]',
         Icon: CalendarClock
       };
     case 'monthly_spending_increase':
       return {
+        imageSrc:
+          '/images/mykas/notifikasi/pengeluaran-bulan-ini-meningkat.png',
         badgeBg: 'bg-[#F28C0F]/[0.12]',
         badgeText: 'text-[#D97706]',
         Icon: TrendingUp
       };
     case 'goal_achieved':
       return {
+        imageSrc: '/images/mykas/notifikasi/target-keuangan-tercapai.png',
         badgeBg: 'bg-[#F28C0F]/[0.14]',
         badgeText: 'text-[#D97706]',
         Icon: Trophy
       };
     case 'goal_approaching':
+      return {
+        imageSrc: '/images/mykas/notifikasi/target-keuangan-mendekati.png',
+        badgeBg: 'bg-[#BF0B2C]/[0.10]',
+        badgeText: 'text-[#BF0B2C]',
+        Icon: Target
+      };
     case 'goal_near_complete':
+      return {
+        imageSrc: '/images/mykas/notifikasi/target-hampir-tercapai.png',
+        badgeBg: 'bg-[#BF0B2C]/[0.10]',
+        badgeText: 'text-[#BF0B2C]',
+        Icon: Target
+      };
     case 'goal_schedule_reminder':
+      return {
+        imageSrc: '/images/mykas/notifikasi/jangan-lupa-sisihkan-dana.png',
+        badgeBg: 'bg-[#F28C0F]/[0.12]',
+        badgeText: 'text-[#D97706]',
+        Icon: Target
+      };
     case 'goal_at_risk':
       return {
+        imageSrc: '/images/mykas/notifikasi/target-berpotensi-terlambat.png',
         badgeBg: 'bg-[#BF0B2C]/[0.10]',
         badgeText: 'text-[#BF0B2C]',
         Icon: Target
       };
     case 'monthly_report_available':
       return {
+        imageSrc: '/images/mykas/notifikasi/laporan-bulanan-tersedia.png',
         badgeBg: 'bg-[#730217]/[0.08]',
         badgeText: 'text-[#730217]',
         Icon: FileBarChart2
       };
     case 'new_device_login':
       return {
+        imageSrc: '/images/mykas/notifikasi/login-dari-perangkat-baru.png',
         badgeBg: 'bg-[#730217]/[0.08]',
         badgeText: 'text-[#730217]',
         Icon: Laptop
       };
     case 'security_alert':
       return {
+        imageSrc: '/images/mykas/notifikasi/peringatan-keamanan-akun.png',
         badgeBg: 'bg-[#BF0B2C]/[0.10]',
         badgeText: 'text-[#BF0B2C]',
         Icon: ShieldAlert
       };
     case 'sync_success':
       return {
+        imageSrc: '/images/mykas/notifikasi/sinkronisasi-berhasil.png',
         badgeBg: 'bg-[#059669]/[0.10]',
         badgeText: 'text-[#059669]',
         Icon: CloudUpload
       };
     case 'sync_failed':
       return {
+        imageSrc: '/images/mykas/notifikasi/sinkronisasi-gagal.png',
         badgeBg: 'bg-[#BF0B2C]/[0.10]',
         badgeText: 'text-[#BF0B2C]',
         Icon: CloudOff
       };
     default:
       return {
+        imageSrc:
+          '/images/mykas/notifikasi/pengingat-pencatatan-pengeluaran.png',
         badgeBg: 'bg-[#730217]/[0.08]',
         badgeText: 'text-[#730217]',
         Icon: Bell
@@ -237,6 +313,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   const [markingReadIds, setMarkingReadIds] = useState<string[]>([]);
   const [pulsingIconIds, setPulsingIconIds] = useState<string[]>([]);
   const [restoringIds, setRestoringIds] = useState<string[]>([]);
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const [swipeOffsets, setSwipeOffsets] = useState<Record<string, number>>({});
   const [activeSwipeId, setActiveSwipeId] = useState<string | null>(null);
   const [slidingOutIds, setSlidingOutIds] = useState<string[]>([]);
@@ -266,6 +343,19 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   const snackbarRafRef = useRef<number | null>(null);
   const restoreRafRef = useRef<number | null>(null);
   const suppressClickRef = useRef(false);
+
+  // Decode aset gambar notifikasi di memori agar siap instan tanpa berkedip saat buka ulang
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    NOTIFICATION_ASSET_PATHS.forEach((src) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = src;
+      if (typeof img.decode === 'function') {
+        img.decode().catch(() => {});
+      }
+    });
+  }, []);
 
   const scheduleTimer = useCallback((fn: () => void, ms: number) => {
     const id = window.setTimeout(() => {
@@ -952,13 +1042,14 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
 
               <div className="w-full">
                 {group.items.map((item, idx) => {
-                  const { badgeBg, badgeText, Icon: IconComp } =
+                  const { imageSrc, badgeBg, badgeText, Icon: IconComp } =
                     getNotificationVisual(item.kind);
                   const isUnread = !item.isRead;
                   const isChecked = selectedIds.includes(item.id);
                   const isMarkingRead = markingReadIds.includes(item.id);
                   const isPulsingIcon = pulsingIconIds.includes(item.id);
                   const isRestoring = restoringIds.includes(item.id);
+                  const isImageBroken = Boolean(brokenImages[item.kind]);
                   const isSlidingOut = slidingOutIds.includes(item.id);
                   const isCollapsing = collapsingIds.includes(item.id);
                   const isSwipingThis = activeSwipeId === item.id;
@@ -998,7 +1089,6 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                       className="grid overflow-hidden"
                     >
                       <div className="relative min-h-0 overflow-hidden bg-[#FAFAFA]">
-                        {/* Latar Aksi Hapus dengan Bagian Icon Delete (Tutup & Badan) */}
                         {shouldShowDeleteTrack && (
                           <div
                             aria-hidden="true"
@@ -1018,7 +1108,6 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                           </div>
                         )}
 
-                        {/* Kartu Putih Utuh yang Ikut Bergeser Bersama Tulisan & Ikon */}
                         <div
                           role="button"
                           tabIndex={0}
@@ -1072,7 +1161,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                                 : 'flex items-start gap-[calc(11*var(--u))] min-w-0 flex-1'
                             }
                           >
-                            {/* Tap Icon Kiri Langsung Masuk/Toggle Mode Pilih */}
+                            {/* Tap Aset/Ikon Kiri Langsung Masuk/Toggle Mode Pilih */}
                             <button
                               type="button"
                               onClick={(e) => {
@@ -1105,8 +1194,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                                     ? 'w-10 h-10 rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0 mt-0.5 cursor-pointer'
                                     : 'w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0 mt-[calc(1*var(--u))]'
                                   : isDesktop
-                                    ? `w-10 h-10 rounded-full ${badgeBg} ${badgeText} flex items-center justify-center shrink-0 mt-0.5 cursor-pointer`
-                                    : `w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-full ${badgeBg} ${badgeText} flex items-center justify-center shrink-0 mt-[calc(1*var(--u))]`
+                                    ? `w-10 h-10 rounded-full overflow-hidden ${badgeBg} ${badgeText} flex items-center justify-center shrink-0 mt-0.5 cursor-pointer`
+                                    : `w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-full overflow-hidden ${badgeBg} ${badgeText} flex items-center justify-center shrink-0 mt-[calc(1*var(--u))]`
                               }
                             >
                               {isChecked ? (
@@ -1117,6 +1206,25 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                                       : 'w-[calc(17*var(--u))] h-[calc(17*var(--u))]'
                                   }
                                   strokeWidth={2.6}
+                                />
+                              ) : !isImageBroken ? (
+                                <img
+                                  src={imageSrc}
+                                  alt={item.title[language]}
+                                  draggable={false}
+                                  loading="eager"
+                                  decoding="async"
+                                  onError={() =>
+                                    setBrokenImages((prev) => ({
+                                      ...prev,
+                                      [item.kind]: true
+                                    }))
+                                  }
+                                  className={
+                                    isDesktop
+                                      ? 'w-full h-full object-contain pointer-events-none select-none'
+                                      : 'w-full h-full object-contain pointer-events-none select-none'
+                                  }
                                 />
                               ) : (
                                 <IconComp
