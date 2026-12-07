@@ -60,11 +60,10 @@ const BERANDA_DEFAULT_QUICK_ACTIONS: BerandaQuickActionId[] = [
   'financial_report'
 ];
 
-const PTR_MAX_PULL = 136;
-const PTR_DAMPING = 175;
-const PTR_THRESHOLD = 58;
-const PTR_HOLD_HEIGHT = 56;
-const PTR_BACKDROP_EXTRA = 150;
+const PTR_MAX_PULL = 112;
+const PTR_DAMPING = 150;
+const PTR_THRESHOLD = 54;
+const PTR_HOLD_DISTANCE = 64;
 
 export interface BerandaPageProps {
   userName?: string;
@@ -326,7 +325,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   const [emptyTxIllustrationError, setEmptyTxIllustrationError] =
     useState(false);
 
-  // State Custom Elastic Pull-to-Refresh Maskot MyKas
+  // State Floating Pull-to-Refresh Maskot MyKas (Halaman Tetap Diam)
   const [pullDistance, setPullDistance] = useState(0);
   const [isPulling, setIsPulling] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -365,7 +364,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
       return;
     }
 
-    // Jika didorong balik ke atas hingga 0 atau mulai scroll, kembalikan posisi ke 0
+    // Jika didorong balik ke atas hingga 0 atau mulai scroll, sembunyikan indikator
     // tetapi JANGAN reset thresholdReachedRef agar refresh tetap berjalan saat jari dilepas
     if ((typeof window !== 'undefined' && window.scrollY > 2) || dy <= 0) {
       if (pullDistance > 0 || isPulling) {
@@ -396,7 +395,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
     // Refresh tetap berjalan saat tangan dilepas jika sebelumnya sudah melewati ambang tarik
     if (shouldRefresh && !isRefreshing) {
       setIsRefreshing(true);
-      setPullDistance(PTR_HOLD_HEIGHT);
+      setPullDistance(PTR_HOLD_DISTANCE);
       triggerHaptic([10, 20]);
 
       const minDelay = new Promise((resolve) => setTimeout(resolve, 900));
@@ -416,8 +415,8 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   const ringDashOffset = ringCircumference * (1 - pullProgress * 0.85);
   const isIndicatorVisible = isPulling || isRefreshing || pullDistance > 0;
   const indicatorOffsetY = isIndicatorVisible
-    ? Math.max(4, pullDistance * 0.34 - 4)
-    : -10;
+    ? -38 + pullDistance * 0.84
+    : -48;
 
   const toggleHideAmounts = () => {
     triggerHaptic(10);
@@ -560,10 +559,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   const hasBudgetData =
     !isRefreshing && (monthlyBudget !== null || transactions.length > 0);
 
-  const elasticTransition = isPulling
-    ? 'none'
-    : 'transform 420ms cubic-bezier(0.22, 1, 0.36, 1)';
-
   return (
     <div
       onTouchStart={handleTouchStart}
@@ -579,18 +574,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         className="absolute inset-x-0 -top-[120px] h-[122px] bg-[#730217] pointer-events-none"
       />
 
-      {/* Latar Belakang Maroon Lentur di Belakang Header saat Pull-to-Refresh (GPU-Only translate3d) */}
-      <div
-        aria-hidden="true"
-        style={{
-          height: `calc(180 * var(--u) + var(--sat) + ${PTR_BACKDROP_EXTRA}px)`,
-          transform: `translate3d(0, ${pullDistance - PTR_BACKDROP_EXTRA}px, 0)`,
-          transition: elasticTransition
-        }}
-        className="absolute inset-x-0 top-0 bg-[#730217] pointer-events-none z-0 will-change-transform"
-      />
-
-      {/* Baris Top App Bar (Logo & Notifikasi) — Tetap Diam di Atas saat Header Melar */}
+      {/* Baris Top App Bar (Logo & Notifikasi) */}
       <div
         style={{ paddingTop: 'calc(14 * var(--u) + var(--sat))' }}
         className="relative z-20 px-[calc(16*var(--u))] text-white"
@@ -634,14 +618,8 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         </div>
       </div>
 
-      {/* Konten Utama yang Ikut Turun Lentur (GPU translate3d 60fps) */}
-      <div
-        style={{
-          transform: `translate3d(0, ${pullDistance}px, 0)`,
-          transition: elasticTransition
-        }}
-        className="relative z-10 will-change-transform"
-      >
+      {/* Konten Utama (Tetap Diam di Tempat saat Floating Pull-to-Refresh) */}
+      <div className="relative z-10">
         {/* 1. Bagian Sapaan + Kartu Total Saldo */}
         <section className="relative">
           <div className="bg-[#730217] text-white px-[calc(16*var(--u))] pt-[calc(28*var(--u))] pb-[calc(80*var(--u))]">
@@ -1241,22 +1219,26 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         </div>
       </div>
 
-      {/* Indikator Custom Pull-to-Refresh Maskot MyKas (Selalu di Depan Konten, Tanpa Teks) */}
+      {/* Indikator Floating Pull-to-Refresh Maskot MyKas (Hanya Ikon yang Turun, Tanpa Teks) */}
       <div
         aria-hidden={!isIndicatorVisible}
         style={{
           top: 'calc(52 * var(--u) + var(--sat))',
-          opacity: isRefreshing ? 1 : Math.min(1, pullProgress * 1.15),
+          opacity: isRefreshing
+            ? 1
+            : isIndicatorVisible
+              ? Math.min(1, pullProgress * 1.2)
+              : 0,
           transform: `translate3d(0, ${indicatorOffsetY}px, 0) scale(${
-            isRefreshing ? 1 : 0.76 + pullProgress * 0.24
+            isRefreshing ? 1 : 0.72 + pullProgress * 0.28
           })`,
           transition: isPulling
             ? 'none'
-            : 'opacity 300ms cubic-bezier(0.22, 1, 0.36, 1), transform 420ms cubic-bezier(0.22, 1, 0.36, 1)'
+            : 'opacity 280ms cubic-bezier(0.22, 1, 0.36, 1), transform 400ms cubic-bezier(0.22, 1, 0.36, 1)'
         }}
         className="absolute inset-x-0 z-30 flex items-center justify-center pointer-events-none will-change-transform"
       >
-        <div className="relative w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-white shadow-[0_2px_10px_rgba(0,0,0,0.16)] flex items-center justify-center">
+        <div className="relative w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-white shadow-[0_4px_14px_rgba(0,0,0,0.20)] flex items-center justify-center">
           <svg
             viewBox="0 0 36 36"
             className={`absolute inset-0 w-full h-full -rotate-90 ${
