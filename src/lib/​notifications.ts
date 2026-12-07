@@ -1,4 +1,4 @@
-import { 
+import {
   MonthlyBudgetPlan,
   MyKasNotification,
   MyKasNotificationCategory,
@@ -24,7 +24,9 @@ export function getLocalDateISO(offsetDays = 0): string {
   return `${y}-${m}-${d}`;
 }
 
-export function formatCurrentTimeHHMM(dateInput: Date | string = new Date()): string {
+export function formatCurrentTimeHHMM(
+  dateInput: Date | string = new Date()
+): string {
   const dt = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
   if (Number.isNaN(dt.getTime())) return '00:00';
   return dt.toLocaleTimeString('id-ID', {
@@ -181,7 +183,7 @@ export function buildInitialMyKasNotifications(): MyKasNotification[] {
 
   const seeds: CreateNotificationInput[] = [
     {
-      dedupeKey: 'recurring_reminder:streaming:2026-10-07',
+      dedupeKey: 'recurring_reminder:streaming:2025-10-07',
       category: 'recurring_bills',
       kind: 'recurring_reminder',
       dateISO: todayISO,
@@ -510,4 +512,4 @@ export function evaluateSystemNotifications(params: {
   }
 
   return next;
-                                  }
+}
