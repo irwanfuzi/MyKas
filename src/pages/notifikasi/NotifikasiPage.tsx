@@ -71,7 +71,7 @@ const NOTIFICATION_ASSET_PATHS: string[] = [
   '/images/mykas/notifikasi/transaksi-berulang-gagal.png'
 ];
 
-function AnimatedTrashDropIn({
+function AnimatedTrashSlideShake({
   active,
   progress = 0,
   className = ''
@@ -81,8 +81,7 @@ function AnimatedTrashDropIn({
   className?: string;
 }) {
   const clamped = Math.max(0, Math.min(1, progress));
-  const lidLiftY = active ? -3.2 : -clamped * 1.8;
-  const bodyShiftY = active ? 0.6 : clamped * 0.25;
+  const lidShiftX = active ? -4.2 : -clamped * 2.4;
   const iconScale = active ? 1.08 : 0.86 + clamped * 0.2;
 
   return (
@@ -97,47 +96,28 @@ function AnimatedTrashDropIn({
       className={`${className} overflow-visible will-change-transform`}
     >
       <style>{`
-        @keyframes mkTrashDropIn {
+        @keyframes mkTrashMicroShake {
           0% {
-            transform: translate3d(0, -4.5px, 0) scale(0.55);
-            opacity: 0;
+            transform: rotate(0deg);
           }
-          28% {
-            transform: translate3d(0, -1px, 0) scale(1);
-            opacity: 1;
+          30% {
+            transform: rotate(-3deg);
           }
-          82% {
-            transform: translate3d(0, 5.2px, 0) scale(0.9);
-            opacity: 1;
+          65% {
+            transform: rotate(3deg);
           }
           100% {
-            transform: translate3d(0, 7px, 0) scale(0.6);
-            opacity: 0;
+            transform: rotate(0deg);
           }
         }
       `}</style>
 
-      {/* Partikel Titik Kecil yang Jatuh Masuk ke Mulut Tong Saat Armed */}
-      <circle
-        cx="12"
-        cy="6.5"
-        r="1.45"
-        fill="currentColor"
-        style={{
-          transformOrigin: '12px 6.5px',
-          opacity: active ? undefined : 0,
-          animation: active
-            ? 'mkTrashDropIn 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards'
-            : 'none'
-        }}
-      />
-
-      {/* Bagian Tutup Tong Sampah Terangkat Datar */}
+      {/* Bagian Tutup Tong Sampah Geser Samping ke Kiri */}
       <g
         style={{
           transformOrigin: '12px 6.5px',
-          transform: `translate3d(0, ${lidLiftY}px, 0)`,
-          transition: 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)'
+          transform: `translate3d(${lidShiftX}px, 0, 0)`,
+          transition: 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1)'
         }}
       >
         <path
@@ -155,12 +135,13 @@ function AnimatedTrashDropIn({
         />
       </g>
 
-      {/* Bagian Badan Tong Sampah */}
+      {/* Bagian Badan Tong Sampah — Micro-Shake (-3deg -> 3deg -> 0deg) Saat Armed */}
       <g
         style={{
-          transformOrigin: '12px 18px',
-          transform: `translate3d(0, ${bodyShiftY}px, 0)`,
-          transition: 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)'
+          transformOrigin: '12px 14px',
+          animation: active
+            ? 'mkTrashMicroShake 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards'
+            : 'none'
         }}
       >
         <path
@@ -1171,13 +1152,13 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                       className="grid overflow-hidden"
                     >
                       <div className="relative min-h-0 overflow-hidden bg-white">
-                        {/* Latar Merah Full Hanya Saat Swipe Delete — Tutup Terangkat Datar + Drop-In Dot */}
+                        {/* Latar Merah Full Hanya Saat Swipe Delete — Tutup Geser Samping + Micro-Shake */}
                         {shouldShowDeleteTrack && (
                           <div
                             aria-hidden="true"
                             className="absolute inset-0 w-full bg-[#BF0B2C] text-white flex items-center justify-end pr-[calc(20*var(--u))] pointer-events-none"
                           >
-                            <AnimatedTrashDropIn
+                            <AnimatedTrashSlideShake
                               active={isDeleteArmed}
                               progress={swipeProgress}
                               className="w-[calc(23*var(--u))] h-[calc(23*var(--u))]"
