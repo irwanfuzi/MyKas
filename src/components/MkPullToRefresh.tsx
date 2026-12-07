@@ -1,10 +1,10 @@
 import React, { useRef, useState } from 'react';
 import { triggerHaptic } from '../lib/context';
 
-const PTR_MAX_PULL = 128;
-const PTR_DAMPING = 165;
-const PTR_THRESHOLD = 56;
-const PTR_HOLD_HEIGHT = 54;
+const PTR_MAX_PULL = 112;
+const PTR_DAMPING = 150;
+const PTR_THRESHOLD = 54;
+const PTR_HOLD_DISTANCE = 64;
 
 export interface MkPullToRefreshRenderState {
   isRefreshing: boolean;
@@ -58,7 +58,7 @@ export const MkPullToRefresh: React.FC<MkPullToRefreshProps> = ({
       return;
     }
 
-    // Jika didorong balik ke atas hingga 0 atau mulai scroll, kembalikan posisi ke 0
+    // Jika didorong balik ke atas hingga 0 atau mulai scroll, sembunyikan indikator
     // tetapi JANGAN reset thresholdReachedRef agar refresh tetap berjalan saat jari dilepas
     if ((typeof window !== 'undefined' && window.scrollY > 2) || dy <= 0) {
       if (pullDistance > 0 || isPulling) {
@@ -89,7 +89,7 @@ export const MkPullToRefresh: React.FC<MkPullToRefreshProps> = ({
     // Refresh tetap berjalan saat tangan dilepas jika sebelumnya sudah melewati ambang tarik
     if (shouldRefresh && !isRefreshing) {
       setIsRefreshing(true);
-      setPullDistance(PTR_HOLD_HEIGHT);
+      setPullDistance(PTR_HOLD_DISTANCE);
       triggerHaptic([10, 20]);
 
       const minDelay = new Promise((resolve) => setTimeout(resolve, 850));
@@ -109,8 +109,8 @@ export const MkPullToRefresh: React.FC<MkPullToRefreshProps> = ({
   const ringDashOffset = ringCircumference * (1 - pullProgress * 0.85);
   const isIndicatorVisible = isPulling || isRefreshing || pullDistance > 0;
   const indicatorOffsetY = isIndicatorVisible
-    ? Math.max(6, pullDistance * 0.34 - 4)
-    : -12;
+    ? -36 + pullDistance * 0.82
+    : -48;
 
   return (
     <div
@@ -120,36 +120,32 @@ export const MkPullToRefresh: React.FC<MkPullToRefreshProps> = ({
       onTouchCancel={handleTouchEnd}
       className={`relative ${className}`}
     >
-      {/* Konten Utama */}
-      <div
-        style={{
-          transform: `translate3d(0, ${pullDistance}px, 0)`,
-          transition: isPulling
-            ? 'none'
-            : 'transform 420ms cubic-bezier(0.22, 1, 0.36, 1)'
-        }}
-        className="relative z-10 will-change-transform"
-      >
+      {/* Konten Utama (Tetap Diam di Tempat) */}
+      <div className="relative z-10">
         {typeof children === 'function'
           ? children({ isRefreshing, isPulling })
           : children}
       </div>
 
-      {/* Indikator Custom Pull-to-Refresh Maskot MyKas (Selalu di Depan Konten, Tanpa Teks) */}
+      {/* Indikator Floating Pull-to-Refresh Maskot MyKas (Hanya Ikon yang Turun, Tanpa Teks) */}
       <div
         aria-hidden={!isIndicatorVisible}
         style={{
-          opacity: isRefreshing ? 1 : Math.min(1, pullProgress * 1.15),
+          opacity: isRefreshing
+            ? 1
+            : isIndicatorVisible
+              ? Math.min(1, pullProgress * 1.2)
+              : 0,
           transform: `translate3d(0, ${indicatorOffsetY}px, 0) scale(${
-            isRefreshing ? 1 : 0.76 + pullProgress * 0.24
+            isRefreshing ? 1 : 0.72 + pullProgress * 0.28
           })`,
           transition: isPulling
             ? 'none'
-            : 'opacity 300ms cubic-bezier(0.22, 1, 0.36, 1), transform 420ms cubic-bezier(0.22, 1, 0.36, 1)'
+            : 'opacity 280ms cubic-bezier(0.22, 1, 0.36, 1), transform 400ms cubic-bezier(0.22, 1, 0.36, 1)'
         }}
         className="absolute inset-x-0 top-0 z-30 flex items-center justify-center pointer-events-none will-change-transform"
       >
-        <div className="relative w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-white shadow-[0_2px_10px_rgba(15,23,42,0.10)] flex items-center justify-center">
+        <div className="relative w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-white shadow-[0_4px_14px_rgba(15,23,42,0.12)] flex items-center justify-center">
           <svg
             viewBox="0 0 36 36"
             className={`absolute inset-0 w-full h-full -rotate-90 ${
