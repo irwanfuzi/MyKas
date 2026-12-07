@@ -35,6 +35,7 @@ export interface AnalisisPageProps {
   transactions: MyKasTransaction[];
   monthlyBudget: MonthlyBudgetPlan | null;
   isLoading?: boolean;
+  isRefreshing?: boolean;
   onSaveBudgetLimit?: (periodKey: string, totalLimit: number) => Promise<void>;
   onOverlayOpenChange?: (
     overlayId: string,
@@ -119,6 +120,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   transactions,
   monthlyBudget,
   isLoading = false,
+  isRefreshing = false,
   onSaveBudgetLimit,
   onOverlayOpenChange
 }) => {
@@ -198,8 +200,10 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       : 0;
   const remainingBudget = Math.max(0, totalBudget - expense);
 
-  const hasBudgetData = !isLoading && (monthlyBudget !== null || transactions.length > 0);
-  const hasTransactionData = !isLoading && transactions.length > 0;
+  const showSkeleton = isLoading || isRefreshing;
+  const hasBudgetData =
+    !showSkeleton && (monthlyBudget !== null || transactions.length > 0);
+  const hasTransactionData = !showSkeleton && transactions.length > 0;
 
   const openPeriodSheet = () => {
     triggerHaptic(10);
@@ -250,52 +254,64 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       onContextMenu={(e) => e.preventDefault()}
       className="space-y-[calc(24*var(--u))] pb-[calc(16*var(--u))] select-none"
     >
-      {/* 1. Header Periode */}
+      {/* 1. Header Periode — Ikut Skeleton Shimmer Penuh saat Loading/Refreshing */}
       <div className="flex items-center justify-between gap-[calc(10*var(--u))]">
-        <div className="min-w-0">
-          <p className="text-[calc(10.5*var(--u))] font-medium tracking-[0.01em] text-[#64748B]">
-            {t.analisis.period}
-          </p>
-          <h2 className="text-[calc(15.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] capitalize truncate mt-[calc(2*var(--u))]">
-            {activePeriod.label}
-          </h2>
-        </div>
+        {showSkeleton ? (
+          <>
+            <div className="space-y-[calc(6*var(--u))] min-w-0">
+              <SkeletonText width="56px" size="xs" />
+              <SkeletonTitle width="132px" size="sm" />
+            </div>
+            <div className="mykas-skeleton h-[calc(36*var(--u))] w-[calc(132*var(--u))] rounded-[calc(8*var(--u))] shrink-0" />
+          </>
+        ) : (
+          <>
+            <div className="min-w-0 mykas-skeleton-reveal">
+              <p className="text-[calc(10.5*var(--u))] font-medium tracking-[0.01em] text-[#64748B]">
+                {t.analisis.period}
+              </p>
+              <h2 className="text-[calc(15.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] capitalize truncate mt-[calc(2*var(--u))]">
+                {activePeriod.label}
+              </h2>
+            </div>
 
-        <button
-          type="button"
-          onClick={openPeriodSheet}
-          className="h-[calc(36*var(--u))] px-[calc(12*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center gap-[calc(6*var(--u))] text-[calc(12*var(--u))] font-semibold text-[#0F172A] capitalize shrink-0 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
-        >
-          <Calendar
-            className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))] text-[#730217]"
-            strokeWidth={2.1}
-          />
-          <span>{activePeriod.label}</span>
-          <ChevronDown
-            className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))] text-[#64748B]"
-            strokeWidth={2.1}
-          />
-        </button>
+            <button
+              type="button"
+              onClick={openPeriodSheet}
+              className="h-[calc(36*var(--u))] px-[calc(12*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center gap-[calc(6*var(--u))] text-[calc(12*var(--u))] font-semibold text-[#0F172A] capitalize shrink-0 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 mykas-skeleton-reveal"
+            >
+              <Calendar
+                className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))] text-[#730217]"
+                strokeWidth={2.1}
+              />
+              <span>{activePeriod.label}</span>
+              <ChevronDown
+                className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))] text-[#64748B]"
+                strokeWidth={2.1}
+              />
+            </button>
+          </>
+        )}
       </div>
 
       {/* 2. Kartu Budget & Anggaran Bulan Ini — Solid Primary Maroon, Radius 10px, Progress GPU-Only */}
       <SkeletonSection
-        isLoading={isLoading}
+        isLoading={showSkeleton}
         hasData={hasBudgetData}
         fallback={
           <SkeletonCard className="p-[calc(16*var(--u))]">
             <div className="space-y-[calc(12*var(--u))]">
-              <SkeletonTitle width="48%" size="sm" />
-              <div className="mykas-skeleton h-[calc(12*var(--sk-u))] w-full rounded-full" />
+              <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
+                <SkeletonTitle width="48%" size="sm" />
+                <div className="flex items-center gap-[calc(6*var(--u))]">
+                  <div className="mykas-skeleton w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-[calc(8*var(--u))]" />
+                  <div className="mykas-skeleton w-[calc(42*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))]" />
+                </div>
+              </div>
+              <div className="mykas-skeleton h-[calc(11*var(--u))] w-full rounded-full" />
               <div className="grid grid-cols-2 gap-[calc(10*var(--u))] pt-[calc(2*var(--u))]">
-                <div className="space-y-[calc(5*var(--u))]">
-                  <SkeletonText width="60px" size="xs" />
-                  <SkeletonText width="96px" size="sm" />
-                </div>
-                <div className="space-y-[calc(5*var(--u))]">
-                  <SkeletonText width="76px" size="xs" />
-                  <SkeletonText width="104px" size="sm" />
-                </div>
+                <div className="mykas-skeleton h-[calc(58*var(--u))] rounded-[calc(8*var(--u))]" />
+                <div className="mykas-skeleton h-[calc(58*var(--u))] rounded-[calc(8*var(--u))]" />
               </div>
             </div>
           </SkeletonCard>
@@ -360,31 +376,40 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         </section>
       </SkeletonSection>
 
-      {/* 3. Kartu Ringkasan Arus Kas & Rasio Tabungan — Borderless, Radius 10px, Shadow 4px */}
+      {/* 3. Kartu Ringkasan Arus Kas & Rasio Tabungan — Judul & Konten Ikut Skeleton */}
       <section>
         <div className="flex items-center justify-between gap-[calc(8*var(--u))] mb-[calc(12*var(--u))]">
-          <h3 className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
-            {t.analisis.cashflow}
-          </h3>
-          <span className="inline-flex items-center gap-[calc(4*var(--u))] px-[calc(8*var(--u))] py-[calc(3*var(--u))] rounded-[calc(6*var(--u))] bg-[#059669]/[0.09] text-[#059669] text-[calc(10.5*var(--u))] font-semibold tabular-nums shrink-0">
-            <TrendingUp
-              className="w-[calc(12*var(--u))] h-[calc(12*var(--u))]"
-              strokeWidth={2.3}
-            />
-            <span>
-              {t.analisis.savingRate}: {savingRate}%
-            </span>
-          </span>
+          {showSkeleton ? (
+            <>
+              <SkeletonTitle width="96px" size="sm" />
+              <div className="mykas-skeleton h-[calc(22*var(--u))] w-[calc(118*var(--u))] rounded-[calc(6*var(--u))] shrink-0" />
+            </>
+          ) : (
+            <>
+              <h3 className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] mykas-skeleton-reveal">
+                {t.analisis.cashflow}
+              </h3>
+              <span className="inline-flex items-center gap-[calc(4*var(--u))] px-[calc(8*var(--u))] py-[calc(3*var(--u))] rounded-[calc(6*var(--u))] bg-[#059669]/[0.09] text-[#059669] text-[calc(10.5*var(--u))] font-semibold tabular-nums shrink-0 mykas-skeleton-reveal">
+                <TrendingUp
+                  className="w-[calc(12*var(--u))] h-[calc(12*var(--u))]"
+                  strokeWidth={2.3}
+                />
+                <span>
+                  {t.analisis.savingRate}: {savingRate}%
+                </span>
+              </span>
+            </>
+          )}
         </div>
 
         <SkeletonSection
-          isLoading={isLoading}
+          isLoading={showSkeleton}
           hasData={hasTransactionData}
           fallback={
             <SkeletonCard className="p-[calc(14*var(--u))]">
               <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
-                <div className="mykas-skeleton h-[calc(54*var(--sk-u))] rounded-[calc(8*var(--u))]" />
-                <div className="mykas-skeleton h-[calc(54*var(--sk-u))] rounded-[calc(8*var(--u))]" />
+                <div className="mykas-skeleton h-[calc(58*var(--u))] rounded-[calc(8*var(--u))]" />
+                <div className="mykas-skeleton h-[calc(58*var(--u))] rounded-[calc(8*var(--u))]" />
               </div>
             </SkeletonCard>
           }
@@ -421,14 +446,20 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         </SkeletonSection>
       </section>
 
-      {/* 4. Rincian Pengeluaran per Kategori — Lepas saat Kosong, Kartu Borderless Radius 10px saat Ada */}
+      {/* 4. Rincian Pengeluaran per Kategori — Judul & Konten Ikut Skeleton */}
       <section>
-        <h3 className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] mb-[calc(12*var(--u))]">
-          {t.analisis.topCategories}
-        </h3>
+        <div className="mb-[calc(12*var(--u))]">
+          {showSkeleton ? (
+            <SkeletonTitle width="136px" size="sm" />
+          ) : (
+            <h3 className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] mykas-skeleton-reveal">
+              {t.analisis.topCategories}
+            </h3>
+          )}
+        </div>
 
         <SkeletonSection
-          isLoading={isLoading}
+          isLoading={showSkeleton}
           hasData={hasTransactionData}
           fallback={<SkeletonList count={3} variant="transaction" />}
         >
