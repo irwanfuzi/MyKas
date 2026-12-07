@@ -33,46 +33,46 @@ function getNotificationVisual(kind: MyKasNotificationKind) {
     case 'recurring_reminder':
     case 'bill_due_soon':
       return {
-        badgeBg: 'bg-[#F28C0F]/[0.14]',
-        badgeText: 'text-[#D97706]',
+        badgeBg: 'bg-[#FAFAFA]',
+        badgeText: 'text-[#F28C0F]',
         Icon: CalendarClock
       };
     case 'recurring_failed':
       return {
-        badgeBg: 'bg-[#BF0B2C]/[0.12]',
+        badgeBg: 'bg-[#FAFAFA]',
         badgeText: 'text-[#BF0B2C]',
         Icon: CalendarClock
       };
     case 'budget_warning':
     case 'budget_critical':
       return {
-        badgeBg: 'bg-[#F28C0F]/[0.14]',
-        badgeText: 'text-[#D97706]',
+        badgeBg: 'bg-[#FAFAFA]',
+        badgeText: 'text-[#F28C0F]',
         Icon: AlertTriangle
       };
     case 'budget_depleted':
     case 'budget_exceeded':
       return {
-        badgeBg: 'bg-[#BF0B2C]/[0.12]',
+        badgeBg: 'bg-[#FAFAFA]',
         badgeText: 'text-[#BF0B2C]',
         Icon: Wallet
       };
     case 'budget_evaluation_reminder':
       return {
-        badgeBg: 'bg-[#730217]/[0.10]',
+        badgeBg: 'bg-[#FAFAFA]',
         badgeText: 'text-[#730217]',
         Icon: CalendarClock
       };
     case 'monthly_spending_increase':
       return {
-        badgeBg: 'bg-[#F28C0F]/[0.14]',
-        badgeText: 'text-[#D97706]',
+        badgeBg: 'bg-[#FAFAFA]',
+        badgeText: 'text-[#F28C0F]',
         Icon: TrendingUp
       };
     case 'goal_achieved':
       return {
-        badgeBg: 'bg-[#F28C0F]/[0.16]',
-        badgeText: 'text-[#D97706]',
+        badgeBg: 'bg-[#FAFAFA]',
+        badgeText: 'text-[#F28C0F]',
         Icon: Trophy
       };
     case 'goal_approaching':
@@ -80,43 +80,43 @@ function getNotificationVisual(kind: MyKasNotificationKind) {
     case 'goal_schedule_reminder':
     case 'goal_at_risk':
       return {
-        badgeBg: 'bg-[#BF0B2C]/[0.11]',
+        badgeBg: 'bg-[#FAFAFA]',
         badgeText: 'text-[#BF0B2C]',
         Icon: Target
       };
     case 'monthly_report_available':
       return {
-        badgeBg: 'bg-[#730217]/[0.10]',
+        badgeBg: 'bg-[#FAFAFA]',
         badgeText: 'text-[#730217]',
         Icon: FileBarChart2
       };
     case 'new_device_login':
       return {
-        badgeBg: 'bg-[#730217]/[0.10]',
+        badgeBg: 'bg-[#FAFAFA]',
         badgeText: 'text-[#730217]',
         Icon: Laptop
       };
     case 'security_alert':
       return {
-        badgeBg: 'bg-[#BF0B2C]/[0.12]',
+        badgeBg: 'bg-[#FAFAFA]',
         badgeText: 'text-[#BF0B2C]',
         Icon: ShieldAlert
       };
     case 'sync_success':
       return {
-        badgeBg: 'bg-[#059669]/[0.12]',
+        badgeBg: 'bg-[#FAFAFA]',
         badgeText: 'text-[#059669]',
         Icon: CloudUpload
       };
     case 'sync_failed':
       return {
-        badgeBg: 'bg-[#BF0B2C]/[0.12]',
+        badgeBg: 'bg-[#FAFAFA]',
         badgeText: 'text-[#BF0B2C]',
         Icon: CloudOff
       };
     default:
       return {
-        badgeBg: 'bg-[#730217]/[0.10]',
+        badgeBg: 'bg-[#FAFAFA]',
         badgeText: 'text-[#730217]',
         Icon: Bell
       };
@@ -180,13 +180,9 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className={
-        isDesktop
-          ? 'min-h-dvh bg-[#FAFAFA] text-[#0F172A] select-none'
-          : 'min-h-dvh bg-[#FAFAFA] text-[#0F172A] select-none'
-      }
+      className="min-h-dvh bg-[#FAFAFA] text-[#0F172A] select-none"
     >
-      {/* Header Maroon Solid (Sesuai Referensi) */}
+      {/* Header Maroon Solid */}
       <header
         style={
           isDesktop
@@ -274,7 +270,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
         className={
           isDesktop
             ? 'max-w-4xl mx-auto px-6 py-6 space-y-6'
-            : 'max-w-[680px] mx-auto px-[calc(16*var(--u))] pt-[calc(14*var(--u))] space-y-[calc(18*var(--u))]'
+            : 'max-w-[680px] mx-auto px-[calc(16*var(--u))] pt-[calc(14*var(--u))] space-y-[calc(20*var(--u))]'
         }
       >
         {groupedSections.length === 0 ? (
@@ -326,14 +322,14 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
             <section
               key={group.dateKey}
               className={
-                isDesktop ? 'space-y-2.5' : 'space-y-[calc(8*var(--u))]'
+                isDesktop ? 'space-y-3' : 'space-y-[calc(10*var(--u))]'
               }
             >
               <h2
                 className={
                   isDesktop
-                    ? 'text-xs font-semibold text-[#475569] px-1'
-                    : 'text-[calc(12.5*var(--u))] font-semibold text-[#1E293B] px-[calc(2*var(--u))]'
+                    ? 'text-xs font-semibold text-[#64748B] px-1'
+                    : 'text-[calc(12*var(--u))] font-semibold text-[#64748B] px-[calc(2*var(--u))]'
                 }
               >
                 {group.dateLabel}
@@ -342,15 +338,14 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
               <div
                 className={
                   isDesktop
-                    ? 'bg-white rounded-[10px] shadow-[0_1px_4px_rgba(15,23,42,0.03)] overflow-hidden'
-                    : 'bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] overflow-hidden'
+                    ? 'space-y-2'
+                    : 'space-y-[calc(6*var(--u))]'
                 }
               >
-                {group.items.map((item, idx) => {
+                {group.items.map((item) => {
                   const { badgeBg, badgeText, Icon: IconComp } =
                     getNotificationVisual(item.kind);
                   const isUnread = !item.isRead;
-                  const showDivider = idx < group.items.length - 1;
 
                   return (
                     <div
@@ -366,16 +361,16 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                       }}
                       className={
                         isDesktop
-                          ? `w-full px-5 py-3.5 flex items-start justify-between gap-4 text-left cursor-pointer transition-colors duration-200 ${
+                          ? `w-full px-5 py-3.5 rounded-[10px] shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-start justify-between gap-4 text-left cursor-pointer transition-colors duration-200 ${
                               isUnread
                                 ? 'bg-[#730217]/[0.04]'
                                 : 'bg-white hover:bg-[#FAFAFA]'
-                            } ${showDivider ? 'border-b border-[#F1F5F9]' : ''}`
-                          : `w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-start justify-between gap-[calc(10*var(--u))] text-left transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.99] ${
+                            }`
+                          : `w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-start justify-between gap-[calc(10*var(--u))] text-left transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.99] ${
                               isUnread
                                 ? 'bg-[#730217]/[0.04]'
                                 : 'bg-white'
-                            } ${showDivider ? 'border-b border-[#F1F5F9]' : ''}`
+                            }`
                       }
                     >
                       <div
@@ -407,7 +402,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                             className={
                               isDesktop
                                 ? 'text-sm font-semibold text-[#0F172A] leading-snug'
-                                : 'text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] leading-snug'
+                                : 'text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-snug'
                             }
                           >
                             {item.title[language]}
@@ -415,8 +410,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                           <p
                             className={
                               isDesktop
-                                ? 'text-xs text-[#475569] mt-0.5 leading-relaxed'
-                                : 'text-[calc(11.5*var(--u))] text-[#475569] mt-[calc(2*var(--u))] leading-[1.35]'
+                                ? 'text-xs text-[#64748B] mt-0.5 leading-relaxed'
+                                : 'text-[calc(11.5*var(--u))] text-[#64748B] mt-[calc(2*var(--u))] leading-[1.35]'
                             }
                           >
                             {item.body[language]}
