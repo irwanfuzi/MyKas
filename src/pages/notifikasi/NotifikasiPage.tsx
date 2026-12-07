@@ -20,6 +20,7 @@ import {
   Laptop,
   ShieldAlert,
   Target,
+  Trash2,
   TrendingUp,
   Trophy,
   Wallet,
@@ -41,10 +42,10 @@ export interface NotifikasiPageProps {
 }
 
 const SWIPE_DELETE_THRESHOLD = -68;
-const FLOATING_BAR_EXIT_MS = 420;
+const FLOATING_BAR_EXIT_MS = 280;
 const SNACKBAR_DURATION_MS = 4500;
-const SNACKBAR_ENTER_MS = 340;
-const SNACKBAR_EXIT_MS = 340;
+const SNACKBAR_ENTER_MS = 320;
+const SNACKBAR_EXIT_MS = 300;
 
 const NOTIFICATION_ASSET_PATHS: string[] = [
   '/images/mykas/notifikasi/anggaran-hampir-habis.png',
@@ -69,79 +70,6 @@ const NOTIFICATION_ASSET_PATHS: string[] = [
   '/images/mykas/notifikasi/target-keuangan-tercapai.png',
   '/images/mykas/notifikasi/transaksi-berulang-gagal.png'
 ];
-
-function AnimatedTrashParts({
-  active,
-  progress = 0,
-  className = ''
-}: {
-  active: boolean;
-  progress?: number;
-  className?: string;
-}) {
-  const clamped = Math.max(0, Math.min(1, progress));
-  const lidRotate = active ? -14 : -clamped * 8;
-  const lidLiftY = active ? -2.2 : -clamped * 1.2;
-  const bodyShiftY = active ? 0.9 : clamped * 0.4;
-  const iconScale = active ? 1.08 : 0.82 + clamped * 0.24;
-
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-      style={{
-        transform: `scale(${iconScale})`,
-        transition: 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)'
-      }}
-      className={`${className} will-change-transform`}
-    >
-      <g
-        style={{
-          transformOrigin: '12px 6.5px',
-          transform: `translate3d(0, ${lidLiftY}px, 0) rotate(${lidRotate}deg)`,
-          transition: 'transform 340ms cubic-bezier(0.22, 1.25, 0.36, 1)'
-        }}
-      >
-        <path
-          d="M4.5 6.5H19.5"
-          stroke="currentColor"
-          strokeWidth="2.1"
-          strokeLinecap="round"
-        />
-        <path
-          d="M9.5 6.5V4.8C9.5 4.08 10.08 3.5 10.8 3.5H13.2C13.92 3.5 14.5 4.08 14.5 4.8V6.5"
-          stroke="currentColor"
-          strokeWidth="2.1"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </g>
-
-      <g
-        style={{
-          transformOrigin: '12px 14px',
-          transform: `translate3d(0, ${bodyShiftY}px, 0)`,
-          transition: 'transform 340ms cubic-bezier(0.22, 1.25, 0.36, 1)'
-        }}
-      >
-        <path
-          d="M6.5 6.5L7.3 18.6C7.37 19.67 8.26 20.5 9.33 20.5H14.67C15.74 20.5 16.63 19.67 16.7 18.6L17.5 6.5"
-          stroke="currentColor"
-          strokeWidth="2.1"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M10.2 10.8V16.2M13.8 10.8V16.2"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-        />
-      </g>
-    </svg>
-  );
-}
 
 function getNotificationVisual(kind: MyKasNotificationKind) {
   switch (kind) {
@@ -308,12 +236,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   const [lastSelectedCount, setLastSelectedCount] = useState(1);
   const [shouldRenderBar, setShouldRenderBar] = useState(false);
   const [isBarClosing, setIsBarClosing] = useState(false);
-  const [deleteIconActive, setDeleteIconActive] = useState(false);
-  const [batchWaveIds, setBatchWaveIds] = useState<string[]>([]);
-  const [batchClearingIds, setBatchClearingIds] = useState<string[]>([]);
 
   const [markingReadIds, setMarkingReadIds] = useState<string[]>([]);
-  const [pulsingIconIds, setPulsingIconIds] = useState<string[]>([]);
   const [restoringIds, setRestoringIds] = useState<string[]>([]);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const [swipeOffsets, setSwipeOffsets] = useState<Record<string, number>>({});
@@ -494,66 +418,28 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
     setIsSelectionMode(false);
   }, []);
 
-  const triggerIconTapMicro = useCallback(
-    (id: string) => {
-      setPulsingIconIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
-      scheduleTimer(() => {
-        setPulsingIconIds((prev) => prev.filter((itemId) => itemId !== id));
-      }, 320);
-    },
-    [scheduleTimer]
-  );
+  const toggleSelection = useCallback((id: string) => {
+    triggerHaptic(8);
+    setSelectedIds((prev) => {
+      const next = prev.includes(id)
+        ? prev.filter((itemId) => itemId !== id)
+        : [...prev, id];
+      setIsSelectionMode(next.length > 0);
+      return next;
+    });
+  }, []);
 
-  const toggleSelection = useCallback(
-    (id: string) => {
-      triggerHaptic(8);
-      triggerIconTapMicro(id);
-      setSelectedIds((prev) => {
-        const next = prev.includes(id)
-          ? prev.filter((itemId) => itemId !== id)
-          : [...prev, id];
-        setIsSelectionMode(next.length > 0);
-        return next;
-      });
-    },
-    [triggerIconTapMicro]
-  );
-
+  // Pilih Semua & Batal Semua serentak tanpa delay
   const toggleSelectAll = () => {
     triggerHaptic(10);
     if (allSelected) {
-      const currentSelected = [...selectedIds];
-      setBatchClearingIds(currentSelected);
-      scheduleTimer(() => {
-        setSelectedIds([]);
-        setIsSelectionMode(false);
-      }, 140);
-      scheduleTimer(() => {
-        setBatchClearingIds([]);
-      }, 340);
+      setSelectedIds([]);
+      setIsSelectionMode(false);
       return;
     }
 
-    const allIds = notifications.map((item) => item.id);
     setIsSelectionMode(true);
-    setSelectedIds(allIds);
-    setBatchWaveIds(allIds);
-
-    allIds.forEach((id, index) => {
-      const delay = Math.min(index * 45, 320);
-      scheduleTimer(() => {
-        setPulsingIconIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
-        scheduleTimer(() => {
-          setPulsingIconIds((prev) =>
-            prev.filter((itemId) => itemId !== id)
-          );
-        }, 260);
-      }, delay);
-    });
-
-    scheduleTimer(() => {
-      setBatchWaveIds([]);
-    }, 640);
+    setSelectedIds(notifications.map((item) => item.id));
   };
 
   const handleSingleMarkRead = (id: string) => {
@@ -576,7 +462,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
 
     scheduleTimer(() => {
       setMarkingReadIds((prev) => prev.filter((itemId) => itemId !== id));
-    }, 680);
+    }, 640);
   };
 
   const handleMarkAll = () => {
@@ -593,17 +479,11 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
     );
 
     setMarkingReadIds(unreadTargets.map((item) => item.id));
-
-    unreadTargets.forEach((item, index) => {
-      const delay = Math.min(index * 75, 420);
-      scheduleTimer(() => {
-        onMarkAsRead(item.id);
-      }, delay);
-    });
+    onMarkAllAsRead();
 
     scheduleTimer(() => {
       setMarkingReadIds([]);
-    }, 820);
+    }, 640);
   };
 
   const handleMarkSelectedAsRead = () => {
@@ -627,16 +507,13 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
     setMarkingReadIds(targets.map((item) => item.id));
     clearSelection();
 
-    targets.forEach((item, index) => {
-      const delay = Math.min(index * 75, 380);
-      scheduleTimer(() => {
-        onMarkAsRead(item.id);
-      }, delay);
+    targets.forEach((item) => {
+      onMarkAsRead(item.id);
     });
 
     scheduleTimer(() => {
       setMarkingReadIds([]);
-    }, 860);
+    }, 640);
   };
 
   const finishDeletion = useCallback(
@@ -689,10 +566,10 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
     );
 
     triggerHaptic([10, 20]);
-    setDeleteIconActive(true);
-    scheduleTimer(() => {
-      setDeleteIconActive(false);
-    }, 360);
+    setSelectedIds([]);
+    setIsSelectionMode(false);
+    setShouldRenderBar(false);
+    setIsBarClosing(false);
 
     showSnackbar(
       language === 'id'
@@ -701,17 +578,15 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
       snapshot
     );
 
-    setSelectedIds([]);
-    setIsSelectionMode(false);
     animateAndDelete(idsToDelete, false);
   };
 
   const updateSwipeOffset = (id: string, rawDeltaX: number) => {
     let nextOffset = Math.min(0, rawDeltaX);
-    if (nextOffset < -112) {
-      nextOffset = -112 + (nextOffset + 112) * 0.35;
+    if (nextOffset < -120) {
+      nextOffset = -120 + (nextOffset + 120) * 0.45;
     }
-    nextOffset = Math.max(-240, nextOffset);
+    nextOffset = Math.max(-280, nextOffset);
 
     swipeOffsetRef.current = {
       ...swipeOffsetRef.current,
@@ -1074,37 +949,28 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                     getNotificationVisual(item.kind);
                   const isUnread = !item.isRead;
                   const isChecked = selectedIds.includes(item.id);
-                  const isBatchWave = batchWaveIds.includes(item.id);
-                  const isBatchClearing = batchClearingIds.includes(item.id);
                   const isMarkingRead = markingReadIds.includes(item.id);
-                  const isPulsingIcon = pulsingIconIds.includes(item.id);
                   const isRestoring = restoringIds.includes(item.id);
                   const isImageBroken = Boolean(brokenImages[item.kind]);
                   const isSlidingOut = slidingOutIds.includes(item.id);
                   const isCollapsing = collapsingIds.includes(item.id);
                   const isSwipingThis = activeSwipeId === item.id;
                   const rawOffset = swipeOffsets[item.id] ?? 0;
-                  const offset = isSlidingOut ? -320 : rawOffset;
-                  const swipeDistance = Math.abs(offset);
+                  const offset = isSlidingOut ? -420 : rawOffset;
                   const swipeProgress = Math.min(
                     1,
                     Math.abs(rawOffset) / Math.abs(SWIPE_DELETE_THRESHOLD)
                   );
-                  const isDeleteArmed =
-                    swipeProgress >= 1 || isSlidingOut || deleteIconActive;
+                  const isDeleteArmed = swipeProgress >= 1 || isSlidingOut;
                   const shouldShowDeleteTrack =
-                    !isDesktop &&
-                    (isSwipingThis || isSlidingOut) &&
-                    rawOffset < -1;
+                    !isDesktop && (rawOffset <= -4 || isSlidingOut);
                   const showDivider = idx < group.items.length - 1;
 
                   const cardTransform = isSlidingOut
                     ? 'translate3d(-100%, 0, 0)'
                     : isRestoring
                       ? 'translate3d(-24px, 0, 0)'
-                      : isMarkingRead
-                        ? `translate3d(${offset}px, 0, 0) scale(0.992)`
-                        : `translate3d(${offset}px, 0, 0) scale(1)`;
+                      : `translate3d(${offset}px, 0, 0)`;
 
                   const cardOpacity = isSlidingOut ? 0 : isRestoring ? 0.25 : 1;
 
@@ -1119,28 +985,32 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                       }}
                       className="grid overflow-hidden"
                     >
-                      <div className="relative min-h-0 overflow-hidden bg-[#FAFAFA]">
-                        {/* Latar Merah Fleksibel Mengikuti Geser Kartu Putih + Ikon Hapus +4px */}
+                      <div className="relative min-h-0 overflow-hidden bg-white">
+                        {/* Latar Merah Full Sampai Kiri (Anti Bocor Saat Diam) + Animasi Ring Pulse & Magnetic Pop */}
                         {shouldShowDeleteTrack && (
                           <div
                             aria-hidden="true"
-                            style={{
-                              width: `${Math.max(
-                                48,
-                                Math.min(swipeDistance + 16, 480)
-                              )}px`,
-                              opacity: Math.min(1, swipeProgress * 1.3),
-                              transition: isSwipingThis
-                                ? 'none'
-                                : 'width 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms cubic-bezier(0.22, 1, 0.36, 1)'
-                            }}
-                            className="absolute inset-y-0 right-0 bg-[#BF0B2C] text-white flex items-center justify-end pr-[calc(20*var(--u))] pointer-events-none will-change-[width,opacity]"
+                            className="absolute inset-0 w-full bg-[#BF0B2C] text-white flex items-center justify-end pr-[calc(18*var(--u))] pointer-events-none"
                           >
-                            <AnimatedTrashParts
-                              active={isDeleteArmed}
-                              progress={swipeProgress}
-                              className="w-[calc(23*var(--u))] h-[calc(23*var(--u))]"
-                            />
+                            <span
+                              style={{
+                                transform: isDeleteArmed
+                                  ? 'translate3d(0, 0, 0) scale(1.12) rotate(-8deg)'
+                                  : `translate3d(${(1 - swipeProgress) * 14}px, 0, 0) scale(${
+                                      0.78 + swipeProgress * 0.26
+                                    }) rotate(0deg)`,
+                                transition:
+                                  'transform 280ms cubic-bezier(0.22, 1.25, 0.36, 1), background-color 240ms cubic-bezier(0.22, 1, 0.36, 1)'
+                              }}
+                              className={`w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-full flex items-center justify-center will-change-transform ${
+                                isDeleteArmed ? 'bg-white/20' : 'bg-white/0'
+                              }`}
+                            >
+                              <Trash2
+                                className="w-[calc(23*var(--u))] h-[calc(23*var(--u))]"
+                                strokeWidth={2.2}
+                              />
+                            </span>
                           </div>
                         )}
 
@@ -1166,11 +1036,11 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                             opacity: cardOpacity,
                             transition: isSwipingThis
                               ? 'none'
-                              : 'transform 400ms cubic-bezier(0.22, 1, 0.36, 1), opacity 340ms cubic-bezier(0.22, 1, 0.36, 1), background-color 420ms cubic-bezier(0.22, 1, 0.36, 1)'
+                              : 'transform 380ms cubic-bezier(0.22, 1, 0.36, 1), opacity 320ms cubic-bezier(0.22, 1, 0.36, 1), background-color 280ms cubic-bezier(0.22, 1, 0.36, 1)'
                           }}
                           className={
                             isDesktop
-                              ? `relative z-10 w-full px-6 py-3 flex items-start justify-between gap-4 text-left cursor-pointer will-change-transform active:scale-[0.994] ${
+                              ? `relative z-10 w-full px-6 py-3 flex items-start justify-between gap-4 text-left cursor-pointer will-change-transform ${
                                   isChecked
                                     ? 'bg-[#730217]/[0.06]'
                                     : isMarkingRead
@@ -1179,7 +1049,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                                         ? 'bg-[#730217]/[0.03]'
                                         : 'bg-white hover:bg-[#FAFAFA]'
                                 } ${showDivider ? 'border-b border-[#F1F5F9]' : ''}`
-                              : `relative z-10 w-full px-[calc(16*var(--u))] py-[calc(10.5*var(--u))] flex items-start justify-between gap-[calc(10*var(--u))] text-left will-change-transform active:scale-[0.99] ${
+                              : `relative z-10 w-full px-[calc(16*var(--u))] py-[calc(10.5*var(--u))] flex items-start justify-between gap-[calc(10*var(--u))] text-left will-change-transform ${
                                   isChecked
                                     ? 'bg-[#730217]/[0.06]'
                                     : isMarkingRead
@@ -1197,7 +1067,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                                 : 'flex items-start gap-[calc(11*var(--u))] min-w-0 flex-1'
                             }
                           >
-                            {/* Tap Aset/Ikon Kiri Langsung Masuk/Toggle Mode Pilih */}
+                            {/* Tap Ikon Kiri — 3D Flip Smooth ke Centang Maroon */}
                             <button
                               type="button"
                               onClick={(e) => {
@@ -1213,74 +1083,74 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                                     ? 'Pilih notifikasi'
                                     : 'Select notification'
                               }
-                              style={{
-                                transform: isPulsingIcon
-                                  ? 'scale(0.86)'
-                                  : isBatchClearing
-                                    ? 'scale(0.92)'
-                                    : isChecked
-                                      ? 'scale(1.04)'
-                                      : isMarkingRead
-                                        ? 'scale(1.08)'
-                                        : 'scale(1)',
-                                transition:
-                                  'transform 300ms cubic-bezier(0.22, 1, 0.36, 1), background-color 280ms cubic-bezier(0.22, 1, 0.36, 1), color 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms cubic-bezier(0.22, 1, 0.36, 1)'
-                              }}
+                              style={{ perspective: '400px' }}
                               className={
-                                isChecked
-                                  ? isDesktop
-                                    ? `w-10 h-10 rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0 mt-0.5 cursor-pointer will-change-transform ${
-                                        isBatchWave ? 'ring-2 ring-[#730217]/20' : ''
-                                      }`
-                                    : `w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0 mt-[calc(1*var(--u))] will-change-transform ${
-                                        isBatchWave ? 'ring-2 ring-[#730217]/20' : ''
-                                      }`
-                                  : isDesktop
-                                    ? `w-10 h-10 rounded-full overflow-hidden ${badgeBg} ${badgeText} flex items-center justify-center shrink-0 mt-0.5 cursor-pointer will-change-transform`
-                                    : `w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-full overflow-hidden ${badgeBg} ${badgeText} flex items-center justify-center shrink-0 mt-[calc(1*var(--u))] will-change-transform`
+                                isDesktop
+                                  ? 'relative w-10 h-10 shrink-0 mt-0.5 cursor-pointer'
+                                  : 'relative w-[calc(38*var(--u))] h-[calc(38*var(--u))] shrink-0 mt-[calc(1*var(--u))]'
                               }
                             >
-                              {isChecked ? (
-                                <Check
+                              <span
+                                style={{
+                                  transformStyle: 'preserve-3d',
+                                  transform: isChecked
+                                    ? 'rotateY(180deg)'
+                                    : 'rotateY(0deg)',
+                                  transition:
+                                    'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)'
+                                }}
+                                className="relative block w-full h-full will-change-transform"
+                              >
+                                {/* Sisi Depan: Aset Gambar / Ikon Notifikasi */}
+                                <span
+                                  style={{ backfaceVisibility: 'hidden' }}
+                                  className={`absolute inset-0 rounded-full overflow-hidden ${badgeBg} ${badgeText} flex items-center justify-center`}
+                                >
+                                  {!isImageBroken ? (
+                                    <img
+                                      src={imageSrc}
+                                      alt={item.title[language]}
+                                      draggable={false}
+                                      loading="eager"
+                                      decoding="async"
+                                      onError={() =>
+                                        setBrokenImages((prev) => ({
+                                          ...prev,
+                                          [item.kind]: true
+                                        }))
+                                      }
+                                      className="w-full h-full object-contain pointer-events-none select-none"
+                                    />
+                                  ) : (
+                                    <IconComp
+                                      className={
+                                        isDesktop
+                                          ? 'w-4 h-4'
+                                          : 'w-[calc(18*var(--u))] h-[calc(18*var(--u))]'
+                                      }
+                                      strokeWidth={2.1}
+                                    />
+                                  )}
+                                </span>
+
+                                {/* Sisi Belakang: Centang Maroon Solid */}
+                                <span
                                   style={{
-                                    transform: isBatchClearing
-                                      ? 'scale(0.6)'
-                                      : 'scale(1)',
-                                    transition:
-                                      'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)'
+                                    backfaceVisibility: 'hidden',
+                                    transform: 'rotateY(180deg)'
                                   }}
-                                  className={
-                                    isDesktop
-                                      ? 'w-4 h-4'
-                                      : 'w-[calc(17*var(--u))] h-[calc(17*var(--u))]'
-                                  }
-                                  strokeWidth={2.6}
-                                />
-                              ) : !isImageBroken ? (
-                                <img
-                                  src={imageSrc}
-                                  alt={item.title[language]}
-                                  draggable={false}
-                                  loading="eager"
-                                  decoding="async"
-                                  onError={() =>
-                                    setBrokenImages((prev) => ({
-                                      ...prev,
-                                      [item.kind]: true
-                                    }))
-                                  }
-                                  className="w-full h-full object-contain pointer-events-none select-none"
-                                />
-                              ) : (
-                                <IconComp
-                                  className={
-                                    isDesktop
-                                      ? 'w-4 h-4'
-                                      : 'w-[calc(18*var(--u))] h-[calc(18*var(--u))]'
-                                  }
-                                  strokeWidth={2.1}
-                                />
-                              )}
+                                  className="absolute inset-0 rounded-full bg-[#730217] text-white flex items-center justify-center"
+                                >
+                                  <Check
+                                    className={
+                                      isDesktop
+                                        ? 'w-4 h-4'
+                                        : 'w-[calc(17*var(--u))] h-[calc(17*var(--u))]'
+                                    }
+                                    strokeWidth={2.6}
+                                  />
+                                </span>
+                              </span>
                             </button>
 
                             <div className="min-w-0 flex-1">
@@ -1361,12 +1231,12 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
           }
           className={
             isDesktop
-              ? `fixed bottom-6 left-1/2 -translate-x-1/2 z-40 rounded-full bg-white shadow-[0_8px_24px_rgba(15,23,42,0.12)] px-4 py-2 flex items-center gap-4 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              ? `fixed bottom-6 left-1/2 -translate-x-1/2 z-40 rounded-full bg-white shadow-[0_8px_24px_rgba(15,23,42,0.12)] px-4 py-2 flex items-center gap-4 transition-[transform,opacity] duration-280 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   isBarClosing
                     ? 'opacity-0 translate-y-4'
                     : 'opacity-100 translate-y-0 animate-mk-enter'
                 }`
-              : `fixed inset-x-[calc(16*var(--u))] z-40 max-w-[648px] mx-auto rounded-full bg-white shadow-[0_8px_24px_rgba(15,23,42,0.12)] px-[calc(14*var(--u))] py-[calc(8*var(--u))] flex items-center justify-between gap-[calc(8*var(--u))] transition-[transform,opacity] duration-[300ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              : `fixed inset-x-[calc(16*var(--u))] z-40 max-w-[648px] mx-auto rounded-full bg-white shadow-[0_8px_24px_rgba(15,23,42,0.12)] px-[calc(14*var(--u))] py-[calc(8*var(--u))] flex items-center justify-between gap-[calc(8*var(--u))] transition-[transform,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   isBarClosing
                     ? 'opacity-0 translate-y-[calc(16*var(--u))]'
                     : 'opacity-100 translate-y-0 animate-mk-enter'
@@ -1442,14 +1312,13 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                     : 'w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center active:bg-[#BF0B2C] transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90'
                 }
               >
-                <AnimatedTrashParts
-                  active={deleteIconActive}
-                  progress={deleteIconActive ? 1 : 0}
+                <Trash2
                   className={
                     isDesktop
                       ? 'w-[19px] h-[19px]'
                       : 'w-[calc(19*var(--u))] h-[calc(19*var(--u))]'
                   }
+                  strokeWidth={2.1}
                 />
               </button>
             )}
@@ -1457,7 +1326,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
         </div>
       )}
 
-      {/* Toast / Snackbar Smooth + Bar Hitung Mundur */}
+      {/* Toast / Snackbar Smooth + Bar Hitung Mundur (Posisi Konsisten di Bawah) */}
       {snackbar && (
         <div
           key={snackbar.id}
@@ -1484,15 +1353,13 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                   }`
                 }
               : {
-                  bottom: shouldRenderBar
-                    ? 'calc(66 * var(--u) + var(--sab))'
-                    : 'calc(16 * var(--u) + var(--sab))',
+                  bottom: 'calc(16 * var(--u) + var(--sab))',
                   transform:
                     isSnackbarEntered && !isSnackbarClosing
                       ? 'translate3d(0, 0, 0)'
                       : 'translate3d(0, calc(16 * var(--u)), 0)',
                   opacity: isSnackbarEntered && !isSnackbarClosing ? 1 : 0,
-                  transition: `bottom 300ms cubic-bezier(0.22, 1, 0.36, 1), transform ${
+                  transition: `transform ${
                     isSnackbarClosing ? SNACKBAR_EXIT_MS : SNACKBAR_ENTER_MS
                   }ms ${
                     isSnackbarClosing
