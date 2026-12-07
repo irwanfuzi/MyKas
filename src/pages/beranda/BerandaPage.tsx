@@ -414,6 +414,10 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   const pullProgress = Math.min(1, pullDistance / PTR_THRESHOLD);
   const ringCircumference = 2 * Math.PI * 15;
   const ringDashOffset = ringCircumference * (1 - pullProgress * 0.85);
+  const isIndicatorVisible = isPulling || isRefreshing || pullDistance > 0;
+  const indicatorOffsetY = isIndicatorVisible
+    ? Math.max(4, pullDistance * 0.34 - 4)
+    : -10;
 
   const toggleHideAmounts = () => {
     triggerHaptic(10);
@@ -630,62 +634,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         </div>
       </div>
 
-      {/* Indikator Custom Pull-to-Refresh Maskot MyKas (Tanpa Teks) */}
-      <div
-        aria-hidden={!isPulling && !isRefreshing}
-        style={{
-          top: 'calc(56 * var(--u) + var(--sat))',
-          opacity: isRefreshing ? 1 : Math.min(1, pullProgress * 1.15),
-          transform: `translate3d(0, ${Math.max(0, pullDistance * 0.24 - 6)}px, 0) scale(${
-            isRefreshing ? 1 : 0.76 + pullProgress * 0.24
-          })`,
-          transition: isPulling
-            ? 'none'
-            : 'opacity 300ms cubic-bezier(0.22, 1, 0.36, 1), transform 420ms cubic-bezier(0.22, 1, 0.36, 1)'
-        }}
-        className="absolute inset-x-0 z-10 flex items-center justify-center pointer-events-none"
-      >
-        <div className="relative w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-white shadow-[0_2px_10px_rgba(0,0,0,0.16)] flex items-center justify-center">
-          <svg
-            viewBox="0 0 36 36"
-            className={`absolute inset-0 w-full h-full -rotate-90 ${
-              isRefreshing ? 'animate-spin' : ''
-            }`}
-            aria-hidden="true"
-          >
-            <circle
-              cx="18"
-              cy="18"
-              r="15"
-              fill="none"
-              stroke="rgba(115,2,23,0.14)"
-              strokeWidth="2.2"
-            />
-            <circle
-              cx="18"
-              cy="18"
-              r="15"
-              fill="none"
-              stroke={isRefreshing ? '#F28C0F' : '#730217'}
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              strokeDasharray={ringCircumference}
-              strokeDashoffset={
-                isRefreshing ? ringCircumference * 0.32 : ringDashOffset
-              }
-            />
-          </svg>
-          <img
-            src="/images/mykas/mascot/mascot-head.png"
-            alt=""
-            draggable={false}
-            className={`w-[calc(25*var(--u))] h-[calc(25*var(--u))] object-contain pointer-events-none ${
-              isRefreshing ? 'animate-mk-breathe' : ''
-            }`}
-          />
-        </div>
-      </div>
-
       {/* Konten Utama yang Ikut Turun Lentur (GPU translate3d 60fps) */}
       <div
         style={{
@@ -873,7 +821,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                             <SkeletonAvatar
                               size="sm"
                               shape="rounded"
-                              className="!w-[calc(22*var(--sk-u))] !h-[calc(22*var(--sk-u))] lg:!w-6 lg:!h-6"
+                              className="!w-[calc(22*var(--u))] !h-[calc(22*var(--u))] lg:!w-6 lg:!h-6"
                             />
                             <SkeletonText width="56%" size="xs" />
                           </div>
@@ -1077,7 +1025,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               <SkeletonCard className="p-[calc(16*var(--u))] lg:p-5">
                 <div className="space-y-[calc(12*var(--u))] lg:space-y-3">
                   <SkeletonTitle width="46%" size="sm" />
-                  <div className="mykas-skeleton h-[calc(18*var(--sk-u))] lg:h-[18px] w-full rounded-full" />
+                  <div className="mykas-skeleton h-[calc(18*var(--u))] lg:h-[18px] w-full rounded-full" />
                   <div className="grid grid-cols-2 gap-[calc(12*var(--u))] lg:gap-4 pt-[calc(2*var(--u))]">
                     <div className="space-y-[calc(5*var(--u))]">
                       <SkeletonText width="64px" size="xs" />
@@ -1290,6 +1238,62 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               )}
             </SkeletonSection>
           </section>
+        </div>
+      </div>
+
+      {/* Indikator Custom Pull-to-Refresh Maskot MyKas (Selalu di Depan Konten, Tanpa Teks) */}
+      <div
+        aria-hidden={!isIndicatorVisible}
+        style={{
+          top: 'calc(52 * var(--u) + var(--sat))',
+          opacity: isRefreshing ? 1 : Math.min(1, pullProgress * 1.15),
+          transform: `translate3d(0, ${indicatorOffsetY}px, 0) scale(${
+            isRefreshing ? 1 : 0.76 + pullProgress * 0.24
+          })`,
+          transition: isPulling
+            ? 'none'
+            : 'opacity 300ms cubic-bezier(0.22, 1, 0.36, 1), transform 420ms cubic-bezier(0.22, 1, 0.36, 1)'
+        }}
+        className="absolute inset-x-0 z-30 flex items-center justify-center pointer-events-none will-change-transform"
+      >
+        <div className="relative w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-white shadow-[0_2px_10px_rgba(0,0,0,0.16)] flex items-center justify-center">
+          <svg
+            viewBox="0 0 36 36"
+            className={`absolute inset-0 w-full h-full -rotate-90 ${
+              isRefreshing ? 'animate-spin' : ''
+            }`}
+            aria-hidden="true"
+          >
+            <circle
+              cx="18"
+              cy="18"
+              r="15"
+              fill="none"
+              stroke="rgba(115,2,23,0.14)"
+              strokeWidth="2.2"
+            />
+            <circle
+              cx="18"
+              cy="18"
+              r="15"
+              fill="none"
+              stroke={isRefreshing ? '#F28C0F' : '#730217'}
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeDasharray={ringCircumference}
+              strokeDashoffset={
+                isRefreshing ? ringCircumference * 0.32 : ringDashOffset
+              }
+            />
+          </svg>
+          <img
+            src="/images/mykas/mascot/mascot-head.png"
+            alt=""
+            draggable={false}
+            className={`w-[calc(25*var(--u))] h-[calc(25*var(--u))] object-contain pointer-events-none ${
+              isRefreshing ? 'animate-mk-breathe' : ''
+            }`}
+          />
         </div>
       </div>
 
