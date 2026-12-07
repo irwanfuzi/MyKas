@@ -1,42 +1,46 @@
-import { AppLanguage } from '../lib/language';
-
-export type TransactionKind = 'expense' | 'income' | 'transfer';
-
-export type WalletKind = 'bank' | 'ewallet' | 'cash' | 'investment';
+export type WalletKind = 'cash' | 'bank' | 'ewallet' | 'investment' | 'other';
 
 export interface MyKasWallet {
   id: string;
   name: string;
   kind: WalletKind;
   balance: number;
-  iconKey: string;
-  order: number;
+  iconKey?: string;
+  order?: number;
   createdAt: string;
   updatedAt: string;
 }
 
+export type TransactionType = 'expense' | 'income' | 'transfer';
+
 export interface MyKasTransaction {
   id: string;
-  type: TransactionKind;
+  type: TransactionType;
   amount: number;
   categoryKey: string;
-  categoryLabel: Record<AppLanguage, string>;
+  categoryLabel: {
+    id: string;
+    en: string;
+  };
   walletId: string;
   walletName: string;
   toWalletId?: string;
   toWalletName?: string;
-  dateISO: string; // Format YYYY-MM-DD (netral bahasa)
-  periodKey: string; // Format YYYY-MM (netral bahasa)
-  note: string;
+  dateISO: string;
+  periodKey: string;
+  note?: string;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface NewTransactionInput {
-  type: TransactionKind;
+  type: TransactionType;
   amount: number;
   categoryKey: string;
-  categoryLabel: Record<AppLanguage, string>;
+  categoryLabel: {
+    id: string;
+    en: string;
+  };
   walletId: string;
   walletName: string;
   toWalletId?: string;
@@ -45,15 +49,67 @@ export interface NewTransactionInput {
   note?: string;
 }
 
-export interface CategoryBudgetRule {
+export interface CategoryBudgetItem {
   categoryKey: string;
-  categoryLabel: Record<AppLanguage, string>;
-  limitAmount: number;
+  categoryLabel: {
+    id: string;
+    en: string;
+  };
+  limit: number;
+  spent: number;
 }
 
 export interface MonthlyBudgetPlan {
-  periodKey: string; // Format YYYY-MM
+  periodKey: string;
   totalLimit: number;
-  categories: CategoryBudgetRule[];
+  categories: CategoryBudgetItem[];
   updatedAt: string;
+}
+
+export type MyKasNotificationCategory =
+  | 'recurring_bills'
+  | 'budget'
+  | 'goals'
+  | 'monthly_report'
+  | 'security'
+  | 'sync';
+
+export type MyKasNotificationKind =
+  | 'recurring_reminder'
+  | 'recurring_failed'
+  | 'bill_due_soon'
+  | 'budget_warning'
+  | 'budget_critical'
+  | 'budget_depleted'
+  | 'budget_exceeded'
+  | 'budget_evaluation_reminder'
+  | 'monthly_spending_increase'
+  | 'goal_approaching'
+  | 'goal_near_complete'
+  | 'goal_achieved'
+  | 'goal_schedule_reminder'
+  | 'goal_at_risk'
+  | 'monthly_report_available'
+  | 'new_device_login'
+  | 'security_alert'
+  | 'sync_success'
+  | 'sync_failed';
+
+export interface MyKasNotification {
+  id: string;
+  dedupeKey: string;
+  category: MyKasNotificationCategory;
+  kind: MyKasNotificationKind;
+  title: {
+    id: string;
+    en: string;
+  };
+  body: {
+    id: string;
+    en: string;
+  };
+  dateISO: string;
+  timeLabel: string;
+  createdAt: string;
+  isRead: boolean;
 }
