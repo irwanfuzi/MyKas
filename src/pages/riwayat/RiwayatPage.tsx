@@ -15,6 +15,11 @@ import {
   X
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
+import {
+  SkeletonList,
+  SkeletonSection,
+  SkeletonTitle
+} from '../../components/skeleton';
 import { useAppLanguage } from '../../lib/language';
 import { triggerHaptic } from '../../lib/context';
 import { MyKasTransaction } from '../../types/finance';
@@ -23,6 +28,8 @@ export type HistoryFilterKey = 'all' | 'expense' | 'income' | 'transfer';
 
 export interface RiwayatPageProps {
   transactions: MyKasTransaction[];
+  isLoading?: boolean;
+  isRefreshing?: boolean;
   onDeleteTransaction: (txId: string) => Promise<void>;
   onSelectTransaction?: (transactionId: string) => void;
   onOverlayOpenChange?: (
@@ -42,7 +49,7 @@ function formatIDR(val: number): string {
 function getCategoryVisual(categoryKey: string, type: MyKasTransaction['type']) {
   if (type === 'transfer') {
     return {
-      iconBg: 'bg-[#730217]/10',
+      iconBg: 'bg-[#730217]/[0.08]',
       iconText: 'text-[#730217]',
       Icon: ArrowLeftRight
     };
@@ -50,49 +57,49 @@ function getCategoryVisual(categoryKey: string, type: MyKasTransaction['type']) 
   switch (categoryKey) {
     case 'food_drink':
       return {
-        iconBg: 'bg-[#059669]/10',
+        iconBg: 'bg-[#059669]/[0.09]',
         iconText: 'text-[#059669]',
         Icon: Utensils
       };
     case 'shopping':
       return {
-        iconBg: 'bg-[#BF0B2C]/10',
+        iconBg: 'bg-[#BF0B2C]/[0.08]',
         iconText: 'text-[#BF0B2C]',
         Icon: ShoppingCart
       };
     case 'transport':
       return {
-        iconBg: 'bg-[#730217]/10',
+        iconBg: 'bg-[#730217]/[0.08]',
         iconText: 'text-[#730217]',
         Icon: Fuel
       };
     case 'bills':
       return {
-        iconBg: 'bg-[#F28C0F]/15',
+        iconBg: 'bg-[#F28C0F]/[0.12]',
         iconText: 'text-[#D97706]',
         Icon: Home
       };
     case 'health':
       return {
-        iconBg: 'bg-[#059669]/10',
+        iconBg: 'bg-[#059669]/[0.09]',
         iconText: 'text-[#059669]',
         Icon: HeartPulse
       };
     case 'salary':
       return {
-        iconBg: 'bg-[#059669]/10',
+        iconBg: 'bg-[#059669]/[0.09]',
         iconText: 'text-[#059669]',
         Icon: ArrowDown
       };
     case 'bonus':
       return {
-        iconBg: 'bg-[#F28C0F]/15',
+        iconBg: 'bg-[#F28C0F]/[0.12]',
         iconText: 'text-[#D97706]',
         Icon: Sparkles
       };
     default:
       return {
-        iconBg: 'bg-[#730217]/10',
+        iconBg: 'bg-[#730217]/[0.08]',
         iconText: 'text-[#730217]',
         Icon: Receipt
       };
@@ -123,6 +130,8 @@ function formatDateHeading(dateISO: string, lang: 'id' | 'en'): string {
 
 export const RiwayatPage: React.FC<RiwayatPageProps> = ({
   transactions,
+  isLoading = false,
+  isRefreshing = false,
   onDeleteTransaction,
   onSelectTransaction,
   onOverlayOpenChange
@@ -134,6 +143,9 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
   const [pendingDeleteItem, setPendingDeleteItem] =
     useState<MyKasTransaction | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  const showSkeleton = isLoading || isRefreshing;
+  const hasTransactionData = !showSkeleton && transactions.length > 0;
 
   const openDeleteConfirm = (item: MyKasTransaction) => {
     triggerHaptic(12);
@@ -208,162 +220,196 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
   ];
 
   return (
-    <div className="space-y-[calc(12*var(--u))]">
-      {/* 1. Kolom Pencarian Cepat */}
-      <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-white border border-[#E5E7EB] focus-within:border-[#730217] transition-colors duration-[240ms]">
-        <Search className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] text-[#64748B] shrink-0" />
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder={t.riwayat.searchPlaceholder}
-          className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8]"
-        />
-        {searchQuery && (
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(6);
-              setSearchQuery('');
-            }}
-            aria-label={
-              language === 'id' ? 'Hapus pencarian' : 'Clear search'
-            }
-            className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-[#F2F2F2] text-[#64748B] flex items-center justify-center shrink-0 transition-transform duration-[240ms] active:scale-90"
-          >
-            <X className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]" />
-          </button>
-        )}
-      </div>
-
-      {/* 2. Chip Filter Jenis Transaksi */}
-      <div className="flex items-center gap-[calc(6*var(--u))] overflow-x-auto no-scrollbar">
-        {filterChips.map((chip) => {
-          const active = filterType === chip.key;
-          return (
+    <div
+      onContextMenu={(e) => e.preventDefault()}
+      className="space-y-[calc(14*var(--u))] pb-[calc(16*var(--u))] select-none"
+    >
+      {/* 1. Kolom Pencarian Cepat — Ikut Skeleton Shimmer saat Loading/Refreshing */}
+      {showSkeleton ? (
+        <div className="mykas-skeleton h-[calc(44*var(--u))] w-full rounded-[calc(8*var(--u))]" />
+      ) : (
+        <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] border border-transparent focus-within:border-[#730217] transition-colors duration-[240ms] mykas-skeleton-reveal">
+          <Search className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] text-[#64748B] shrink-0" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={t.riwayat.searchPlaceholder}
+            className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
+          />
+          {searchQuery && (
             <button
-              key={chip.key}
               type="button"
               onClick={() => {
-                triggerHaptic(8);
-                setFilterType(chip.key);
+                triggerHaptic(6);
+                setSearchQuery('');
               }}
-              className={`px-[calc(13*var(--u))] h-[calc(33*var(--u))] rounded-[calc(8*var(--u))] text-[calc(12*var(--u))] font-semibold shrink-0 transition-all duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
-                active
-                  ? 'bg-[#730217] text-white'
-                  : 'bg-white border border-[#E5E7EB] text-[#64748B]'
-              }`}
+              aria-label={
+                language === 'id' ? 'Hapus pencarian' : 'Clear search'
+              }
+              className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-[#FAFAFA] text-[#64748B] flex items-center justify-center shrink-0 transition-transform duration-[240ms] active:scale-90"
             >
-              {chip.label}
+              <X className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]" />
             </button>
-          );
-        })}
-      </div>
-
-      {/* 3. Daftar Riwayat Transaksi */}
-      {groupedSections.length === 0 ? (
-        <div className="animate-mk-enter bg-white rounded-[calc(10*var(--u))] p-[calc(28*var(--u))] border border-[#E5E7EB] text-center space-y-[calc(8*var(--u))]">
-          <div className="w-[calc(46*var(--u))] h-[calc(46*var(--u))] rounded-[calc(10*var(--u))] bg-[#F2F2F2] text-[#64748B] flex items-center justify-center mx-auto">
-            <ReceiptText className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]" />
-          </div>
-          <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A]">
-            {t.common.noResults}
-          </p>
-          <p className="text-[calc(12*var(--u))] text-[#64748B]">
-            {language === 'id'
-              ? 'Belum ada transaksi atau coba ubah filter pencarian'
-              : 'No transactions found or try changing your filter'}
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-[calc(14*var(--u))]">
-          {groupedSections.map((group) => (
-            <section
-              key={group.dateKey}
-              className="space-y-[calc(7*var(--u))]"
-            >
-              <h3 className="text-[calc(12*var(--u))] font-semibold text-[#64748B] px-[calc(2*var(--u))]">
-                {group.dateLabel}
-              </h3>
-
-              <div className="bg-white rounded-[calc(10*var(--u))] px-[calc(13*var(--u))] py-[calc(2*var(--u))] border border-[#E5E7EB] divide-y divide-[#F1F5F9]">
-                {group.items.map((item) => {
-                  const { iconBg, iconText, Icon: IconComp } = getCategoryVisual(
-                    item.categoryKey,
-                    item.type
-                  );
-                  const isIncome = item.type === 'income';
-                  const isTransfer = item.type === 'transfer';
-
-                  const walletLabel =
-                    isTransfer && item.toWalletName
-                      ? `${item.walletName} → ${item.toWalletName}`
-                      : item.walletName;
-
-                  return (
-                    <div
-                      key={item.id}
-                      className="py-[calc(10.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic(10);
-                          onSelectTransaction?.(item.id);
-                        }}
-                        className="flex-1 flex items-center gap-[calc(11*var(--u))] min-w-0 text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
-                      >
-                        <span
-                          className={`w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] ${iconBg} ${iconText} flex items-center justify-center shrink-0`}
-                        >
-                          <IconComp
-                            className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
-                            strokeWidth={2.1}
-                          />
-                        </span>
-
-                        <div className="min-w-0 flex-1">
-                          <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate">
-                            {item.categoryLabel[language]}
-                          </p>
-                          <p className="text-[calc(11*var(--u))] text-[#64748B] truncate mt-[calc(1.5*var(--u))]">
-                            {walletLabel}
-                            {item.note ? ` • ${item.note}` : ''}
-                          </p>
-                        </div>
-                      </button>
-
-                      <div className="flex items-center gap-[calc(8*var(--u))] shrink-0">
-                        <p
-                          className={`text-[calc(13*var(--u))] font-semibold tracking-[-0.015em] ${
-                            isIncome
-                              ? 'text-[#059669]'
-                              : isTransfer
-                                ? 'text-[#730217]'
-                                : 'text-[#BF0B2C]'
-                          }`}
-                        >
-                          {isIncome ? '+' : isTransfer ? '' : '-'}
-                          {formatIDR(item.amount)}
-                        </p>
-
-                        <button
-                          type="button"
-                          onClick={() => openDeleteConfirm(item)}
-                          aria-label={t.common.delete}
-                          className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] text-[#64748B] hover:text-[#BF0B2C] flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
-                        >
-                          <Trash2 className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          ))}
+          )}
         </div>
       )}
+
+      {/* 2. Chip Filter Jenis Transaksi — Borderless & Ikut Skeleton Shimmer */}
+      {showSkeleton ? (
+        <div className="flex items-center gap-[calc(6*var(--u))] overflow-hidden">
+          {[58, 92, 86, 76].map((w, idx) => (
+            <div
+              key={idx}
+              style={{ width: `calc(${w} * var(--u))` }}
+              className="mykas-skeleton h-[calc(33*var(--u))] rounded-[calc(8*var(--u))] shrink-0"
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="flex items-center gap-[calc(6*var(--u))] overflow-x-auto no-scrollbar py-[calc(2*var(--u))] -my-[calc(2*var(--u))] mykas-skeleton-reveal">
+          {filterChips.map((chip) => {
+            const active = filterType === chip.key;
+            return (
+              <button
+                key={chip.key}
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  setFilterType(chip.key);
+                }}
+                className={`px-[calc(13*var(--u))] h-[calc(33*var(--u))] rounded-[calc(8*var(--u))] text-[calc(12*var(--u))] font-semibold shrink-0 transition-[transform,background-color,color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
+                  active
+                    ? 'bg-[#730217] text-white'
+                    : 'bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[#64748B]'
+                }`}
+              >
+                {chip.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* 3. Daftar Riwayat Transaksi — Skeleton Penuh, Empty State Lepas, Kartu Borderless */}
+      <SkeletonSection
+        isLoading={showSkeleton}
+        hasData={hasTransactionData}
+        fallback={
+          <div className="space-y-[calc(20*var(--u))] pt-[calc(4*var(--u))]">
+            <div className="space-y-[calc(10*var(--u))]">
+              <SkeletonTitle width="78px" size="xs" />
+              <SkeletonList count={3} variant="transaction" />
+            </div>
+            <div className="space-y-[calc(10*var(--u))]">
+              <SkeletonTitle width="96px" size="xs" />
+              <SkeletonList count={2} variant="transaction" />
+            </div>
+          </div>
+        }
+      >
+        {groupedSections.length === 0 ? (
+          <div className="py-[calc(36*var(--u))] px-[calc(16*var(--u))] text-center space-y-[calc(8*var(--u))] opacity-80">
+            <div className="w-[calc(48*var(--u))] h-[calc(48*var(--u))] rounded-[calc(10*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[#94A3B8] flex items-center justify-center mx-auto">
+              <ReceiptText className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]" />
+            </div>
+            <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#64748B]">
+              {t.common.noResults}
+            </p>
+            <p className="text-[calc(11.5*var(--u))] text-[#94A3B8] max-w-[calc(240*var(--u))] mx-auto leading-snug">
+              {language === 'id'
+                ? 'Belum ada transaksi atau coba ubah filter pencarian.'
+                : 'No transactions found or try changing your filter.'}
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-[calc(20*var(--u))] pt-[calc(4*var(--u))]">
+            {groupedSections.map((group) => (
+              <section
+                key={group.dateKey}
+                className="space-y-[calc(10*var(--u))]"
+              >
+                <h3 className="text-[calc(11.5*var(--u))] font-semibold text-[#64748B] px-[calc(2*var(--u))]">
+                  {group.dateLabel}
+                </h3>
+
+                <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(14*var(--u))] py-[calc(6*var(--u))] space-y-[calc(4*var(--u))]">
+                  {group.items.map((item) => {
+                    const { iconBg, iconText, Icon: IconComp } =
+                      getCategoryVisual(item.categoryKey, item.type);
+                    const isIncome = item.type === 'income';
+                    const isTransfer = item.type === 'transfer';
+
+                    const walletLabel =
+                      isTransfer && item.toWalletName
+                        ? `${item.walletName} → ${item.toWalletName}`
+                        : item.walletName;
+
+                    return (
+                      <div
+                        key={item.id}
+                        className="py-[calc(9*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic(10);
+                            onSelectTransaction?.(item.id);
+                          }}
+                          className="flex-1 flex items-center gap-[calc(11*var(--u))] min-w-0 text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
+                        >
+                          <span
+                            className={`w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] ${iconBg} ${iconText} flex items-center justify-center shrink-0`}
+                          >
+                            <IconComp
+                              className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
+                              strokeWidth={2.1}
+                            />
+                          </span>
+
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] truncate">
+                              {item.categoryLabel[language]}
+                            </p>
+                            <p className="text-[calc(10.5*var(--u))] text-[#64748B] truncate mt-[calc(2*var(--u))]">
+                              {walletLabel}
+                              {item.note ? ` • ${item.note}` : ''}
+                            </p>
+                          </div>
+                        </button>
+
+                        <div className="flex items-center gap-[calc(8*var(--u))] shrink-0">
+                          <p
+                            className={`text-[calc(13*var(--u))] font-semibold tracking-[-0.02em] tabular-nums ${
+                              isIncome
+                                ? 'text-[#059669]'
+                                : isTransfer
+                                  ? 'text-[#730217]'
+                                  : 'text-[#BF0B2C]'
+                            }`}
+                          >
+                            {isIncome ? '+' : isTransfer ? '' : '-'}
+                            {formatIDR(item.amount)}
+                          </p>
+
+                          <button
+                            type="button"
+                            onClick={() => openDeleteConfirm(item)}
+                            aria-label={t.common.delete}
+                            className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#64748B] hover:text-[#BF0B2C] flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                          >
+                            <Trash2 className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
+      </SkeletonSection>
 
       {/* Bottom Sheet Konfirmasi Hapus Transaksi */}
       <BottomSheet
@@ -374,7 +420,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
       >
         {pendingDeleteItem && (
           <div className="space-y-[calc(14*var(--u))]">
-            <div className="p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] flex items-center justify-between gap-[calc(10*var(--u))]">
+            <div className="p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] flex items-center justify-between gap-[calc(10*var(--u))]">
               <div className="min-w-0">
                 <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] truncate">
                   {pendingDeleteItem.categoryLabel[language]}
@@ -383,7 +429,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                   {pendingDeleteItem.walletName} • {pendingDeleteItem.dateISO}
                 </p>
               </div>
-              <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#BF0B2C] shrink-0">
+              <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.02em] text-[#BF0B2C] tabular-nums shrink-0">
                 {formatIDR(pendingDeleteItem.amount)}
               </p>
             </div>
@@ -392,7 +438,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
               <button
                 type="button"
                 onClick={closeDeleteConfirm}
-                className="flex-1 h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] text-[#0F172A] text-[calc(13*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+                className="flex-1 h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#0F172A] text-[calc(13*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
               >
                 {t.common.cancel}
               </button>
