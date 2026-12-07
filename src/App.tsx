@@ -827,14 +827,17 @@ export default function App() {
             </MkPullToRefresh>
           ) : activeTab === 'riwayat' ? (
             <MkPullToRefresh>
-              <RiwayatPage
-                transactions={transactions}
-                onDeleteTransaction={handleDeleteTransaction}
-                onSelectTransaction={(transactionId) =>
-                  openSubpage({ id: 'transaction-detail', transactionId })
-                }
-                onOverlayOpenChange={handleOverlayOpenChange}
-              />
+              {({ isRefreshing }) => (
+                <RiwayatPage
+                  transactions={transactions}
+                  isRefreshing={isRefreshing}
+                  onDeleteTransaction={handleDeleteTransaction}
+                  onSelectTransaction={(transactionId) =>
+                    openSubpage({ id: 'transaction-detail', transactionId })
+                  }
+                  onOverlayOpenChange={handleOverlayOpenChange}
+                />
+              )}
             </MkPullToRefresh>
           ) : (
             <ProfilPage
@@ -884,9 +887,7 @@ export default function App() {
                   setLanguageSheetOpen(false);
                 }}
                 className={`w-full p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
-                  active
-                    ? 'bg-[#730217]/[0.07]'
-                    : 'bg-[#FAFAFA]'
+                  active ? 'bg-[#730217]/[0.07]' : 'bg-[#FAFAFA]'
                 }`}
               >
                 <div className="flex items-center gap-[calc(12*var(--u))]">
