@@ -128,13 +128,17 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
             : 'Create a new bank account, e-wallet, or savings pocket'
       }
     >
-      <form onSubmit={handleSubmit} className="space-y-[calc(12*var(--u))]">
+      <form
+        onSubmit={handleSubmit}
+        onContextMenu={(e) => e.preventDefault()}
+        className="space-y-[calc(12*var(--u))] select-none"
+      >
         {/* Nama Wallet */}
         <div className="space-y-[calc(5*var(--u))]">
           <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
             {language === 'id' ? 'Nama Wallet' : 'Wallet Name'}
           </label>
-          <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#730217] focus-within:bg-white flex items-center transition-colors duration-[240ms]">
+          <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white flex items-center transition-colors duration-[240ms]">
             <input
               type="text"
               value={name}
@@ -144,7 +148,7 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
                   ? 'Contoh: Mandiri, OVO, DANA, Bibit'
                   : 'e.g. Mandiri, OVO, DANA, Savings'
               }
-              className="w-full bg-transparent text-[calc(13.5*var(--u))] font-medium text-[#0F172A] placeholder:text-[#94A3B8]"
+              className="w-full bg-transparent text-[calc(13.5*var(--u))] font-medium text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
             />
           </div>
         </div>
@@ -166,10 +170,10 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
                     triggerHaptic(8);
                     setKind(item.key);
                   }}
-                  className={`py-[calc(10*var(--u))] px-[calc(6*var(--u))] rounded-[calc(8*var(--u))] border flex flex-col items-center gap-[calc(5*var(--u))] transition-all duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
+                  className={`py-[calc(10*var(--u))] px-[calc(6*var(--u))] rounded-[calc(8*var(--u))] flex flex-col items-center gap-[calc(5*var(--u))] transition-[transform,background-color,color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
                     active
-                      ? 'border-[#730217] bg-[#730217]/10 text-[#730217]'
-                      : 'border-[#E5E7EB] bg-white text-[#64748B]'
+                      ? 'bg-[#730217]/10 text-[#730217]'
+                      : 'bg-[#FAFAFA] text-[#64748B]'
                   }`}
                 >
                   <IconComp className="w-[calc(17.5*var(--u))] h-[calc(17.5*var(--u))]" />
@@ -193,7 +197,7 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
                 ? 'Saldo Awal'
                 : 'Initial Balance'}
           </label>
-          <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
+          <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
             <span className="text-[calc(16*var(--u))] font-semibold text-[#64748B]">
               Rp
             </span>
@@ -209,7 +213,7 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
                 }
               }}
               placeholder="0"
-              className="w-full bg-transparent text-[calc(20*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] placeholder:text-[#94A3B8]"
+              className="w-full bg-transparent text-[calc(20*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] placeholder:text-[#94A3B8] tabular-nums outline-none focus:outline-none select-text"
             />
           </div>
         </div>
