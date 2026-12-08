@@ -27,6 +27,10 @@ import {
   X
 } from 'lucide-react';
 import { useBackAction, useScreenBack } from '../../lib/back';
+import {
+  useContentTransition,
+  usePageTransition
+} from '../../lib/transition';
 import { useAppLanguage } from '../../lib/language';
 import { triggerHaptic } from '../../lib/context';
 import { formatNotificationDateHeading } from '../../lib/notifications';
@@ -478,6 +482,16 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
 
     return groups;
   }, [notifications, language]);
+
+  const pageTransition = usePageTransition('subpage:notifications', {
+    defaultKind: 'forward',
+    disabled: isDesktop
+  });
+
+  const contentTransition = useContentTransition(
+    groupedSections.length === 0 ? 'notifications:empty' : 'notifications:list',
+    isDesktop
+  );
 
   const selectedCount = selectedIds.length;
   const isFloatingBarVisible = isSelectionMode && selectedCount > 0;
@@ -967,10 +981,12 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
 
       {/* Daftar Notifikasi Edge-to-Edge dengan Ruang Bernafas */}
       <main
+        key={isDesktop ? 'notifications-desktop' : pageTransition.animationKey}
         style={
           isDesktop
             ? undefined
             : {
+                ...(pageTransition.style || {}),
                 paddingBottom:
                   groupedSections.length === 0
                     ? 'calc(56 * var(--u) + var(--sab))'
@@ -981,8 +997,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
           isDesktop
             ? 'w-full max-w-4xl mx-auto py-5 space-y-5 animate-mk-enter'
             : groupedSections.length === 0
-              ? 'w-full max-w-[680px] mx-auto flex-1 flex flex-col items-center justify-center px-[calc(24*var(--u))] animate-mk-enter'
-              : 'w-full max-w-[680px] mx-auto pt-[calc(12*var(--u))] space-y-[calc(14*var(--u))] animate-mk-enter'
+              ? `w-full max-w-[680px] mx-auto flex-1 flex flex-col items-center justify-center px-[calc(24*var(--u))] ${pageTransition.className}`
+              : `w-full max-w-[680px] mx-auto pt-[calc(12*var(--u))] space-y-[calc(14*var(--u))] ${pageTransition.className}`
         }
       >
         {groupedSections.length === 0 ? (
@@ -1001,7 +1017,11 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
               </p>
             </div>
           ) : (
-            <div className="flex flex-col items-center justify-center text-center select-none opacity-75">
+            <div
+              key={contentTransition.animationKey}
+              style={contentTransition.style}
+              className={`flex flex-col items-center justify-center text-center select-none opacity-75 ${contentTransition.className}`}
+            >
               {!emptyIllustrationError ? (
                 <img
                   src="/images/mykas/notifikasi/empty-state-notifikasi.png"
@@ -1029,303 +1049,313 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
             </div>
           )
         ) : (
-          groupedSections.map((group) => (
-            <section
-              key={group.dateKey}
-              className={
-                isDesktop ? 'space-y-2' : 'space-y-[calc(6*var(--u))]'
-              }
-            >
-              <h2
+          <div
+            key={isDesktop ? 'list-desktop' : contentTransition.animationKey}
+            style={isDesktop ? undefined : contentTransition.style}
+            className={
+              isDesktop
+                ? 'space-y-5'
+                : `space-y-[calc(14*var(--u))] ${contentTransition.className}`
+            }
+          >
+            {groupedSections.map((group) => (
+              <section
+                key={group.dateKey}
                 className={
-                  isDesktop
-                    ? 'text-xs font-semibold text-[#64748B] px-6'
-                    : 'text-[calc(12*var(--u))] font-semibold text-[#64748B] px-[calc(16*var(--u))]'
+                  isDesktop ? 'space-y-2' : 'space-y-[calc(6*var(--u))]'
                 }
               >
-                {group.dateLabel}
-              </h2>
+                <h2
+                  className={
+                    isDesktop
+                      ? 'text-xs font-semibold text-[#64748B] px-6'
+                      : 'text-[calc(12*var(--u))] font-semibold text-[#64748B] px-[calc(16*var(--u))]'
+                  }
+                >
+                  {group.dateLabel}
+                </h2>
 
-              <div className="w-full">
-                {group.items.map((item, idx) => {
-                  const { imageSrc, badgeBg, badgeText, Icon: IconComp } =
-                    getNotificationVisual(item.kind);
-                  const isUnread = !item.isRead;
-                  const isChecked = selectedIds.includes(item.id);
-                  const isMarkingRead = markingReadIds.includes(item.id);
-                  const isRestoring = restoringIds.includes(item.id);
-                  const isImageBroken = Boolean(brokenImages[item.kind]);
-                  const isSlidingOut = slidingOutIds.includes(item.id);
-                  const isSwipeDeleting = swipeDeletingIds.includes(item.id);
-                  const isCollapsing = collapsingIds.includes(item.id);
-                  const isSwipingThis = activeSwipeId === item.id;
-                  const rawOffset = swipeOffsets[item.id] ?? 0;
-                  const offset = isSlidingOut ? -420 : rawOffset;
-                  const swipeProgress = Math.min(
-                    1,
-                    Math.abs(rawOffset) / Math.abs(SWIPE_DELETE_THRESHOLD)
-                  );
-                  const isDeleteArmed = swipeProgress >= 1 || isSwipeDeleting;
-                  const shouldShowDeleteTrack =
-                    !isDesktop && (rawOffset <= -4 || isSwipeDeleting);
-                  const revealedTrackWidth = Math.max(
-                    0,
-                    Math.ceil(Math.abs(rawOffset)) + 2
-                  );
-                  const showDivider = idx < group.items.length - 1;
+                <div className="w-full">
+                  {group.items.map((item, idx) => {
+                    const { imageSrc, badgeBg, badgeText, Icon: IconComp } =
+                      getNotificationVisual(item.kind);
+                    const isUnread = !item.isRead;
+                    const isChecked = selectedIds.includes(item.id);
+                    const isMarkingRead = markingReadIds.includes(item.id);
+                    const isRestoring = restoringIds.includes(item.id);
+                    const isImageBroken = Boolean(brokenImages[item.kind]);
+                    const isSlidingOut = slidingOutIds.includes(item.id);
+                    const isSwipeDeleting = swipeDeletingIds.includes(item.id);
+                    const isCollapsing = collapsingIds.includes(item.id);
+                    const isSwipingThis = activeSwipeId === item.id;
+                    const rawOffset = swipeOffsets[item.id] ?? 0;
+                    const offset = isSlidingOut ? -420 : rawOffset;
+                    const swipeProgress = Math.min(
+                      1,
+                      Math.abs(rawOffset) / Math.abs(SWIPE_DELETE_THRESHOLD)
+                    );
+                    const isDeleteArmed = swipeProgress >= 1 || isSwipeDeleting;
+                    const shouldShowDeleteTrack =
+                      !isDesktop && (rawOffset <= -4 || isSwipeDeleting);
+                    const revealedTrackWidth = Math.max(
+                      0,
+                      Math.ceil(Math.abs(rawOffset)) + 2
+                    );
+                    const showDivider = idx < group.items.length - 1;
 
-                  const cardTransform = isSlidingOut
-                    ? 'translate3d(-100%, 0, 0)'
-                    : isRestoring
-                      ? 'translate3d(-24px, 0, 0)'
-                      : `translate3d(${offset}px, 0, 0)`;
+                    const cardTransform = isSlidingOut
+                      ? 'translate3d(-100%, 0, 0)'
+                      : isRestoring
+                        ? 'translate3d(-24px, 0, 0)'
+                        : `translate3d(${offset}px, 0, 0)`;
 
-                  const cardOpacity = isSlidingOut ? 0 : isRestoring ? 0.25 : 1;
+                    const cardOpacity = isSlidingOut ? 0 : isRestoring ? 0.25 : 1;
 
-                  return (
-                    <div
-                      key={item.id}
-                      style={{
-                        gridTemplateRows: isCollapsing ? '0fr' : '1fr',
-                        opacity: isCollapsing ? 0 : 1,
-                        transition:
-                          'grid-template-rows 440ms cubic-bezier(0.22, 1, 0.36, 1), opacity 360ms cubic-bezier(0.22, 1, 0.36, 1)'
-                      }}
-                      className="grid overflow-hidden bg-white"
-                    >
-                      <div className="min-h-0">
-                        <div className="relative overflow-hidden bg-white">
-                          {/* Latar Merah Dibatasi Hanya pada Area Terbuka di Kanan (Anti Bocor Garis Bawah) */}
-                          {shouldShowDeleteTrack && (
-                            <div
-                              aria-hidden="true"
-                              style={{
-                                width: isSlidingOut
-                                  ? '100%'
-                                  : `${revealedTrackWidth}px`
-                              }}
-                              className="absolute top-0 right-0 bottom-0 bg-[#BF0B2C] text-white overflow-hidden pointer-events-none"
-                            >
-                              <div className="absolute inset-y-0 right-0 w-[calc(92*var(--u))] flex items-center justify-end pr-[calc(20*var(--u))]">
-                                <AnimatedTrashHinged
-                                  active={isDeleteArmed}
-                                  progress={swipeProgress}
-                                  className="w-[calc(23*var(--u))] h-[calc(23*var(--u))]"
-                                />
+                    return (
+                      <div
+                        key={item.id}
+                        style={{
+                          gridTemplateRows: isCollapsing ? '0fr' : '1fr',
+                          opacity: isCollapsing ? 0 : 1,
+                          transition:
+                            'grid-template-rows 440ms cubic-bezier(0.22, 1, 0.36, 1), opacity 360ms cubic-bezier(0.22, 1, 0.36, 1)'
+                        }}
+                        className="grid overflow-hidden bg-white"
+                      >
+                        <div className="min-h-0">
+                          <div className="relative overflow-hidden bg-white">
+                            {/* Latar Merah Dibatasi Hanya pada Area Terbuka di Kanan (Anti Bocor Garis Bawah) */}
+                            {shouldShowDeleteTrack && (
+                              <div
+                                aria-hidden="true"
+                                style={{
+                                  width: isSlidingOut
+                                    ? '100%'
+                                    : `${revealedTrackWidth}px`
+                                }}
+                                className="absolute top-0 right-0 bottom-0 bg-[#BF0B2C] text-white overflow-hidden pointer-events-none"
+                              >
+                                <div className="absolute inset-y-0 right-0 w-[calc(92*var(--u))] flex items-center justify-end pr-[calc(20*var(--u))]">
+                                  <AnimatedTrashHinged
+                                    active={isDeleteArmed}
+                                    progress={swipeProgress}
+                                    className="w-[calc(23*var(--u))] h-[calc(23*var(--u))]"
+                                  />
+                                </div>
                               </div>
-                            </div>
-                          )}
+                            )}
 
-                          <div
-                            role="button"
-                            tabIndex={0}
-                            onTouchStart={(e) => handleTouchStart(e, item.id)}
-                            onTouchMove={(e) => handleTouchMove(e, item.id)}
-                            onTouchEnd={() => handleTouchEnd(item.id)}
-                            onTouchCancel={() => handleTouchCancel(item.id)}
-                            onClick={(e) => handleItemClick(e, item.id)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                handleItemClick(
-                                  e as unknown as MouseEvent<HTMLDivElement>,
-                                  item.id
-                                );
-                              }
-                            }}
-                            style={{
-                              transform: cardTransform,
-                              opacity: cardOpacity,
-                              transition: isSwipingThis
-                                ? 'none'
-                                : isSlidingOut
-                                  ? 'transform 560ms cubic-bezier(0.22, 1, 0.36, 1), opacity 480ms cubic-bezier(0.22, 1, 0.36, 1), background-color 280ms cubic-bezier(0.22, 1, 0.36, 1)'
-                                  : 'transform 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 360ms cubic-bezier(0.22, 1, 0.36, 1), background-color 280ms cubic-bezier(0.22, 1, 0.36, 1)'
-                            }}
-                            className={
-                              isDesktop
-                                ? `relative z-10 w-full px-6 py-3 flex items-start justify-between gap-4 text-left cursor-pointer will-change-transform ${
-                                    isChecked
-                                      ? 'bg-[#730217]/[0.06]'
-                                      : isMarkingRead
-                                        ? 'bg-[#730217]/[0.05]'
-                                        : isUnread
-                                          ? 'bg-[#730217]/[0.03]'
-                                          : 'bg-white hover:bg-[#FAFAFA]'
-                                  }`
-                                : `relative z-10 w-full px-[calc(16*var(--u))] py-[calc(10.5*var(--u))] flex items-start justify-between gap-[calc(10*var(--u))] text-left will-change-transform ${
-                                    isChecked
-                                      ? 'bg-[#F7EFF1]'
-                                      : isMarkingRead
-                                        ? 'bg-[#F8F2F3]'
-                                        : isUnread
-                                          ? 'bg-[#FBF7F8]'
-                                          : 'bg-white active:bg-[#FAFAFA]'
-                                  }`
-                            }
-                          >
                             <div
+                              role="button"
+                              tabIndex={0}
+                              onTouchStart={(e) => handleTouchStart(e, item.id)}
+                              onTouchMove={(e) => handleTouchMove(e, item.id)}
+                              onTouchEnd={() => handleTouchEnd(item.id)}
+                              onTouchCancel={() => handleTouchCancel(item.id)}
+                              onClick={(e) => handleItemClick(e, item.id)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  handleItemClick(
+                                    e as unknown as MouseEvent<HTMLDivElement>,
+                                    item.id
+                                  );
+                                }
+                              }}
+                              style={{
+                                transform: cardTransform,
+                                opacity: cardOpacity,
+                                transition: isSwipingThis
+                                  ? 'none'
+                                  : isSlidingOut
+                                    ? 'transform 560ms cubic-bezier(0.22, 1, 0.36, 1), opacity 480ms cubic-bezier(0.22, 1, 0.36, 1), background-color 280ms cubic-bezier(0.22, 1, 0.36, 1)'
+                                    : 'transform 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 360ms cubic-bezier(0.22, 1, 0.36, 1), background-color 280ms cubic-bezier(0.22, 1, 0.36, 1)'
+                              }}
                               className={
                                 isDesktop
-                                  ? 'flex items-start gap-3.5 min-w-0 flex-1'
-                                  : 'flex items-start gap-[calc(11*var(--u))] min-w-0 flex-1'
+                                  ? `relative z-10 w-full px-6 py-3 flex items-start justify-between gap-4 text-left cursor-pointer will-change-transform ${
+                                      isChecked
+                                        ? 'bg-[#730217]/[0.06]'
+                                        : isMarkingRead
+                                          ? 'bg-[#730217]/[0.05]'
+                                          : isUnread
+                                            ? 'bg-[#730217]/[0.03]'
+                                            : 'bg-white hover:bg-[#FAFAFA]'
+                                    }`
+                                  : `relative z-10 w-full px-[calc(16*var(--u))] py-[calc(10.5*var(--u))] flex items-start justify-between gap-[calc(10*var(--u))] text-left will-change-transform ${
+                                      isChecked
+                                        ? 'bg-[#F7EFF1]'
+                                        : isMarkingRead
+                                          ? 'bg-[#F8F2F3]'
+                                          : isUnread
+                                            ? 'bg-[#FBF7F8]'
+                                            : 'bg-white active:bg-[#FAFAFA]'
+                                    }`
                               }
                             >
-                              {/* Tap Ikon Kiri — 3D Flip Halus (480ms) ke Centang Maroon */}
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  toggleSelection(item.id);
-                                }}
-                                aria-label={
-                                  isChecked
-                                    ? language === 'id'
-                                      ? 'Batalkan pilihan notifikasi'
-                                      : 'Deselect notification'
-                                    : language === 'id'
-                                      ? 'Pilih notifikasi'
-                                      : 'Select notification'
-                                }
-                                style={{ perspective: '400px' }}
+                              <div
                                 className={
                                   isDesktop
-                                    ? 'relative w-10 h-10 shrink-0 mt-0.5 cursor-pointer'
-                                    : 'relative w-[calc(38*var(--u))] h-[calc(38*var(--u))] shrink-0 mt-[calc(1*var(--u))]'
+                                    ? 'flex items-start gap-3.5 min-w-0 flex-1'
+                                    : 'flex items-start gap-[calc(11*var(--u))] min-w-0 flex-1'
                                 }
                               >
-                                <span
-                                  style={{
-                                    transformStyle: 'preserve-3d',
-                                    transform: isChecked
-                                      ? 'rotateY(180deg)'
-                                      : 'rotateY(0deg)',
-                                    transition:
-                                      'transform 480ms cubic-bezier(0.22, 1, 0.36, 1)'
+                                {/* Tap Ikon Kiri — 3D Flip Halus (480ms) ke Centang Maroon */}
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleSelection(item.id);
                                   }}
-                                  className="relative block w-full h-full will-change-transform"
+                                  aria-label={
+                                    isChecked
+                                      ? language === 'id'
+                                        ? 'Batalkan pilihan notifikasi'
+                                        : 'Deselect notification'
+                                      : language === 'id'
+                                        ? 'Pilih notifikasi'
+                                        : 'Select notification'
+                                  }
+                                  style={{ perspective: '400px' }}
+                                  className={
+                                    isDesktop
+                                      ? 'relative w-10 h-10 shrink-0 mt-0.5 cursor-pointer'
+                                      : 'relative w-[calc(38*var(--u))] h-[calc(38*var(--u))] shrink-0 mt-[calc(1*var(--u))]'
+                                  }
                                 >
                                   <span
-                                    style={{ backfaceVisibility: 'hidden' }}
-                                    className={`absolute inset-0 rounded-full overflow-hidden ${badgeBg} ${badgeText} flex items-center justify-center`}
+                                    style={{
+                                      transformStyle: 'preserve-3d',
+                                      transform: isChecked
+                                        ? 'rotateY(180deg)'
+                                        : 'rotateY(0deg)',
+                                      transition:
+                                        'transform 480ms cubic-bezier(0.22, 1, 0.36, 1)'
+                                    }}
+                                    className="relative block w-full h-full will-change-transform"
                                   >
-                                    {!isImageBroken ? (
-                                      <img
-                                        src={imageSrc}
-                                        alt={item.title[language]}
-                                        draggable={false}
-                                        loading="eager"
-                                        decoding="async"
-                                        onError={() =>
-                                          setBrokenImages((prev) => ({
-                                            ...prev,
-                                            [item.kind]: true
-                                          }))
-                                        }
-                                        className="w-full h-full object-contain pointer-events-none select-none"
-                                      />
-                                    ) : (
-                                      <IconComp
+                                    <span
+                                      style={{ backfaceVisibility: 'hidden' }}
+                                      className={`absolute inset-0 rounded-full overflow-hidden ${badgeBg} ${badgeText} flex items-center justify-center`}
+                                    >
+                                      {!isImageBroken ? (
+                                        <img
+                                          src={imageSrc}
+                                          alt={item.title[language]}
+                                          draggable={false}
+                                          loading="eager"
+                                          decoding="async"
+                                          onError={() =>
+                                            setBrokenImages((prev) => ({
+                                              ...prev,
+                                              [item.kind]: true
+                                            }))
+                                          }
+                                          className="w-full h-full object-contain pointer-events-none select-none"
+                                        />
+                                      ) : (
+                                        <IconComp
+                                          className={
+                                            isDesktop
+                                              ? 'w-4 h-4'
+                                              : 'w-[calc(18*var(--u))] h-[calc(18*var(--u))]'
+                                          }
+                                          strokeWidth={2.1}
+                                        />
+                                      )}
+                                    </span>
+
+                                    <span
+                                      style={{
+                                        backfaceVisibility: 'hidden',
+                                        transform: 'rotateY(180deg)'
+                                      }}
+                                      className="absolute inset-0 rounded-full bg-[#730217] text-white flex items-center justify-center"
+                                    >
+                                      <Check
                                         className={
                                           isDesktop
                                             ? 'w-4 h-4'
-                                            : 'w-[calc(18*var(--u))] h-[calc(18*var(--u))]'
+                                            : 'w-[calc(17*var(--u))] h-[calc(17*var(--u))]'
                                         }
-                                        strokeWidth={2.1}
+                                        strokeWidth={2.6}
                                       />
-                                    )}
+                                    </span>
                                   </span>
+                                </button>
 
-                                  <span
-                                    style={{
-                                      backfaceVisibility: 'hidden',
-                                      transform: 'rotateY(180deg)'
-                                    }}
-                                    className="absolute inset-0 rounded-full bg-[#730217] text-white flex items-center justify-center"
+                                <div className="min-w-0 flex-1">
+                                  <p
+                                    className={
+                                      isDesktop
+                                        ? 'text-[13.5px] font-semibold text-[#0F172A] leading-snug'
+                                        : 'text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-snug'
+                                    }
                                   >
-                                    <Check
-                                      className={
-                                        isDesktop
-                                          ? 'w-4 h-4'
-                                          : 'w-[calc(17*var(--u))] h-[calc(17*var(--u))]'
-                                      }
-                                      strokeWidth={2.6}
-                                    />
-                                  </span>
-                                </span>
-                              </button>
-
-                              <div className="min-w-0 flex-1">
-                                <p
-                                  className={
-                                    isDesktop
-                                      ? 'text-[13.5px] font-semibold text-[#0F172A] leading-snug'
-                                      : 'text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-snug'
-                                  }
-                                >
-                                  {item.title[language]}
-                                </p>
-                                <p
-                                  className={
-                                    isDesktop
-                                      ? 'text-xs text-[#64748B] mt-1 leading-relaxed'
-                                      : 'text-[calc(11.5*var(--u))] text-[#64748B] mt-[calc(2*var(--u))] leading-[1.35]'
-                                  }
-                                >
-                                  {item.body[language]}
-                                </p>
+                                    {item.title[language]}
+                                  </p>
+                                  <p
+                                    className={
+                                      isDesktop
+                                        ? 'text-xs text-[#64748B] mt-1 leading-relaxed'
+                                        : 'text-[calc(11.5*var(--u))] text-[#64748B] mt-[calc(2*var(--u))] leading-[1.35]'
+                                    }
+                                  >
+                                    {item.body[language]}
+                                  </p>
+                                </div>
                               </div>
-                            </div>
 
-                            <div
-                              className={
-                                isDesktop
-                                  ? 'flex items-center gap-2 shrink-0 pt-0.5 tabular-nums'
-                                  : 'flex items-center gap-[calc(6*var(--u))] shrink-0 pt-[calc(1*var(--u))] tabular-nums'
-                              }
-                            >
-                              <span
+                              <div
                                 className={
                                   isDesktop
-                                    ? 'text-xs text-[#64748B]'
-                                    : 'text-[calc(11*var(--u))] text-[#64748B]'
+                                    ? 'flex items-center gap-2 shrink-0 pt-0.5 tabular-nums'
+                                    : 'flex items-center gap-[calc(6*var(--u))] shrink-0 pt-[calc(1*var(--u))] tabular-nums'
                                 }
                               >
-                                {item.timeLabel}
-                              </span>
-                              <span
-                                aria-hidden="true"
-                                className={
-                                  isDesktop
-                                    ? `w-2 h-2 rounded-full bg-[#BF0B2C] shrink-0 transition-[transform,opacity] duration-260 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                                        isUnread
-                                          ? 'opacity-100 scale-100'
-                                          : 'opacity-0 scale-50'
-                                      }`
-                                    : `w-[calc(7.5*var(--u))] h-[calc(7.5*var(--u))] rounded-full bg-[#BF0B2C] shrink-0 transition-[transform,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                                        isUnread
-                                          ? 'opacity-100 scale-100'
-                                          : 'opacity-0 scale-50'
-                                      }`
-                                }
-                              />
+                                <span
+                                  className={
+                                    isDesktop
+                                      ? 'text-xs text-[#64748B]'
+                                      : 'text-[calc(11*var(--u))] text-[#64748B]'
+                                  }
+                                >
+                                  {item.timeLabel}
+                                </span>
+                                <span
+                                  aria-hidden="true"
+                                  className={
+                                    isDesktop
+                                      ? `w-2 h-2 rounded-full bg-[#BF0B2C] shrink-0 transition-[transform,opacity] duration-260 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                                          isUnread
+                                            ? 'opacity-100 scale-100'
+                                            : 'opacity-0 scale-50'
+                                        }`
+                                      : `w-[calc(7.5*var(--u))] h-[calc(7.5*var(--u))] rounded-full bg-[#BF0B2C] shrink-0 transition-[transform,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                                          isUnread
+                                            ? 'opacity-100 scale-100'
+                                            : 'opacity-0 scale-50'
+                                        }`
+                                  }
+                                />
+                              </div>
                             </div>
                           </div>
-                        </div>
 
-                        {showDivider && (
-                          <div
-                            aria-hidden="true"
-                            className="h-px w-full bg-[#F1F5F9]"
-                          />
-                        )}
+                          {showDivider && (
+                            <div
+                              aria-hidden="true"
+                              className="h-px w-full bg-[#F1F5F9]"
+                            />
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          ))
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+          </div>
         )}
       </main>
 
