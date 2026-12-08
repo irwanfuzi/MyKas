@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { useBackAction } from '../lib/back';
 import { useAppLanguage } from '../lib/language';
 import { triggerHaptic } from '../lib/context';
 
@@ -49,6 +50,9 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   const touchStartYRef = useRef<number | null>(null);
   const touchStartTimeRef = useRef<number>(0);
   const canDragRef = useRef<boolean>(false);
+
+  // Daftarkan ke Global Back Handler (Prioritas 1: tutup Bottom Sheet dulu sebelum pindah layar)
+  useBackAction(open, onClose);
 
   // Sinkronisasi mount, animasi masuk (RAF ganda), dan unmount +40ms
   useEffect(() => {
@@ -187,7 +191,8 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center"
+      onContextMenu={(e) => e.preventDefault()}
+      className="fixed inset-0 z-50 flex items-end justify-center select-none"
       role="dialog"
       aria-modal="true"
       aria-label={title || 'Bottom Sheet'}
@@ -204,7 +209,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         className="fixed inset-0 bg-[#0F172A]/45 will-change-[opacity]"
       />
 
-      {/* Panel Sheet — Semi-Rounded */}
+      {/* Panel Sheet — Semi-Rounded & Borderless */}
       <div
         ref={sheetRef}
         onTouchStart={handleTouchStart}
@@ -218,7 +223,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
           maxHeight: fixedHeight ? heightValue : '88dvh',
           paddingBottom: 'calc(16 * var(--u) + var(--sab))'
         }}
-        className="will-change-transform relative z-10 w-full max-w-[680px] bg-white rounded-t-[calc(14*var(--u))] border-t border-[#E5E7EB] flex flex-col overflow-hidden"
+        className="will-change-transform relative z-10 w-full max-w-[680px] bg-white rounded-t-[calc(14*var(--u))] shadow-[0_-8px_28px_rgba(15,23,42,0.10)] flex flex-col overflow-hidden"
       >
         {/* Drag Handle Pill */}
         <div className="w-full pt-[calc(10*var(--u))] pb-[calc(6*var(--u))] flex justify-center shrink-0 cursor-grab active:cursor-grabbing select-none">
@@ -247,7 +252,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
                   type="button"
                   onClick={requestDismiss}
                   aria-label={language === 'id' ? 'Tutup' : 'Close'}
-                  className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] text-[#64748B] hover:text-[#730217] active:bg-[#730217]/10 active:text-[#730217] flex items-center justify-center shrink-0 transition-[transform,colors] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                  className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#64748B] hover:text-[#730217] active:bg-[#730217]/10 active:text-[#730217] flex items-center justify-center shrink-0 transition-[transform,colors] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
                 >
                   <X className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]" />
                 </button>
