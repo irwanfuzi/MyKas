@@ -49,6 +49,7 @@ const SNACKBAR_ENTER_MS = 320;
 const SNACKBAR_EXIT_MS = 300;
 
 const NOTIFICATION_ASSET_PATHS: string[] = [
+  '/images/mykas/notifikasi/empty-state-notifikasi.png',
   '/images/mykas/notifikasi/anggaran-hampir-habis.png',
   '/images/mykas/notifikasi/anggaran-kritis.png',
   '/images/mykas/notifikasi/anggaran-telah-habis.png',
@@ -316,6 +317,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   const [markingReadIds, setMarkingReadIds] = useState<string[]>([]);
   const [restoringIds, setRestoringIds] = useState<string[]>([]);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+  const [emptyIllustrationError, setEmptyIllustrationError] = useState(false);
   const [swipeOffsets, setSwipeOffsets] = useState<Record<string, number>>({});
   const [activeSwipeId, setActiveSwipeId] = useState<string | null>(null);
   const [swipeDeletingIds, setSwipeDeletingIds] = useState<string[]>([]);
@@ -858,7 +860,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="min-h-dvh bg-[#FAFAFA] text-[#0F172A] select-none"
+      className="min-h-dvh bg-[#FAFAFA] text-[#0F172A] select-none flex flex-col"
     >
       {/* Header Maroon Solid — Tombol Back Tanpa Container */}
       <header
@@ -969,59 +971,63 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
           isDesktop
             ? undefined
             : {
-                paddingBottom: 'calc(96 * var(--u) + var(--sab))'
+                paddingBottom:
+                  groupedSections.length === 0
+                    ? 'calc(56 * var(--u) + var(--sab))'
+                    : 'calc(96 * var(--u) + var(--sab))'
               }
         }
         className={
           isDesktop
-            ? 'max-w-4xl mx-auto py-5 space-y-5 animate-mk-enter'
-            : 'max-w-[680px] mx-auto pt-[calc(12*var(--u))] space-y-[calc(14*var(--u))] animate-mk-enter'
+            ? 'w-full max-w-4xl mx-auto py-5 space-y-5 animate-mk-enter'
+            : groupedSections.length === 0
+              ? 'w-full max-w-[680px] mx-auto flex-1 flex flex-col items-center justify-center px-[calc(16*var(--u))] animate-mk-enter'
+              : 'w-full max-w-[680px] mx-auto pt-[calc(12*var(--u))] space-y-[calc(14*var(--u))] animate-mk-enter'
         }
       >
         {groupedSections.length === 0 ? (
-          <div
-            className={
-              isDesktop
-                ? 'py-16 px-6 text-center space-y-2 opacity-80'
-                : 'py-[calc(44*var(--u))] px-[calc(16*var(--u))] text-center space-y-[calc(6*var(--u))] opacity-80'
-            }
-          >
-            <div
-              className={
-                isDesktop
-                  ? 'w-12 h-12 rounded-full bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[#94A3B8] flex items-center justify-center mx-auto'
-                  : 'w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-full bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[#94A3B8] flex items-center justify-center mx-auto'
-              }
-            >
-              <CheckCheck
-                className={
-                  isDesktop
-                    ? 'w-5 h-5'
-                    : 'w-[calc(19*var(--u))] h-[calc(19*var(--u))]'
-                }
-              />
+          isDesktop ? (
+            <div className="py-16 px-6 text-center space-y-2 opacity-80">
+              <div className="w-12 h-12 rounded-full bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[#94A3B8] flex items-center justify-center mx-auto">
+                <CheckCheck className="w-5 h-5" />
+              </div>
+              <p className="text-sm font-semibold text-[#64748B]">
+                {language === 'id' ? 'Belum Ada Notifikasi' : 'No Notifications'}
+              </p>
+              <p className="text-xs text-[#94A3B8]">
+                {language === 'id'
+                  ? 'Notifikasi penting terkait anggaran, target, dan akun akan muncul di sini.'
+                  : 'Important notifications for budgets, goals, and account will appear here.'}
+              </p>
             </div>
-            <p
-              className={
-                isDesktop
-                  ? 'text-sm font-semibold text-[#64748B]'
-                  : 'text-[calc(13*var(--u))] font-semibold text-[#64748B]'
-              }
-            >
-              {language === 'id' ? 'Belum Ada Notifikasi' : 'No Notifications'}
-            </p>
-            <p
-              className={
-                isDesktop
-                  ? 'text-xs text-[#94A3B8]'
-                  : 'text-[calc(11*var(--u))] text-[#94A3B8]'
-              }
-            >
-              {language === 'id'
-                ? 'Notifikasi penting terkait anggaran, target, dan akun akan muncul di sini.'
-                : 'Important notifications for budgets, goals, and account will appear here.'}
-            </p>
-          </div>
+          ) : (
+            <div className="flex flex-col items-center justify-center text-center select-none opacity-75">
+              {!emptyIllustrationError ? (
+                <img
+                  src="/images/mykas/notifikasi/empty-state-notifikasi.png"
+                  alt=""
+                  aria-hidden="true"
+                  draggable={false}
+                  loading="eager"
+                  decoding="async"
+                  onError={() => setEmptyIllustrationError(true)}
+                  className="w-[calc(176*var(--u))] h-auto p-0 -mb-[calc(10*var(--u))] object-contain pointer-events-none select-none"
+                />
+              ) : (
+                <div className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] mb-[calc(8*var(--u))] rounded-full bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[#94A3B8] flex items-center justify-center">
+                  <Bell className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]" />
+                </div>
+              )}
+              <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#64748B] leading-tight">
+                {language === 'id' ? 'Belum Ada Notifikasi' : 'No Notifications'}
+              </p>
+              <p className="mt-[calc(4*var(--u))] text-[calc(11.5*var(--u))] font-normal text-[#94A3B8] max-w-[calc(240*var(--u))] leading-snug">
+                {language === 'id'
+                  ? 'Kami akan memberi tahu jika ada informasi penting.'
+                  : 'We will notify you when there is important information.'}
+              </p>
+            </div>
+          )
         ) : (
           groupedSections.map((group) => (
             <section
