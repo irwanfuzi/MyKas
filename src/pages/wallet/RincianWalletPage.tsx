@@ -30,6 +30,63 @@ export interface RincianWalletPageProps {
   onDeleteWallet: (walletId: string) => Promise<void>;
 }
 
+const WALLET_LOGO_MATCHERS: Array<{ keywords: string[]; file: string }> = [
+  // Prioritaskan nama spesifik/syariah lebih dulu agar tidak tertukar dengan nama pendek
+  { keywords: ['bca syariah', 'bcasyariah'], file: 'bank-bca-syariah.svg' },
+  { keywords: ['bjb syariah', 'bjbsyariah'], file: 'bank-bjb-syariah.svg' },
+  { keywords: ['allo bank', 'allobank', 'allo'], file: 'allo-bank.svg' },
+  { keywords: ['nanobank', 'nano bank'], file: 'nanobank-syariah.svg' },
+  { keywords: ['bank jakarta', 'bank dki', 'dki'], file: 'bank-jakarta.svg' },
+  { keywords: ['shopee pay', 'shopeepay', 'spay'], file: 'shopee-pay.svg' },
+  { keywords: ['link aja', 'linkaja'], file: 'link-aja.svg' },
+  { keywords: ['bank saqu', 'saqu'], file: 'bank-saqu.svg' },
+  { keywords: ['neobank', 'neo bank', 'neo', 'bnc'], file: 'neobank.svg' },
+  { keywords: ['seabank', 'sea bank'], file: 'seabank.svg' },
+  { keywords: ['maybank'], file: 'bank-maybank.svg' },
+  { keywords: ['muamalat'], file: 'bank-muamalat.svg' },
+  { keywords: ['danamon'], file: 'bank-danamon.svg' },
+  { keywords: ['citibank', 'citi'], file: 'bank-citibank.svg' },
+  { keywords: ['mandiri', 'livin'], file: 'bank-mandiri.svg' },
+  { keywords: ['permata'], file: 'bank-permata.svg' },
+  { keywords: ['cimb', 'niaga', 'octo'], file: 'bank-cimb.svg' },
+  { keywords: ['ocbc', 'nisp'], file: 'bank-ocbc.svg' },
+  { keywords: ['panin'], file: 'bank-panin.svg' },
+  { keywords: ['mega'], file: 'bank-mega.svg' },
+  { keywords: ['uob', 'tmrw'], file: 'bank-uob.svg' },
+  { keywords: ['bca'], file: 'bank-bca.svg' },
+  { keywords: ['bjb'], file: 'bank-bjb.svg' },
+  { keywords: ['bni', 'wondr'], file: 'bank-bni.svg' },
+  { keywords: ['bri', 'brimo'], file: 'bank-bri.svg' },
+  { keywords: ['bsi', 'byond'], file: 'bank-bsi.svg' },
+  { keywords: ['btn'], file: 'bank-btn.svg' },
+  { keywords: ['blu'], file: 'blu.svg' },
+  { keywords: ['dana'], file: 'dana.svg' },
+  { keywords: ['doku'], file: 'doku.svg' },
+  { keywords: ['gopay', 'go-pay', 'go pay'], file: 'gopay.svg' },
+  { keywords: ['jago'], file: 'jago.svg' },
+  { keywords: ['jenius'], file: 'jenius.svg' },
+  { keywords: ['krom'], file: 'krom.svg' },
+  { keywords: ['ovo'], file: 'ovo.svg' }
+];
+
+function resolveWalletLogoSrc(walletName: string): string | null {
+  const normalized = walletName
+    .toLowerCase()
+    .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!normalized) return null;
+
+  for (const matcher of WALLET_LOGO_MATCHERS) {
+    if (matcher.keywords.some((kw) => normalized.includes(kw))) {
+      return `/images/mykas/wallets/${matcher.file}`;
+    }
+  }
+
+  return null;
+}
+
 function getWalletKindLabel(kind: WalletKind, language: 'id' | 'en'): string {
   switch (kind) {
     case 'bank':
@@ -84,6 +141,7 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
   const { language, t } = useAppLanguage();
 
   const [bannerError, setBannerError] = useState(false);
+  const [brokenLogos, setBrokenLogos] = useState<Record<string, boolean>>({});
   const [selectedWallet, setSelectedWallet] = useState<MyKasWallet | null>(
     null
   );
@@ -159,13 +217,13 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
       {/* Konten Utama */}
       <main
         style={{
-          paddingBottom: 'calc(92 * var(--u) + var(--sab))'
+          paddingBottom: 'calc(104 * var(--u) + var(--sab))'
         }}
-        className="w-full max-w-[680px] mx-auto flex-1 px-[calc(16*var(--u))] pt-[calc(16*var(--u))] space-y-[calc(20*var(--u))]"
+        className="w-full max-w-[680px] mx-auto flex-1 px-[calc(16*var(--u))] pt-[calc(16*var(--u))] space-y-[calc(24*var(--u))]"
       >
-        {/* Banner Ilustrasi Kelola Semua Wallet */}
-        <section className="relative overflow-hidden rounded-[calc(10*var(--u))] bg-gradient-to-r from-[#FDF3F5] via-[#FCECEF] to-[#F9E3E8] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(16*var(--u))] py-[calc(16*var(--u))] min-h-[calc(112*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
-          <div className="relative z-10 flex-1 max-w-[62%]">
+        {/* Banner Ilustrasi Kelola Semua Wallet — Borderless + Ambient Shadow 3% */}
+        <section className="relative overflow-hidden rounded-[calc(10*var(--u))] bg-gradient-to-r from-[#FDF3F5] via-[#FCECEF] to-[#F9E3E8] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(16*var(--u))] py-[calc(18*var(--u))] min-h-[calc(124*var(--u))] flex items-center">
+          <div className="relative z-10 w-[58%] pr-[calc(4*var(--u))]">
             <h2 className="text-[calc(15.5*var(--u))] font-bold tracking-[-0.02em] text-[#730217] leading-[1.24]">
               {language === 'id'
                 ? 'Kelola Semua Wallet dalam Satu Tempat'
@@ -179,22 +237,20 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
           </div>
 
           {!bannerError && (
-            <div className="relative z-10 w-[calc(116*var(--u))] h-[calc(94*var(--u))] shrink-0 flex items-end justify-end -mr-[calc(6*var(--u))] -my-[calc(8*var(--u))]">
-              <img
-                src="/images/mykas/wallets/banner-wallet.png"
-                alt=""
-                aria-hidden="true"
-                draggable={false}
-                loading="eager"
-                decoding="async"
-                onError={() => setBannerError(true)}
-                className="w-full h-full object-contain object-bottom pointer-events-none select-none"
-              />
-            </div>
+            <img
+              src="/images/mykas/wallets/banner-wallet.png"
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              loading="eager"
+              decoding="async"
+              onError={() => setBannerError(true)}
+              className="absolute right-0 bottom-0 h-[calc(126*var(--u))] w-auto max-w-none object-contain object-right-bottom pointer-events-none select-none"
+            />
           )}
         </section>
 
-        {/* Daftar Semua Wallet */}
+        {/* Daftar Semua Wallet — Borderless + Ambient Shadow 3% */}
         <section>
           <h3 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] mb-[calc(12*var(--u))]">
             {language === 'id'
@@ -205,6 +261,8 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
           <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] overflow-hidden divide-y divide-[#F1F5F9]">
             {sortedWallets.map((w, index) => {
               const { bg, text, Icon: IconComp } = getWalletVisual(w.kind);
+              const logoSrc = resolveWalletLogoSrc(w.name);
+              const showLogo = Boolean(logoSrc && !brokenLogos[w.id]);
               const isHighlighted = highlightedWalletId === w.id;
               const isPrimary = index === 0;
               const isActiveBadge = !isPrimary && index === 1 && w.balance > 0;
@@ -222,14 +280,33 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
                   }`}
                 >
                   <div className="flex items-center gap-[calc(12*var(--u))] min-w-0 flex-1">
-                    <span
-                      className={`w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full ${bg} ${text} flex items-center justify-center shrink-0`}
-                    >
-                      <IconComp
-                        className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
-                        strokeWidth={2}
-                      />
-                    </span>
+                    {showLogo && logoSrc ? (
+                      <span className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-[#FAFAFA] p-[calc(7*var(--u))] flex items-center justify-center shrink-0 overflow-hidden">
+                        <img
+                          src={logoSrc}
+                          alt={w.name}
+                          draggable={false}
+                          loading="eager"
+                          decoding="async"
+                          onError={() =>
+                            setBrokenLogos((prev) => ({
+                              ...prev,
+                              [w.id]: true
+                            }))
+                          }
+                          className="w-full h-full object-contain pointer-events-none select-none"
+                        />
+                      </span>
+                    ) : (
+                      <span
+                        className={`w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full ${bg} ${text} flex items-center justify-center shrink-0`}
+                      >
+                        <IconComp
+                          className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
+                          strokeWidth={2}
+                        />
+                      </span>
+                    )}
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
@@ -272,12 +349,12 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
         </section>
       </main>
 
-      {/* Tombol Aksi Utama Menempel di Bawah (+ Tambah Wallet) */}
+      {/* Tombol Aksi Utama (+ Tambah Wallet) — Sedikit Lebih ke Atas & Flat */}
       <div
         style={{
-          paddingBottom: 'calc(16 * var(--u) + var(--sab))'
+          paddingBottom: 'calc(28 * var(--u) + var(--sab))'
         }}
-        className="fixed bottom-0 inset-x-0 z-20 bg-[#FAFAFA]/95 backdrop-blur-xs pt-[calc(10*var(--u))] px-[calc(16*var(--u))]"
+        className="fixed bottom-0 inset-x-0 z-20 bg-[#FAFAFA] pt-[calc(10*var(--u))] px-[calc(16*var(--u))]"
       >
         <div className="max-w-[680px] mx-auto">
           <button
