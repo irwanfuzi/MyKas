@@ -17,7 +17,7 @@ export interface PageTransitionOptions {
   /**
    * Mode aman untuk halaman root ber-header penuh (seperti Beranda):
    * mematikan geser vertikal saat masuk agar header menempel rapat di y=0,
-   * namun tetap menjalankan animasi kembali (horizontal) & pergantian konten (fade).
+   * namun tetap menjalankan animasi kembali & pergantian konten (fade).
    */
   rootSafeMode?: boolean;
   /** Aktifkan penyimpanan & pemulihan posisi scroll otomatis per kunci layar */
@@ -43,9 +43,9 @@ export const CONTENT_TRANSITION_DURATION_MS = 280;
 export const PAGE_TRANSITION_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 export const SHEET_TRANSITION_CONFIG = {
-  enterDurationMs: 280,
-  exitDurationMs: 260,
-  unmountDelayMs: 300,
+  enterDurationMs: 420,
+  exitDurationMs: 400,
+  unmountDelayMs: 440,
   enterEasing: 'cubic-bezier(0.22, 1, 0.36, 1)',
   exitEasing: 'cubic-bezier(0.32, 0.72, 0, 1)'
 } as const;
@@ -85,7 +85,7 @@ function ensurePopstateTransitionListener(): void {
   );
 }
 
-/** Tandai navigasi masuk ke halaman/subpage baru (Fade In + Slide Up 8px, 420ms ease-out) */
+/** Tandai navigasi masuk ke halaman/subpage baru (Fade In + Slide Up 8px, 420ms tenang) */
 export function markForwardTransition(): void {
   pendingIntent = {
     id: ++intentSequence,
@@ -94,7 +94,7 @@ export function markForwardTransition(): void {
   };
 }
 
-/** Tandai navigasi kembali / mundur layar (Slide Right 8px + Fade In, 420ms ease-out) */
+/** Tandai navigasi kembali / mundur layar (Slide Right 8px + Fade In, 420ms tenang) */
 export function markBackTransition(): void {
   pendingIntent = {
     id: ++intentSequence,
