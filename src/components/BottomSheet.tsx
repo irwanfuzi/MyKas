@@ -3,6 +3,10 @@ import { X } from 'lucide-react';
 import { useBackAction } from '../lib/back';
 import { useAppLanguage } from '../lib/language';
 import { triggerHaptic } from '../lib/context';
+import {
+  SHEET_TRANSITION_CONFIG,
+  usePrefersReducedMotion
+} from '../lib/transition';
 
 export interface BottomSheetProps {
   open: boolean;
@@ -22,8 +26,6 @@ export interface BottomSheetProps {
   children: React.ReactNode;
 }
 
-const SHEET_TRANSITION_MS = 420;
-const UNMOUNT_BUFFER_MS = 40; // Total 460ms (+40ms lebih lambat dari transisi agar tidak terpotong)
 const DISMISS_THRESHOLD_PX = 96;
 const DISMISS_VELOCITY_PX_MS = 0.55;
 
@@ -40,6 +42,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   children
 }) => {
   const { language } = useAppLanguage();
+  const prefersReducedMotion = usePrefersReducedMotion();
 
   const [rendered, setRendered] = useState(open);
   const [visible, setVisible] = useState(false);
@@ -64,18 +67,30 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       setRendered(true);
       setDragY(0);
       setIsDragging(false);
-      raf1 = requestAnimationFrame(() => {
-        raf2 = requestAnimationFrame(() => {
-          setVisible(true);
+
+      if (prefersReducedMotion) {
+        setVisible(true);
+      } else {
+        raf1 = requestAnimationFrame(() => {
+          raf2 = requestAnimationFrame(() => {
+            setVisible(true);
+          });
         });
-      });
+      }
     } else {
       setVisible(false);
-      unmountTimer = setTimeout(() => {
+
+      if (prefersReducedMotion) {
         setRendered(false);
         setDragY(0);
         setIsDragging(false);
-      }, SHEET_TRANSITION_MS + UNMOUNT_BUFFER_MS);
+      } else {
+        unmountTimer = setTimeout(() => {
+          setRendered(false);
+          setDragY(0);
+          setIsDragging(false);
+        }, SHEET_TRANSITION_CONFIG.unmountDelayMs);
+      }
     }
 
     return () => {
@@ -83,7 +98,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       cancelAnimationFrame(raf2);
       if (unmountTimer) clearTimeout(unmountTimer);
     };
-  }, [open]);
+  }, [open, prefersReducedMotion]);
 
   const requestDismiss = useCallback(() => {
     triggerHaptic(8);
@@ -183,11 +198,19 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     ? `translate3d(0, ${dragY}px, 0)`
     : 'translate3d(0, 100%, 0)';
 
-  const transitionStyle = isDragging
-    ? 'none'
-    : visible
-      ? 'transform 420ms cubic-bezier(0.16, 1, 0.3, 1)'
-      : 'transform 420ms cubic-bezier(0.32, 0.72, 0, 1)';
+  const transitionStyle =
+    isDragging || prefersReducedMotion
+      ? 'none'
+      : visible
+        ? `transform ${SHEET_TRANSITION_CONFIG.enterDurationMs}ms ${SHEET_TRANSITION_CONFIG.enterEasing}`
+        : `transform ${SHEET_TRANSITION_CONFIG.exitDurationMs}ms ${SHEET_TRANSITION_CONFIG.exitEasing}`;
+
+  const backdropTransitionStyle =
+    isDragging || prefersReducedMotion
+      ? 'none'
+      : visible
+        ? `opacity ${SHEET_TRANSITION_CONFIG.enterDurationMs}ms ${SHEET_TRANSITION_CONFIG.enterEasing}`
+        : `opacity ${SHEET_TRANSITION_CONFIG.exitDurationMs}ms ${SHEET_TRANSITION_CONFIG.exitEasing}`;
 
   return (
     <div
@@ -202,9 +225,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         onClick={requestDismiss}
         style={{
           opacity: visible ? Math.max(0, 1 - dragY / 380) : 0,
-          transition: isDragging
-            ? 'none'
-            : 'opacity 420ms cubic-bezier(0.16, 1, 0.3, 1)'
+          transition: backdropTransitionStyle
         }}
         className="fixed inset-0 bg-[#0F172A]/45 will-change-[opacity]"
       />
