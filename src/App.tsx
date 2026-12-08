@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react';
 import { User } from 'firebase/auth';
 import {
   ArrowLeft,
@@ -26,10 +32,14 @@ import LockScreen from './pages/auth/LockScreen';
 import LoginPage from './pages/auth/LoginPage';
 import { hasActiveBackAction, useScreenBack } from './lib/back';
 import {
+  CONTENT_TRANSITION_DURATION_MS,
   markBackTransition,
   markContentTransition,
   markForwardTransition,
-  usePageTransition
+  PAGE_TRANSITION_DURATION_MS,
+  PAGE_TRANSITION_EASING,
+  usePageTransition,
+  usePrefersReducedMotion
 } from './lib/transition';
 import { LANGUAGE_OPTIONS, useAppLanguage } from './lib/language';
 import {
@@ -118,6 +128,7 @@ const LOCAL_DEFAULT_PROFILE: UserProfileData = {
 
 export default function App() {
   const { language, setLanguage, t } = useAppLanguage();
+  const prefersReducedMotion = usePrefersReducedMotion();
 
   // State Firebase Auth
   const [authReady, setAuthReady] = useState<boolean>(!isFirebaseConfigured);
@@ -171,6 +182,9 @@ export default function App() {
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
   );
 
+  const mainRef = useRef<HTMLElement | null>(null);
+  const activeAnimRef = useRef<Animation | null>(null);
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onResize = () => setIsDesktopViewport(window.innerWidth >= 1024);
@@ -213,6 +227,64 @@ export default function App() {
     rootSafeMode: isBerandaRoot,
     preserveScroll: true
   });
+
+  // Jalankan transisi GPU-only mulus tanpa remount paksa agar bebas flicker
+  useEffect(() => {
+    const el = mainRef.current;
+    if (!el) return;
+
+    if (activeAnimRef.current) {
+      activeAnimRef.current.cancel();
+      activeAnimRef.current = null;
+    }
+
+    if (
+      prefersReducedMotion ||
+      pageTransition.kind === 'none' ||
+      typeof el.animate !== 'function'
+    ) {
+      el.style.transform = 'translate3d(0, 0, 0)';
+      el.style.opacity = '1';
+      return;
+    }
+
+    let keyframes: Keyframe[];
+    let duration: number;
+
+    if (pageTransition.kind === 'forward') {
+      keyframes = [
+        { opacity: 0.35, transform: 'translate3d(0, 8px, 0)' },
+        { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+      ];
+      duration = PAGE_TRANSITION_DURATION_MS;
+    } else if (pageTransition.kind === 'back') {
+      keyframes = [
+        { opacity: 0.35, transform: 'translate3d(-8px, 0, 0)' },
+        { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+      ];
+      duration = PAGE_TRANSITION_DURATION_MS;
+    } else {
+      // Content transition: fade murni tanpa geser posisi
+      keyframes = [{ opacity: 0.45 }, { opacity: 1 }];
+      duration = CONTENT_TRANSITION_DURATION_MS;
+    }
+
+    const anim = el.animate(keyframes, {
+      duration,
+      easing: PAGE_TRANSITION_EASING,
+      fill: 'both'
+    });
+    activeAnimRef.current = anim;
+
+    anim.onfinish = () => {
+      if (activeAnimRef.current === anim) {
+        activeAnimRef.current = null;
+      }
+      el.style.transform = 'translate3d(0, 0, 0)';
+      el.style.opacity = '1';
+      anim.cancel();
+    };
+  }, [pageTransition.animationKey, pageTransition.kind, prefersReducedMotion]);
 
   // Sinkronkan theme-color & warna dasar html/body agar bebas garis putih di status bar
   useEffect(() => {
@@ -810,11 +882,7 @@ export default function App() {
           </header>
         )}
 
-        <main
-          key={pageTransition.animationKey}
-          style={pageTransition.style}
-          className={`${pageTransition.className} flex-1`.trim()}
-        >
+        <main ref={mainRef} className="flex-1 will-change-[transform,opacity]">
           {isSubpageOpen ? (
             <SubpageView
               subpage={subpage}
