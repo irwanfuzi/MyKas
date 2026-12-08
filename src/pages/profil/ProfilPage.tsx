@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Camera,
   Check,
@@ -17,6 +17,7 @@ import {
   UserRound
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
+import { useBackAction } from '../../lib/back';
 import { LANGUAGE_OPTIONS, useAppLanguage } from '../../lib/language';
 import {
   readContextPreference,
@@ -44,6 +45,7 @@ export interface ProfilPageProps {
   onLockNow: () => void;
   onLogout?: () => Promise<void>;
   onRequestLogin?: () => void;
+  /** @deprecated Ditangani otomatis oleh Global Back Handler (src/lib/back.ts) via BottomSheet */
   onOverlayOpenChange?: (
     overlayId: string,
     isOpen: boolean,
@@ -57,8 +59,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
   onSaveProfile,
   onLockNow,
   onLogout,
-  onRequestLogin,
-  onOverlayOpenChange
+  onRequestLogin
 }) => {
   const { language, setLanguage, t } = useAppLanguage();
   const { context } = useDisplayContext();
@@ -67,7 +68,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
     readContextPreference<boolean>('pin_lock_enabled', false)
   );
 
-  // State Overlay / Bottom Sheets
+  // State Overlay / Bottom Sheets (back handling otomatis via BottomSheet -> useBackAction)
   const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [draftName, setDraftName] = useState(profileData.fullName);
   const [draftUsername, setDraftUsername] = useState(profileData.username);
@@ -88,21 +89,20 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const cancelDeleteAvatarConfirm = useCallback(() => {
+    setConfirmDeleteAvatarOpen(false);
+  }, []);
+
+  // Prioritas 1 bertingkat: batalkan konfirmasi hapus foto dulu sebelum menutup sheet avatar
+  useBackAction(
+    avatarSheetOpen && confirmDeleteAvatarOpen,
+    cancelDeleteAvatarConfirm
+  );
+
   useEffect(() => {
     setDraftName(profileData.fullName);
     setDraftUsername(profileData.username);
   }, [profileData.fullName, profileData.username]);
-
-  const openSheet = (id: string, opener: () => void, closer: () => void) => {
-    triggerHaptic(10);
-    opener();
-    onOverlayOpenChange?.(id, true, closer);
-  };
-
-  const closeSheet = (id: string, closer: () => void) => {
-    closer();
-    onOverlayOpenChange?.(id, false, closer);
-  };
 
   const handleAvatarFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -170,7 +170,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
         username: cleanUsername
       });
       triggerHaptic([12, 25, 12]);
-      closeSheet('profil-edit-sheet', () => setEditProfileOpen(false));
+      setEditProfileOpen(false);
     } finally {
       setSavingProfile(false);
     }
@@ -214,7 +214,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
     setNewPinInput('');
     setConfirmPinInput('');
     setPinSheetError('');
-    closeSheet('profil-pin-sheet', () => setPinSheetOpen(false));
+    setPinSheetOpen(false);
   };
 
   const handleConfirmLogout = async () => {
@@ -223,7 +223,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
     try {
       triggerHaptic([12, 25, 12]);
       await onLogout();
-      closeSheet('profil-logout-sheet', () => setLogoutSheetOpen(false));
+      setLogoutSheetOpen(false);
     } finally {
       setLoggingOut(false);
     }
@@ -237,29 +237,30 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
     draftUsername.trim().replace(/[^a-zA-Z0-9._]/g, '').length >= 3;
 
   return (
-    <div className="space-y-[calc(16*var(--u))] pb-[calc(12*var(--u))]">
+    <div
+      onContextMenu={(e) => e.preventDefault()}
+      className="space-y-[calc(24*var(--u))] pb-[calc(16*var(--u))] select-none"
+    >
       {/* 1. Area Avatar Utama (120 * var(--u)) — Bebas Duplikasi Teks di Bawah Avatar */}
       <section className="flex flex-col items-center pt-[calc(6*var(--u))]">
         <div className="relative">
           <button
             type="button"
-            onClick={() =>
-              openSheet(
-                'profil-avatar-sheet',
-                () => setAvatarSheetOpen(true),
-                () => setAvatarSheetOpen(false)
-              )
-            }
+            onClick={() => {
+              triggerHaptic(10);
+              setAvatarSheetOpen(true);
+            }}
             aria-label={
               language === 'id' ? 'Atur foto profil' : 'Manage profile photo'
             }
-            className="w-[calc(120*var(--u))] h-[calc(120*var(--u))] rounded-full bg-white border-2 border-[#E5E7EB] overflow-hidden flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
+            className="w-[calc(120*var(--u))] h-[calc(120*var(--u))] rounded-full bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] overflow-hidden flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
           >
             {profileData.avatarDataUrl ? (
               <img
                 src={profileData.avatarDataUrl}
                 alt={profileData.fullName}
-                className="w-full h-full object-cover"
+                draggable={false}
+                className="w-full h-full object-cover pointer-events-none"
               />
             ) : (
               <div className="w-full h-full bg-[#730217]/10 text-[#730217] flex items-center justify-center">
@@ -273,15 +274,12 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
 
           <button
             type="button"
-            onClick={() =>
-              openSheet(
-                'profil-avatar-sheet',
-                () => setAvatarSheetOpen(true),
-                () => setAvatarSheetOpen(false)
-              )
-            }
+            onClick={() => {
+              triggerHaptic(10);
+              setAvatarSheetOpen(true);
+            }}
             aria-label={language === 'id' ? 'Ubah foto' : 'Change photo'}
-            className="absolute bottom-[calc(2*var(--u))] right-[calc(2*var(--u))] w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white border-2 border-[#F2F2F2] flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+            className="absolute bottom-[calc(2*var(--u))] right-[calc(2*var(--u))] w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white border-2 border-[#FAFAFA] flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
           >
             <Camera className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]" />
           </button>
@@ -297,7 +295,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
       </section>
 
       {/* 2. Kartu Data Pribadi */}
-      <section className="bg-white rounded-[calc(10*var(--u))] p-[calc(15*var(--u))] border border-[#E5E7EB] space-y-[calc(11*var(--u))]">
+      <section className="bg-white rounded-[calc(10*var(--u))] p-[calc(15*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] space-y-[calc(12*var(--u))]">
         <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
           <div className="flex items-center gap-[calc(8*var(--u))] min-w-0">
             <h2 className="text-[calc(14.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] truncate">
@@ -323,17 +321,12 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
 
           <button
             type="button"
-            onClick={() =>
-              openSheet(
-                'profil-edit-sheet',
-                () => {
-                  setDraftName(profileData.fullName);
-                  setDraftUsername(profileData.username);
-                  setEditProfileOpen(true);
-                },
-                () => setEditProfileOpen(false)
-              )
-            }
+            onClick={() => {
+              triggerHaptic(10);
+              setDraftName(profileData.fullName);
+              setDraftUsername(profileData.username);
+              setEditProfileOpen(true);
+            }}
             className="inline-flex items-center gap-[calc(5*var(--u))] px-[calc(9.5*var(--u))] py-[calc(5*var(--u))] rounded-[calc(6*var(--u))] bg-[#730217]/10 text-[#730217] text-[calc(11.5*var(--u))] font-semibold shrink-0 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
           >
             <Edit3 className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]" />
@@ -342,7 +335,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
         </div>
 
         <div className="space-y-[calc(8*var(--u))]">
-          <div className="p-[calc(11.5*var(--u))] rounded-[calc(8*var(--u))] border border-[#E5E7EB] bg-white">
+          <div className="p-[calc(11.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA]">
             <p className="text-[calc(10.5*var(--u))] font-medium text-[#64748B]">
               {language === 'id' ? 'Nama Lengkap' : 'Full Name'}
             </p>
@@ -351,7 +344,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             </p>
           </div>
 
-          <div className="p-[calc(11.5*var(--u))] rounded-[calc(8*var(--u))] border border-[#E5E7EB] bg-white">
+          <div className="p-[calc(11.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA]">
             <p className="text-[calc(10.5*var(--u))] font-medium text-[#64748B]">
               Username
             </p>
@@ -360,7 +353,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             </p>
           </div>
 
-          <div className="p-[calc(11.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] flex items-center justify-between gap-[calc(10*var(--u))]">
+          <div className="p-[calc(11.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] flex items-center justify-between gap-[calc(10*var(--u))]">
             <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
               <Mail className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))] text-[#64748B] shrink-0" />
               <div className="min-w-0">
@@ -378,12 +371,12 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             />
           </div>
 
-          <div className="p-[calc(11.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] flex items-center justify-between gap-[calc(10*var(--u))]">
+          <div className="p-[calc(11.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] flex items-center justify-between gap-[calc(10*var(--u))]">
             <div className="min-w-0">
               <p className="text-[calc(10.5*var(--u))] font-medium text-[#64748B]">
                 {language === 'id' ? 'ID Akun MyKas' : 'MyKas Account ID'}
               </p>
-              <p className="text-[calc(13*var(--u))] font-semibold text-[#475569] mt-[calc(1*var(--u))]">
+              <p className="text-[calc(13*var(--u))] font-semibold text-[#475569] mt-[calc(1*var(--u))] tabular-nums">
                 {profileData.memberId}
               </p>
             </div>
@@ -396,26 +389,23 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
       </section>
 
       {/* 3. Kartu Preferensi Tampilan */}
-      <section className="bg-white rounded-[calc(10*var(--u))] p-[calc(15*var(--u))] border border-[#E5E7EB] space-y-[calc(11*var(--u))]">
+      <section className="bg-white rounded-[calc(10*var(--u))] p-[calc(15*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] space-y-[calc(12*var(--u))]">
         <div className="flex items-center justify-between">
           <h2 className="text-[calc(14.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
             {t.profil.preferences}
           </h2>
-          <span className="px-[calc(7.5*var(--u))] py-[calc(2*var(--u))] rounded-[calc(6*var(--u))] bg-[#F2F2F2] text-[#64748B] text-[calc(10*var(--u))] font-semibold">
+          <span className="px-[calc(7.5*var(--u))] py-[calc(2*var(--u))] rounded-[calc(6*var(--u))] bg-[#FAFAFA] text-[#64748B] text-[calc(10*var(--u))] font-semibold">
             {context}
           </span>
         </div>
 
         <button
           type="button"
-          onClick={() =>
-            openSheet(
-              'profil-language-sheet',
-              () => setLanguageSheetOpen(true),
-              () => setLanguageSheetOpen(false)
-            )
-          }
-          className="w-full p-[calc(11.5*var(--u))] rounded-[calc(8*var(--u))] border border-[#E5E7EB] flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
+          onClick={() => {
+            triggerHaptic(10);
+            setLanguageSheetOpen(true);
+          }}
+          className="w-full p-[calc(11.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
         >
           <div className="flex items-center gap-[calc(10*var(--u))]">
             <span className="w-[calc(35*var(--u))] h-[calc(35*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217]/10 text-[#730217] flex items-center justify-center">
@@ -435,10 +425,11 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             <img
               src={activeLangOption.flagSrc}
               alt={activeLangOption.label}
+              draggable={false}
               onError={(e) => {
                 e.currentTarget.style.display = 'none';
               }}
-              className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-full object-cover border border-[#E5E7EB]"
+              className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-full object-cover pointer-events-none"
             />
             <ChevronRight className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8]" />
           </div>
@@ -446,12 +437,12 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
       </section>
 
       {/* 4. Kartu Keamanan & Akun */}
-      <section className="bg-white rounded-[calc(10*var(--u))] p-[calc(15*var(--u))] border border-[#E5E7EB] space-y-[calc(10*var(--u))]">
+      <section className="bg-white rounded-[calc(10*var(--u))] p-[calc(15*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] space-y-[calc(12*var(--u))]">
         <h2 className="text-[calc(14.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
           {t.profil.security}
         </h2>
 
-        <div className="p-[calc(11.5*var(--u))] rounded-[calc(8*var(--u))] border border-[#E5E7EB] flex items-center justify-between gap-[calc(12*var(--u))]">
+        <div className="p-[calc(11.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] flex items-center justify-between gap-[calc(12*var(--u))]">
           <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
             <span className="w-[calc(35*var(--u))] h-[calc(35*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217]/10 text-[#730217] flex items-center justify-center shrink-0">
               <ShieldCheck className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
@@ -495,19 +486,14 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
 
         <button
           type="button"
-          onClick={() =>
-            openSheet(
-              'profil-pin-sheet',
-              () => {
-                setNewPinInput('');
-                setConfirmPinInput('');
-                setPinSheetError('');
-                setPinSheetOpen(true);
-              },
-              () => setPinSheetOpen(false)
-            )
-          }
-          className="w-full p-[calc(11.5*var(--u))] rounded-[calc(8*var(--u))] border border-[#E5E7EB] flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
+          onClick={() => {
+            triggerHaptic(10);
+            setNewPinInput('');
+            setConfirmPinInput('');
+            setPinSheetError('');
+            setPinSheetOpen(true);
+          }}
+          className="w-full p-[calc(11.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
         >
           <div className="flex items-center gap-[calc(10*var(--u))]">
             <span className="w-[calc(35*var(--u))] h-[calc(35*var(--u))] rounded-[calc(8*var(--u))] bg-[#F28C0F]/15 text-[#D97706] flex items-center justify-center">
@@ -537,13 +523,10 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
         {isCloudAuthenticated && onLogout ? (
           <button
             type="button"
-            onClick={() =>
-              openSheet(
-                'profil-logout-sheet',
-                () => setLogoutSheetOpen(true),
-                () => setLogoutSheetOpen(false)
-              )
-            }
+            onClick={() => {
+              triggerHaptic(10);
+              setLogoutSheetOpen(true);
+            }}
             className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C]/10 text-[#BF0B2C] text-[calc(13*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
           >
             <LogOut className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]" />
@@ -559,7 +542,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                 triggerHaptic(12);
                 onRequestLogin();
               }}
-              className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] text-[#730217] text-[calc(13*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
+              className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217]/10 text-[#730217] text-[calc(13*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
             >
               <LogIn className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]" />
               <span>
@@ -575,12 +558,10 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
       {/* Bottom Sheet Kelola Foto Profil */}
       <BottomSheet
         open={avatarSheetOpen}
-        onClose={() =>
-          closeSheet('profil-avatar-sheet', () => {
-            setAvatarSheetOpen(false);
-            setConfirmDeleteAvatarOpen(false);
-          })
-        }
+        onClose={() => {
+          setAvatarSheetOpen(false);
+          setConfirmDeleteAvatarOpen(false);
+        }}
         title={language === 'id' ? 'Foto Profil MyKas' : 'MyKas Profile Photo'}
       >
         <div className="space-y-[calc(8*var(--u))]">
@@ -589,9 +570,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             onClick={() => {
               triggerHaptic(10);
               fileInputRef.current?.click();
-              closeSheet('profil-avatar-sheet', () =>
-                setAvatarSheetOpen(false)
-              );
+              setAvatarSheetOpen(false);
             }}
             className="w-full p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
           >
@@ -606,7 +585,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
               <button
                 type="button"
                 onClick={handleRotateAvatar}
-                className="w-full p-[calc(12.5*var(--u))] rounded-[calc(8*var(--u))] border border-[#E5E7EB] bg-white text-[#0F172A] text-[calc(13*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
+                className="w-full p-[calc(12.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#0F172A] text-[calc(13*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
               >
                 <RotateCw className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] text-[#730217]" />
                 <span>
@@ -640,7 +619,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                   <div className="flex gap-[calc(8*var(--u))]">
                     <button
                       type="button"
-                      onClick={() => setConfirmDeleteAvatarOpen(false)}
+                      onClick={cancelDeleteAvatarConfirm}
                       className="flex-1 h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] bg-white text-[#0F172A] text-[calc(12.5*var(--u))] font-semibold transition-transform duration-[240ms] active:scale-[0.97]"
                     >
                       {t.common.cancel}
@@ -655,9 +634,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                           avatarUrl: null
                         });
                         setConfirmDeleteAvatarOpen(false);
-                        closeSheet('profil-avatar-sheet', () =>
-                          setAvatarSheetOpen(false)
-                        );
+                        setAvatarSheetOpen(false);
                       }}
                       className="flex-1 h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold transition-transform duration-[240ms] active:scale-[0.97]"
                     >
@@ -674,9 +651,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
       {/* Bottom Sheet Edit Data Pribadi */}
       <BottomSheet
         open={editProfileOpen}
-        onClose={() =>
-          closeSheet('profil-edit-sheet', () => setEditProfileOpen(false))
-        }
+        onClose={() => setEditProfileOpen(false)}
         title={language === 'id' ? 'Ubah Data Pribadi' : 'Edit Personal Info'}
       >
         <form
@@ -687,12 +662,12 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
               {language === 'id' ? 'Nama Lengkap' : 'Full Name'}
             </label>
-            <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms] flex items-center">
+            <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms] flex items-center">
               <input
                 type="text"
                 value={draftName}
                 onChange={(e) => setDraftName(e.target.value)}
-                className="w-full bg-transparent text-[calc(13.5*var(--u))] font-medium text-[#0F172A]"
+                className="w-full bg-transparent text-[calc(13.5*var(--u))] font-medium text-[#0F172A] outline-none focus:outline-none select-text"
               />
             </div>
           </div>
@@ -701,13 +676,13 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
               Username
             </label>
-            <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms] flex items-center gap-[calc(4*var(--u))]">
+            <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms] flex items-center gap-[calc(4*var(--u))]">
               <span className="text-[#64748B] font-semibold">@</span>
               <input
                 type="text"
                 value={draftUsername}
                 onChange={(e) => setDraftUsername(e.target.value)}
-                className="w-full bg-transparent text-[calc(13.5*var(--u))] font-medium text-[#0F172A]"
+                className="w-full bg-transparent text-[calc(13.5*var(--u))] font-medium text-[#0F172A] outline-none focus:outline-none select-text"
               />
             </div>
           </div>
@@ -729,11 +704,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
       {/* Bottom Sheet Pemilih Bahasa */}
       <BottomSheet
         open={languageSheetOpen}
-        onClose={() =>
-          closeSheet('profil-language-sheet', () =>
-            setLanguageSheetOpen(false)
-          )
-        }
+        onClose={() => setLanguageSheetOpen(false)}
         title={t.profil.selectLanguage}
       >
         <div className="space-y-[calc(8*var(--u))]">
@@ -746,27 +717,28 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                 onClick={() => {
                   triggerHaptic(12);
                   setLanguage(opt.code);
-                  closeSheet('profil-language-sheet', () =>
-                    setLanguageSheetOpen(false)
-                  );
+                  setLanguageSheetOpen(false);
                 }}
-                className={`w-full p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] border flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
-                  active
-                    ? 'border-[#730217] bg-[#730217]/[0.05]'
-                    : 'border-[#E5E7EB] bg-white'
+                className={`w-full p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
+                  active ? 'bg-[#730217]/[0.07]' : 'bg-[#FAFAFA]'
                 }`}
               >
                 <div className="flex items-center gap-[calc(12*var(--u))]">
                   <img
                     src={opt.flagSrc}
                     alt={opt.label}
+                    draggable={false}
                     onError={(e) => {
                       e.currentTarget.style.display = 'none';
                     }}
-                    className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-full object-cover border border-[#E5E7EB]"
+                    className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-full object-cover pointer-events-none"
                   />
                   <div className="text-left">
-                    <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
+                    <p
+                      className={`text-[calc(13.5*var(--u))] font-semibold ${
+                        active ? 'text-[#730217]' : 'text-[#0F172A]'
+                      }`}
+                    >
                       {opt.label}
                     </p>
                     <p className="text-[calc(11.5*var(--u))] text-[#64748B]">
@@ -787,9 +759,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
       {/* Bottom Sheet Ubah Kode PIN */}
       <BottomSheet
         open={pinSheetOpen}
-        onClose={() =>
-          closeSheet('profil-pin-sheet', () => setPinSheetOpen(false))
-        }
+        onClose={() => setPinSheetOpen(false)}
         title={
           language === 'id' ? 'Atur Kode PIN Baru' : 'Set New Security PIN'
         }
@@ -802,7 +772,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
               {language === 'id' ? 'PIN Baru (6 Angka)' : 'New PIN (6 Digits)'}
             </label>
-            <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms] flex items-center">
+            <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms] flex items-center">
               <input
                 type="password"
                 inputMode="numeric"
@@ -813,7 +783,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                   setNewPinInput(e.target.value.replace(/\D/g, '').slice(0, 6));
                 }}
                 placeholder="••••••"
-                className="w-full bg-transparent text-[calc(16*var(--u))] font-bold tracking-[0.3em] text-[#0F172A]"
+                className="w-full bg-transparent text-[calc(16*var(--u))] font-bold tracking-[0.3em] text-[#0F172A] tabular-nums outline-none focus:outline-none select-text"
               />
             </div>
           </div>
@@ -822,7 +792,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
               {language === 'id' ? 'Ulangi PIN Baru' : 'Confirm New PIN'}
             </label>
-            <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms] flex items-center">
+            <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms] flex items-center">
               <input
                 type="password"
                 inputMode="numeric"
@@ -835,7 +805,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                   );
                 }}
                 placeholder="••••••"
-                className="w-full bg-transparent text-[calc(16*var(--u))] font-bold tracking-[0.3em] text-[#0F172A]"
+                className="w-full bg-transparent text-[calc(16*var(--u))] font-bold tracking-[0.3em] text-[#0F172A] tabular-nums outline-none focus:outline-none select-text"
               />
             </div>
           </div>
@@ -858,9 +828,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
       {/* Bottom Sheet Konfirmasi Keluar Akun */}
       <BottomSheet
         open={logoutSheetOpen}
-        onClose={() =>
-          closeSheet('profil-logout-sheet', () => setLogoutSheetOpen(false))
-        }
+        onClose={() => setLogoutSheetOpen(false)}
         title={language === 'id' ? 'Keluar dari Akun?' : 'Sign Out of Account?'}
         subtitle={
           language === 'id'
@@ -871,12 +839,8 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
         <div className="flex items-center gap-[calc(8*var(--u))]">
           <button
             type="button"
-            onClick={() =>
-              closeSheet('profil-logout-sheet', () =>
-                setLogoutSheetOpen(false)
-              )
-            }
-            className="flex-1 h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] text-[#0F172A] text-[calc(13*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+            onClick={() => setLogoutSheetOpen(false)}
+            className="flex-1 h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#0F172A] text-[calc(13*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
           >
             {t.common.cancel}
           </button>
