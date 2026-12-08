@@ -19,7 +19,9 @@ let ignoredPopStateCount = 0;
 
 function isDesktopViewport(): boolean {
   if (typeof window === 'undefined') return false;
-  return window.matchMedia('(pointer: fine)').matches && window.innerWidth >= 1024;
+  return (
+    window.matchMedia('(pointer: fine)').matches && window.innerWidth >= 1024
+  );
 }
 
 function isInCooldown(): boolean {
@@ -36,15 +38,9 @@ function popHistoryGuardSilently() {
   window.history.back();
 }
 
-/**
- * Menjalankan tepat 1 langkah mundur:
- * 1. Batalkan aksi/overlay paling atas (mode pilih, bottom sheet, modal).
- * 2. Jika tidak ada aksi aktif, mundur 1 layar sesuai tumpukan halaman.
- */
 export function executeSingleStepBack(fromPopState = false): boolean {
   if (isInCooldown()) return true;
 
-  // Prioritas 1: Batalkan aksi / overlay aktif paling atas
   if (actionStack.length > 0) {
     const topAction = actionStack.pop();
     if (!topAction) return false;
@@ -63,7 +59,6 @@ export function executeSingleStepBack(fromPopState = false): boolean {
     return true;
   }
 
-  // Prioritas 2: Mundur tepat 1 layar sebelumnya
   if (screenStack.length > 0) {
     const topScreen = screenStack[screenStack.length - 1];
     if (!topScreen) return false;
@@ -135,7 +130,9 @@ function ensureGlobalListeners() {
   if (typeof window === 'undefined' || isGlobalListenerAttached) return;
 
   window.addEventListener('popstate', handleGlobalPopState, true);
-  window.addEventListener('touchstart', handleGlobalTouchStart, { passive: true });
+  window.addEventListener('touchstart', handleGlobalTouchStart, {
+    passive: true
+  });
   window.addEventListener('touchend', handleGlobalTouchEnd, { passive: true });
   isGlobalListenerAttached = true;
 }
@@ -191,10 +188,6 @@ export function hasActiveBackAction(): boolean {
   return actionStack.length > 0;
 }
 
-/**
- * Untuk membatalkan aksi/mode aktif (mode pilih, bottom sheet, modal, pencarian)
- * terlebih dahulu sebelum berpindah layar.
- */
 export function useBackAction(isActive: boolean, onCancel: () => void) {
   const cancelRef = useRef(onCancel);
   cancelRef.current = onCancel;
@@ -205,10 +198,6 @@ export function useBackAction(isActive: boolean, onCancel: () => void) {
   }, [isActive]);
 }
 
-/**
- * Untuk mendaftarkan langkah mundur 1 tingkat pada setiap subpage/layar
- * agar swipe-back dan tombol back sistem selalu bertahap tanpa melompati layar.
- */
 export function useScreenBack(isActive: boolean, onBack: () => void) {
   const backRef = useRef(onBack);
   backRef.current = onBack;
