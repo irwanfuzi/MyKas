@@ -210,7 +210,7 @@ export default function App() {
   }, [activeTab, subpage]);
 
   const pageTransition = usePageTransition(activeRouteKey, {
-    disabled: isBerandaRoot,
+    rootSafeMode: isBerandaRoot,
     preserveScroll: true
   });
 
@@ -813,9 +813,7 @@ export default function App() {
         <main
           key={pageTransition.animationKey}
           style={pageTransition.style}
-          className={
-            isBerandaRoot ? 'flex-1' : `${pageTransition.className} flex-1`
-          }
+          className={`${pageTransition.className} flex-1`.trim()}
         >
           {isSubpageOpen ? (
             <SubpageView
