@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowDownLeft,
@@ -22,6 +22,7 @@ import {
   Wallet
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
+import { useBackAction } from '../../lib/back';
 import { AppLanguage, useAppLanguage } from '../../lib/language';
 import {
   readContextPreference,
@@ -50,6 +51,7 @@ export interface CatatPageProps {
   wallets: MyKasWallet[];
   onSubmitTransaction: (input: NewTransactionInput) => Promise<void>;
   onDoneNavigate?: () => void;
+  /** @deprecated Ditangani otomatis oleh Global Back Handler (src/lib/back.ts) */
   onOverlayOpenChange?: (
     overlayId: string,
     isOpen: boolean,
@@ -191,8 +193,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   initialType = 'expense',
   wallets,
   onSubmitTransaction,
-  onDoneNavigate,
-  onOverlayOpenChange
+  onDoneNavigate
 }) => {
   const { language, t } = useAppLanguage();
 
@@ -211,7 +212,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
 
-  // Bottom Sheets state
+  // Bottom Sheets state (back handling otomatis via BottomSheet -> useBackAction)
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
   const [categoryQuery, setCategoryQuery] = useState('');
   const [walletSheetMode, setWalletSheetMode] = useState<
@@ -224,6 +225,17 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     null
   );
 
+  const resetForNextEntry = useCallback(() => {
+    triggerHaptic(10);
+    setSavedRecord(null);
+    setAmountValue(0);
+    setNote('');
+    setSubmitError('');
+  }, []);
+
+  // Swipe-back pada layar sukses transaksi kembali ke formulir Catat terlebih dahulu
+  useBackAction(savedRecord !== null, resetForNextEntry);
+
   useEffect(() => {
     setTxType(initialType);
     if (initialType === 'income') {
@@ -232,17 +244,6 @@ export const CatatPage: React.FC<CatatPageProps> = ({
       setSelectedCategoryKey('food_drink');
     }
   }, [initialType]);
-
-  const openOverlay = (id: string, opener: () => void, closer: () => void) => {
-    triggerHaptic(10);
-    opener();
-    onOverlayOpenChange?.(id, true, closer);
-  };
-
-  const closeOverlay = (id: string, closer: () => void) => {
-    closer();
-    onOverlayOpenChange?.(id, false, closer);
-  };
 
   const handleSelectType = (nextType: TransactionTypeKey) => {
     if (nextType === txType) return;
@@ -372,18 +373,13 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     }
   };
 
-  const resetForNextEntry = () => {
-    triggerHaptic(10);
-    setSavedRecord(null);
-    setAmountValue(0);
-    setNote('');
-    setSubmitError('');
-  };
-
   if (savedRecord) {
     return (
-      <div className="animate-mk-enter py-[calc(12*var(--u))]">
-        <section className="bg-white rounded-[calc(10*var(--u))] p-[calc(22*var(--u))] border border-[#E5E7EB] text-center space-y-[calc(16*var(--u))]">
+      <div
+        onContextMenu={(e) => e.preventDefault()}
+        className="animate-mk-enter py-[calc(12*var(--u))] select-none"
+      >
+        <section className="bg-white rounded-[calc(10*var(--u))] p-[calc(22*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-center space-y-[calc(16*var(--u))]">
           <div className="w-[calc(60*var(--u))] h-[calc(60*var(--u))] rounded-full bg-[#059669]/12 text-[#059669] flex items-center justify-center mx-auto">
             <CheckCircle2
               className="w-[calc(32*var(--u))] h-[calc(32*var(--u))]"
@@ -395,12 +391,12 @@ export const CatatPage: React.FC<CatatPageProps> = ({
             <h2 className="text-[calc(18*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
               {t.catat.savedSuccess}
             </h2>
-            <p className="text-[calc(25*var(--u))] font-bold text-[#730217] tracking-[-0.025em] mt-[calc(6*var(--u))]">
+            <p className="text-[calc(25*var(--u))] font-bold text-[#730217] tracking-[-0.025em] mt-[calc(6*var(--u))] tabular-nums">
               {formatIDR(savedRecord.amount)}
             </p>
           </div>
 
-          <div className="rounded-[calc(8*var(--u))] bg-[#F2F2F2] p-[calc(13*var(--u))] space-y-[calc(8*var(--u))] text-[calc(12.5*var(--u))] text-left">
+          <div className="rounded-[calc(8*var(--u))] bg-[#FAFAFA] p-[calc(13*var(--u))] space-y-[calc(8*var(--u))] text-[calc(12.5*var(--u))] text-left">
             <div className="flex justify-between gap-[calc(12*var(--u))]">
               <span className="text-[#64748B]">{t.catat.category}</span>
               <span className="font-semibold text-[#0F172A]">
@@ -417,7 +413,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
             </div>
             <div className="flex justify-between gap-[calc(12*var(--u))]">
               <span className="text-[#64748B]">{t.catat.date}</span>
-              <span className="font-semibold text-[#0F172A]">
+              <span className="font-semibold text-[#0F172A] tabular-nums">
                 {formatReadableDate(savedRecord.dateISO, language)}
               </span>
             </div>
@@ -446,7 +442,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
                   triggerHaptic(8);
                   onDoneNavigate();
                 }}
-                className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] text-[#0F172A] text-[calc(13*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
+                className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#0F172A] text-[calc(13*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
               >
                 {language === 'id' ? 'Kembali ke Beranda' : 'Back to Home'}
               </button>
@@ -486,9 +482,13 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   ];
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-[calc(12*var(--u))]">
+    <form
+      onSubmit={handleSubmit}
+      onContextMenu={(e) => e.preventDefault()}
+      className="space-y-[calc(12*var(--u))] select-none"
+    >
       {/* 1. Segmented Control Jenis Transaksi */}
-      <div className="bg-white p-[calc(4*var(--u))] rounded-[calc(10*var(--u))] border border-[#E5E7EB] grid grid-cols-3 gap-[calc(4*var(--u))]">
+      <div className="bg-white p-[calc(4*var(--u))] rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] grid grid-cols-3 gap-[calc(4*var(--u))]">
         {(
           [
             {
@@ -518,7 +518,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
               type="button"
               onClick={() => handleSelectType(key)}
               className={`h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-center gap-[calc(5*var(--u))] text-[calc(12*var(--u))] font-semibold transition-all duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] ${
-                active ? activeBg : 'text-[#64748B] hover:bg-[#F2F2F2]'
+                active ? activeBg : 'text-[#64748B] hover:bg-[#FAFAFA]'
               }`}
             >
               <Icon className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]" />
@@ -529,7 +529,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
       </div>
 
       {/* 2. Kartu Input Nominal Utama */}
-      <section className="bg-white rounded-[calc(10*var(--u))] p-[calc(15*var(--u))] border border-[#E5E7EB] space-y-[calc(10*var(--u))]">
+      <section className="bg-white rounded-[calc(10*var(--u))] p-[calc(15*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] space-y-[calc(10*var(--u))]">
         <label
           htmlFor="mk-amount-input"
           className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]"
@@ -538,7 +538,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
         </label>
 
         <div
-          className={`flex items-center gap-[calc(8*var(--u))] px-[calc(13*var(--u))] h-[calc(54*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border transition-colors duration-[240ms] ${
+          className={`flex items-center gap-[calc(8*var(--u))] px-[calc(13*var(--u))] h-[calc(54*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border transition-colors duration-[240ms] ${
             isInsufficientBalance
               ? 'border-[#BF0B2C]'
               : 'border-transparent focus-within:border-[#730217] focus-within:bg-white'
@@ -554,7 +554,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
             value={formatNumberID(amountValue)}
             onChange={(e) => handleAmountChange(e.target.value)}
             placeholder="0"
-            className="w-full bg-transparent text-[calc(25*var(--u))] font-bold text-[#0F172A] placeholder:text-[#CBD5E1] tracking-[-0.025em]"
+            className="w-full bg-transparent outline-none focus:outline-none text-[calc(25*var(--u))] font-bold text-[#0F172A] placeholder:text-[#CBD5E1] tracking-[-0.025em] tabular-nums"
           />
           {amountValue > 0 && (
             <button
@@ -563,7 +563,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
                 triggerHaptic(6);
                 setAmountValue(0);
               }}
-              className="px-[calc(8*var(--u))] py-[calc(4*var(--u))] rounded-[calc(6*var(--u))] bg-white border border-[#E5E7EB] text-[#64748B] text-[calc(11*var(--u))] font-medium shrink-0 transition-transform duration-[240ms] active:scale-95"
+              className="px-[calc(8*var(--u))] py-[calc(4*var(--u))] rounded-[calc(6*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[#64748B] text-[calc(11*var(--u))] font-medium shrink-0 transition-transform duration-[240ms] active:scale-95"
             >
               Reset
             </button>
@@ -571,7 +571,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
         </div>
 
         {isInsufficientBalance && sourceWallet && (
-          <p className="text-[calc(11.5*var(--u))] font-medium text-[#BF0B2C]">
+          <p className="text-[calc(11.5*var(--u))] font-medium text-[#BF0B2C] tabular-nums">
             {language === 'id'
               ? `Saldo ${sourceWallet.name} tidak mencukupi (tersedia ${formatIDR(sourceWallet.balance)})`
               : `Insufficient ${sourceWallet.name} balance (available ${formatIDR(sourceWallet.balance)})`}
@@ -589,7 +589,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
               key={chip.val}
               type="button"
               onClick={() => addQuickNominal(chip.val)}
-              className="flex-1 py-[calc(7*var(--u))] rounded-[calc(6*var(--u))] bg-[#F2F2F2] text-[#0F172A] text-[calc(11.5*var(--u))] font-semibold transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
+              className="flex-1 py-[calc(7*var(--u))] rounded-[calc(6*var(--u))] bg-[#FAFAFA] text-[#0F172A] text-[calc(11.5*var(--u))] font-semibold tabular-nums transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
             >
               {chip.label}
             </button>
@@ -598,20 +598,15 @@ export const CatatPage: React.FC<CatatPageProps> = ({
       </section>
 
       {/* 3. Detail Kategori, Wallet & Tanggal */}
-      <section className="bg-white rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] py-[calc(4*var(--u))] border border-[#E5E7EB] divide-y divide-[#F1F5F9]">
+      <section className="bg-white rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] py-[calc(4*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] divide-y divide-[#F1F5F9]">
         {txType !== 'transfer' && (
           <button
             type="button"
-            onClick={() =>
-              openOverlay(
-                'catat-category-sheet',
-                () => {
-                  setCategoryQuery('');
-                  setCategorySheetOpen(true);
-                },
-                () => setCategorySheetOpen(false)
-              )
-            }
+            onClick={() => {
+              triggerHaptic(10);
+              setCategoryQuery('');
+              setCategorySheetOpen(true);
+            }}
             className="w-full py-[calc(11.5*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
           >
             <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
@@ -635,13 +630,10 @@ export const CatatPage: React.FC<CatatPageProps> = ({
 
         <button
           type="button"
-          onClick={() =>
-            openOverlay(
-              'catat-wallet-sheet',
-              () => setWalletSheetMode('source'),
-              () => setWalletSheetMode(null)
-            )
-          }
+          onClick={() => {
+            triggerHaptic(10);
+            setWalletSheetMode('source');
+          }}
           className="w-full py-[calc(11.5*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
         >
           <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
@@ -656,7 +648,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
                     : 'From Wallet'
                   : t.catat.wallet}
               </p>
-              <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate">
+              <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate tabular-nums">
                 {sourceWallet
                   ? `${sourceWallet.name} • ${formatIDR(sourceWallet.balance)}`
                   : '-'}
@@ -669,13 +661,10 @@ export const CatatPage: React.FC<CatatPageProps> = ({
         {txType === 'transfer' && targetWallet && (
           <button
             type="button"
-            onClick={() =>
-              openOverlay(
-                'catat-target-wallet-sheet',
-                () => setWalletSheetMode('target'),
-                () => setWalletSheetMode(null)
-              )
-            }
+            onClick={() => {
+              triggerHaptic(10);
+              setWalletSheetMode('target');
+            }}
             className="w-full py-[calc(11.5*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
           >
             <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
@@ -686,7 +675,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
                 <p className="text-[calc(11*var(--u))] font-medium text-[#64748B]">
                   {language === 'id' ? 'Ke Wallet Tujuan' : 'To Target Wallet'}
                 </p>
-                <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate">
+                <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate tabular-nums">
                   {targetWallet.name} • {formatIDR(targetWallet.balance)}
                 </p>
               </div>
@@ -697,24 +686,21 @@ export const CatatPage: React.FC<CatatPageProps> = ({
 
         <button
           type="button"
-          onClick={() =>
-            openOverlay(
-              'catat-date-sheet',
-              () => setDateSheetOpen(true),
-              () => setDateSheetOpen(false)
-            )
-          }
+          onClick={() => {
+            triggerHaptic(10);
+            setDateSheetOpen(true);
+          }}
           className="w-full py-[calc(11.5*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
         >
           <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
-            <span className="w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] text-[#475569] flex items-center justify-center shrink-0">
+            <span className="w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#475569] flex items-center justify-center shrink-0">
               <Calendar className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
             </span>
             <div className="min-w-0">
               <p className="text-[calc(11*var(--u))] font-medium text-[#64748B]">
                 {t.catat.date}
               </p>
-              <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate">
+              <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate tabular-nums">
                 {formatReadableDate(dateISO, language)}
               </p>
             </div>
@@ -724,7 +710,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
       </section>
 
       {/* 4. Catatan Opsional */}
-      <section className="bg-white rounded-[calc(10*var(--u))] p-[calc(14*var(--u))] border border-[#E5E7EB] space-y-[calc(8*var(--u))]">
+      <section className="bg-white rounded-[calc(10*var(--u))] p-[calc(14*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] space-y-[calc(8*var(--u))]">
         <label
           htmlFor="mk-note-input"
           className="flex items-center gap-[calc(6*var(--u))] text-[calc(11.5*var(--u))] font-medium text-[#64748B]"
@@ -732,14 +718,14 @@ export const CatatPage: React.FC<CatatPageProps> = ({
           <FileText className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]" />
           <span>{t.catat.note}</span>
         </label>
-        <div className="px-[calc(12*var(--u))] py-[calc(9.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
+        <div className="px-[calc(12*var(--u))] py-[calc(9.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
           <input
             id="mk-note-input"
             type="text"
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder={t.catat.notePlaceholder}
-            className="w-full bg-transparent text-[calc(13*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8]"
+            className="w-full bg-transparent outline-none focus:outline-none text-[calc(13*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8]"
           />
         </div>
       </section>
@@ -755,7 +741,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
       <button
         type="submit"
         disabled={!canSubmit}
-        className={`w-full h-[calc(48*var(--u))] rounded-[calc(10*var(--u))] text-[calc(14*var(--u))] font-semibold transition-all duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`w-full h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] text-[calc(14*var(--u))] font-semibold transition-all duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
           canSubmit
             ? 'bg-[#730217] active:bg-[#BF0B2C] text-white active:scale-[0.98]'
             : 'bg-[#CBD5E1] text-white cursor-not-allowed'
@@ -767,27 +753,23 @@ export const CatatPage: React.FC<CatatPageProps> = ({
       {/* Bottom Sheet Pemilih Kategori */}
       <BottomSheet
         open={categorySheetOpen}
-        onClose={() =>
-          closeOverlay('catat-category-sheet', () =>
-            setCategorySheetOpen(false)
-          )
-        }
+        onClose={() => setCategorySheetOpen(false)}
         title={t.catat.selectCategory}
         fixedHeight
         heightValue="74dvh"
         headerExtra={
           <div className="space-y-[calc(8*var(--u))]">
-            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(42*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
+            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(42*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
               <Search className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))] text-[#64748B] shrink-0" />
               <input
                 type="text"
                 value={categoryQuery}
                 onChange={(e) => setCategoryQuery(e.target.value)}
                 placeholder={t.common.search}
-                className="w-full bg-transparent text-[calc(13*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8]"
+                className="w-full bg-transparent outline-none focus:outline-none text-[calc(13*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8]"
               />
             </div>
-            <p className="text-[calc(11*var(--u))] font-medium text-[#64748B]">
+            <p className="text-[calc(11*var(--u))] font-medium text-[#64748B] tabular-nums">
               {t.common.suggestionsCount.replace(
                 '{count}',
                 String(filteredCategories.length)
@@ -817,14 +799,12 @@ export const CatatPage: React.FC<CatatPageProps> = ({
                   onClick={() => {
                     triggerHaptic(10);
                     setSelectedCategoryKey(cat.key);
-                    closeOverlay('catat-category-sheet', () =>
-                      setCategorySheetOpen(false)
-                    );
+                    setCategorySheetOpen(false);
                   }}
-                  className={`w-full p-[calc(11*var(--u))] rounded-[calc(8*var(--u))] border flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
+                  className={`w-full p-[calc(11*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
                     selected
-                      ? 'border-[#730217] bg-[#730217]/[0.05]'
-                      : 'border-[#E5E7EB] bg-white'
+                      ? 'bg-[#730217]/[0.07]'
+                      : 'bg-[#FAFAFA]'
                   }`}
                 >
                   <div className="flex items-center gap-[calc(11*var(--u))]">
@@ -853,14 +833,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
       {/* Bottom Sheet Pemilih Wallet */}
       <BottomSheet
         open={walletSheetMode !== null}
-        onClose={() =>
-          closeOverlay(
-            walletSheetMode === 'target'
-              ? 'catat-target-wallet-sheet'
-              : 'catat-wallet-sheet',
-            () => setWalletSheetMode(null)
-          )
-        }
+        onClose={() => setWalletSheetMode(null)}
         title={t.catat.selectWallet}
       >
         <div className="space-y-[calc(8*var(--u))]">
@@ -888,19 +861,14 @@ export const CatatPage: React.FC<CatatPageProps> = ({
                       if (alt) setToWalletId(alt.id);
                     }
                   }
-                  closeOverlay(
-                    isTarget
-                      ? 'catat-target-wallet-sheet'
-                      : 'catat-wallet-sheet',
-                    () => setWalletSheetMode(null)
-                  );
+                  setWalletSheetMode(null);
                 }}
-                className={`w-full p-[calc(12*var(--u))] rounded-[calc(8*var(--u))] border flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
+                className={`w-full p-[calc(12*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
                   disabled
-                    ? 'opacity-45 border-[#E5E7EB] bg-[#F2F2F2] cursor-not-allowed'
+                    ? 'opacity-45 bg-[#FAFAFA] cursor-not-allowed'
                     : selected
-                      ? 'border-[#730217] bg-[#730217]/[0.05]'
-                      : 'border-[#E5E7EB] bg-white'
+                      ? 'bg-[#730217]/[0.07]'
+                      : 'bg-[#FAFAFA]'
                 }`}
               >
                 <div className="flex items-center gap-[calc(11*var(--u))]">
@@ -911,7 +879,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
                     <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
                       {w.name}
                     </p>
-                    <p className="text-[calc(11.5*var(--u))] text-[#64748B]">
+                    <p className="text-[calc(11.5*var(--u))] text-[#64748B] tabular-nums">
                       {formatIDR(w.balance)}
                     </p>
                   </div>
@@ -929,9 +897,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
       {/* Bottom Sheet Pemilih Tanggal */}
       <BottomSheet
         open={dateSheetOpen}
-        onClose={() =>
-          closeOverlay('catat-date-sheet', () => setDateSheetOpen(false))
-        }
+        onClose={() => setDateSheetOpen(false)}
         title={t.catat.date}
       >
         <div className="space-y-[calc(8*var(--u))]">
@@ -944,18 +910,16 @@ export const CatatPage: React.FC<CatatPageProps> = ({
                 onClick={() => {
                   triggerHaptic(10);
                   setDateISO(item.iso);
-                  closeOverlay('catat-date-sheet', () =>
-                    setDateSheetOpen(false)
-                  );
+                  setDateSheetOpen(false);
                 }}
-                className={`w-full px-[calc(13*var(--u))] py-[calc(12*var(--u))] rounded-[calc(8*var(--u))] border flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
+                className={`w-full px-[calc(13*var(--u))] py-[calc(12*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
                   active
-                    ? 'border-[#730217] bg-[#730217]/[0.05] text-[#730217] font-semibold'
-                    : 'border-[#E5E7EB] bg-white text-[#0F172A]'
+                    ? 'bg-[#730217]/[0.07] text-[#730217] font-semibold'
+                    : 'bg-[#FAFAFA] text-[#0F172A]'
                 }`}
               >
                 <span className="text-[calc(13.5*var(--u))]">{item.label}</span>
-                <span className="text-[calc(11.5*var(--u))] text-[#64748B]">
+                <span className="text-[calc(11.5*var(--u))] text-[#64748B] tabular-nums">
                   {item.iso}
                 </span>
               </button>
