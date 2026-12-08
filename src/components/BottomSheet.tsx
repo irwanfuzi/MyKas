@@ -3,10 +3,6 @@ import { X } from 'lucide-react';
 import { useBackAction } from '../lib/back';
 import { useAppLanguage } from '../lib/language';
 import { triggerHaptic } from '../lib/context';
-import {
-  SHEET_TRANSITION_CONFIG,
-  usePrefersReducedMotion
-} from '../lib/transition';
 
 export interface BottomSheetProps {
   open: boolean;
@@ -26,6 +22,12 @@ export interface BottomSheetProps {
   children: React.ReactNode;
 }
 
+const SHEET_ENTER_DURATION_MS = 420;
+const SHEET_EXIT_DURATION_MS = 400;
+const SHEET_UNMOUNT_DELAY_MS = 440;
+const SHEET_ENTER_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
+const SHEET_EXIT_EASING = 'cubic-bezier(0.32, 0.72, 0, 1)';
+
 const DISMISS_THRESHOLD_PX = 96;
 const DISMISS_VELOCITY_PX_MS = 0.55;
 
@@ -42,7 +44,18 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   children
 }) => {
   const { language } = useAppLanguage();
-  const prefersReducedMotion = usePrefersReducedMotion();
+
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(
+    () => {
+      if (
+        typeof window === 'undefined' ||
+        typeof window.matchMedia !== 'function'
+      ) {
+        return false;
+      }
+      return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    }
+  );
 
   const [rendered, setRendered] = useState(open);
   const [visible, setVisible] = useState(false);
@@ -53,6 +66,23 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   const touchStartYRef = useRef<number | null>(null);
   const touchStartTimeRef = useRef<number>(0);
   const canDragRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (
+      typeof window === 'undefined' ||
+      typeof window.matchMedia !== 'function'
+    ) {
+      return;
+    }
+    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const handleChange = (event: MediaQueryListEvent) => {
+      setPrefersReducedMotion(event.matches);
+    };
+
+    setPrefersReducedMotion(mediaQuery.matches);
+    mediaQuery.addEventListener('change', handleChange);
+    return () => mediaQuery.removeEventListener('change', handleChange);
+  }, []);
 
   // Daftarkan ke Global Back Handler (Prioritas 1: tutup Bottom Sheet dulu sebelum pindah layar)
   useBackAction(open, onClose);
@@ -89,7 +119,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
           setRendered(false);
           setDragY(0);
           setIsDragging(false);
-        }, SHEET_TRANSITION_CONFIG.unmountDelayMs);
+        }, SHEET_UNMOUNT_DELAY_MS);
       }
     }
 
@@ -202,15 +232,15 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     isDragging || prefersReducedMotion
       ? 'none'
       : visible
-        ? `transform ${SHEET_TRANSITION_CONFIG.enterDurationMs}ms ${SHEET_TRANSITION_CONFIG.enterEasing}`
-        : `transform ${SHEET_TRANSITION_CONFIG.exitDurationMs}ms ${SHEET_TRANSITION_CONFIG.exitEasing}`;
+        ? `transform ${SHEET_ENTER_DURATION_MS}ms ${SHEET_ENTER_EASING}`
+        : `transform ${SHEET_EXIT_DURATION_MS}ms ${SHEET_EXIT_EASING}`;
 
   const backdropTransitionStyle =
     isDragging || prefersReducedMotion
       ? 'none'
       : visible
-        ? `opacity ${SHEET_TRANSITION_CONFIG.enterDurationMs}ms ${SHEET_TRANSITION_CONFIG.enterEasing}`
-        : `opacity ${SHEET_TRANSITION_CONFIG.exitDurationMs}ms ${SHEET_TRANSITION_CONFIG.exitEasing}`;
+        ? `opacity ${SHEET_ENTER_DURATION_MS}ms ${SHEET_ENTER_EASING}`
+        : `opacity ${SHEET_EXIT_DURATION_MS}ms ${SHEET_EXIT_EASING}`;
 
   return (
     <div
