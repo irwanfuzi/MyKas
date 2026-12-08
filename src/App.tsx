@@ -115,7 +115,7 @@ export default function App() {
 
   // State Firebase Auth
   const [authReady, setAuthReady] = useState<boolean>(!isFirebaseConfigured);
-  const [firebaseUser, setFirebaseUser] = useState<User null |>(null);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [offlineDemoMode, setOfflineDemoMode] = useState<boolean>(() =>
     readContextPreference<boolean>('offline_demo_mode', false)
   );
@@ -131,7 +131,7 @@ export default function App() {
     readContextPreference<MyKasTransaction[]>('local_transactions_v1', [])
   );
   const [monthlyBudget, setMonthlyBudget] =
-    useState<MonthlyBudgetPlan null |>(null);
+    useState<MonthlyBudgetPlan | null>(null);
   const [profileData, setProfileData] = useState<UserProfileData>(() =>
     readContextPreference<UserProfileData>(
       'user_profile_data',
@@ -555,6 +555,9 @@ export default function App() {
     [firebaseUser]
   );
 
+  // No-op kompatibel sementara agar halaman lain tidak error prop sebelum dirapikan bertahap
+  const handleOverlayOpenChange = useCallback(() => {}, []);
+
   // Navigasi bertahap 1 tingkat untuk subpage non-Notifikasi (NotifikasiPage sudah mendaftarkan useScreenBack sendiri)
   const isNonNotificationSubpage =
     isAppShellReady && subpage !== null && subpage.id !== 'notifications';
@@ -643,7 +646,8 @@ export default function App() {
 
   if (isFirebaseConfigured && !firebaseUser && !offlineDemoMode) {
     return (
-      <LoginPage onContinueOfflineDemo="{()"> {
+      <LoginPage
+        onContinueOfflineDemo={() => {
           setOfflineDemoMode(true);
           writeContextPreference('offline_demo_mode', true);
         }}
@@ -652,12 +656,20 @@ export default function App() {
   }
 
   if (isLocked) {
-    return <LockScreen onUnlock="{()"> setIsLocked(false)} />;
+    return <LockScreen onUnlock={() => setIsLocked(false)} />;
   }
 
   if (isNotificationsSubpage) {
     return (
-      <NotifikasiPage isDesktop="{isDesktopViewport}" notifications="{notifications}" onBack="{handleHeaderBack}" onDeleteNotifications="{handleDeleteNotifications}" onMarkAllAsRead="{handleMarkAllNotificationsAsRead}" onMarkAsRead="{handleMarkNotificationAsRead}" onRestoreNotifications="{handleRestoreNotifications}"/>
+      <NotifikasiPage
+        notifications={notifications}
+        isDesktop={isDesktopViewport}
+        onBack={handleHeaderBack}
+        onMarkAsRead={handleMarkNotificationAsRead}
+        onMarkAllAsRead={handleMarkAllNotificationsAsRead}
+        onDeleteNotifications={handleDeleteNotifications}
+        onRestoreNotifications={handleRestoreNotifications}
+      />
     );
   }
 
@@ -714,7 +726,7 @@ export default function App() {
                   aria-label={language === 'id' ? 'Kembali' : 'Back'}
                   className="w-[calc(35*var(--u))] h-[calc(35*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center justify-center text-[#0F172A] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
                 >
-                  <ArrowLeft className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"/>
+                  <ArrowLeft className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
                 </button>
               ) : (
                 <img
@@ -764,9 +776,23 @@ export default function App() {
           className={isBerandaRoot ? 'flex-1' : 'animate-mk-enter flex-1'}
         >
           {isSubpageOpen ? (
-            <SubpageView language="{language}" onBack="{handleHeaderBack}" onDeleteWallet="{handleDeleteWallet}" onSaveWallet="{handleSaveWallet}" subpage="{subpage}" transactions="{transactions}" wallets="{wallets}"/>
+            <SubpageView
+              subpage={subpage}
+              wallets={wallets}
+              transactions={transactions}
+              language={language}
+              onBack={handleHeaderBack}
+              onSaveWallet={handleSaveWallet}
+              onDeleteWallet={handleDeleteWallet}
+            />
           ) : activeTab === 'beranda' ? (
-            <BerandaPage monthlyBudget="{monthlyBudget}" onNavigateTab="{(tab)" transactions="{transactions}" unreadNotifications="{unreadNotificationsCount}" userName="{profileData.fullName}" wallets="{wallets}"> {
+            <BerandaPage
+              userName={profileData.fullName}
+              wallets={wallets}
+              transactions={transactions}
+              monthlyBudget={monthlyBudget}
+              unreadNotifications={unreadNotificationsCount}
+              onNavigateTab={(tab) => {
                 if (tab === 'catat') setCatatInitialType('expense');
                 handleSelectTab(tab);
               }}
@@ -805,27 +831,48 @@ export default function App() {
               onSelectTransaction={(transactionId) =>
                 openSubpage({ id: 'transaction-detail', transactionId })
               }
+              onOverlayOpenChange={handleOverlayOpenChange}
             />
           ) : activeTab === 'catat' ? (
-            <CatatPage initialType="{catatInitialType}" onDoneNavigate="{()" onSubmitTransaction="{handleCreateTransaction}" wallets="{wallets}"> handleSelectTab('beranda')}
+            <CatatPage
+              initialType={catatInitialType}
+              wallets={wallets}
+              onSubmitTransaction={handleCreateTransaction}
+              onDoneNavigate={() => handleSelectTab('beranda')}
+              onOverlayOpenChange={handleOverlayOpenChange}
             />
           ) : activeTab === 'analisis' ? (
             <MkPullToRefresh>
               {({ isRefreshing }) => (
-                <AnalisisPage isRefreshing="{isRefreshing}" monthlyBudget="{monthlyBudget}" onSaveBudgetLimit="{handleSaveBudgetLimit}" transactions="{transactions}"/>
+                <AnalisisPage
+                  transactions={transactions}
+                  monthlyBudget={monthlyBudget}
+                  isRefreshing={isRefreshing}
+                  onSaveBudgetLimit={handleSaveBudgetLimit}
+                  onOverlayOpenChange={handleOverlayOpenChange}
+                />
               )}
             </MkPullToRefresh>
           ) : activeTab === 'riwayat' ? (
             <MkPullToRefresh>
               {({ isRefreshing }) => (
-                <RiwayatPage isRefreshing="{isRefreshing}" onDeleteTransaction="{handleDeleteTransaction}" onSelectTransaction="{(transactionId)" transactions="{transactions}">
+                <RiwayatPage
+                  transactions={transactions}
+                  isRefreshing={isRefreshing}
+                  onDeleteTransaction={handleDeleteTransaction}
+                  onSelectTransaction={(transactionId) =>
                     openSubpage({ id: 'transaction-detail', transactionId })
                   }
+                  onOverlayOpenChange={handleOverlayOpenChange}
                 />
               )}
             </MkPullToRefresh>
           ) : (
-            <ProfilPage isCloudAuthenticated="{Boolean(firebaseUser)}" onLockNow="{()" onSaveProfile="{handleSaveProfile}" profileData="{profileData}"> setIsLocked(true)}
+            <ProfilPage
+              profileData={profileData}
+              isCloudAuthenticated={Boolean(firebaseUser)}
+              onSaveProfile={handleSaveProfile}
+              onLockNow={() => setIsLocked(true)}
               onLogout={async () => {
                 await logoutMyKas();
                 setOfflineDemoMode(false);
@@ -835,19 +882,24 @@ export default function App() {
                 setOfflineDemoMode(false);
                 writeContextPreference('offline_demo_mode', false);
               }}
+              onOverlayOpenChange={handleOverlayOpenChange}
             />
           )}
         </main>
       </div>
 
-      <MkBottomNavBar activeTab="{activeTab}" onSelectTab="{(tab)"> {
+      <MkBottomNavBar
+        activeTab={activeTab}
+        onSelectTab={(tab) => {
           if (tab === 'catat') setCatatInitialType('expense');
           handleSelectTab(tab);
         }}
         hidden={isSubpageOpen}
       />
 
-      <BottomSheet onClose="{()" open="{languageSheetOpen}"> setLanguageSheetOpen(false)}
+      <BottomSheet
+        open={languageSheetOpen}
+        onClose={() => setLanguageSheetOpen(false)}
         title={t.profil.selectLanguage}
       >
         <div className="space-y-[calc(8*var(--u))]">
@@ -934,9 +986,9 @@ const SubpageView: React.FC<SubpageViewProps> = ({
 }) => {
   const { t } = useAppLanguage();
   const [walletFormOpen, setWalletFormOpen] = useState(false);
-  const [editingWallet, setEditingWallet] = useState<MyKasWallet null |>(null);
+  const [editingWallet, setEditingWallet] = useState<MyKasWallet | null>(null);
   const [pendingDeleteWallet, setPendingDeleteWallet] =
-    useState<MyKasWallet null |>(null);
+    useState<MyKasWallet | null>(null);
   const [deletingWallet, setDeletingWallet] = useState(false);
 
   const formatIDR = (val: number) =>
@@ -989,7 +1041,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
             onClick={() => openWalletForm(null)}
             className="h-[calc(36*var(--u))] px-[calc(12*var(--u))] rounded-[calc(8*var(--u))] bg-white text-[#730217] text-[calc(12*var(--u))] font-semibold flex items-center gap-[calc(5*var(--u))] shrink-0 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
           >
-            <Plus className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"/>
+            <Plus className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" />
             <span>{language === 'id' ? 'Tambah' : 'Add'}</span>
           </button>
         </div>
@@ -1017,7 +1069,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
               >
                 <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
                   <span className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217]/10 text-[#730217] flex items-center justify-center shrink-0">
-                    <IconComp className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"/>
+                    <IconComp className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]" />
                   </span>
                   <div className="min-w-0">
                     <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate">
@@ -1036,7 +1088,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
                     aria-label={t.common.edit}
                     className="w-[calc(33*var(--u))] h-[calc(33*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#0F172A] flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
                   >
-                    <Edit3 className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]"/>
+                    <Edit3 className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]" />
                   </button>
 
                   {wallets.length > 1 && (
@@ -1046,7 +1098,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
                       aria-label={t.common.delete}
                       className="w-[calc(33*var(--u))] h-[calc(33*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#64748B] hover:text-[#BF0B2C] flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
                     >
-                      <Trash2 className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]"/>
+                      <Trash2 className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]" />
                     </button>
                   )}
                 </div>
@@ -1056,10 +1108,24 @@ const SubpageView: React.FC<SubpageViewProps> = ({
         </div>
 
         {/* Bottom Sheet Tambah / Edit Wallet */}
-        <ManageWalletSheet editingWallet="{editingWallet}" onClose="{closeWalletForm}" onSave="{onSaveWallet}" open="{walletFormOpen}"/>
+        <ManageWalletSheet
+          open={walletFormOpen}
+          onClose={closeWalletForm}
+          editingWallet={editingWallet}
+          onSave={onSaveWallet}
+        />
 
         {/* Bottom Sheet Konfirmasi Hapus Wallet */}
-        <BottomSheet !="=" 'Delete 'Hapus 'This 'Wallet 'id' : ? Anda.' Ini?' This Wallet Wallet?'} accounts.' active akan aktif akun be daftar dari dihapus from language="==" null} onClose="{closeDeleteWalletConfirm}" open="{pendingDeleteWallet" removed subtitle="{" title="{language" wallet will your }>
+        <BottomSheet
+          open={pendingDeleteWallet !== null}
+          onClose={closeDeleteWalletConfirm}
+          title={language === 'id' ? 'Hapus Wallet Ini?' : 'Delete This Wallet?'}
+          subtitle={
+            language === 'id'
+              ? 'Wallet akan dihapus dari daftar akun aktif Anda.'
+              : 'This wallet will be removed from your active accounts.'
+          }
+        >
           {pendingDeleteWallet && (
             <div className="space-y-[calc(14*var(--u))]">
               <div className="p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] flex items-center justify-between gap-[calc(10*var(--u))]">
@@ -1104,12 +1170,14 @@ const SubpageView: React.FC<SubpageViewProps> = ({
     );
   }
 
-  const matchedTx = transactions.find((tItem) => tItem.id === subpage.transactionId);
+  const matchedTx = transactions.find(
+    (tItem) => tItem.id === subpage.transactionId
+  );
 
   return (
     <section className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(18*var(--u))] space-y-[calc(14*var(--u))]">
       <div className="flex items-center gap-[calc(10*var(--u))] text-[#059669]">
-        <CheckCircle2 className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"/>
+        <CheckCircle2 className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]" />
         <span className="text-[calc(14.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A]">
           {matchedTx
             ? matchedTx.categoryLabel[language]
@@ -1159,7 +1227,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
       ) : (
         <div className="p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] flex items-center justify-between text-[calc(12.5*var(--u))]">
           <span className="text-[#64748B] flex items-center gap-[calc(6*var(--u))]">
-            <ReceiptText className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]"/>
+            <ReceiptText className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]" />
             <span>ID</span>
           </span>
           <span className="font-semibold text-[#0F172A]">
