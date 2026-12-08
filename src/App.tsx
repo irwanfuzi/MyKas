@@ -555,9 +555,6 @@ export default function App() {
     [firebaseUser]
   );
 
-  // No-op kompatibel sementara agar halaman lain tidak error prop sebelum dirapikan bertahap
-  const handleOverlayOpenChange = useCallback(() => {}, []);
-
   // Navigasi bertahap 1 tingkat untuk subpage non-Notifikasi (NotifikasiPage sudah mendaftarkan useScreenBack sendiri)
   const isNonNotificationSubpage =
     isAppShellReady && subpage !== null && subpage.id !== 'notifications';
@@ -831,7 +828,6 @@ export default function App() {
               onSelectTransaction={(transactionId) =>
                 openSubpage({ id: 'transaction-detail', transactionId })
               }
-              onOverlayOpenChange={handleOverlayOpenChange}
             />
           ) : activeTab === 'catat' ? (
             <CatatPage
@@ -839,7 +835,6 @@ export default function App() {
               wallets={wallets}
               onSubmitTransaction={handleCreateTransaction}
               onDoneNavigate={() => handleSelectTab('beranda')}
-              onOverlayOpenChange={handleOverlayOpenChange}
             />
           ) : activeTab === 'analisis' ? (
             <MkPullToRefresh>
@@ -849,7 +844,6 @@ export default function App() {
                   monthlyBudget={monthlyBudget}
                   isRefreshing={isRefreshing}
                   onSaveBudgetLimit={handleSaveBudgetLimit}
-                  onOverlayOpenChange={handleOverlayOpenChange}
                 />
               )}
             </MkPullToRefresh>
@@ -863,7 +857,6 @@ export default function App() {
                   onSelectTransaction={(transactionId) =>
                     openSubpage({ id: 'transaction-detail', transactionId })
                   }
-                  onOverlayOpenChange={handleOverlayOpenChange}
                 />
               )}
             </MkPullToRefresh>
@@ -882,7 +875,6 @@ export default function App() {
                 setOfflineDemoMode(false);
                 writeContextPreference('offline_demo_mode', false);
               }}
-              onOverlayOpenChange={handleOverlayOpenChange}
             />
           )}
         </main>
