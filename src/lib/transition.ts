@@ -5,8 +5,14 @@ export type PageTransitionKind = 'forward' | 'back' | 'content' | 'none';
 export interface PageTransitionOptions {
   /** Arah bawaan jika belum ada intent navigasi eksplisit (misal saat subpage baru mount) */
   defaultKind?: Exclude<PageTransitionKind, 'none'>;
-  /** Nonaktifkan transisi (misal pada Beranda root agar header menempel rapat di y=0) */
+  /** Nonaktifkan seluruh transisi pada layar tertentu */
   disabled?: boolean;
+  /**
+   * Mode aman untuk halaman root ber-header penuh (seperti Beranda):
+   * mematikan geser vertikal (forward) agar header menempel rapat di y=0,
+   * namun tetap menjalankan animasi kembali (horizontal) & pergantian konten (fade).
+   */
+  rootSafeMode?: boolean;
   /** Aktifkan penyimpanan & pemulihan posisi scroll otomatis per kunci layar */
   preserveScroll?: boolean;
 }
@@ -25,8 +31,8 @@ export interface ContentTransitionResult {
 }
 
 /** Token durasi & kurva tenang standar MyKas Global Transition System */
-export const PAGE_TRANSITION_DURATION_MS = 420;
-export const CONTENT_TRANSITION_DURATION_MS = 280;
+export const PAGE_TRANSITION_DURATION_MS = 440;
+export const CONTENT_TRANSITION_DURATION_MS = 320;
 export const PAGE_TRANSITION_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 export const SHEET_TRANSITION_CONFIG = {
@@ -37,15 +43,18 @@ export const SHEET_TRANSITION_CONFIG = {
   exitEasing: 'cubic-bezier(0.32, 0.72, 0, 1)'
 } as const;
 
-const RAPID_NAVIGATION_GUARD_MS = 160;
-const INTENT_EXPIRY_MS = 800;
+const RAPID_NAVIGATION_GUARD_MS = 120;
+const INTENT_EXPIRY_MS = 900;
 
 interface PendingTransitionIntent {
+  id: number;
   kind: Exclude<PageTransitionKind, 'none'>;
   timestamp: number;
 }
 
+let intentSequence = 0;
 let pendingIntent: PendingTransitionIntent | null = null;
+let lastConsumedIntentId = 0;
 let popstateListenerAttached = false;
 const scrollPositionStore = new Map<string, number>();
 
@@ -58,36 +67,55 @@ function ensurePopstateTransitionListener(): void {
     () => {
       const now = Date.now();
       if (!pendingIntent || now - pendingIntent.timestamp > INTENT_EXPIRY_MS) {
-        pendingIntent = { kind: 'back', timestamp: now };
+        pendingIntent = {
+          id: ++intentSequence,
+          kind: 'back',
+          timestamp: now
+        };
       }
     },
     { capture: true }
   );
 }
 
-/** Tandai navigasi masuk ke halaman/subpage baru (Fade In + Slide Up 8px, 420ms tenang) */
+/** Tandai navigasi masuk ke halaman/subpage baru (Fade In + Slide Up 18px, 440ms tenang) */
 export function markForwardTransition(): void {
-  pendingIntent = { kind: 'forward', timestamp: Date.now() };
+  pendingIntent = {
+    id: ++intentSequence,
+    kind: 'forward',
+    timestamp: Date.now()
+  };
 }
 
-/** Tandai navigasi kembali / mundur layar (Slide Right 8px + Fade In, 420ms tenang) */
+/** Tandai navigasi kembali / mundur layar (Slide Right 20px + Fade In, 440ms tenang) */
 export function markBackTransition(): void {
-  pendingIntent = { kind: 'back', timestamp: Date.now() };
+  pendingIntent = {
+    id: ++intentSequence,
+    kind: 'back',
+    timestamp: Date.now()
+  };
 }
 
-/** Tandai perpindahan konten dalam halaman / tab yang sama (Fade murni 280ms tanpa geser) */
+/** Tandai perpindahan konten dalam halaman / tab yang sama (Fade murni 320ms tanpa geser) */
 export function markContentTransition(): void {
-  pendingIntent = { kind: 'content', timestamp: Date.now() };
+  pendingIntent = {
+    id: ++intentSequence,
+    kind: 'content',
+    timestamp: Date.now()
+  };
 }
 
-function consumePendingIntent(): Exclude<PageTransitionKind, 'none'> | null {
+function readAndConsumeIntent(): Exclude<PageTransitionKind, 'none'> | null {
   if (!pendingIntent) return null;
-  const current = pendingIntent;
-  pendingIntent = null;
-  if (Date.now() - current.timestamp > INTENT_EXPIRY_MS) {
+  if (pendingIntent.id === lastConsumedIntentId) {
+    return pendingIntent.kind;
+  }
+  if (Date.now() - pendingIntent.timestamp > INTENT_EXPIRY_MS) {
+    pendingIntent = null;
     return null;
   }
-  return current.kind;
+  lastConsumedIntentId = pendingIntent.id;
+  return pendingIntent.kind;
 }
 
 /** Simpan posisi scroll vertikal untuk kunci halaman/tab tertentu */
@@ -190,14 +218,19 @@ function resolveTransitionDescriptor(
 
 /**
  * Hook transisi halaman global terpusat.
- * Otomatis memilih animasi Forward (Slide Up 8px + Fade), Back (Slide Right 8px + Fade),
+ * Otomatis memilih animasi Forward (Slide Up 18px + Fade), Back (Slide Right 20px + Fade),
  * atau Content (Fade murni), serta mencegah animasi ganda saat navigasi cepat.
  */
 export function usePageTransition(
   routeKey: string,
   options: PageTransitionOptions = {}
 ): PageTransitionResult {
-  const { defaultKind, disabled = false, preserveScroll = false } = options;
+  const {
+    defaultKind,
+    disabled = false,
+    rootSafeMode = false,
+    preserveScroll = false
+  } = options;
   const prefersReducedMotion = usePrefersReducedMotion();
 
   useEffect(() => {
@@ -229,14 +262,17 @@ export function usePageTransition(
       const isRapidDuplicate =
         prevKey !== null && elapsed < RAPID_NAVIGATION_GUARD_MS;
 
-      const intent = consumePendingIntent();
+      const intent = readAndConsumeIntent();
       let resolvedKind: PageTransitionKind = 'none';
 
       if (!disabled && !prefersReducedMotion && !isRapidDuplicate) {
-        if (intent) {
-          resolvedKind = intent;
-        } else if (defaultKind) {
-          resolvedKind = defaultKind;
+        const candidate = intent ?? defaultKind ?? null;
+        if (candidate) {
+          if (rootSafeMode && candidate === 'forward') {
+            resolvedKind = 'content';
+          } else {
+            resolvedKind = candidate;
+          }
         }
       }
 
@@ -255,7 +291,14 @@ export function usePageTransition(
       routeKey,
       stateRef.current.cycle
     );
-  }, [routeKey, defaultKind, disabled, prefersReducedMotion, preserveScroll]);
+  }, [
+    routeKey,
+    defaultKind,
+    disabled,
+    rootSafeMode,
+    prefersReducedMotion,
+    preserveScroll
+  ]);
 
   useEffect(() => {
     if (!preserveScroll) return;
@@ -270,7 +313,7 @@ export function usePageTransition(
 }
 
 /**
- * Hook transisi konten ringan di dalam halaman yang sama (Fade murni 280ms, tanpa layout shift).
+ * Hook transisi konten ringan di dalam halaman yang sama (Fade murni 320ms, tanpa layout shift).
  */
 export function useContentTransition(
   contentKey: string,
@@ -297,7 +340,8 @@ export function useContentTransition(
     if (prevKey !== contentKey) {
       const isInitial = prevKey === null;
       const isRapid =
-        !isInitial && now - stateRef.current.lastTimestamp < RAPID_NAVIGATION_GUARD_MS;
+        !isInitial &&
+        now - stateRef.current.lastTimestamp < RAPID_NAVIGATION_GUARD_MS;
 
       stateRef.current = {
         lastKey: contentKey,
@@ -330,4 +374,4 @@ export function useContentTransition(
       animationKey
     };
   }, [contentKey, disabled, prefersReducedMotion]);
-        }
+}
