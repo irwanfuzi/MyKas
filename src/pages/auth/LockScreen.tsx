@@ -29,10 +29,10 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
   // Hitung mundur bila terlalu banyak percobaan gagal
   useEffect(() => {
     if (cooldownLeft <= 0) return;
-    const timer = setInterval(() => {
+    const timer = window.setInterval(() => {
       setCooldownLeft((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
-    return () => clearInterval(timer);
+    return () => window.clearInterval(timer);
   }, [cooldownLeft]);
 
   const verifyPin = (candidate: string) => {
@@ -105,7 +105,10 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
   const keypadKeys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'DEL'];
 
   return (
-    <div className="min-h-dvh w-full bg-[#F2F2F2] text-[#0F172A] flex justify-center select-none">
+    <div
+      onContextMenu={(e) => e.preventDefault()}
+      className="min-h-dvh w-full bg-[#FAFAFA] text-[#0F172A] flex justify-center select-none"
+    >
       <div
         style={{
           paddingTop: 'calc(32 * var(--u) + var(--sat))',
@@ -119,10 +122,11 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
             <img
               src="/images/mykas/logo/logo_mykas.png"
               alt="MyKas"
+              draggable={false}
               onError={(e) => {
                 e.currentTarget.style.display = 'none';
               }}
-              className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-[calc(7*var(--u))] object-contain"
+              className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-[calc(7*var(--u))] object-contain pointer-events-none"
             />
             <span className="text-[calc(17*var(--u))] font-bold text-[#730217] tracking-[-0.015em]">
               {t.appName}
@@ -166,7 +170,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
           {/* Pesan Status / Error */}
           <div className="min-h-[calc(22*var(--u))] flex items-center justify-center">
             {cooldownLeft > 0 ? (
-              <p className="text-[calc(12*var(--u))] font-semibold text-[#BF0B2C]">
+              <p className="text-[calc(12*var(--u))] font-semibold text-[#BF0B2C] tabular-nums">
                 {language === 'id'
                   ? `Coba lagi dalam ${cooldownLeft} detik`
                   : `Try again in ${cooldownLeft} seconds`}
@@ -176,11 +180,11 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
                 {errorMessage}
               </p>
             ) : infoMessage ? (
-              <p className="text-[calc(12*var(--u))] font-semibold text-[#059669]">
+              <p className="text-[calc(12*var(--u))] font-semibold text-[#059669] tabular-nums">
                 {infoMessage}
               </p>
             ) : (
-              <p className="text-[calc(11.5*var(--u))] text-[#94A3B8]">
+              <p className="text-[calc(11.5*var(--u))] text-[#94A3B8] tabular-nums">
                 {language === 'id'
                   ? 'PIN default awal: 123456'
                   : 'Initial default PIN: 123456'}
@@ -205,7 +209,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
                     disabled={cooldownLeft > 0 || pinInput.length === 0}
                     onClick={handleBackspace}
                     aria-label={language === 'id' ? 'Hapus digit' : 'Delete digit'}
-                    className="h-[calc(56*var(--u))] rounded-[calc(10*var(--u))] bg-white border border-[#E5E7EB] text-[#0F172A] flex items-center justify-center disabled:opacity-40 transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94] active:bg-[#730217]/[0.06]"
+                    className="h-[calc(56*var(--u))] rounded-[calc(10*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[#0F172A] flex items-center justify-center disabled:opacity-40 transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94] active:bg-[#730217]/[0.06]"
                   >
                     <Delete className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]" />
                   </button>
@@ -218,7 +222,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
                   type="button"
                   disabled={cooldownLeft > 0}
                   onClick={() => handleDigitPress(key)}
-                  className="h-[calc(56*var(--u))] rounded-[calc(10*var(--u))] bg-white border border-[#E5E7EB] text-[calc(20*var(--u))] font-semibold text-[#0F172A] flex items-center justify-center disabled:opacity-40 transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94] active:bg-[#730217]/[0.06]"
+                  className="h-[calc(56*var(--u))] rounded-[calc(10*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[calc(20*var(--u))] font-semibold text-[#0F172A] tabular-nums flex items-center justify-center disabled:opacity-40 transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94] active:bg-[#730217]/[0.06]"
                 >
                   {key}
                 </button>
@@ -267,7 +271,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
             <button
               type="button"
               onClick={() => setForgotSheetOpen(false)}
-              className="flex-1 h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] text-[#0F172A] text-[calc(13*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+              className="flex-1 h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#0F172A] text-[calc(13*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
             >
               {t.common.cancel}
             </button>
