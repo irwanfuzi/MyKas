@@ -26,6 +26,7 @@ import {
   Wallet,
   X
 } from 'lucide-react';
+import { useBackAction, useScreenBack } from '../../lib/backHandler';
 import { useAppLanguage } from '../../lib/language';
 import { triggerHaptic } from '../../lib/context';
 import { formatNotificationDateHeading } from '../../lib/notifications';
@@ -337,9 +338,6 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
     horizontal: boolean;
     vibrated: boolean;
   } | null>(null);
-  const edgeSwipeRef = useRef<{ x: number; y: number } | null>(null);
-  const isSelectionModeRef = useRef(false);
-  const selectionHistoryGuardRef = useRef(false);
   const swipeOffsetRef = useRef<Record<string, number>>({});
   const activeTimersRef = useRef<number[]>([]);
   const barExitTimerRef = useRef<number | null>(null);
@@ -349,9 +347,16 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   const restoreRafRef = useRef<number | null>(null);
   const suppressClickRef = useRef(false);
 
-  useEffect(() => {
-    isSelectionModeRef.current = isSelectionMode;
-  }, [isSelectionMode]);
+  const clearSelection = useCallback(() => {
+    setSelectedIds([]);
+    setIsSelectionMode(false);
+  }, []);
+
+  // Global Back Handler 2 Lapis (LIFO):
+  // 1. Batalkan mode pilih dulu saat aktif
+  // 2. Mundur tepat 1 layar ke halaman sebelumnya saat mode pilih tidak aktif
+  useBackAction(isSelectionMode, clearSelection);
+  useScreenBack(true, onBack);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -503,87 +508,16 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
     }
   }, [isFloatingBarVisible, shouldRenderBar]);
 
-  const pushSelectionGuard = useCallback(() => {
-    if (typeof window === 'undefined' || selectionHistoryGuardRef.current) {
-      return;
-    }
-    window.history.pushState({ mykasNotifSelection: true }, '');
-    selectionHistoryGuardRef.current = true;
+  const toggleSelection = useCallback((id: string) => {
+    triggerHaptic(8);
+    setSelectedIds((prev) => {
+      const next = prev.includes(id)
+        ? prev.filter((itemId) => itemId !== id)
+        : [...prev, id];
+      setIsSelectionMode(next.length > 0);
+      return next;
+    });
   }, []);
-
-  const clearSelection = useCallback(() => {
-    isSelectionModeRef.current = false;
-    selectionHistoryGuardRef.current = false;
-    setSelectedIds([]);
-    setIsSelectionMode(false);
-  }, []);
-
-  // Listener popstate persisten di fase capture agar system back / swipe-back membatalkan mode pilih dulu
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    const handlePopState = (event: PopStateEvent) => {
-      if (!isSelectionModeRef.current) return;
-      event.stopImmediatePropagation();
-      triggerHaptic(10);
-      clearSelection();
-    };
-
-    window.addEventListener('popstate', handlePopState, true);
-    return () => {
-      window.removeEventListener('popstate', handlePopState, true);
-    };
-  }, [clearSelection]);
-
-  // Gestur swipe-back dari tepi kiri layar: batalkan mode pilih jika aktif, atau kembali ke layar sebelumnya
-  const handlePageTouchStart = (event: TouchEvent<HTMLDivElement>) => {
-    if (isDesktop || event.touches.length !== 1) return;
-    const touch = event.touches[0];
-    if (touch.clientX <= 48) {
-      edgeSwipeRef.current = { x: touch.clientX, y: touch.clientY };
-    } else {
-      edgeSwipeRef.current = null;
-    }
-  };
-
-  const handlePageTouchEnd = (event: TouchEvent<HTMLDivElement>) => {
-    if (!edgeSwipeRef.current) return;
-    const touch = event.changedTouches[0];
-    const dx = touch.clientX - edgeSwipeRef.current.x;
-    const dy = Math.abs(touch.clientY - edgeSwipeRef.current.y);
-    edgeSwipeRef.current = null;
-
-    if (dx > 50 && dy < 56) {
-      triggerHaptic(10);
-      if (isSelectionModeRef.current) {
-        clearSelection();
-      } else {
-        onBack();
-      }
-    }
-  };
-
-  const toggleSelection = useCallback(
-    (id: string) => {
-      triggerHaptic(8);
-      setSelectedIds((prev) => {
-        const next = prev.includes(id)
-          ? prev.filter((itemId) => itemId !== id)
-          : [...prev, id];
-        const nextMode = next.length > 0;
-        if (nextMode && !isSelectionModeRef.current) {
-          pushSelectionGuard();
-        }
-        isSelectionModeRef.current = nextMode;
-        if (!nextMode) {
-          selectionHistoryGuardRef.current = false;
-        }
-        setIsSelectionMode(nextMode);
-        return next;
-      });
-    },
-    [pushSelectionGuard]
-  );
 
   const toggleSelectAll = () => {
     triggerHaptic(10);
@@ -592,10 +526,6 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
       return;
     }
 
-    if (!isSelectionModeRef.current) {
-      pushSelectionGuard();
-    }
-    isSelectionModeRef.current = true;
     setIsSelectionMode(true);
     setSelectedIds(notifications.map((item) => item.id));
   };
@@ -927,8 +857,6 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
 
   return (
     <div
-      onTouchStart={handlePageTouchStart}
-      onTouchEnd={handlePageTouchEnd}
       onContextMenu={(e) => e.preventDefault()}
       className="min-h-dvh bg-[#FAFAFA] text-[#0F172A] select-none"
     >
