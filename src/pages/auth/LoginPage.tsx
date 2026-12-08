@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -12,6 +12,7 @@ import {
   UserRound
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
+import { useBackAction } from '../../lib/back';
 import {
   LANGUAGE_OPTIONS,
   useAppLanguage
@@ -81,7 +82,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
-  // Bottom Sheet Pemilih Bahasa & Lupa Kata Sandi
+  // Bottom Sheet Pemilih Bahasa & Lupa Kata Sandi (back handling otomatis via BottomSheet -> useBackAction)
   const [languageSheetOpen, setLanguageSheetOpen] = useState(false);
   const [resetSheetOpen, setResetSheetOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
@@ -91,12 +92,21 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     message: string;
   } | null>(null);
 
-  const switchMode = (nextMode: AuthMode) => {
-    if (nextMode === mode) return;
-    triggerHaptic(10);
-    setMode(nextMode);
-    setErrorMessage('');
-  };
+  const switchMode = useCallback((nextMode: AuthMode) => {
+    setMode((prev) => {
+      if (prev === nextMode) return prev;
+      triggerHaptic(10);
+      setErrorMessage('');
+      return nextMode;
+    });
+  }, []);
+
+  const backToLoginMode = useCallback(() => {
+    switchMode('login');
+  }, [switchMode]);
+
+  // Prioritas 1 Back Handler: saat di tab Daftar Baru, swipe-back kembali ke tab Masuk dulu
+  useBackAction(mode === 'register', backToLoginMode);
 
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const isPasswordValid = password.length >= 6;
@@ -189,7 +199,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   };
 
   return (
-    <div className="min-h-dvh w-full bg-[#F2F2F2] text-[#0F172A] flex justify-center">
+    <div
+      onContextMenu={(e) => e.preventDefault()}
+      className="relative min-h-dvh w-full bg-[#FAFAFA] text-[#0F172A] flex justify-center select-none"
+    >
+      {/* Top Bleed Maroon Solid Anti Garis Putih Status Bar */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-x-0 -top-[120px] h-[122px] bg-[#730217] pointer-events-none"
+      />
+
       <div
         style={{
           paddingBottom: 'calc(24 * var(--u) + var(--sab))'
@@ -207,10 +226,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 <img
                   src="/images/mykas/logo/logo_mykas.png"
                   alt="MyKas"
+                  draggable={false}
                   onError={(e) => {
                     e.currentTarget.style.display = 'none';
                   }}
-                  className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-[calc(7*var(--u))] object-contain bg-white/15 p-[calc(2*var(--u))]"
+                  className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-[calc(7*var(--u))] object-contain bg-white/15 p-[calc(2*var(--u))] pointer-events-none"
                 />
                 <span className="text-[calc(18*var(--u))] font-bold tracking-[-0.015em]">
                   {t.appName}
@@ -233,10 +253,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       : '/images/mykas/bahasa/bahasa-inggris.png'
                   }
                   alt={language.toUpperCase()}
+                  draggable={false}
                   onError={(e) => {
                     e.currentTarget.style.display = 'none';
                   }}
-                  className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] rounded-full object-cover"
+                  className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] rounded-full object-cover pointer-events-none"
                 />
                 <span>{language.toUpperCase()}</span>
               </button>
@@ -264,11 +285,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             </div>
           </header>
 
-          {/* 2. Kartu Formulir Autentikasi Semi-Rounded */}
+          {/* 2. Kartu Formulir Autentikasi Semi-Rounded & Borderless */}
           <main className="px-[calc(16*var(--u))] -mt-[calc(42*var(--u))]">
-            <section className="animate-mk-enter bg-white rounded-[calc(10*var(--u))] p-[calc(18*var(--u))] border border-[#E5E7EB] space-y-[calc(14*var(--u))]">
+            <section className="animate-mk-enter bg-white rounded-[calc(10*var(--u))] p-[calc(18*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] space-y-[calc(14*var(--u))]">
               {/* Segmented Switch Masuk / Daftar */}
-              <div className="p-[calc(4*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] grid grid-cols-2 gap-[calc(4*var(--u))]">
+              <div className="p-[calc(4*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] grid grid-cols-2 gap-[calc(4*var(--u))]">
                 <button
                   type="button"
                   onClick={() => switchMode('login')}
@@ -314,7 +335,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
                         {language === 'id' ? 'Nama Lengkap' : 'Full Name'}
                       </label>
-                      <div className="flex items-center gap-[calc(10*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
+                      <div className="flex items-center gap-[calc(10*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
                         <UserRound className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] text-[#64748B] shrink-0" />
                         <input
                           type="text"
@@ -325,7 +346,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                               ? 'Contoh: Budi Santoso'
                               : 'e.g. Budi Santoso'
                           }
-                          className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8]"
+                          className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
                         />
                       </div>
                     </div>
@@ -335,7 +356,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
                         Username
                       </label>
-                      <div className="flex items-center gap-[calc(10*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
+                      <div className="flex items-center gap-[calc(10*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
                         <AtSign className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] text-[#64748B] shrink-0" />
                         <input
                           type="text"
@@ -348,7 +369,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                             )
                           }
                           placeholder="budisantoso"
-                          className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8]"
+                          className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
                         />
                       </div>
                     </div>
@@ -360,7 +381,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
                     Email
                   </label>
-                  <div className="flex items-center gap-[calc(10*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
+                  <div className="flex items-center gap-[calc(10*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
                     <Mail className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] text-[#64748B] shrink-0" />
                     <input
                       type="email"
@@ -371,7 +392,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                         setEmail(e.target.value);
                       }}
                       placeholder="nama@email.com"
-                      className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8]"
+                      className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
                     />
                   </div>
                 </div>
@@ -400,7 +421,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     )}
                   </div>
 
-                  <div className="flex items-center gap-[calc(10*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
+                  <div className="flex items-center gap-[calc(10*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
                     <Lock className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] text-[#64748B] shrink-0" />
                     <input
                       type={showPassword ? 'text' : 'password'}
@@ -417,7 +438,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                           ? 'Minimal 6 karakter'
                           : 'Minimum 6 characters'
                       }
-                      className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8]"
+                      className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
                     />
                     <button
                       type="button"
@@ -533,23 +554,26 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   setLanguage(opt.code);
                   setLanguageSheetOpen(false);
                 }}
-                className={`w-full p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] border flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
-                  active
-                    ? 'border-[#730217] bg-[#730217]/[0.05]'
-                    : 'border-[#E5E7EB] bg-white'
+                className={`w-full p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
+                  active ? 'bg-[#730217]/[0.07]' : 'bg-[#FAFAFA]'
                 }`}
               >
                 <div className="flex items-center gap-[calc(12*var(--u))]">
                   <img
                     src={opt.flagSrc}
                     alt={opt.label}
+                    draggable={false}
                     onError={(e) => {
                       e.currentTarget.style.display = 'none';
                     }}
-                    className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-full object-cover border border-[#E5E7EB]"
+                    className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-full object-cover pointer-events-none"
                   />
                   <div className="text-left">
-                    <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
+                    <p
+                      className={`text-[calc(13.5*var(--u))] font-semibold ${
+                        active ? 'text-[#730217]' : 'text-[#0F172A]'
+                      }`}
+                    >
                       {opt.label}
                     </p>
                     <p className="text-[calc(11.5*var(--u))] text-[#64748B]">
@@ -587,7 +611,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         }
       >
         <form onSubmit={handlePasswordReset} className="space-y-[calc(12*var(--u))]">
-          <div className="flex items-center gap-[calc(10*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#F2F2F2] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
+          <div className="flex items-center gap-[calc(10*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
             <KeyRound className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] text-[#64748B] shrink-0" />
             <input
               type="email"
@@ -597,7 +621,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 setResetEmail(e.target.value);
               }}
               placeholder="nama@email.com"
-              className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8]"
+              className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
             />
           </div>
 
