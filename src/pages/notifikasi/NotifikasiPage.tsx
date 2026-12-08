@@ -26,7 +26,7 @@ import {
   Wallet,
   X
 } from 'lucide-react';
-import { useBackAction, useScreenBack } from '../../lib/backHandler';
+import { useBackAction, useScreenBack } from '../../lib/back';
 import { useAppLanguage } from '../../lib/language';
 import { triggerHaptic } from '../../lib/context';
 import { formatNotificationDateHeading } from '../../lib/notifications';
