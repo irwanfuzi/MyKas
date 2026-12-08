@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -37,6 +37,7 @@ export interface AnalisisPageProps {
   isLoading?: boolean;
   isRefreshing?: boolean;
   onSaveBudgetLimit?: (periodKey: string, totalLimit: number) => Promise<void>;
+  /** @deprecated Ditangani otomatis oleh Global Back Handler (src/lib/back.ts) via BottomSheet */
   onOverlayOpenChange?: (
     overlayId: string,
     isOpen: boolean,
@@ -121,8 +122,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   monthlyBudget,
   isLoading = false,
   isRefreshing = false,
-  onSaveBudgetLimit,
-  onOverlayOpenChange
+  onSaveBudgetLimit
 }) => {
   const { language, t } = useAppLanguage();
 
@@ -134,7 +134,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   );
   const [periodSheetOpen, setPeriodSheetOpen] = useState(false);
 
-  // Sheet edit batas anggaran bulanan
+  // Sheet edit batas anggaran bulanan (back handling otomatis via BottomSheet -> useBackAction)
   const [editBudgetSheetOpen, setEditBudgetSheetOpen] = useState(false);
   const [budgetLimitInput, setBudgetLimitInput] = useState<number>(12000000);
   const [savingBudget, setSavingBudget] = useState(false);
@@ -205,36 +205,24 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     !showSkeleton && (monthlyBudget !== null || transactions.length > 0);
   const hasTransactionData = !showSkeleton && transactions.length > 0;
 
-  const openPeriodSheet = () => {
+  const openPeriodSheet = useCallback(() => {
     triggerHaptic(10);
     setPeriodSheetOpen(true);
-    onOverlayOpenChange?.('analisis-period-sheet', true, () =>
-      setPeriodSheetOpen(false)
-    );
-  };
+  }, []);
 
-  const closePeriodSheet = () => {
+  const closePeriodSheet = useCallback(() => {
     setPeriodSheetOpen(false);
-    onOverlayOpenChange?.('analisis-period-sheet', false, () =>
-      setPeriodSheetOpen(false)
-    );
-  };
+  }, []);
 
-  const openBudgetSheet = () => {
+  const openBudgetSheet = useCallback(() => {
     triggerHaptic(10);
     setBudgetLimitInput(totalBudget);
     setEditBudgetSheetOpen(true);
-    onOverlayOpenChange?.('analisis-budget-sheet', true, () =>
-      setEditBudgetSheetOpen(false)
-    );
-  };
+  }, [totalBudget]);
 
-  const closeBudgetSheet = () => {
+  const closeBudgetSheet = useCallback(() => {
     setEditBudgetSheetOpen(false);
-    onOverlayOpenChange?.('analisis-budget-sheet', false, () =>
-      setEditBudgetSheetOpen(false)
-    );
-  };
+  }, []);
 
   const handleSaveBudget = async (e: React.FormEvent) => {
     e.preventDefault();
