@@ -1011,7 +1011,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                   loading="eager"
                   decoding="async"
                   onError={() => setEmptyIllustrationError(true)}
-                  className="w-[calc(172*var(--u))] h-auto p-0 object-contain pointer-events-none select-none"
+                  className="w-[calc(178*var(--u))] h-auto p-0 object-contain pointer-events-none select-none"
                 />
               ) : (
                 <div className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-full bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[#94A3B8] flex items-center justify-center">
