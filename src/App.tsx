@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
   ArrowLeft,
@@ -24,6 +24,7 @@ import ProfilPage, { UserProfileData } from './pages/profil/ProfilPage';
 import NotifikasiPage from './pages/notifikasi/NotifikasiPage';
 import LockScreen from './pages/auth/LockScreen';
 import LoginPage from './pages/auth/LoginPage';
+import { hasActiveBackAction, useScreenBack } from './lib/back';
 import { LANGUAGE_OPTIONS, useAppLanguage } from './lib/language';
 import {
   readContextPreference,
@@ -67,11 +68,6 @@ export type SubpageRoute =
   | { id: 'wallets-all' }
   | { id: 'notifications' }
   | null;
-
-interface OverlayHandler {
-  id: string;
-  close: () => void;
-}
 
 const LOCAL_FALLBACK_WALLETS: MyKasWallet[] = [
   {
@@ -188,12 +184,12 @@ export default function App() {
 
   const isNotificationsSubpage = subpage?.id === 'notifications';
   const isSubpageOpen = subpage !== null;
-  const isBerandaRoot =
+  const isAppShellReady =
     authReady &&
     !(isFirebaseConfigured && !firebaseUser && !offlineDemoMode) &&
-    !isLocked &&
-    !isSubpageOpen &&
-    activeTab === 'beranda';
+    !isLocked;
+  const isBerandaRoot =
+    isAppShellReady && !isSubpageOpen && activeTab === 'beranda';
 
   // Sinkronkan theme-color & warna dasar html/body agar bebas garis putih di status bar
   useEffect(() => {
@@ -559,91 +555,50 @@ export default function App() {
     [firebaseUser]
   );
 
-  // Registri overlay aktif untuk urutan prioritas Back Navigation
-  const overlayStackRef = useRef<OverlayHandler[]>([]);
+  // Navigasi bertahap 1 tingkat untuk subpage non-Notifikasi (NotifikasiPage sudah mendaftarkan useScreenBack sendiri)
+  const isNonNotificationSubpage =
+    isAppShellReady && subpage !== null && subpage.id !== 'notifications';
 
-  const registerOverlay = useCallback((id: string, closeFn: () => void) => {
-    overlayStackRef.current = [
-      ...overlayStackRef.current.filter((item) => item.id !== id),
-      { id, close: closeFn }
-    ];
+  const closeCurrentSubpage = useCallback(() => {
+    setSubpage(null);
   }, []);
 
-  const unregisterOverlay = useCallback((id: string) => {
-    overlayStackRef.current = overlayStackRef.current.filter(
-      (item) => item.id !== id
-    );
+  useScreenBack(isNonNotificationSubpage, closeCurrentSubpage);
+
+  // Navigasi bertahap 1 tab sebelumnya saat berada di tab selain 'beranda' dan tanpa subpage
+  const canStepBackTab =
+    isAppShellReady &&
+    !isSubpageOpen &&
+    tabHistory.length > 1 &&
+    activeTab !== 'beranda';
+
+  const stepBackTab = useCallback(() => {
+    setTabHistory((prev) => {
+      if (prev.length <= 1) return prev;
+      const nextHistory = prev.slice(0, -1);
+      const prevTab = nextHistory[nextHistory.length - 1];
+      setActiveTab(prevTab);
+      return nextHistory;
+    });
   }, []);
 
-  const pushGuardHistory = useCallback(() => {
-    if (typeof window !== 'undefined') {
-      window.history.pushState({ mykasShell: true }, '');
-    }
-  }, []);
+  useScreenBack(canStepBackTab, stepBackTab);
 
-  const handleOverlayOpenChange = useCallback(
-    (overlayId: string, isOpen: boolean, closeFn: () => void) => {
-      if (isOpen) {
-        pushGuardHistory();
-        registerOverlay(overlayId, closeFn);
-      } else {
-        unregisterOverlay(overlayId);
-      }
-    },
-    [pushGuardHistory, registerOverlay, unregisterOverlay]
-  );
-
-  useEffect(() => {
-    if (languageSheetOpen) {
-      registerOverlay('shell-language-sheet', () =>
-        setLanguageSheetOpen(false)
-      );
-    } else {
-      unregisterOverlay('shell-language-sheet');
-    }
-  }, [languageSheetOpen, registerOverlay, unregisterOverlay]);
-
-  const handleUnifiedBack = useCallback((): boolean => {
-    if (overlayStackRef.current.length > 0) {
-      const topOverlay =
-        overlayStackRef.current[overlayStackRef.current.length - 1];
-      triggerHaptic(8);
-      topOverlay.close();
-      return true;
-    }
+  // Tombol Back UI pada header/subpage: hormati aksi/overlay aktif terlebih dahulu
+  const handleHeaderBack = useCallback(() => {
+    if (hasActiveBackAction()) return;
 
     if (subpage !== null) {
       triggerHaptic(10);
       setSubpage(null);
-      return true;
+      return;
     }
 
     if (tabHistory.length > 1) {
       triggerHaptic(10);
-      const nextHistory = tabHistory.slice(0, -1);
-      const prevTab = nextHistory[nextHistory.length - 1];
-      setTabHistory(nextHistory);
-      setActiveTab(prevTab);
-      return true;
+      stepBackTab();
     }
-
-    return false;
-  }, [subpage, tabHistory]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    window.history.replaceState({ mykasShell: true }, '');
-
-    const onPopState = () => {
-      const handled = handleUnifiedBack();
-      if (handled) {
-        window.history.pushState({ mykasShell: true }, '');
-      }
-    };
-
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, [handleUnifiedBack]);
+  }, [subpage, tabHistory.length, stepBackTab]);
 
   const handleSelectTab = useCallback(
     (nextTab: MainTabKey) => {
@@ -651,52 +606,16 @@ export default function App() {
         setSubpage(null);
       }
       if (nextTab === activeTab) return;
-      pushGuardHistory();
       setActiveTab(nextTab);
       setTabHistory((prev) => [...prev, nextTab]);
     },
-    [activeTab, pushGuardHistory, subpage]
+    [activeTab, subpage]
   );
 
-  const openSubpage = useCallback(
-    (route: Exclude<SubpageRoute, null>) => {
-      triggerHaptic(10);
-      pushGuardHistory();
-      setSubpage(route);
-    },
-    [pushGuardHistory]
-  );
-
-  const edgeSwipeStartX = useRef<number | null>(null);
-  const edgeSwipeStartY = useRef<number | null>(null);
-
-  const handleShellTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (e.touches.length !== 1) return;
-    const x = e.touches[0].clientX;
-    if (x <= 28) {
-      edgeSwipeStartX.current = x;
-      edgeSwipeStartY.current = e.touches[0].clientY;
-    } else {
-      edgeSwipeStartX.current = null;
-      edgeSwipeStartY.current = null;
-    }
-  };
-
-  const handleShellTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (edgeSwipeStartX.current === null || edgeSwipeStartY.current === null) {
-      return;
-    }
-    const touch = e.changedTouches[0];
-    const dx = touch.clientX - edgeSwipeStartX.current;
-    const dy = Math.abs(touch.clientY - edgeSwipeStartY.current);
-
-    edgeSwipeStartX.current = null;
-    edgeSwipeStartY.current = null;
-
-    if (dx > 64 && dy < 48) {
-      handleUnifiedBack();
-    }
-  };
+  const openSubpage = useCallback((route: Exclude<SubpageRoute, null>) => {
+    triggerHaptic(10);
+    setSubpage(route);
+  }, []);
 
   /* Splash Loading Maskot MyKas */
   if (!authReady) {
@@ -742,7 +661,7 @@ export default function App() {
       <NotifikasiPage
         notifications={notifications}
         isDesktop={isDesktopViewport}
-        onBack={handleUnifiedBack}
+        onBack={handleHeaderBack}
         onMarkAsRead={handleMarkNotificationAsRead}
         onMarkAllAsRead={handleMarkAllNotificationsAsRead}
         onDeleteNotifications={handleDeleteNotifications}
@@ -778,8 +697,6 @@ export default function App() {
 
   return (
     <div
-      onTouchStart={handleShellTouchStart}
-      onTouchEnd={handleShellTouchEnd}
       onContextMenu={(e) => e.preventDefault()}
       className="min-h-dvh w-full bg-[#FAFAFA] text-[#0F172A] flex justify-center overscroll-y-none"
     >
@@ -802,7 +719,7 @@ export default function App() {
               {isSubpageOpen ? (
                 <button
                   type="button"
-                  onClick={handleUnifiedBack}
+                  onClick={handleHeaderBack}
                   aria-label={language === 'id' ? 'Kembali' : 'Back'}
                   className="w-[calc(35*var(--u))] h-[calc(35*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center justify-center text-[#0F172A] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
                 >
@@ -829,7 +746,6 @@ export default function App() {
               type="button"
               onClick={() => {
                 triggerHaptic(8);
-                pushGuardHistory();
                 setLanguageSheetOpen(true);
               }}
               className="h-[calc(33*var(--u))] px-[calc(10*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center gap-[calc(6*var(--u))] text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
@@ -862,10 +778,9 @@ export default function App() {
               wallets={wallets}
               transactions={transactions}
               language={language}
-              onBack={handleUnifiedBack}
+              onBack={handleHeaderBack}
               onSaveWallet={handleSaveWallet}
               onDeleteWallet={handleDeleteWallet}
-              onOverlayOpenChange={handleOverlayOpenChange}
             />
           ) : activeTab === 'beranda' ? (
             <BerandaPage
@@ -913,7 +828,6 @@ export default function App() {
               onSelectTransaction={(transactionId) =>
                 openSubpage({ id: 'transaction-detail', transactionId })
               }
-              onOverlayOpenChange={handleOverlayOpenChange}
             />
           ) : activeTab === 'catat' ? (
             <CatatPage
@@ -921,7 +835,6 @@ export default function App() {
               wallets={wallets}
               onSubmitTransaction={handleCreateTransaction}
               onDoneNavigate={() => handleSelectTab('beranda')}
-              onOverlayOpenChange={handleOverlayOpenChange}
             />
           ) : activeTab === 'analisis' ? (
             <MkPullToRefresh>
@@ -931,7 +844,6 @@ export default function App() {
                   monthlyBudget={monthlyBudget}
                   isRefreshing={isRefreshing}
                   onSaveBudgetLimit={handleSaveBudgetLimit}
-                  onOverlayOpenChange={handleOverlayOpenChange}
                 />
               )}
             </MkPullToRefresh>
@@ -945,7 +857,6 @@ export default function App() {
                   onSelectTransaction={(transactionId) =>
                     openSubpage({ id: 'transaction-detail', transactionId })
                   }
-                  onOverlayOpenChange={handleOverlayOpenChange}
                 />
               )}
             </MkPullToRefresh>
@@ -964,7 +875,6 @@ export default function App() {
                 setOfflineDemoMode(false);
                 writeContextPreference('offline_demo_mode', false);
               }}
-              onOverlayOpenChange={handleOverlayOpenChange}
             />
           )}
         </main>
@@ -1055,11 +965,6 @@ interface SubpageViewProps {
     balance: number;
   }) => Promise<void>;
   onDeleteWallet: (walletId: string) => Promise<void>;
-  onOverlayOpenChange: (
-    overlayId: string,
-    isOpen: boolean,
-    closeFn: () => void
-  ) => void;
 }
 
 const SubpageView: React.FC<SubpageViewProps> = ({
@@ -1069,8 +974,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
   language,
   onBack,
   onSaveWallet,
-  onDeleteWallet,
-  onOverlayOpenChange
+  onDeleteWallet
 }) => {
   const { t } = useAppLanguage();
   const [walletFormOpen, setWalletFormOpen] = useState(false);
@@ -1094,31 +998,19 @@ const SubpageView: React.FC<SubpageViewProps> = ({
       triggerHaptic(10);
       setEditingWallet(target);
       setWalletFormOpen(true);
-      onOverlayOpenChange('manage-wallet-sheet', true, () =>
-        setWalletFormOpen(false)
-      );
     };
 
     const closeWalletForm = () => {
       setWalletFormOpen(false);
-      onOverlayOpenChange('manage-wallet-sheet', false, () =>
-        setWalletFormOpen(false)
-      );
     };
 
     const openDeleteWalletConfirm = (w: MyKasWallet) => {
       triggerHaptic(12);
       setPendingDeleteWallet(w);
-      onOverlayOpenChange('delete-wallet-sheet', true, () =>
-        setPendingDeleteWallet(null)
-      );
     };
 
     const closeDeleteWalletConfirm = () => {
       setPendingDeleteWallet(null);
-      onOverlayOpenChange('delete-wallet-sheet', false, () =>
-        setPendingDeleteWallet(null)
-      );
     };
 
     return (
@@ -1344,3 +1236,6 @@ const SubpageView: React.FC<SubpageViewProps> = ({
     </section>
   );
 };
+```[cite: 2]
+
+Silakan simpan `src/App.tsx` lalu tes alur *swipe-back* dan tombol *back* sistem secara bertahap. Kalau ada halaman lain yang punya mode pilih atau *overlay* tambahan (seperti `RiwayatPage` atau `ProfilPage`), beri tahu saja bro biar kita rapikan satu per satu.
