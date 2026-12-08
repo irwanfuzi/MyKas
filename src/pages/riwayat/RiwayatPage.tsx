@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeftRight,
@@ -20,6 +20,7 @@ import {
   SkeletonSection,
   SkeletonTitle
 } from '../../components/skeleton';
+import { useBackAction } from '../../lib/back';
 import { useAppLanguage } from '../../lib/language';
 import { triggerHaptic } from '../../lib/context';
 import { MyKasTransaction } from '../../types/finance';
@@ -32,6 +33,7 @@ export interface RiwayatPageProps {
   isRefreshing?: boolean;
   onDeleteTransaction: (txId: string) => Promise<void>;
   onSelectTransaction?: (transactionId: string) => void;
+  /** @deprecated Ditangani otomatis oleh Global Back Handler (src/lib/back.ts) via BottomSheet */
   onOverlayOpenChange?: (
     overlayId: string,
     isOpen: boolean,
@@ -133,8 +135,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
   isLoading = false,
   isRefreshing = false,
   onDeleteTransaction,
-  onSelectTransaction,
-  onOverlayOpenChange
+  onSelectTransaction
 }) => {
   const { language, t } = useAppLanguage();
 
@@ -144,23 +145,24 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
     useState<MyKasTransaction | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const clearSearch = useCallback(() => {
+    setSearchQuery('');
+  }, []);
+
+  // Prioritas 1 Back Handler: bersihkan pencarian aktif dulu sebelum keluar dari halaman Riwayat
+  useBackAction(searchQuery.trim().length > 0, clearSearch);
+
   const showSkeleton = isLoading || isRefreshing;
   const hasTransactionData = !showSkeleton && transactions.length > 0;
 
-  const openDeleteConfirm = (item: MyKasTransaction) => {
+  const openDeleteConfirm = useCallback((item: MyKasTransaction) => {
     triggerHaptic(12);
     setPendingDeleteItem(item);
-    onOverlayOpenChange?.('riwayat-delete-confirm', true, () =>
-      setPendingDeleteItem(null)
-    );
-  };
+  }, []);
 
-  const closeDeleteConfirm = () => {
+  const closeDeleteConfirm = useCallback(() => {
     setPendingDeleteItem(null);
-    onOverlayOpenChange?.('riwayat-delete-confirm', false, () =>
-      setPendingDeleteItem(null)
-    );
-  };
+  }, []);
 
   const confirmDelete = async () => {
     if (!pendingDeleteItem || deleting) return;
@@ -242,7 +244,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
               type="button"
               onClick={() => {
                 triggerHaptic(6);
-                setSearchQuery('');
+                clearSearch();
               }}
               aria-label={
                 language === 'id' ? 'Hapus pencarian' : 'Clear search'
