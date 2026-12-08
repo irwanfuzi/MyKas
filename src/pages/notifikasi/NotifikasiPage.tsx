@@ -981,7 +981,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
           isDesktop
             ? 'w-full max-w-4xl mx-auto py-5 space-y-5 animate-mk-enter'
             : groupedSections.length === 0
-              ? 'w-full max-w-[680px] mx-auto flex-1 flex flex-col items-center justify-center px-[calc(16*var(--u))] animate-mk-enter'
+              ? 'w-full max-w-[680px] mx-auto flex-1 flex flex-col items-center justify-center px-[calc(24*var(--u))] animate-mk-enter'
               : 'w-full max-w-[680px] mx-auto pt-[calc(12*var(--u))] space-y-[calc(14*var(--u))] animate-mk-enter'
         }
       >
@@ -1011,17 +1011,17 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                   loading="eager"
                   decoding="async"
                   onError={() => setEmptyIllustrationError(true)}
-                  className="w-[calc(176*var(--u))] h-auto p-0 -mb-[calc(10*var(--u))] object-contain pointer-events-none select-none"
+                  className="w-[calc(172*var(--u))] h-auto p-0 object-contain pointer-events-none select-none"
                 />
               ) : (
-                <div className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] mb-[calc(8*var(--u))] rounded-full bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[#94A3B8] flex items-center justify-center">
+                <div className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-full bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[#94A3B8] flex items-center justify-center">
                   <Bell className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]" />
                 </div>
               )}
-              <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#64748B] leading-tight">
+              <p className="mt-[calc(8*var(--u))] text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#64748B] leading-snug">
                 {language === 'id' ? 'Belum Ada Notifikasi' : 'No Notifications'}
               </p>
-              <p className="mt-[calc(4*var(--u))] text-[calc(11.5*var(--u))] font-normal text-[#94A3B8] max-w-[calc(240*var(--u))] leading-snug">
+              <p className="mt-[calc(6*var(--u))] text-[calc(11.5*var(--u))] font-normal text-[#94A3B8] max-w-[calc(250*var(--u))] leading-relaxed">
                 {language === 'id'
                   ? 'Kami akan memberi tahu jika ada informasi penting.'
                   : 'We will notify you when there is important information.'}
