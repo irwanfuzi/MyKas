@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties
+} from 'react';
 
 export type PageTransitionKind = 'forward' | 'back' | 'content' | 'none';
 
@@ -9,7 +16,7 @@ export interface PageTransitionOptions {
   disabled?: boolean;
   /**
    * Mode aman untuk halaman root ber-header penuh (seperti Beranda):
-   * mematikan geser vertikal (forward) agar header menempel rapat di y=0,
+   * mematikan geser vertikal saat masuk agar header menempel rapat di y=0,
    * namun tetap menjalankan animasi kembali (horizontal) & pergantian konten (fade).
    */
   rootSafeMode?: boolean;
@@ -31,20 +38,20 @@ export interface ContentTransitionResult {
 }
 
 /** Token durasi & kurva tenang standar MyKas Global Transition System */
-export const PAGE_TRANSITION_DURATION_MS = 440;
-export const CONTENT_TRANSITION_DURATION_MS = 320;
+export const PAGE_TRANSITION_DURATION_MS = 420;
+export const CONTENT_TRANSITION_DURATION_MS = 280;
 export const PAGE_TRANSITION_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 export const SHEET_TRANSITION_CONFIG = {
-  enterDurationMs: 420,
-  exitDurationMs: 400,
-  unmountDelayMs: 440,
+  enterDurationMs: 280,
+  exitDurationMs: 260,
+  unmountDelayMs: 300,
   enterEasing: 'cubic-bezier(0.22, 1, 0.36, 1)',
   exitEasing: 'cubic-bezier(0.32, 0.72, 0, 1)'
 } as const;
 
-const RAPID_NAVIGATION_GUARD_MS = 120;
-const INTENT_EXPIRY_MS = 900;
+const RAPID_NAVIGATION_GUARD_MS = 140;
+const INTENT_EXPIRY_MS = 1000;
 
 interface PendingTransitionIntent {
   id: number;
@@ -78,7 +85,7 @@ function ensurePopstateTransitionListener(): void {
   );
 }
 
-/** Tandai navigasi masuk ke halaman/subpage baru (Fade In + Slide Up 18px, 440ms tenang) */
+/** Tandai navigasi masuk ke halaman/subpage baru (Fade In + Slide Up 8px, 420ms ease-out) */
 export function markForwardTransition(): void {
   pendingIntent = {
     id: ++intentSequence,
@@ -87,7 +94,7 @@ export function markForwardTransition(): void {
   };
 }
 
-/** Tandai navigasi kembali / mundur layar (Slide Right 20px + Fade In, 440ms tenang) */
+/** Tandai navigasi kembali / mundur layar (Slide Right 8px + Fade In, 420ms ease-out) */
 export function markBackTransition(): void {
   pendingIntent = {
     id: ++intentSequence,
@@ -96,7 +103,7 @@ export function markBackTransition(): void {
   };
 }
 
-/** Tandai perpindahan konten dalam halaman / tab yang sama (Fade murni 320ms tanpa geser) */
+/** Tandai perpindahan konten dalam halaman / tab yang sama (Fade murni 280ms tanpa geser) */
 export function markContentTransition(): void {
   pendingIntent = {
     id: ++intentSequence,
@@ -139,14 +146,20 @@ export function restoreRouteScroll(routeKey: string, fallbackTop = 0): void {
 /** Deteksi preferensi aksesibilitas prefers-reduced-motion secara reaktif */
 export function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState<boolean>(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    if (
+      typeof window === 'undefined' ||
+      typeof window.matchMedia !== 'function'
+    ) {
       return false;
     }
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   });
 
   useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    if (
+      typeof window === 'undefined' ||
+      typeof window.matchMedia !== 'function'
+    ) {
       return;
     }
     const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -218,8 +231,9 @@ function resolveTransitionDescriptor(
 
 /**
  * Hook transisi halaman global terpusat.
- * Otomatis memilih animasi Forward (Slide Up 18px + Fade), Back (Slide Right 20px + Fade),
- * atau Content (Fade murni), serta mencegah animasi ganda saat navigasi cepat.
+ * Otomatis memilih animasi Forward (Slide Up 8px + Fade, 420ms),
+ * Back (Slide Right 8px + Fade, 420ms), atau Content (Fade murni, 280ms),
+ * serta mencegah animasi ganda saat navigasi cepat.
  */
 export function usePageTransition(
   routeKey: string,
@@ -300,20 +314,16 @@ export function usePageTransition(
     preserveScroll
   ]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!preserveScroll) return;
-    if (computed.kind === 'back' || computed.kind === 'content') {
-      restoreRouteScroll(routeKey, 0);
-    } else if (computed.kind === 'forward') {
-      restoreRouteScroll(routeKey, 0);
-    }
+    restoreRouteScroll(routeKey, 0);
   }, [routeKey, computed.kind, preserveScroll]);
 
   return computed;
 }
 
 /**
- * Hook transisi konten ringan di dalam halaman yang sama (Fade murni 320ms, tanpa layout shift).
+ * Hook transisi konten ringan di dalam halaman yang sama (Fade murni 280ms, tanpa layout shift).
  */
 export function useContentTransition(
   contentKey: string,
