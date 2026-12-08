@@ -59,38 +59,7 @@ body::-webkit-scrollbar,
   height: 0;
 }
 
-/* === MyKas Global Page Transition & Motion 60fps (GPU-Only: transform & opacity) === */
-@keyframes mk-page-forward {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 8px, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes mk-page-back {
-  0% {
-    opacity: 0;
-    transform: translate3d(8px, 0, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes mk-content-fade {
-  0% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-
+/* === Standar Motion 60fps MyKas (GPU-Only: transform & opacity) === */
 @keyframes mk-enter {
   0% {
     opacity: 0;
@@ -135,23 +104,8 @@ body::-webkit-scrollbar,
   }
 }
 
-.mk-page-forward {
-  animation: mk-page-forward 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity;
-}
-
-.mk-page-back {
-  animation: mk-page-back 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity;
-}
-
-.mk-content-fade {
-  animation: mk-content-fade 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: opacity;
-}
-
 .animate-mk-enter {
-  animation: mk-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: mk-enter 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-mk-breathe {
@@ -182,9 +136,6 @@ body::-webkit-scrollbar,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mk-page-forward,
-  .mk-page-back,
-  .mk-content-fade,
   .animate-mk-enter,
   .animate-mk-breathe,
   .animate-mk-indeterminate,
