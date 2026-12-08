@@ -27,10 +27,6 @@ import {
   X
 } from 'lucide-react';
 import { useBackAction, useScreenBack } from '../../lib/back';
-import {
-  useContentTransition,
-  usePageTransition
-} from '../../lib/transition';
 import { useAppLanguage } from '../../lib/language';
 import { triggerHaptic } from '../../lib/context';
 import { formatNotificationDateHeading } from '../../lib/notifications';
@@ -482,16 +478,6 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
 
     return groups;
   }, [notifications, language]);
-
-  const pageTransition = usePageTransition('subpage:notifications', {
-    defaultKind: 'forward',
-    disabled: isDesktop
-  });
-
-  const contentTransition = useContentTransition(
-    groupedSections.length === 0 ? 'notifications:empty' : 'notifications:list',
-    isDesktop
-  );
 
   const selectedCount = selectedIds.length;
   const isFloatingBarVisible = isSelectionMode && selectedCount > 0;
@@ -981,12 +967,10 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
 
       {/* Daftar Notifikasi Edge-to-Edge dengan Ruang Bernafas */}
       <main
-        key={isDesktop ? 'notifications-desktop' : pageTransition.animationKey}
         style={
           isDesktop
             ? undefined
             : {
-                ...(pageTransition.style || {}),
                 paddingBottom:
                   groupedSections.length === 0
                     ? 'calc(56 * var(--u) + var(--sab))'
@@ -997,8 +981,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
           isDesktop
             ? 'w-full max-w-4xl mx-auto py-5 space-y-5 animate-mk-enter'
             : groupedSections.length === 0
-              ? `w-full max-w-[680px] mx-auto flex-1 flex flex-col items-center justify-center px-[calc(24*var(--u))] ${pageTransition.className}`
-              : `w-full max-w-[680px] mx-auto pt-[calc(12*var(--u))] space-y-[calc(14*var(--u))] ${pageTransition.className}`
+              ? 'w-full max-w-[680px] mx-auto flex-1 flex flex-col items-center justify-center px-[calc(24*var(--u))]'
+              : 'w-full max-w-[680px] mx-auto pt-[calc(12*var(--u))] space-y-[calc(14*var(--u))]'
         }
       >
         {groupedSections.length === 0 ? (
@@ -1017,11 +1001,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
               </p>
             </div>
           ) : (
-            <div
-              key={contentTransition.animationKey}
-              style={contentTransition.style}
-              className={`flex flex-col items-center justify-center text-center select-none opacity-75 ${contentTransition.className}`}
-            >
+            <div className="flex flex-col items-center justify-center text-center select-none opacity-75">
               {!emptyIllustrationError ? (
                 <img
                   src="/images/mykas/notifikasi/empty-state-notifikasi.png"
@@ -1049,15 +1029,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
             </div>
           )
         ) : (
-          <div
-            key={isDesktop ? 'list-desktop' : contentTransition.animationKey}
-            style={isDesktop ? undefined : contentTransition.style}
-            className={
-              isDesktop
-                ? 'space-y-5'
-                : `space-y-[calc(14*var(--u))] ${contentTransition.className}`
-            }
-          >
+          <div className={isDesktop ? 'space-y-5' : 'space-y-[calc(14*var(--u))]'}>
             {groupedSections.map((group) => (
               <section
                 key={group.dateKey}
