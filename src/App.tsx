@@ -25,6 +25,12 @@ import NotifikasiPage from './pages/notifikasi/NotifikasiPage';
 import LockScreen from './pages/auth/LockScreen';
 import LoginPage from './pages/auth/LoginPage';
 import { hasActiveBackAction, useScreenBack } from './lib/back';
+import {
+  markBackTransition,
+  markContentTransition,
+  markForwardTransition,
+  usePageTransition
+} from './lib/transition';
 import { LANGUAGE_OPTIONS, useAppLanguage } from './lib/language';
 import {
   readContextPreference,
@@ -190,6 +196,23 @@ export default function App() {
     !isLocked;
   const isBerandaRoot =
     isAppShellReady && !isSubpageOpen && activeTab === 'beranda';
+
+  const activeRouteKey = useMemo(() => {
+    if (!subpage) return `tab:${activeTab}`;
+    switch (subpage.id) {
+      case 'transaction-detail':
+        return `subpage:tx:${subpage.transactionId}`;
+      case 'wallet-detail':
+        return `subpage:wallet:${subpage.walletId}`;
+      default:
+        return `subpage:${subpage.id}`;
+    }
+  }, [activeTab, subpage]);
+
+  const pageTransition = usePageTransition(activeRouteKey, {
+    disabled: isBerandaRoot,
+    preserveScroll: true
+  });
 
   // Sinkronkan theme-color & warna dasar html/body agar bebas garis putih di status bar
   useEffect(() => {
@@ -560,6 +583,7 @@ export default function App() {
     isAppShellReady && subpage !== null && subpage.id !== 'notifications';
 
   const closeCurrentSubpage = useCallback(() => {
+    markBackTransition();
     setSubpage(null);
   }, []);
 
@@ -575,6 +599,7 @@ export default function App() {
   const stepBackTab = useCallback(() => {
     setTabHistory((prev) => {
       if (prev.length <= 1) return prev;
+      markBackTransition();
       const nextHistory = prev.slice(0, -1);
       const prevTab = nextHistory[nextHistory.length - 1];
       setActiveTab(prevTab);
@@ -590,6 +615,7 @@ export default function App() {
 
     if (subpage !== null) {
       triggerHaptic(10);
+      markBackTransition();
       setSubpage(null);
       return;
     }
@@ -603,9 +629,16 @@ export default function App() {
   const handleSelectTab = useCallback(
     (nextTab: MainTabKey) => {
       if (subpage !== null) {
+        markBackTransition();
         setSubpage(null);
+        if (nextTab === activeTab) return;
+        setActiveTab(nextTab);
+        setTabHistory((prev) => [...prev, nextTab]);
+        return;
       }
+
       if (nextTab === activeTab) return;
+      markContentTransition();
       setActiveTab(nextTab);
       setTabHistory((prev) => [...prev, nextTab]);
     },
@@ -614,6 +647,7 @@ export default function App() {
 
   const openSubpage = useCallback((route: Exclude<SubpageRoute, null>) => {
     triggerHaptic(10);
+    markForwardTransition();
     setSubpage(route);
   }, []);
 
@@ -645,6 +679,7 @@ export default function App() {
     return (
       <LoginPage
         onContinueOfflineDemo={() => {
+          markForwardTransition();
           setOfflineDemoMode(true);
           writeContextPreference('offline_demo_mode', true);
         }}
@@ -653,7 +688,14 @@ export default function App() {
   }
 
   if (isLocked) {
-    return <LockScreen onUnlock={() => setIsLocked(false)} />;
+    return (
+      <LockScreen
+        onUnlock={() => {
+          markForwardTransition();
+          setIsLocked(false);
+        }}
+      />
+    );
   }
 
   if (isNotificationsSubpage) {
@@ -769,8 +811,11 @@ export default function App() {
         )}
 
         <main
-          key={`${activeTab}-${subpage?.id || 'root'}`}
-          className={isBerandaRoot ? 'flex-1' : 'animate-mk-enter flex-1'}
+          key={pageTransition.animationKey}
+          style={pageTransition.style}
+          className={
+            isBerandaRoot ? 'flex-1' : `${pageTransition.className} flex-1`
+          }
         >
           {isSubpageOpen ? (
             <SubpageView
@@ -865,13 +910,18 @@ export default function App() {
               profileData={profileData}
               isCloudAuthenticated={Boolean(firebaseUser)}
               onSaveProfile={handleSaveProfile}
-              onLockNow={() => setIsLocked(true)}
+              onLockNow={() => {
+                markBackTransition();
+                setIsLocked(true);
+              }}
               onLogout={async () => {
                 await logoutMyKas();
+                markBackTransition();
                 setOfflineDemoMode(false);
                 writeContextPreference('offline_demo_mode', false);
               }}
               onRequestLogin={() => {
+                markForwardTransition();
                 setOfflineDemoMode(false);
                 writeContextPreference('offline_demo_mode', false);
               }}
