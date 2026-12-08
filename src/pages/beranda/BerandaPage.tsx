@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeftRight,
@@ -79,6 +79,7 @@ export interface BerandaPageProps {
   onSelectWallet?: (walletId: string) => void;
   onSelectTransaction?: (transactionId: string) => void;
   onTriggerQuickAction?: (actionId: BerandaQuickActionId) => void;
+  /** @deprecated Ditangani otomatis oleh Global Back Handler (src/lib/back.ts) via BottomSheet */
   onOverlayOpenChange?: (
     overlayId: string,
     isOpen: boolean,
@@ -294,8 +295,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   onOpenWallets,
   onSelectWallet,
   onSelectTransaction,
-  onTriggerQuickAction,
-  onOverlayOpenChange
+  onTriggerQuickAction
 }) => {
   const { language, t } = useAppLanguage();
 
@@ -337,6 +337,17 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   const walletScrollRef = useRef<HTMLDivElement | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const maskAnimTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+      }
+      if (maskAnimTimerRef.current !== null) {
+        window.clearTimeout(maskAnimTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (isRefreshing || e.touches.length !== 1) return;
@@ -421,8 +432,8 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   const toggleHideAmounts = () => {
     triggerHaptic(10);
     setIsMaskAnimating(true);
-    if (maskAnimTimerRef.current) {
-      clearTimeout(maskAnimTimerRef.current);
+    if (maskAnimTimerRef.current !== null) {
+      window.clearTimeout(maskAnimTimerRef.current);
     }
     maskAnimTimerRef.current = window.setTimeout(() => {
       setHideAmounts((prev) => {
@@ -443,20 +454,14 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
       : 'opacity-100 translate-y-0 scale-100'
   }`;
 
-  const openCustomizeSheet = () => {
+  const openCustomizeSheet = useCallback(() => {
     triggerHaptic(12);
     setCustomizeOpen(true);
-    onOverlayOpenChange?.('customize-quick-actions', true, () =>
-      setCustomizeOpen(false)
-    );
-  };
+  }, []);
 
-  const closeCustomizeSheet = () => {
+  const closeCustomizeSheet = useCallback(() => {
     setCustomizeOpen(false);
-    onOverlayOpenChange?.('customize-quick-actions', false, () =>
-      setCustomizeOpen(false)
-    );
-  };
+  }, []);
 
   const handleSaveQuickActions = (nextIds: QuickActionId[]) => {
     setQuickActionIds(nextIds);
@@ -909,14 +914,14 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                     }, 550);
                   }}
                   onPointerUp={() => {
-                    if (longPressTimerRef.current) {
-                      clearTimeout(longPressTimerRef.current);
+                    if (longPressTimerRef.current !== null) {
+                      window.clearTimeout(longPressTimerRef.current);
                       longPressTimerRef.current = null;
                     }
                   }}
                   onPointerLeave={() => {
-                    if (longPressTimerRef.current) {
-                      clearTimeout(longPressTimerRef.current);
+                    if (longPressTimerRef.current !== null) {
+                      window.clearTimeout(longPressTimerRef.current);
                       longPressTimerRef.current = null;
                     }
                   }}
