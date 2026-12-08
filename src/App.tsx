@@ -1,10 +1,4 @@
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState
-} from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
   ArrowLeft,
@@ -31,16 +25,6 @@ import NotifikasiPage from './pages/notifikasi/NotifikasiPage';
 import LockScreen from './pages/auth/LockScreen';
 import LoginPage from './pages/auth/LoginPage';
 import { hasActiveBackAction, useScreenBack } from './lib/back';
-import {
-  CONTENT_TRANSITION_DURATION_MS,
-  markBackTransition,
-  markContentTransition,
-  markForwardTransition,
-  PAGE_TRANSITION_DURATION_MS,
-  PAGE_TRANSITION_EASING,
-  usePageTransition,
-  usePrefersReducedMotion
-} from './lib/transition';
 import { LANGUAGE_OPTIONS, useAppLanguage } from './lib/language';
 import {
   readContextPreference,
@@ -128,7 +112,6 @@ const LOCAL_DEFAULT_PROFILE: UserProfileData = {
 
 export default function App() {
   const { language, setLanguage, t } = useAppLanguage();
-  const prefersReducedMotion = usePrefersReducedMotion();
 
   // State Firebase Auth
   const [authReady, setAuthReady] = useState<boolean>(!isFirebaseConfigured);
@@ -182,9 +165,6 @@ export default function App() {
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
   );
 
-  const mainRef = useRef<HTMLElement | null>(null);
-  const activeAnimRef = useRef<Animation | null>(null);
-
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onResize = () => setIsDesktopViewport(window.innerWidth >= 1024);
@@ -210,81 +190,6 @@ export default function App() {
     !isLocked;
   const isBerandaRoot =
     isAppShellReady && !isSubpageOpen && activeTab === 'beranda';
-
-  const activeRouteKey = useMemo(() => {
-    if (!subpage) return `tab:${activeTab}`;
-    switch (subpage.id) {
-      case 'transaction-detail':
-        return `subpage:tx:${subpage.transactionId}`;
-      case 'wallet-detail':
-        return `subpage:wallet:${subpage.walletId}`;
-      default:
-        return `subpage:${subpage.id}`;
-    }
-  }, [activeTab, subpage]);
-
-  const pageTransition = usePageTransition(activeRouteKey, {
-    rootSafeMode: isBerandaRoot,
-    preserveScroll: true
-  });
-
-  // Jalankan transisi GPU-only mulus tanpa remount paksa agar bebas flicker
-  useEffect(() => {
-    const el = mainRef.current;
-    if (!el) return;
-
-    if (activeAnimRef.current) {
-      activeAnimRef.current.cancel();
-      activeAnimRef.current = null;
-    }
-
-    if (
-      prefersReducedMotion ||
-      pageTransition.kind === 'none' ||
-      typeof el.animate !== 'function'
-    ) {
-      el.style.transform = 'translate3d(0, 0, 0)';
-      el.style.opacity = '1';
-      return;
-    }
-
-    let keyframes: Keyframe[];
-    let duration: number;
-
-    if (pageTransition.kind === 'forward') {
-      keyframes = [
-        { opacity: 0.35, transform: 'translate3d(0, 8px, 0)' },
-        { opacity: 1, transform: 'translate3d(0, 0, 0)' }
-      ];
-      duration = PAGE_TRANSITION_DURATION_MS;
-    } else if (pageTransition.kind === 'back') {
-      keyframes = [
-        { opacity: 0.35, transform: 'translate3d(-8px, 0, 0)' },
-        { opacity: 1, transform: 'translate3d(0, 0, 0)' }
-      ];
-      duration = PAGE_TRANSITION_DURATION_MS;
-    } else {
-      // Content transition: fade murni tanpa geser posisi
-      keyframes = [{ opacity: 0.45 }, { opacity: 1 }];
-      duration = CONTENT_TRANSITION_DURATION_MS;
-    }
-
-    const anim = el.animate(keyframes, {
-      duration,
-      easing: PAGE_TRANSITION_EASING,
-      fill: 'both'
-    });
-    activeAnimRef.current = anim;
-
-    anim.onfinish = () => {
-      if (activeAnimRef.current === anim) {
-        activeAnimRef.current = null;
-      }
-      el.style.transform = 'translate3d(0, 0, 0)';
-      el.style.opacity = '1';
-      anim.cancel();
-    };
-  }, [pageTransition.animationKey, pageTransition.kind, prefersReducedMotion]);
 
   // Sinkronkan theme-color & warna dasar html/body agar bebas garis putih di status bar
   useEffect(() => {
@@ -655,7 +560,6 @@ export default function App() {
     isAppShellReady && subpage !== null && subpage.id !== 'notifications';
 
   const closeCurrentSubpage = useCallback(() => {
-    markBackTransition();
     setSubpage(null);
   }, []);
 
@@ -671,7 +575,6 @@ export default function App() {
   const stepBackTab = useCallback(() => {
     setTabHistory((prev) => {
       if (prev.length <= 1) return prev;
-      markBackTransition();
       const nextHistory = prev.slice(0, -1);
       const prevTab = nextHistory[nextHistory.length - 1];
       setActiveTab(prevTab);
@@ -687,7 +590,6 @@ export default function App() {
 
     if (subpage !== null) {
       triggerHaptic(10);
-      markBackTransition();
       setSubpage(null);
       return;
     }
@@ -701,7 +603,6 @@ export default function App() {
   const handleSelectTab = useCallback(
     (nextTab: MainTabKey) => {
       if (subpage !== null) {
-        markBackTransition();
         setSubpage(null);
         if (nextTab === activeTab) return;
         setActiveTab(nextTab);
@@ -710,7 +611,6 @@ export default function App() {
       }
 
       if (nextTab === activeTab) return;
-      markContentTransition();
       setActiveTab(nextTab);
       setTabHistory((prev) => [...prev, nextTab]);
     },
@@ -719,7 +619,6 @@ export default function App() {
 
   const openSubpage = useCallback((route: Exclude<SubpageRoute, null>) => {
     triggerHaptic(10);
-    markForwardTransition();
     setSubpage(route);
   }, []);
 
@@ -751,7 +650,6 @@ export default function App() {
     return (
       <LoginPage
         onContinueOfflineDemo={() => {
-          markForwardTransition();
           setOfflineDemoMode(true);
           writeContextPreference('offline_demo_mode', true);
         }}
@@ -763,7 +661,6 @@ export default function App() {
     return (
       <LockScreen
         onUnlock={() => {
-          markForwardTransition();
           setIsLocked(false);
         }}
       />
@@ -835,7 +732,7 @@ export default function App() {
                   type="button"
                   onClick={handleHeaderBack}
                   aria-label={language === 'id' ? 'Kembali' : 'Back'}
-                  className="w-[calc(35*var(--u))] h-[calc(35*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center justify-center text-[#0F172A] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                  className="w-[calc(35*var(--u))] h-[calc(35*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center justify-center text-[#0F172A] transition-transform duration-200 active:scale-90"
                 >
                   <ArrowLeft className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
                 </button>
@@ -862,7 +759,7 @@ export default function App() {
                 triggerHaptic(8);
                 setLanguageSheetOpen(true);
               }}
-              className="h-[calc(33*var(--u))] px-[calc(10*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center gap-[calc(6*var(--u))] text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
+              className="h-[calc(33*var(--u))] px-[calc(10*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center gap-[calc(6*var(--u))] text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] transition-transform duration-200 active:scale-95"
             >
               <img
                 src={
@@ -882,7 +779,7 @@ export default function App() {
           </header>
         )}
 
-        <main ref={mainRef} className="flex-1 will-change-[transform,opacity]">
+        <main className="flex-1">
           {isSubpageOpen ? (
             <SubpageView
               subpage={subpage}
@@ -977,17 +874,14 @@ export default function App() {
               isCloudAuthenticated={Boolean(firebaseUser)}
               onSaveProfile={handleSaveProfile}
               onLockNow={() => {
-                markBackTransition();
                 setIsLocked(true);
               }}
               onLogout={async () => {
                 await logoutMyKas();
-                markBackTransition();
                 setOfflineDemoMode(false);
                 writeContextPreference('offline_demo_mode', false);
               }}
               onRequestLogin={() => {
-                markForwardTransition();
                 setOfflineDemoMode(false);
                 writeContextPreference('offline_demo_mode', false);
               }}
@@ -1022,7 +916,7 @@ export default function App() {
                   setLanguage(opt.code);
                   setLanguageSheetOpen(false);
                 }}
-                className={`w-full p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
+                className={`w-full p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-between transition-colors ${
                   active ? 'bg-[#730217]/[0.07]' : 'bg-[#FAFAFA]'
                 }`}
               >
@@ -1147,7 +1041,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
           <button
             type="button"
             onClick={() => openWalletForm(null)}
-            className="h-[calc(36*var(--u))] px-[calc(12*var(--u))] rounded-[calc(8*var(--u))] bg-white text-[#730217] text-[calc(12*var(--u))] font-semibold flex items-center gap-[calc(5*var(--u))] shrink-0 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
+            className="h-[calc(36*var(--u))] px-[calc(12*var(--u))] rounded-[calc(8*var(--u))] bg-white text-[#730217] text-[calc(12*var(--u))] font-semibold flex items-center gap-[calc(5*var(--u))] shrink-0 active:scale-95 transition-transform"
           >
             <Plus className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" />
             <span>{language === 'id' ? 'Tambah' : 'Add'}</span>
@@ -1194,7 +1088,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
                     type="button"
                     onClick={() => openWalletForm(w)}
                     aria-label={t.common.edit}
-                    className="w-[calc(33*var(--u))] h-[calc(33*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#0F172A] flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                    className="w-[calc(33*var(--u))] h-[calc(33*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#0F172A] flex items-center justify-center active:scale-90 transition-transform"
                   >
                     <Edit3 className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]" />
                   </button>
@@ -1204,7 +1098,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
                       type="button"
                       onClick={() => openDeleteWalletConfirm(w)}
                       aria-label={t.common.delete}
-                      className="w-[calc(33*var(--u))] h-[calc(33*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#64748B] hover:text-[#BF0B2C] flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                      className="w-[calc(33*var(--u))] h-[calc(33*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#64748B] hover:text-[#BF0B2C] flex items-center justify-center active:scale-90 transition-transform"
                     >
                       <Trash2 className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]" />
                     </button>
@@ -1249,7 +1143,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
                 <button
                   type="button"
                   onClick={closeDeleteWalletConfirm}
-                  className="flex-1 h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#0F172A] text-[calc(13*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+                  className="flex-1 h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#0F172A] text-[calc(13*var(--u))] font-semibold active:scale-[0.97] transition-transform"
                 >
                   {t.common.cancel}
                 </button>
@@ -1266,7 +1160,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
                       setDeletingWallet(false);
                     }
                   }}
-                  className="flex-1 h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold disabled:opacity-50 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+                  className="flex-1 h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold disabled:opacity-50 active:scale-[0.97] transition-transform"
                 >
                   {deletingWallet ? t.common.loading : t.common.delete}
                 </button>
@@ -1347,7 +1241,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
       <button
         type="button"
         onClick={onBack}
-        className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
+        className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold active:scale-[0.98] transition-transform"
       >
         {language === 'id' ? 'Kembali' : 'Back'}
       </button>
