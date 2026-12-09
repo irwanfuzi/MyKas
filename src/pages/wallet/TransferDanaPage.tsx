@@ -360,9 +360,9 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
         }}
         className="w-full max-w-[680px] mx-auto flex-1 px-[calc(16*var(--u))] pt-[calc(16*var(--u))] space-y-[calc(18*var(--u))]"
       >
-        {/* Banner Ilustrasi Pindahkan Dana Antar Wallet */}
-        <section className="relative overflow-hidden rounded-[calc(10*var(--u))] bg-gradient-to-r from-[#FDF3F5] via-[#FCECEF] to-[#F9E3E8] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(16*var(--u))] py-[calc(18*var(--u))] min-h-[calc(122*var(--u))] flex items-center">
-          <div className="relative z-10 w-[56%] pr-[calc(4*var(--u))]">
+        {/* Banner Ilustrasi Pindahkan Dana Antar Wallet (Tanpa Padding Kanan/Bawah) */}
+        <section className="relative overflow-hidden rounded-[calc(10*var(--u))] bg-gradient-to-r from-[#FDF3F5] via-[#FCECEF] to-[#F9E3E8] shadow-[0_1px_4px_rgba(15,23,42,0.03)] pl-[calc(16*var(--u))] pr-0 py-0 min-h-[calc(122*var(--u))] flex items-center">
+          <div className="relative z-10 w-[56%] py-[calc(18*var(--u))] pr-[calc(4*var(--u))]">
             <h2 className="text-[calc(15.5*var(--u))] font-bold tracking-[-0.02em] text-[#730217] leading-[1.24]">
               {language === 'id'
                 ? 'Pindahkan Dana Antar Wallet'
@@ -384,11 +384,7 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
               loading="eager"
               decoding="async"
               onError={() => setBannerError(true)}
-              style={{
-                right: 'calc(-32 * var(--u))',
-                bottom: 'calc(-8 * var(--u))'
-              }}
-              className="absolute h-[calc(136*var(--u))] w-auto max-w-none object-contain object-right-bottom pointer-events-none select-none"
+              className="absolute right-0 bottom-0 p-0 m-0 h-[calc(130*var(--u))] w-auto max-w-none object-contain object-right-bottom pointer-events-none select-none"
             />
           )}
         </section>
