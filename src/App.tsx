@@ -705,6 +705,10 @@ export default function App() {
         onBack={handleHeaderBack}
         onSaveWallet={handleSaveWallet}
         onDeleteWallet={handleDeleteWallet}
+        onTransferWallet={() => {
+          setCatatInitialType('transfer');
+          handleSelectTab('catat');
+        }}
       />
     );
   }
