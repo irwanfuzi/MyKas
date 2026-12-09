@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowLeftRight,
   Calendar,
   ChevronRight,
   CreditCard,
@@ -21,22 +22,11 @@ import ManageWalletSheet from '../../components/ManageWalletSheet';
 import { useScreenBack } from '../../lib/back';
 import { triggerHaptic } from '../../lib/context';
 import { useAppLanguage } from '../../lib/language';
-import { MyKasWallet, WalletKind } from '../../types/finance';
-
-export type WalletCategoryKey =
-  | 'daily_needs'
-  | 'food'
-  | 'transport'
-  | 'bills'
-  | 'shopping'
-  | 'entertainment'
-  | 'savings'
-  | 'emergency_fund'
-  | 'education'
-  | 'health'
-  | 'business'
-  | 'investment'
-  | 'other';
+import {
+  MyKasWallet,
+  WalletCategoryKey,
+  WalletKind
+} from '../../types/finance';
 
 export interface WalletWithMeta extends MyKasWallet {
   category?: WalletCategoryKey | string | null;
@@ -56,6 +46,7 @@ export interface RincianWalletPageProps {
     providerName?: string | null;
   }) => Promise<void>;
   onDeleteWallet: (walletId: string) => Promise<void>;
+  onTransferWallet?: (walletId: string) => void;
 }
 
 export const WALLET_CATEGORY_OPTIONS: Array<{
@@ -252,7 +243,8 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
   highlightedWalletId = null,
   onBack,
   onSaveWallet,
-  onDeleteWallet
+  onDeleteWallet,
+  onTransferWallet
 }) => {
   const { language, t } = useAppLanguage();
 
@@ -299,6 +291,13 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
     triggerHaptic(12);
     setSelectedWallet(null);
     setPendingDeleteWallet(wallet);
+  };
+
+  const handleTransferFromDetail = (wallet: WalletWithMeta) => {
+    if (wallets.length < 2) return;
+    triggerHaptic(10);
+    setSelectedWallet(null);
+    onTransferWallet?.(wallet.id);
   };
 
   const selectedWalletIndex = useMemo(() => {
@@ -521,7 +520,7 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
         title={language === 'id' ? 'Detail Wallet' : 'Wallet Detail'}
       >
         {selectedWallet && selectedWalletVisual && (
-          <div className="space-y-[calc(14*var(--u))]">
+          <div className="space-y-[calc(12*var(--u))]">
             {/* Identitas Wallet */}
             <div className="flex items-center gap-[calc(12*var(--u))]">
               {showSelectedWalletLogo && selectedWalletLogo ? (
@@ -621,10 +620,33 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
               </button>
             </div>
 
+            {/* Tombol Transfer Dana — Solid Primary Maroon */}
+            <button
+              type="button"
+              disabled={wallets.length < 2}
+              onClick={() => handleTransferFromDetail(selectedWallet)}
+              className="w-full rounded-[calc(10*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white px-[calc(16*var(--u))] py-[calc(11*var(--u))] flex items-center justify-center gap-[calc(12*var(--u))] text-left disabled:opacity-45 transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
+            >
+              <ArrowLeftRight
+                className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] text-white shrink-0"
+                strokeWidth={2.2}
+              />
+              <div className="min-w-0">
+                <p className="text-[calc(14*var(--u))] font-bold tracking-[-0.015em] text-white leading-tight">
+                  {language === 'id' ? 'Transfer Dana' : 'Transfer Funds'}
+                </p>
+                <p className="mt-[calc(2*var(--u))] text-[calc(10.5*var(--u))] font-normal text-white/85 leading-tight">
+                  {language === 'id'
+                    ? 'Pindahkan dana ke wallet lain.'
+                    : 'Move funds to another wallet.'}
+                </p>
+              </div>
+            </button>
+
             {/* Daftar Informasi Detail Wallet */}
             <div className="rounded-[calc(10*var(--u))] bg-[#FAFAFA] divide-y divide-[#F1F5F9] overflow-hidden">
               {/* Jenis Wallet */}
-              <div className="px-[calc(14*var(--u))] py-[calc(11.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+              <div className="px-[calc(14*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
                 <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
                   <CreditCard
                     className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#730217] shrink-0"
@@ -641,7 +663,7 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
 
               {/* Informasi Dinamis: Nama Bank / Nama Penyedia (Tidak Tampil untuk Tunai) */}
               {selectedWallet.kind !== 'cash' && (
-                <div className="px-[calc(14*var(--u))] py-[calc(11.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+                <div className="px-[calc(14*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
                   <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
                     {selectedWallet.kind === 'bank' ? (
                       <Landmark
@@ -671,7 +693,7 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
               )}
 
               {/* Kategori Wallet (Opsional) */}
-              <div className="px-[calc(14*var(--u))] py-[calc(11.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+              <div className="px-[calc(14*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
                 <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
                   <Tag
                     className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#730217] shrink-0"
@@ -693,7 +715,7 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
               </div>
 
               {/* Tanggal Dibuat */}
-              <div className="px-[calc(14*var(--u))] py-[calc(11.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+              <div className="px-[calc(14*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
                 <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
                   <Calendar
                     className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#730217] shrink-0"
@@ -709,7 +731,7 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
               </div>
 
               {/* Terakhir Diperbarui */}
-              <div className="px-[calc(14*var(--u))] py-[calc(11.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+              <div className="px-[calc(14*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
                 <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
                   <RefreshCw
                     className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#730217] shrink-0"
