@@ -1,10 +1,27 @@
 export type WalletKind = 'cash' | 'bank' | 'ewallet' | 'investment' | 'other';
 
+export type WalletCategoryKey =
+  | 'daily_needs'
+  | 'food'
+  | 'transport'
+  | 'bills'
+  | 'shopping'
+  | 'entertainment'
+  | 'savings'
+  | 'emergency_fund'
+  | 'education'
+  | 'health'
+  | 'business'
+  | 'investment'
+  | 'other';
+
 export interface MyKasWallet {
   id: string;
   name: string;
   kind: WalletKind;
   balance: number;
+  category?: WalletCategoryKey | string | null;
+  providerName?: string | null;
   iconKey?: string;
   order?: number;
   createdAt: string;
