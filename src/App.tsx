@@ -11,6 +11,7 @@ import RiwayatPage from './pages/riwayat/RiwayatPage';
 import ProfilPage, { UserProfileData } from './pages/profil/ProfilPage';
 import NotifikasiPage from './pages/notifikasi/NotifikasiPage';
 import RincianWalletPage from './pages/wallet/RincianWalletPage';
+import TransferDanaPage from './pages/wallet/TransferDanaPage';
 import LockScreen from './pages/auth/LockScreen';
 import LoginPage from './pages/auth/LoginPage';
 import { hasActiveBackAction, useScreenBack } from './lib/back';
@@ -56,6 +57,11 @@ export type SubpageRoute =
   | { id: 'transaction-detail'; transactionId: string }
   | { id: 'wallet-detail'; walletId: string }
   | { id: 'wallets-all' }
+  | {
+      id: 'transfer-dana';
+      fromWalletId?: string | null;
+      returnTo?: 'wallets-all' | 'beranda';
+    }
   | { id: 'notifications' }
   | null;
 
@@ -181,6 +187,7 @@ export default function App() {
   const isNotificationsSubpage = subpage?.id === 'notifications';
   const isWalletSubpage =
     subpage?.id === 'wallets-all' || subpage?.id === 'wallet-detail';
+  const isTransferSubpage = subpage?.id === 'transfer-dana';
   const isSubpageOpen = subpage !== null;
   const isAppShellReady =
     authReady &&
@@ -193,7 +200,10 @@ export default function App() {
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const topColor =
-      isBerandaRoot || isNotificationsSubpage || isWalletSubpage
+      isBerandaRoot ||
+      isNotificationsSubpage ||
+      isWalletSubpage ||
+      isTransferSubpage
         ? '#730217'
         : '#FAFAFA';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
@@ -202,7 +212,12 @@ export default function App() {
     }
     document.documentElement.style.backgroundColor = topColor;
     document.body.style.backgroundColor = topColor;
-  }, [isBerandaRoot, isNotificationsSubpage, isWalletSubpage]);
+  }, [
+    isBerandaRoot,
+    isNotificationsSubpage,
+    isWalletSubpage,
+    isTransferSubpage
+  ]);
 
   // Simpan notifikasi secara persisten & evaluasi aturan ambang anggaran (dengan deduplikasi)
   useEffect(() => {
@@ -566,12 +581,13 @@ export default function App() {
     [firebaseUser]
   );
 
-  // Navigasi bertahap 1 tingkat untuk subpage umum (NotifikasiPage & RincianWalletPage mendaftarkan useScreenBack sendiri)
+  // Navigasi bertahap 1 tingkat untuk subpage umum (NotifikasiPage, RincianWalletPage & TransferDanaPage mendaftarkan useScreenBack sendiri)
   const isGenericSubpage =
     isAppShellReady &&
     subpage !== null &&
     !isNotificationsSubpage &&
-    !isWalletSubpage;
+    !isWalletSubpage &&
+    !isTransferSubpage;
 
   const closeCurrentSubpage = useCallback(() => {
     setSubpage(null);
@@ -604,6 +620,10 @@ export default function App() {
 
     if (subpage !== null) {
       triggerHaptic(10);
+      if (subpage.id === 'transfer-dana' && subpage.returnTo === 'wallets-all') {
+        setSubpage({ id: 'wallets-all' });
+        return;
+      }
       setSubpage(null);
       return;
     }
@@ -695,6 +715,17 @@ export default function App() {
     );
   }
 
+  if (isTransferSubpage && subpage?.id === 'transfer-dana') {
+    return (
+      <TransferDanaPage
+        wallets={wallets}
+        initialFromWalletId={subpage.fromWalletId ?? null}
+        onBack={handleHeaderBack}
+        onSubmitTransfer={handleCreateTransaction}
+      />
+    );
+  }
+
   if (isWalletSubpage && subpage) {
     return (
       <RincianWalletPage
@@ -705,9 +736,12 @@ export default function App() {
         onBack={handleHeaderBack}
         onSaveWallet={handleSaveWallet}
         onDeleteWallet={handleDeleteWallet}
-        onTransferWallet={() => {
-          setCatatInitialType('transfer');
-          handleSelectTab('catat');
+        onTransferWallet={(walletId) => {
+          openSubpage({
+            id: 'transfer-dana',
+            fromWalletId: walletId,
+            returnTo: 'wallets-all'
+          });
         }}
       />
     );
@@ -829,8 +863,10 @@ export default function App() {
                   setCatatInitialType('income');
                   handleSelectTab('catat');
                 } else if (actionId === 'transfer_wallet') {
-                  setCatatInitialType('transfer');
-                  handleSelectTab('catat');
+                  openSubpage({
+                    id: 'transfer-dana',
+                    returnTo: 'beranda'
+                  });
                 } else if (
                   actionId === 'record_transaction' ||
                   actionId === 'record_expense' ||
