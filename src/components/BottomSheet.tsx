@@ -66,6 +66,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   const touchStartYRef = useRef<number | null>(null);
   const touchStartTimeRef = useRef<number>(0);
   const canDragRef = useRef<boolean>(false);
+  const dragYRef = useRef<number>(0);
 
   useEffect(() => {
     if (
@@ -95,6 +96,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 
     if (open) {
       setRendered(true);
+      dragYRef.current = 0;
       setDragY(0);
       setIsDragging(false);
 
@@ -112,11 +114,13 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 
       if (prefersReducedMotion) {
         setRendered(false);
+        dragYRef.current = 0;
         setDragY(0);
         setIsDragging(false);
       } else {
         unmountTimer = setTimeout(() => {
           setRendered(false);
+          dragYRef.current = 0;
           setDragY(0);
           setIsDragging(false);
         }, SHEET_UNMOUNT_DELAY_MS);
@@ -159,13 +163,9 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     // Kecualikan input, textarea, dan area daftar scroll dari gestur drag-to-dismiss
     if (
       target.closest(
-        'input, textarea, select, [data-no-sheet-drag="true"]'
+        'input, textarea, select, button, [data-no-sheet-drag="true"], [data-sheet-scroll="true"]'
       )
     ) {
-      return true;
-    }
-    const scrollContainer = target.closest('[data-sheet-scroll="true"]');
-    if (scrollContainer && scrollContainer.scrollTop > 2) {
       return true;
     }
     return false;
@@ -180,6 +180,8 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     canDragRef.current = true;
     touchStartYRef.current = e.touches[0].clientY;
     touchStartTimeRef.current = performance.now();
+    dragYRef.current = 0;
+    setDragY(0);
     setIsDragging(true);
   };
 
@@ -188,27 +190,25 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     const currentY = e.touches[0].clientY;
     const delta = currentY - touchStartYRef.current;
 
-    if (delta >= 0) {
-      // Tarik ke bawah langsung mengikuti jari (1:1)
-      setDragY(delta);
-    } else {
-      // Tarik ke atas menggunakan kurva rubber-band eksponensial: max * (1 - Math.exp(-delta / damping))
-      const absDelta = Math.abs(delta);
-      const rubberBand = -26 * (1 - Math.exp(-absDelta / 90));
-      setDragY(rubberBand);
-    }
+    // Cegah sheet ikut ketarik ke atas saat delta < 0
+    const nextY = delta > 0 ? delta : 0;
+    dragYRef.current = nextY;
+    setDragY(nextY);
   };
 
   const handleTouchEnd = () => {
     if (!canDragRef.current || touchStartYRef.current === null) return;
+    const finalY = dragYRef.current;
     const elapsed = Math.max(1, performance.now() - touchStartTimeRef.current);
-    const velocity = dragY / elapsed;
+    const velocity = finalY / elapsed;
 
     canDragRef.current = false;
     touchStartYRef.current = null;
+    dragYRef.current = 0;
     setIsDragging(false);
 
-    if (dragY > DISMISS_THRESHOLD_PX || velocity > DISMISS_VELOCITY_PX_MS) {
+    if (finalY > DISMISS_THRESHOLD_PX || velocity > DISMISS_VELOCITY_PX_MS) {
+      setDragY(0);
       requestDismiss();
     } else {
       setDragY(0);
@@ -218,13 +218,12 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   const handleTouchCancel = () => {
     canDragRef.current = false;
     touchStartYRef.current = null;
+    dragYRef.current = 0;
     setIsDragging(false);
     setDragY(0);
   };
 
   if (!rendered) return null;
-
-  const upwardCompensation = dragY < 0 ? Math.abs(dragY) : 0;
 
   const translateStyle = visible
     ? `translate3d(0, ${dragY}px, 0)`
@@ -256,13 +255,13 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       <div
         onClick={requestDismiss}
         style={{
-          opacity: visible ? Math.max(0, 1 - Math.max(0, dragY) / 380) : 0,
+          opacity: visible ? Math.max(0, 1 - dragY / 380) : 0,
           transition: backdropTransitionStyle
         }}
         className="fixed inset-0 bg-[#0F172A]/45 will-change-[opacity]"
       />
 
-      {/* Panel Sheet — Semi-Rounded, Borderless & Anti Celah Bawah Saat Ditarik ke Atas */}
+      {/* Panel Sheet — Semi-Rounded & Borderless */}
       <div
         ref={sheetRef}
         onTouchStart={handleTouchStart}
@@ -272,13 +271,9 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         style={{
           transform: translateStyle,
           transition: transitionStyle,
-          height: fixedHeight
-            ? `calc(${heightValue} + ${upwardCompensation}px)`
-            : undefined,
-          maxHeight: fixedHeight
-            ? `calc(${heightValue} + ${upwardCompensation}px)`
-            : `calc(88dvh + ${upwardCompensation}px)`,
-          paddingBottom: `calc(16 * var(--u) + var(--sab) + ${upwardCompensation}px)`
+          height: fixedHeight ? heightValue : undefined,
+          maxHeight: fixedHeight ? heightValue : '88dvh',
+          paddingBottom: 'calc(16 * var(--u) + var(--sab))'
         }}
         className="will-change-transform relative z-10 w-full max-w-[680px] bg-white rounded-t-[calc(14*var(--u))] shadow-[0_-8px_28px_rgba(15,23,42,0.10)] flex flex-col overflow-hidden"
       >
@@ -309,7 +304,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
                   type="button"
                   onClick={requestDismiss}
                   aria-label={language === 'id' ? 'Tutup' : 'Close'}
-                  className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#64748B] hover:text-[#730217] active:bg-[#730217]/10 active:text-[#730217] flex items-center justify-center shrink-0 transition-[transform,colors] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                  className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#64748B] hover:text-[#730217] active:bg-[#730217]/10 active:text-[#730217] flex items-center justify-center shrink-0 transition-[transform,colors] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
                 >
                   <X className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]" />
                 </button>
