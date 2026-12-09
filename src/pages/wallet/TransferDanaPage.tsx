@@ -384,7 +384,7 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
               loading="eager"
               decoding="async"
               onError={() => setBannerError(true)}
-              className="absolute -right-[calc(6*var(--u))] -bottom-[calc(6*var(--u))] h-[calc(130*var(--u))] w-auto max-w-none object-contain object-right-bottom pointer-events-none select-none"
+              className="absolute -right-[calc(16*var(--u))] -bottom-[calc(8*var(--u))] h-[calc(132*var(--u))] w-auto max-w-none object-contain object-right-bottom pointer-events-none select-none"
             />
           )}
         </section>
