@@ -19,6 +19,7 @@ import {
   Smartphone,
   Sparkles,
   Target,
+  TrendingUp,
   Utensils,
   Wallet
 } from 'lucide-react';
@@ -65,6 +66,44 @@ const PTR_DAMPING = 150;
 const PTR_THRESHOLD = 54;
 const PTR_HOLD_DISTANCE = 64;
 
+const WALLET_LOGO_MATCHERS: Array<{ keywords: string[]; file: string }> = [
+  { keywords: ['bca syariah', 'bcasyariah'], file: 'bank-bca-syariah.svg' },
+  { keywords: ['bjb syariah', 'bjbsyariah'], file: 'bank-bjb-syariah.svg' },
+  { keywords: ['allo bank', 'allobank', 'allo'], file: 'allo-bank.svg' },
+  { keywords: ['nanobank', 'nano bank'], file: 'nanobank-syariah.svg' },
+  { keywords: ['bank jakarta', 'bank dki', 'dki'], file: 'bank-jakarta.svg' },
+  { keywords: ['shopee pay', 'shopeepay', 'spay'], file: 'shopee-pay.svg' },
+  { keywords: ['link aja', 'linkaja'], file: 'link-aja.svg' },
+  { keywords: ['bank saqu', 'saqu'], file: 'bank-saqu.svg' },
+  { keywords: ['neobank', 'neo bank', 'neo', 'bnc'], file: 'neobank.svg' },
+  { keywords: ['seabank', 'sea bank'], file: 'seabank.svg' },
+  { keywords: ['maybank'], file: 'bank-maybank.svg' },
+  { keywords: ['muamalat'], file: 'bank-muamalat.svg' },
+  { keywords: ['danamon'], file: 'bank-danamon.svg' },
+  { keywords: ['citibank', 'citi'], file: 'bank-citibank.svg' },
+  { keywords: ['mandiri', 'livin'], file: 'bank-mandiri.svg' },
+  { keywords: ['permata'], file: 'bank-permata.svg' },
+  { keywords: ['cimb', 'niaga', 'octo'], file: 'bank-cimb.svg' },
+  { keywords: ['ocbc', 'nisp'], file: 'bank-ocbc.svg' },
+  { keywords: ['panin'], file: 'bank-panin.svg' },
+  { keywords: ['mega'], file: 'bank-mega.svg' },
+  { keywords: ['uob', 'tmrw'], file: 'bank-uob.svg' },
+  { keywords: ['bca'], file: 'bank-bca.svg' },
+  { keywords: ['bjb'], file: 'bank-bjb.svg' },
+  { keywords: ['bni', 'wondr'], file: 'bank-bni.svg' },
+  { keywords: ['bri', 'brimo'], file: 'bank-bri.svg' },
+  { keywords: ['bsi', 'byond'], file: 'bank-bsi.svg' },
+  { keywords: ['btn'], file: 'bank-btn.svg' },
+  { keywords: ['blu'], file: 'blu.svg' },
+  { keywords: ['dana'], file: 'dana.svg' },
+  { keywords: ['doku'], file: 'doku.svg' },
+  { keywords: ['gopay', 'go-pay', 'go pay'], file: 'gopay.svg' },
+  { keywords: ['jago'], file: 'jago.svg' },
+  { keywords: ['jenius'], file: 'jenius.svg' },
+  { keywords: ['krom'], file: 'krom.svg' },
+  { keywords: ['ovo'], file: 'ovo.svg' }
+];
+
 export interface BerandaPageProps {
   userName?: string;
   wallets: MyKasWallet[];
@@ -94,20 +133,22 @@ function formatIDRCompact(amount: number): string {
   );
 }
 
-function resolveWalletImageSrc(wallet: MyKasWallet): string {
-  const normalized = wallet.name.trim().toLowerCase();
-  if (normalized.includes('bca')) return '/images/mykas/wallets/bca.svg';
-  if (normalized.includes('gopay')) return '/images/mykas/wallets/gopay.svg';
-  if (normalized.includes('tunai') || normalized.includes('cash')) {
-    return '/images/mykas/wallets/tunai.svg';
+function resolveWalletImageSrc(wallet: MyKasWallet): string | null {
+  const normalized = wallet.name
+    .toLowerCase()
+    .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!normalized) return null;
+
+  for (const matcher of WALLET_LOGO_MATCHERS) {
+    if (matcher.keywords.some((kw) => normalized.includes(kw))) {
+      return `/images/mykas/wallets/${matcher.file}`;
+    }
   }
-  if (normalized.includes('mandiri')) return '/images/mykas/wallets/mandiri.svg';
-  if (normalized.includes('bri')) return '/images/mykas/wallets/bri.svg';
-  if (normalized.includes('bni')) return '/images/mykas/wallets/bni.svg';
-  if (normalized.includes('ovo')) return '/images/mykas/wallets/ovo.svg';
-  if (normalized.includes('dana')) return '/images/mykas/wallets/dana.svg';
-  if (normalized.includes('shopee')) return '/images/mykas/wallets/shopeepay.svg';
-  return `/images/mykas/wallets/${wallet.kind}.svg`;
+
+  return null;
 }
 
 function getWalletFallbackIcon(kind: MyKasWallet['kind']) {
@@ -116,6 +157,8 @@ function getWalletFallbackIcon(kind: MyKasWallet['kind']) {
       return Landmark;
     case 'ewallet':
       return Smartphone;
+    case 'investment':
+      return TrendingUp;
     default:
       return Wallet;
   }
@@ -826,7 +869,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   {wallets.map((wallet, idx) => {
                     const FallbackIcon = getWalletFallbackIcon(wallet.kind);
                     const iconSrc = resolveWalletImageSrc(wallet);
-                    const hasFailed = Boolean(failedWalletIcons[wallet.id]);
+                    const showLogo = Boolean(
+                      iconSrc && !failedWalletIcons[wallet.id]
+                    );
                     const statusBadge = getWalletStatusBadge(wallet, idx, language);
 
                     return (
@@ -842,18 +887,20 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                         <div className="flex items-center justify-between gap-[calc(6*var(--u))]">
                           <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
                             <span className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] bg-[#FAFAFA] text-[#0F172A] flex items-center justify-center shrink-0 overflow-hidden">
-                              {!hasFailed ? (
+                              {showLogo && iconSrc ? (
                                 <img
                                   src={iconSrc}
                                   alt={wallet.name}
                                   draggable={false}
+                                  loading="eager"
+                                  decoding="async"
                                   onError={() =>
                                     setFailedWalletIcons((prev) => ({
                                       ...prev,
                                       [wallet.id]: true
                                     }))
                                   }
-                                  className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] object-contain pointer-events-none"
+                                  className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] object-contain pointer-events-none select-none"
                                 />
                               ) : (
                                 <FallbackIcon
