@@ -48,6 +48,7 @@ import {
   MyKasTransaction,
   MyKasWallet,
   NewTransactionInput,
+  WalletCategoryKey,
   WalletKind
 } from './types/finance';
 
@@ -64,6 +65,8 @@ const LOCAL_FALLBACK_WALLETS: MyKasWallet[] = [
     name: 'BCA',
     kind: 'bank',
     balance: 5000000,
+    category: 'daily_needs',
+    providerName: 'BCA',
     iconKey: 'bank',
     order: 1,
     createdAt: '2026-12-01T00:00:00.000Z',
@@ -74,6 +77,8 @@ const LOCAL_FALLBACK_WALLETS: MyKasWallet[] = [
     name: 'GoPay',
     kind: 'ewallet',
     balance: 3250000,
+    category: 'food',
+    providerName: 'GoPay',
     iconKey: 'ewallet',
     order: 2,
     createdAt: '2026-12-01T00:00:00.000Z',
@@ -84,6 +89,8 @@ const LOCAL_FALLBACK_WALLETS: MyKasWallet[] = [
     name: 'Dompet Tunai',
     kind: 'cash',
     balance: 4330000,
+    category: 'transport',
+    providerName: null,
     iconKey: 'cash',
     order: 3,
     createdAt: '2026-12-01T00:00:00.000Z',
@@ -429,19 +436,26 @@ export default function App() {
     [firebaseUser, transactions]
   );
 
-  // Handler Tambah / Edit Wallet
+  // Handler Tambah / Edit Wallet (mendukung category & providerName)
   const handleSaveWallet = useCallback(
     async (params: {
       id?: string;
       name: string;
       kind: WalletKind;
       balance: number;
+      category?: WalletCategoryKey | string | null;
+      providerName?: string | null;
     }) => {
       const nextOrder = wallets.length + 1;
+      const normalizedCategory = params.category || null;
+      const normalizedProviderName =
+        params.kind === 'cash' ? null : params.providerName?.trim() || null;
 
       if (firebaseUser) {
         await upsertUserWallet(firebaseUser.uid, {
           ...params,
+          category: normalizedCategory,
+          providerName: normalizedProviderName,
           order: nextOrder
         });
         return;
@@ -459,6 +473,8 @@ export default function App() {
                   kind: params.kind,
                   iconKey: params.kind,
                   balance: Math.max(0, Math.round(params.balance)),
+                  category: normalizedCategory,
+                  providerName: normalizedProviderName,
                   updatedAt: nowIso
                 }
               : w
@@ -470,6 +486,8 @@ export default function App() {
             kind: params.kind,
             iconKey: params.kind,
             balance: Math.max(0, Math.round(params.balance)),
+            category: normalizedCategory,
+            providerName: normalizedProviderName,
             order: nextOrder,
             createdAt: nowIso,
             updatedAt: nowIso
