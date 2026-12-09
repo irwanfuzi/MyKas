@@ -388,9 +388,9 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
               decoding="async"
               onError={() => setBannerError(true)}
               style={{
-                transform: 'translate3d(calc(22 * var(--u)), 0, 0)'
+                transform: 'translate3d(calc(22 * var(--u) + 6px), 0, 0)'
               }}
-              className="absolute right-0 bottom-0 p-0 m-0 h-[calc(118*var(--u))] w-auto max-w-none object-contain object-right-bottom pointer-events-none select-none"
+              className="absolute right-0 bottom-0 p-0 m-0 h-[calc(118*var(--u))] w-auto max-w-none object-contain object-right-bottom pointer-events-none select-none will-change-transform"
             />
           )}
         </section>
