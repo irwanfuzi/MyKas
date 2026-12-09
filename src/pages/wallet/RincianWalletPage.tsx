@@ -245,7 +245,7 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
               loading="eager"
               decoding="async"
               onError={() => setBannerError(true)}
-              className="absolute -right-[calc(10*var(--u))] -bottom-[calc(8*var(--u))] h-[calc(138*var(--u))] w-auto max-w-none object-contain object-right-bottom pointer-events-none select-none"
+              className="absolute -right-[calc(10*var(--u))] -bottom-[calc(11*var(--u))] h-[calc(138*var(--u))] w-auto max-w-none object-contain object-right-bottom pointer-events-none select-none"
             />
           )}
         </section>
