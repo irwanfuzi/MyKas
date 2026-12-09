@@ -668,9 +668,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
       {/* Konten Utama (Tetap Diam di Tempat saat Floating Pull-to-Refresh) */}
       <div className="relative z-10">
-        {/* 1. Bagian Sapaan + Kartu Total Saldo */}
+        {/* 1. Bagian Sapaan + Kartu Total Saldo (Overlap 2px ke Atas Anti Sub-Pixel Seam) */}
         <section className="relative">
-          <div className="bg-[#730217] text-white px-[calc(16*var(--u))] pt-[calc(28*var(--u))] pb-[calc(80*var(--u))]">
+          <div className="bg-[#730217] text-white -mt-[2px] px-[calc(16*var(--u))] pt-[calc(28*var(--u)+2px)] pb-[calc(80*var(--u))]">
             <div className="pl-[2px]">
               {showSkeleton ? (
                 <div className="space-y-[calc(6*var(--u))] py-[calc(1*var(--u))]">
