@@ -12,7 +12,7 @@ import {
   X
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
-import { useScreenBack } from '../../lib/back';
+import { useBackAction, useScreenBack } from '../../lib/back';
 import { triggerHaptic } from '../../lib/context';
 import { useAppLanguage } from '../../lib/language';
 import {
@@ -186,10 +186,33 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
   const [bannerError, setBannerError] = useState<boolean>(false);
   const [brokenLogos, setBrokenLogos] = useState<Record<string, boolean>>({});
   const [pickerMode, setPickerMode] = useState<'from' | 'to' | null>(null);
+  const [isFieldFocused, setIsFieldFocused] = useState<boolean>(false);
 
+  const amountInputRef = useRef<HTMLInputElement | null>(null);
+  const noteTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const isLeavingRef = useRef(false);
   const onBackRef = useRef(onBack);
   onBackRef.current = onBack;
+
+  useEffect(() => {
+    isLeavingRef.current = false;
+    return () => {
+      isLeavingRef.current = false;
+    };
+  }, []);
+
+  const blurActiveField = useCallback(() => {
+    triggerHaptic(8);
+    amountInputRef.current?.blur();
+    noteTextareaRef.current?.blur();
+    if (
+      typeof document !== 'undefined' &&
+      document.activeElement instanceof HTMLElement
+    ) {
+      document.activeElement.blur();
+    }
+    setIsFieldFocused(false);
+  }, []);
 
   const safeBack = useCallback(() => {
     if (isLeavingRef.current) return;
@@ -197,8 +220,12 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
     onBackRef.current();
   }, []);
 
-  // Daftarkan ke Global Back Handler (Prioritas 2: mundur 1 layar saat BottomSheet tidak terbuka)
-  useScreenBack(true, safeBack);
+  // Prioritas 1: Lepas fokus input (tutup keyboard) dulu saat swipe-back sebelum keluar halaman
+  // (BottomSheet pemilih wallet sudah otomatis mendaftarkan useBackAction secara internal)
+  useBackAction(isFieldFocused && pickerMode === null, blurActiveField);
+
+  // Prioritas 2: Mundur 1 layar saat tidak ada BottomSheet maupun fokus input aktif
+  useScreenBack(!submitting, safeBack);
 
   useEffect(() => {
     if (sortedWallets.length === 0) return;
@@ -233,6 +260,14 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
     fromWallet?.id !== toWallet?.id &&
     amount > 0 &&
     !isInsufficientBalance;
+
+  const openWalletPicker = (mode: 'from' | 'to') => {
+    if (isFieldFocused) {
+      blurActiveField();
+    }
+    triggerHaptic(8);
+    setPickerMode(mode);
+  };
 
   const handleSwapWallets = () => {
     if (!fromWallet || !toWallet) return;
@@ -413,10 +448,7 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
 
           <button
             type="button"
-            onClick={() => {
-              triggerHaptic(8);
-              setPickerMode('from');
-            }}
+            onClick={() => openWalletPicker('from')}
             className="w-full bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(12*var(--u))] py-[calc(9*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
           >
             {fromWallet ? (
@@ -476,10 +508,7 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
 
           <button
             type="button"
-            onClick={() => {
-              triggerHaptic(8);
-              setPickerMode('to');
-            }}
+            onClick={() => openWalletPicker('to')}
             className="w-full bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(12*var(--u))] py-[calc(9*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
           >
             {toWallet ? (
@@ -527,9 +556,12 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
               Rp
             </span>
             <input
+              ref={amountInputRef}
               type="text"
               inputMode="numeric"
               value={formatNumberID(amount)}
+              onFocus={() => setIsFieldFocused(true)}
+              onBlur={() => setIsFieldFocused(false)}
               onChange={(e) => {
                 const digits = e.target.value.replace(/\D/g, '');
                 const num = digits ? Number(digits) : 0;
@@ -605,9 +637,12 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
 
           <div className="p-[calc(12*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] border border-transparent focus-within:border-[#730217] transition-colors duration-[240ms]">
             <textarea
+              ref={noteTextareaRef}
               rows={3}
               maxLength={100}
               value={note}
+              onFocus={() => setIsFieldFocused(true)}
+              onBlur={() => setIsFieldFocused(false)}
               onChange={(e) => setNote(e.target.value)}
               placeholder={
                 language === 'id'
