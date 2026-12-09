@@ -1,11 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Calendar,
   ChevronRight,
-  Edit3,
+  CreditCard,
+  Eye,
+  EyeOff,
   Landmark,
+  Pencil,
   Plus,
+  RefreshCw,
   Smartphone,
+  Tag,
   Trash2,
   TrendingUp,
   Wallet
@@ -17,8 +23,28 @@ import { triggerHaptic } from '../../lib/context';
 import { useAppLanguage } from '../../lib/language';
 import { MyKasWallet, WalletKind } from '../../types/finance';
 
+export type WalletCategoryKey =
+  | 'daily_needs'
+  | 'food'
+  | 'transport'
+  | 'bills'
+  | 'shopping'
+  | 'entertainment'
+  | 'savings'
+  | 'emergency_fund'
+  | 'education'
+  | 'health'
+  | 'business'
+  | 'investment'
+  | 'other';
+
+export interface WalletWithMeta extends MyKasWallet {
+  category?: WalletCategoryKey | string | null;
+  providerName?: string | null;
+}
+
 export interface RincianWalletPageProps {
-  wallets: MyKasWallet[];
+  wallets: WalletWithMeta[];
   highlightedWalletId?: string | null;
   onBack: () => void;
   onSaveWallet: (params: {
@@ -26,9 +52,69 @@ export interface RincianWalletPageProps {
     name: string;
     kind: WalletKind;
     balance: number;
+    category?: WalletCategoryKey | string | null;
+    providerName?: string | null;
   }) => Promise<void>;
   onDeleteWallet: (walletId: string) => Promise<void>;
 }
+
+export const WALLET_CATEGORY_OPTIONS: Array<{
+  key: WalletCategoryKey;
+  label: { id: string; en: string };
+}> = [
+  {
+    key: 'daily_needs',
+    label: { id: 'Kebutuhan Harian', en: 'Daily Needs' }
+  },
+  {
+    key: 'food',
+    label: { id: 'Makanan', en: 'Food' }
+  },
+  {
+    key: 'transport',
+    label: { id: 'Transportasi', en: 'Transport' }
+  },
+  {
+    key: 'bills',
+    label: { id: 'Tagihan', en: 'Bills' }
+  },
+  {
+    key: 'shopping',
+    label: { id: 'Belanja', en: 'Shopping' }
+  },
+  {
+    key: 'entertainment',
+    label: { id: 'Hiburan', en: 'Entertainment' }
+  },
+  {
+    key: 'savings',
+    label: { id: 'Tabungan', en: 'Savings' }
+  },
+  {
+    key: 'emergency_fund',
+    label: { id: 'Dana Darurat', en: 'Emergency Fund' }
+  },
+  {
+    key: 'education',
+    label: { id: 'Pendidikan', en: 'Education' }
+  },
+  {
+    key: 'health',
+    label: { id: 'Kesehatan', en: 'Health' }
+  },
+  {
+    key: 'business',
+    label: { id: 'Usaha / Bisnis', en: 'Business' }
+  },
+  {
+    key: 'investment',
+    label: { id: 'Investasi', en: 'Investment' }
+  },
+  {
+    key: 'other',
+    label: { id: 'Lainnya', en: 'Other' }
+  }
+];
 
 const WALLET_LOGO_MATCHERS: Array<{ keywords: string[]; file: string }> = [
   // Prioritaskan nama spesifik/syariah lebih dulu agar tidak tertukar dengan nama pendek
@@ -101,6 +187,36 @@ function getWalletKindLabel(kind: WalletKind, language: 'id' | 'en'): string {
   }
 }
 
+function getWalletCategoryLabel(
+  category: string | null | undefined,
+  language: 'id' | 'en'
+): string {
+  if (!category) {
+    return language === 'id' ? 'Belum diatur' : 'Not set';
+  }
+  const matched = WALLET_CATEGORY_OPTIONS.find(
+    (item) =>
+      item.key === category ||
+      item.label.id.toLowerCase() === category.toLowerCase() ||
+      item.label.en.toLowerCase() === category.toLowerCase()
+  );
+  return matched ? matched.label[language] : category;
+}
+
+function formatWalletDate(
+  isoString: string | undefined,
+  language: 'id' | 'en'
+): string {
+  if (!isoString) return '-';
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '-';
+  return new Intl.DateTimeFormat(language === 'id' ? 'id-ID' : 'en-US', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric'
+  }).format(date);
+}
+
 function getWalletVisual(kind: WalletKind) {
   switch (kind) {
     case 'bank':
@@ -142,13 +258,16 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
 
   const [bannerError, setBannerError] = useState(false);
   const [brokenLogos, setBrokenLogos] = useState<Record<string, boolean>>({});
-  const [selectedWallet, setSelectedWallet] = useState<MyKasWallet | null>(
+  const [selectedWallet, setSelectedWallet] = useState<WalletWithMeta | null>(
     null
   );
+  const [hideDetailBalance, setHideDetailBalance] = useState(false);
   const [walletFormOpen, setWalletFormOpen] = useState(false);
-  const [editingWallet, setEditingWallet] = useState<MyKasWallet | null>(null);
+  const [editingWallet, setEditingWallet] = useState<WalletWithMeta | null>(
+    null
+  );
   const [pendingDeleteWallet, setPendingDeleteWallet] =
-    useState<MyKasWallet | null>(null);
+    useState<WalletWithMeta | null>(null);
   const [deletingWallet, setDeletingWallet] = useState(false);
 
   // Daftarkan ke Global Back Handler (Prioritas 2: mundur 1 layar saat tidak ada BottomSheet terbuka)
@@ -169,18 +288,39 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
     setWalletFormOpen(true);
   };
 
-  const openEditWallet = (wallet: MyKasWallet) => {
+  const openEditWallet = (wallet: WalletWithMeta) => {
     triggerHaptic(10);
     setSelectedWallet(null);
     setEditingWallet(wallet);
     setWalletFormOpen(true);
   };
 
-  const openDeleteConfirm = (wallet: MyKasWallet) => {
+  const openDeleteConfirm = (wallet: WalletWithMeta) => {
     triggerHaptic(12);
     setSelectedWallet(null);
     setPendingDeleteWallet(wallet);
   };
+
+  const selectedWalletIndex = useMemo(() => {
+    if (!selectedWallet) return -1;
+    return sortedWallets.findIndex((item) => item.id === selectedWallet.id);
+  }, [selectedWallet, sortedWallets]);
+
+  const selectedWalletVisual = selectedWallet
+    ? getWalletVisual(selectedWallet.kind)
+    : null;
+  const selectedWalletLogo = selectedWallet
+    ? resolveWalletLogoSrc(selectedWallet.name)
+    : null;
+  const showSelectedWalletLogo = Boolean(
+    selectedWallet && selectedWalletLogo && !brokenLogos[selectedWallet.id]
+  );
+
+  const isSelectedPrimary = selectedWalletIndex === 0;
+  const isSelectedActive =
+    !isSelectedPrimary &&
+    selectedWalletIndex === 1 &&
+    (selectedWallet?.balance ?? 0) > 0;
 
   return (
     <div
@@ -273,6 +413,7 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
                   type="button"
                   onClick={() => {
                     triggerHaptic(8);
+                    setHideDetailBalance(false);
                     setSelectedWallet(w);
                   }}
                   className={`w-full px-[calc(14*var(--u))] py-[calc(13.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[220ms] active:bg-[#FAFAFA] ${
@@ -373,60 +514,248 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
         </div>
       </div>
 
-      {/* Bottom Sheet Aksi Wallet (Edit / Hapus) */}
+      {/* Bottom Sheet Detail Wallet */}
       <BottomSheet
         open={selectedWallet !== null}
         onClose={() => setSelectedWallet(null)}
-        title={selectedWallet?.name}
-        subtitle={
-          selectedWallet
-            ? `${getWalletKindLabel(selectedWallet.kind, language)} • ${formatIDR(selectedWallet.balance)}`
-            : undefined
-        }
+        title={language === 'id' ? 'Detail Wallet' : 'Wallet Detail'}
       >
-        {selectedWallet && (
-          <div className="space-y-[calc(8*var(--u))]">
-            <button
-              type="button"
-              onClick={() => openEditWallet(selectedWallet)}
-              className="w-full p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] flex items-center gap-[calc(11*var(--u))] text-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
-            >
-              <span className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217]/10 text-[#730217] flex items-center justify-center shrink-0">
-                <Edit3 className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]" />
-              </span>
+        {selectedWallet && selectedWalletVisual && (
+          <div className="space-y-[calc(14*var(--u))]">
+            {/* Identitas Wallet */}
+            <div className="flex items-center gap-[calc(12*var(--u))]">
+              {showSelectedWalletLogo && selectedWalletLogo ? (
+                <span className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full bg-[#FAFAFA] p-[calc(8*var(--u))] flex items-center justify-center shrink-0 overflow-hidden">
+                  <img
+                    src={selectedWalletLogo}
+                    alt={selectedWallet.name}
+                    draggable={false}
+                    loading="eager"
+                    decoding="async"
+                    onError={() =>
+                      setBrokenLogos((prev) => ({
+                        ...prev,
+                        [selectedWallet.id]: true
+                      }))
+                    }
+                    className="w-full h-full object-contain pointer-events-none select-none"
+                  />
+                </span>
+              ) : (
+                <span
+                  className={`w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full ${selectedWalletVisual.bg} ${selectedWalletVisual.text} flex items-center justify-center shrink-0`}
+                >
+                  <selectedWalletVisual.Icon
+                    className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]"
+                    strokeWidth={2}
+                  />
+                </span>
+              )}
+
               <div className="min-w-0 flex-1">
-                <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
-                  {language === 'id' ? 'Ubah Wallet' : 'Edit Wallet'}
-                </p>
-                <p className="text-[calc(11.5*var(--u))] text-[#64748B]">
-                  {language === 'id'
-                    ? 'Perbarui nama, jenis, atau saldo wallet'
-                    : 'Update wallet name, type, or balance'}
+                <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+                  <h3 className="text-[calc(16*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] truncate">
+                    {selectedWallet.name}
+                  </h3>
+
+                  {isSelectedPrimary && (
+                    <span className="px-[calc(7.5*var(--u))] py-[calc(2*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] text-[calc(10*var(--u))] font-semibold leading-tight shrink-0">
+                      {language === 'id' ? 'Utama' : 'Primary'}
+                    </span>
+                  )}
+
+                  {isSelectedActive && (
+                    <span className="px-[calc(7.5*var(--u))] py-[calc(2*var(--u))] rounded-full bg-[#E6F7F0] text-[#059669] text-[calc(10*var(--u))] font-semibold leading-tight shrink-0">
+                      {language === 'id' ? 'Aktif' : 'Active'}
+                    </span>
+                  )}
+                </div>
+
+                <p className="text-[calc(12.5*var(--u))] font-normal text-[#64748B] mt-[calc(1.5*var(--u))]">
+                  {getWalletKindLabel(selectedWallet.kind, language)}
                 </p>
               </div>
-            </button>
+            </div>
 
-            {wallets.length > 1 && (
+            {/* Kartu Saldo Saat Ini */}
+            <div className="rounded-[calc(10*var(--u))] bg-[#FDF2F4] px-[calc(16*var(--u))] py-[calc(14*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]">
+              <div className="min-w-0">
+                <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
+                  {language === 'id' ? 'Saldo Saat Ini' : 'Current Balance'}
+                </p>
+                <p className="mt-[calc(4*var(--u))] text-[calc(22*var(--u))] font-bold tracking-[-0.03em] text-[#0F172A] leading-tight tabular-nums truncate">
+                  {hideDetailBalance
+                    ? 'Rp ••••••••'
+                    : formatIDR(selectedWallet.balance)}
+                </p>
+              </div>
+
               <button
                 type="button"
-                onClick={() => openDeleteConfirm(selectedWallet)}
-                className="w-full p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] flex items-center gap-[calc(11*var(--u))] text-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
+                onClick={() => {
+                  triggerHaptic(8);
+                  setHideDetailBalance((prev) => !prev);
+                }}
+                aria-label={
+                  hideDetailBalance
+                    ? language === 'id'
+                      ? 'Tampilkan saldo'
+                      : 'Show balance'
+                    : language === 'id'
+                      ? 'Sembunyikan saldo'
+                      : 'Hide balance'
+                }
+                className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full text-[#64748B] active:bg-[#730217]/10 flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
               >
-                <span className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C]/10 text-[#BF0B2C] flex items-center justify-center shrink-0">
-                  <Trash2 className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[calc(13.5*var(--u))] font-semibold text-[#BF0B2C]">
-                    {language === 'id' ? 'Hapus Wallet' : 'Delete Wallet'}
-                  </p>
-                  <p className="text-[calc(11.5*var(--u))] text-[#64748B]">
-                    {language === 'id'
-                      ? 'Hapus wallet ini dari daftar akun aktif'
-                      : 'Remove this wallet from your active accounts'}
-                  </p>
-                </div>
+                {hideDetailBalance ? (
+                  <EyeOff
+                    className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
+                    strokeWidth={2}
+                  />
+                ) : (
+                  <Eye
+                    className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
+                    strokeWidth={2}
+                  />
+                )}
               </button>
-            )}
+            </div>
+
+            {/* Daftar Informasi Detail Wallet */}
+            <div className="rounded-[calc(10*var(--u))] bg-[#FAFAFA] divide-y divide-[#F1F5F9] overflow-hidden">
+              {/* Jenis Wallet */}
+              <div className="px-[calc(14*var(--u))] py-[calc(11.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+                <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+                  <CreditCard
+                    className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#730217] shrink-0"
+                    strokeWidth={2}
+                  />
+                  <span className="text-[calc(12.5*var(--u))] font-normal text-[#64748B] truncate">
+                    {language === 'id' ? 'Jenis Wallet' : 'Wallet Type'}
+                  </span>
+                </div>
+                <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] shrink-0">
+                  {getWalletKindLabel(selectedWallet.kind, language)}
+                </span>
+              </div>
+
+              {/* Informasi Dinamis: Nama Bank / Nama Penyedia (Tidak Tampil untuk Tunai) */}
+              {selectedWallet.kind !== 'cash' && (
+                <div className="px-[calc(14*var(--u))] py-[calc(11.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+                  <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+                    {selectedWallet.kind === 'bank' ? (
+                      <Landmark
+                        className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#730217] shrink-0"
+                        strokeWidth={2}
+                      />
+                    ) : (
+                      <Smartphone
+                        className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#730217] shrink-0"
+                        strokeWidth={2}
+                      />
+                    )}
+                    <span className="text-[calc(12.5*var(--u))] font-normal text-[#64748B] truncate">
+                      {selectedWallet.kind === 'bank'
+                        ? language === 'id'
+                          ? 'Nama Bank'
+                          : 'Bank Name'
+                        : language === 'id'
+                          ? 'Nama Penyedia'
+                          : 'Provider Name'}
+                    </span>
+                  </div>
+                  <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] truncate max-w-[52%] text-right">
+                    {selectedWallet.providerName || selectedWallet.name}
+                  </span>
+                </div>
+              )}
+
+              {/* Kategori Wallet (Opsional) */}
+              <div className="px-[calc(14*var(--u))] py-[calc(11.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+                <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+                  <Tag
+                    className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#730217] shrink-0"
+                    strokeWidth={2}
+                  />
+                  <span className="text-[calc(12.5*var(--u))] font-normal text-[#64748B] truncate">
+                    {language === 'id' ? 'Kategori Wallet' : 'Wallet Category'}
+                  </span>
+                </div>
+                <span
+                  className={`text-[calc(13*var(--u))] font-semibold truncate max-w-[52%] text-right ${
+                    selectedWallet.category
+                      ? 'text-[#0F172A]'
+                      : 'text-[#94A3B8] font-medium'
+                  }`}
+                >
+                  {getWalletCategoryLabel(selectedWallet.category, language)}
+                </span>
+              </div>
+
+              {/* Tanggal Dibuat */}
+              <div className="px-[calc(14*var(--u))] py-[calc(11.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+                <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+                  <Calendar
+                    className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#730217] shrink-0"
+                    strokeWidth={2}
+                  />
+                  <span className="text-[calc(12.5*var(--u))] font-normal text-[#64748B] truncate">
+                    {language === 'id' ? 'Tanggal Dibuat' : 'Created Date'}
+                  </span>
+                </div>
+                <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] tabular-nums shrink-0">
+                  {formatWalletDate(selectedWallet.createdAt, language)}
+                </span>
+              </div>
+
+              {/* Terakhir Diperbarui */}
+              <div className="px-[calc(14*var(--u))] py-[calc(11.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+                <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+                  <RefreshCw
+                    className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#730217] shrink-0"
+                    strokeWidth={2}
+                  />
+                  <span className="text-[calc(12.5*var(--u))] font-normal text-[#64748B] truncate">
+                    {language === 'id' ? 'Terakhir Diperbarui' : 'Last Updated'}
+                  </span>
+                </div>
+                <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] tabular-nums shrink-0">
+                  {formatWalletDate(selectedWallet.updatedAt, language)}
+                </span>
+              </div>
+            </div>
+
+            {/* Tombol Aksi Bawah: Ubah Wallet (Outline) & Hapus Wallet (Solid) */}
+            <div className="grid grid-cols-2 gap-[calc(10*var(--u))] pt-[calc(4*var(--u))]">
+              <button
+                type="button"
+                onClick={() => openEditWallet(selectedWallet)}
+                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(7*var(--u))] transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+              >
+                <Pencil
+                  className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]"
+                  strokeWidth={2.2}
+                />
+                <span>
+                  {language === 'id' ? 'Ubah Wallet' : 'Edit Wallet'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={wallets.length <= 1}
+                onClick={() => openDeleteConfirm(selectedWallet)}
+                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(7*var(--u))] disabled:opacity-45 transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+              >
+                <Trash2
+                  className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]"
+                  strokeWidth={2.2}
+                />
+                <span>
+                  {language === 'id' ? 'Hapus Wallet' : 'Delete Wallet'}
+                </span>
+              </button>
+            </div>
           </div>
         )}
       </BottomSheet>
