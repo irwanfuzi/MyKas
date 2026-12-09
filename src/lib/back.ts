@@ -4,10 +4,10 @@ import { triggerHaptic } from './context';
 type BackEntry = {
   id: symbol;
   onBack: () => void;
-  hasHistoryGuard: boolean;
 };
 
 const BACK_COOLDOWN_MS = 320;
+const SENTINEL_CLEANUP_DELAY_MS = 60;
 
 const actionStack: BackEntry[] = [];
 const screenStack: BackEntry[] = [];
@@ -16,6 +16,12 @@ let isGlobalListenerAttached = false;
 let edgeSwipeStart: { x: number; y: number } | null = null;
 let lastBackExecutedAt = 0;
 let ignoredPopStateCount = 0;
+let hasActiveSentinel = false;
+let sentinelCleanupTimer: ReturnType<typeof setTimeout> | null = null;
+
+function hasAnyBackLayer(): boolean {
+  return actionStack.length > 0 || screenStack.length > 0;
+}
 
 function isDesktopViewport(): boolean {
   if (typeof window === 'undefined') return false;
@@ -32,14 +38,46 @@ function markBackExecuted() {
   lastBackExecutedAt = Date.now();
 }
 
-function popHistoryGuardSilently() {
+function cancelPendingSentinelCleanup() {
+  if (sentinelCleanupTimer !== null) {
+    clearTimeout(sentinelCleanupTimer);
+    sentinelCleanupTimer = null;
+  }
+}
+
+function ensureHistorySentinel() {
   if (typeof window === 'undefined') return;
-  ignoredPopStateCount += 1;
-  window.history.back();
+  cancelPendingSentinelCleanup();
+
+  if (!hasActiveSentinel && hasAnyBackLayer()) {
+    window.history.pushState({ mykasBackGuard: true }, '');
+    hasActiveSentinel = true;
+  }
+}
+
+function scheduleSentinelCleanupIfEmpty() {
+  if (typeof window === 'undefined') return;
+  cancelPendingSentinelCleanup();
+
+  if (hasAnyBackLayer() || !hasActiveSentinel) return;
+
+  sentinelCleanupTimer = setTimeout(() => {
+    sentinelCleanupTimer = null;
+    if (!hasAnyBackLayer() && hasActiveSentinel) {
+      hasActiveSentinel = false;
+      ignoredPopStateCount += 1;
+      window.history.back();
+    }
+  }, SENTINEL_CLEANUP_DELAY_MS);
 }
 
 export function executeSingleStepBack(fromPopState = false): boolean {
-  if (isInCooldown()) return true;
+  if (isInCooldown()) {
+    if (fromPopState && hasAnyBackLayer()) {
+      ensureHistorySentinel();
+    }
+    return true;
+  }
 
   if (actionStack.length > 0) {
     const topAction = actionStack.pop();
@@ -47,15 +85,13 @@ export function executeSingleStepBack(fromPopState = false): boolean {
 
     markBackExecuted();
     triggerHaptic(10);
-
-    if (!fromPopState && topAction.hasHistoryGuard) {
-      topAction.hasHistoryGuard = false;
-      popHistoryGuardSilently();
-    } else {
-      topAction.hasHistoryGuard = false;
-    }
-
     topAction.onBack();
+
+    if (hasAnyBackLayer()) {
+      ensureHistorySentinel();
+    } else {
+      scheduleSentinelCleanupIfEmpty();
+    }
     return true;
   }
 
@@ -65,15 +101,13 @@ export function executeSingleStepBack(fromPopState = false): boolean {
 
     markBackExecuted();
     triggerHaptic(10);
-
-    if (!fromPopState && topScreen.hasHistoryGuard) {
-      topScreen.hasHistoryGuard = false;
-      popHistoryGuardSilently();
-    } else {
-      topScreen.hasHistoryGuard = false;
-    }
-
     topScreen.onBack();
+
+    if (hasAnyBackLayer()) {
+      ensureHistorySentinel();
+    } else {
+      scheduleSentinelCleanupIfEmpty();
+    }
     return true;
   }
 
@@ -87,7 +121,9 @@ function handleGlobalPopState(event: PopStateEvent) {
     return;
   }
 
-  if (actionStack.length === 0 && screenStack.length === 0) {
+  hasActiveSentinel = false;
+
+  if (!hasAnyBackLayer()) {
     return;
   }
 
@@ -98,7 +134,7 @@ function handleGlobalPopState(event: PopStateEvent) {
 function handleGlobalTouchStart(event: TouchEvent) {
   if (
     isDesktopViewport() ||
-    (actionStack.length === 0 && screenStack.length === 0) ||
+    !hasAnyBackLayer() ||
     event.touches.length !== 1
   ) {
     edgeSwipeStart = null;
@@ -139,12 +175,12 @@ function ensureGlobalListeners() {
 
 function removeEntry(stack: BackEntry[], id: symbol) {
   const idx = stack.findIndex((entry) => entry.id === id);
-  if (idx === -1) return;
+  if (idx !== -1) {
+    stack.splice(idx, 1);
+  }
 
-  const [removed] = stack.splice(idx, 1);
-  if (removed?.hasHistoryGuard) {
-    removed.hasHistoryGuard = false;
-    popHistoryGuardSilently();
+  if (!hasAnyBackLayer()) {
+    scheduleSentinelCleanupIfEmpty();
   }
 }
 
@@ -152,14 +188,8 @@ export function registerBackAction(onCancel: () => void): () => void {
   ensureGlobalListeners();
 
   const id = Symbol('mykas-back-action');
-  let hasHistoryGuard = false;
-
-  if (typeof window !== 'undefined') {
-    window.history.pushState({ mykasBackLayer: 'action' }, '');
-    hasHistoryGuard = true;
-  }
-
-  actionStack.push({ id, onBack: onCancel, hasHistoryGuard });
+  actionStack.push({ id, onBack: onCancel });
+  ensureHistorySentinel();
 
   return () => {
     removeEntry(actionStack, id);
@@ -170,14 +200,8 @@ export function registerScreenBack(onBack: () => void): () => void {
   ensureGlobalListeners();
 
   const id = Symbol('mykas-screen-back');
-  let hasHistoryGuard = false;
-
-  if (typeof window !== 'undefined') {
-    window.history.pushState({ mykasBackLayer: 'screen' }, '');
-    hasHistoryGuard = true;
-  }
-
-  screenStack.push({ id, onBack, hasHistoryGuard });
+  screenStack.push({ id, onBack });
+  ensureHistorySentinel();
 
   return () => {
     removeEntry(screenStack, id);
