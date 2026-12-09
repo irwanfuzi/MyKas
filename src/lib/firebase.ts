@@ -37,6 +37,7 @@ import {
   MyKasTransaction,
   MyKasWallet,
   NewTransactionInput,
+  WalletCategoryKey,
   WalletKind
 } from '../types/finance';
 import { MyKasUserProfile, UpdateUserProfileInput } from '../types/user';
@@ -87,7 +88,7 @@ export const db = dbInstance;
 function requireFirestore(): Firestore {
   if (!dbInstance) {
     throw new Error(
-      'Firebase belum dikonfigurasi. Tambahkan environment variables VITE_FIREBASE_* di Vercel.'
+      'Firebase belum dikonfigurasi. Tambahkan environment variables VITE_FIREBASE_* di GitHub Secrets / hosting.'
     );
   }
   return dbInstance;
@@ -96,7 +97,7 @@ function requireFirestore(): Firestore {
 function requireAuth(): Auth {
   if (!authInstance) {
     throw new Error(
-      'Firebase Auth belum dikonfigurasi. Tambahkan environment variables VITE_FIREBASE_* di Vercel.'
+      'Firebase Auth belum dikonfigurasi. Tambahkan environment variables VITE_FIREBASE_* di GitHub Secrets / hosting.'
     );
   }
   return authInstance;
@@ -178,6 +179,8 @@ export async function registerWithEmail(params: {
       name: 'BCA',
       kind: 'bank',
       balance: 0,
+      category: null,
+      providerName: 'BCA',
       iconKey: 'bank',
       order: 1,
       createdAt: nowIso,
@@ -188,6 +191,8 @@ export async function registerWithEmail(params: {
       name: 'GoPay',
       kind: 'ewallet',
       balance: 0,
+      category: null,
+      providerName: 'GoPay',
       iconKey: 'ewallet',
       order: 2,
       createdAt: nowIso,
@@ -198,6 +203,8 @@ export async function registerWithEmail(params: {
       name: 'Dompet Tunai',
       kind: 'cash',
       balance: 0,
+      category: null,
+      providerName: null,
       iconKey: 'cash',
       order: 3,
       createdAt: nowIso,
@@ -293,12 +300,18 @@ export async function upsertUserWallet(
     kind: WalletKind;
     balance: number;
     order: number;
+    category?: WalletCategoryKey | string | null;
+    providerName?: string | null;
   }
 ): Promise<string> {
   const firestore = requireFirestore();
   const nowIso = new Date().toISOString();
   const walletId = params.id || `wallet-${Date.now()}`;
   const ref = doc(firestore, 'users', uid, 'wallets', walletId);
+
+  const normalizedCategory = params.category || null;
+  const normalizedProviderName =
+    params.kind === 'cash' ? null : params.providerName?.trim() || null;
 
   const existing = await getDoc(ref);
   if (existing.exists()) {
@@ -307,6 +320,8 @@ export async function upsertUserWallet(
       kind: params.kind,
       iconKey: params.kind,
       balance: Math.max(0, Math.round(params.balance)),
+      category: normalizedCategory,
+      providerName: normalizedProviderName,
       updatedAt: nowIso
     });
   } else {
@@ -315,6 +330,8 @@ export async function upsertUserWallet(
       name: params.name.trim(),
       kind: params.kind,
       balance: Math.max(0, Math.round(params.balance)),
+      category: normalizedCategory,
+      providerName: normalizedProviderName,
       iconKey: params.kind,
       order: params.order,
       createdAt: nowIso,
