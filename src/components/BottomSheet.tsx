@@ -224,6 +224,8 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 
   if (!rendered) return null;
 
+  const upwardCompensation = dragY < 0 ? Math.abs(dragY) : 0;
+
   const translateStyle = visible
     ? `translate3d(0, ${dragY}px, 0)`
     : 'translate3d(0, 100%, 0)';
@@ -254,13 +256,13 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       <div
         onClick={requestDismiss}
         style={{
-          opacity: visible ? Math.max(0, 1 - dragY / 380) : 0,
+          opacity: visible ? Math.max(0, 1 - Math.max(0, dragY) / 380) : 0,
           transition: backdropTransitionStyle
         }}
         className="fixed inset-0 bg-[#0F172A]/45 will-change-[opacity]"
       />
 
-      {/* Panel Sheet — Semi-Rounded & Borderless */}
+      {/* Panel Sheet — Semi-Rounded, Borderless & Anti Celah Bawah Saat Ditarik ke Atas */}
       <div
         ref={sheetRef}
         onTouchStart={handleTouchStart}
@@ -270,9 +272,13 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         style={{
           transform: translateStyle,
           transition: transitionStyle,
-          height: fixedHeight ? heightValue : undefined,
-          maxHeight: fixedHeight ? heightValue : '88dvh',
-          paddingBottom: 'calc(16 * var(--u) + var(--sab))'
+          height: fixedHeight
+            ? `calc(${heightValue} + ${upwardCompensation}px)`
+            : undefined,
+          maxHeight: fixedHeight
+            ? `calc(${heightValue} + ${upwardCompensation}px)`
+            : `calc(88dvh + ${upwardCompensation}px)`,
+          paddingBottom: `calc(16 * var(--u) + var(--sab) + ${upwardCompensation}px)`
         }}
         className="will-change-transform relative z-10 w-full max-w-[680px] bg-white rounded-t-[calc(14*var(--u))] shadow-[0_-8px_28px_rgba(15,23,42,0.10)] flex flex-col overflow-hidden"
       >
