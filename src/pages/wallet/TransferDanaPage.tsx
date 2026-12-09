@@ -1,14 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
-  ArrowLeftRight,
+  ArrowUpDown,
   Check,
   ChevronDown,
   Info,
   Landmark,
   Smartphone,
   TrendingUp,
-  Wallet
+  Wallet,
+  X
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
 import { useScreenBack } from '../../lib/back';
@@ -85,18 +86,14 @@ function resolveWalletLogoSrc(walletName: string): string | null {
   return null;
 }
 
-function getWalletKindLabel(kind: WalletKind, language: 'id' | 'en'): string {
-  switch (kind) {
-    case 'bank':
-      return 'Bank';
-    case 'ewallet':
-      return 'E-Wallet';
-    case 'investment':
-      return language === 'id' ? 'Investasi' : 'Investment';
-    case 'cash':
-    default:
-      return language === 'id' ? 'Tunai' : 'Cash';
+function getWalletDisplayLabel(
+  wallet: MyKasWallet & { providerName?: string | null },
+  language: 'id' | 'en'
+): string {
+  if (wallet.kind === 'cash') {
+    return language === 'id' ? 'Tunai' : 'Cash';
   }
+  return wallet.providerName?.trim() || wallet.name;
 }
 
 function getWalletVisual(kind: WalletKind) {
@@ -291,7 +288,7 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
 
     if (showLogo && logoSrc) {
       return (
-        <span className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-[#FAFAFA] p-[calc(7*var(--u))] flex items-center justify-center shrink-0 overflow-hidden">
+        <span className="w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-full bg-[#FAFAFA] p-[calc(6*var(--u))] flex items-center justify-center shrink-0 overflow-hidden">
           <img
             src={logoSrc}
             alt={wallet.name}
@@ -312,10 +309,10 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
 
     return (
       <span
-        className={`w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full ${bg} ${text} flex items-center justify-center shrink-0`}
+        className={`w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-full ${bg} ${text} flex items-center justify-center shrink-0`}
       >
         <IconComp
-          className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
+          className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
           strokeWidth={2}
         />
       </span>
@@ -361,7 +358,7 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
         style={{
           paddingBottom: 'calc(104 * var(--u) + var(--sab))'
         }}
-        className="w-full max-w-[680px] mx-auto flex-1 px-[calc(16*var(--u))] pt-[calc(16*var(--u))] space-y-[calc(18*var(--u))]"
+        className="w-full max-w-[680px] mx-auto flex-1 px-[calc(16*var(--u))] pt-[calc(16*var(--u))] space-y-[calc(16*var(--u))]"
       >
         {/* Banner Ilustrasi Pindahkan Dana Antar Wallet */}
         <section className="relative overflow-hidden rounded-[calc(10*var(--u))] bg-gradient-to-r from-[#FDF3F5] via-[#FCECEF] to-[#F9E3E8] shadow-[0_1px_4px_rgba(15,23,42,0.03)] pl-[calc(16*var(--u))] pr-0 py-0 min-h-[calc(122*var(--u))] flex items-center">
@@ -395,9 +392,9 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
           )}
         </section>
 
-        {/* Dari Wallet (Sumber Dana) */}
-        <section className="space-y-[calc(7*var(--u))]">
-          <label className="block text-[calc(13*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A]">
+        {/* Dari Wallet (Sumber Dana) — Compact */}
+        <section className="space-y-[calc(5*var(--u))]">
+          <label className="block text-[calc(12.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A]">
             {language === 'id'
               ? 'Dari Wallet (Sumber Dana)'
               : 'From Wallet (Source)'}{' '}
@@ -410,38 +407,57 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
               triggerHaptic(8);
               setPickerMode('from');
             }}
-            className="w-full bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
+            className="w-full bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(12*var(--u))] py-[calc(9.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
           >
             {fromWallet ? (
-              <div className="flex items-center gap-[calc(12*var(--u))] min-w-0 flex-1">
+              <div className="flex items-center gap-[calc(10*var(--u))] min-w-0 flex-1">
                 {renderWalletIcon(fromWallet)}
                 <div className="min-w-0 flex-1">
-                  <p className="text-[calc(14*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
-                    {fromWallet.name}
+                  <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate leading-tight">
+                    {getWalletDisplayLabel(fromWallet, language)}
                   </p>
-                  <p className="text-[calc(11.5*var(--u))] text-[#64748B] truncate mt-[calc(1.5*var(--u))] tabular-nums">
-                    {`${getWalletKindLabel(fromWallet.kind, language)} • ${
-                      language === 'id' ? 'Saldo' : 'Balance'
-                    }: ${formatIDR(fromWallet.balance)}`}
+                  <p className="text-[calc(11.5*var(--u))] text-[#64748B] truncate mt-[calc(1.5*var(--u))] tabular-nums leading-tight">
+                    {`${language === 'id' ? 'Saldo' : 'Balance'}: ${formatIDR(fromWallet.balance)}`}
                   </p>
                 </div>
               </div>
             ) : (
-              <span className="text-[calc(13*var(--u))] text-[#94A3B8]">
+              <span className="text-[calc(12.5*var(--u))] text-[#94A3B8]">
                 {language === 'id' ? 'Pilih wallet sumber' : 'Select source wallet'}
               </span>
             )}
 
             <ChevronDown
-              className="w-[calc(18*var(--u))] h-[calc(18*var(--u))] text-[#64748B] shrink-0"
+              className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#64748B] shrink-0"
               strokeWidth={2}
             />
           </button>
         </section>
 
-        {/* Ke Wallet (Tujuan Dana) */}
-        <section className="space-y-[calc(7*var(--u))]">
-          <label className="block text-[calc(13*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A]">
+        {/* Tombol Reverse Atas - Bawah di Tengah Tanpa Garis Horizontal */}
+        <div className="flex items-center justify-center -my-[calc(6*var(--u))]">
+          <button
+            type="button"
+            onClick={handleSwapWallets}
+            aria-label={
+              language === 'id'
+                ? 'Tukar wallet sumber dan tujuan'
+                : 'Swap source and destination wallets'
+            }
+            className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-[calc(8*var(--u))] bg-[#FCECEF] text-[#730217] flex items-center justify-center shrink-0 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+          >
+            <ArrowUpDown
+              className={`w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                swapRotated ? 'rotate-180' : 'rotate-0'
+              }`}
+              strokeWidth={2.2}
+            />
+          </button>
+        </div>
+
+        {/* Ke Wallet (Tujuan Dana) — Compact */}
+        <section className="space-y-[calc(5*var(--u))]">
+          <label className="block text-[calc(12.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A]">
             {language === 'id'
               ? 'Ke Wallet (Tujuan Dana)'
               : 'To Wallet (Destination)'}{' '}
@@ -454,24 +470,22 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
               triggerHaptic(8);
               setPickerMode('to');
             }}
-            className="w-full bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
+            className="w-full bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(12*var(--u))] py-[calc(9.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
           >
             {toWallet ? (
-              <div className="flex items-center gap-[calc(12*var(--u))] min-w-0 flex-1">
+              <div className="flex items-center gap-[calc(10*var(--u))] min-w-0 flex-1">
                 {renderWalletIcon(toWallet)}
                 <div className="min-w-0 flex-1">
-                  <p className="text-[calc(14*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
-                    {toWallet.name}
+                  <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate leading-tight">
+                    {getWalletDisplayLabel(toWallet, language)}
                   </p>
-                  <p className="text-[calc(11.5*var(--u))] text-[#64748B] truncate mt-[calc(1.5*var(--u))] tabular-nums">
-                    {`${getWalletKindLabel(toWallet.kind, language)} • ${
-                      language === 'id' ? 'Saldo' : 'Balance'
-                    }: ${formatIDR(toWallet.balance)}`}
+                  <p className="text-[calc(11.5*var(--u))] text-[#64748B] truncate mt-[calc(1.5*var(--u))] tabular-nums leading-tight">
+                    {`${language === 'id' ? 'Saldo' : 'Balance'}: ${formatIDR(toWallet.balance)}`}
                   </p>
                 </div>
               </div>
             ) : (
-              <span className="text-[calc(13*var(--u))] text-[#94A3B8]">
+              <span className="text-[calc(12.5*var(--u))] text-[#94A3B8]">
                 {language === 'id'
                   ? 'Pilih wallet tujuan'
                   : 'Select destination wallet'}
@@ -479,37 +493,14 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
             )}
 
             <ChevronDown
-              className="w-[calc(18*var(--u))] h-[calc(18*var(--u))] text-[#64748B] shrink-0"
+              className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#64748B] shrink-0"
               strokeWidth={2}
             />
           </button>
         </section>
 
-        {/* Garis Pemisah + Tombol Tukar Sumber & Tujuan */}
-        <div className="flex items-center gap-[calc(14*var(--u))] py-[calc(2*var(--u))]">
-          <div className="h-[1px] flex-1 bg-[#F2D5DC]" />
-          <button
-            type="button"
-            onClick={handleSwapWallets}
-            aria-label={
-              language === 'id'
-                ? 'Tukar wallet sumber dan tujuan'
-                : 'Swap source and destination wallets'
-            }
-            className="w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-[calc(10*var(--u))] bg-[#FCECEF] text-[#730217] flex items-center justify-center shrink-0 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
-          >
-            <ArrowLeftRight
-              className={`w-[calc(18*var(--u))] h-[calc(18*var(--u))] transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                swapRotated ? 'rotate-180' : 'rotate-0'
-              }`}
-              strokeWidth={2.2}
-            />
-          </button>
-          <div className="h-[1px] flex-1 bg-[#F2D5DC]" />
-        </div>
-
-        {/* Nominal Transfer */}
-        <section className="space-y-[calc(8*var(--u))]">
+        {/* Nominal Transfer + Tombol Silang Batal */}
+        <section className="space-y-[calc(8*var(--u))] pt-[calc(2*var(--u))]">
           <label className="block text-[calc(13*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A]">
             {language === 'id' ? 'Nominal Transfer' : 'Transfer Amount'}{' '}
             <span className="text-[#BF0B2C]">*</span>
@@ -539,6 +530,25 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
               placeholder="0"
               className="w-full bg-transparent text-[calc(18*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] placeholder:text-[#94A3B8] tabular-nums outline-none focus:outline-none select-text"
             />
+
+            {amount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  setAmount(0);
+                }}
+                aria-label={
+                  language === 'id' ? 'Batalkan nominal' : 'Clear amount'
+                }
+                className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-full bg-[#F1F5F9] text-[#64748B] active:bg-[#E2E8F0] flex items-center justify-center shrink-0 transition-transform duration-[220ms] active:scale-90"
+              >
+                <X
+                  className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
+                  strokeWidth={2.4}
+                />
+              </button>
+            )}
           </div>
 
           <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
@@ -719,10 +729,10 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
                         isSelected ? 'text-[#730217]' : 'text-[#0F172A]'
                       }`}
                     >
-                      {w.name}
+                      {getWalletDisplayLabel(w, language)}
                     </p>
                     <p className="text-[calc(11.5*var(--u))] text-[#64748B] truncate tabular-nums mt-[calc(1*var(--u))]">
-                      {`${getWalletKindLabel(w.kind, language)} • ${formatIDR(w.balance)}`}
+                      {`${language === 'id' ? 'Saldo' : 'Balance'}: ${formatIDR(w.balance)}`}
                     </p>
                   </div>
                 </div>
