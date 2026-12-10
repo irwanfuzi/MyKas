@@ -7,7 +7,8 @@ import { triggerHaptic } from '../lib/context';
 export interface BottomSheetProps {
   open: boolean;
   onClose: () => void;
-  title?: string;
+  title?: React.ReactNode;
+  ariaLabel?: string;
   subtitle?: string;
   /**
    * Wajib true untuk Bottom Sheet yang memiliki kolom pencarian (Suggestion Search)
@@ -35,6 +36,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   open,
   onClose,
   title,
+  ariaLabel,
   subtitle,
   fixedHeight = false,
   heightValue = '78dvh',
@@ -243,13 +245,18 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         ? `opacity ${SHEET_ENTER_DURATION_MS}ms ${SHEET_ENTER_EASING}`
         : `opacity ${SHEET_EXIT_DURATION_MS}ms ${SHEET_EXIT_EASING}`;
 
+  const resolvedAriaLabel =
+    typeof title === 'string' && title.trim()
+      ? title
+      : ariaLabel || 'Bottom Sheet';
+
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
       className="fixed inset-0 z-50 flex items-end justify-center select-none"
       role="dialog"
       aria-modal="true"
-      aria-label={title || 'Bottom Sheet'}
+      aria-label={resolvedAriaLabel}
     >
       {/* Backdrop Flat & GPU-Only */}
       <div
@@ -287,10 +294,12 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
           <div className="px-[calc(18*var(--u))] pt-[calc(4*var(--u))] pb-[calc(12*var(--u))] border-b border-[#F1F5F9] shrink-0">
             <div className="flex items-center justify-between gap-[calc(12*var(--u))]">
               <div className="min-w-0 flex-1">
-                {title && (
+                {typeof title === 'string' ? (
                   <h2 className="text-[calc(16*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-tight truncate">
                     {title}
                   </h2>
+                ) : (
+                  title
                 )}
               </div>
 
