@@ -326,14 +326,19 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
     }
   };
 
-  const renderWalletIcon = (wallet: MyKasWallet) => {
+  const renderWalletIcon = (
+    wallet: MyKasWallet,
+    logoBgClass: string = 'bg-[#FAFAFA]'
+  ) => {
     const logoSrc = resolveWalletLogoSrc(wallet.name);
     const showLogo = Boolean(logoSrc && !brokenLogos[wallet.id]);
     const { bg, text, Icon: IconComp } = getWalletVisual(wallet.kind);
 
     if (showLogo && logoSrc) {
       return (
-        <span className="w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-full bg-[#FAFAFA] p-[calc(6*var(--u))] flex items-center justify-center shrink-0 overflow-hidden">
+        <span
+          className={`w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-full ${logoBgClass} p-[calc(6*var(--u))] flex items-center justify-center shrink-0 overflow-hidden`}
+        >
           <img
             src={logoSrc}
             alt={wallet.name}
@@ -745,11 +750,11 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
                 type="button"
                 onClick={() => handleSelectWallet(w.id)}
                 className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
-                  isSelected ? 'bg-[#730217]/[0.07]' : 'bg-[#FAFAFA]'
+                  isSelected ? 'bg-[#F1F5F9]' : 'bg-[#FAFAFA]'
                 }`}
               >
                 <div className="flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1">
-                  {renderWalletIcon(w)}
+                  {renderWalletIcon(w, isSelected ? 'bg-white' : 'bg-[#FAFAFA]')}
                   <div className="min-w-0 flex-1">
                     <p
                       className={`text-[calc(13.5*var(--u))] font-semibold truncate ${
