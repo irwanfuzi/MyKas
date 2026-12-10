@@ -725,7 +725,7 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
         </div>
       </form>
 
-      {/* Bottom Sheet Pemilih Wallet (Dari / Ke) */}
+      {/* Bottom Sheet Pemilih Wallet (Dari / Ke) — Inset Grouped Tanpa Celah Putih */}
       <BottomSheet
         open={pickerMode !== null}
         onClose={() => setPickerMode(null)}
@@ -739,47 +739,51 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
               : 'Select Destination Wallet'
         }
       >
-        <div className="max-h-[56dvh] overflow-y-auto no-scrollbar space-y-[calc(8*var(--u))] pb-[calc(4*var(--u))]">
-          {sortedWallets.map((w) => {
-            const isSelected =
-              pickerMode === 'from' ? w.id === fromWalletId : w.id === toWalletId;
+        <div className="max-h-[56dvh] overflow-y-auto no-scrollbar pb-[calc(4*var(--u))]">
+          <div className="rounded-[calc(10*var(--u))] overflow-hidden divide-y divide-[#E2E8F0]/80">
+            {sortedWallets.map((w) => {
+              const isSelected =
+                pickerMode === 'from'
+                  ? w.id === fromWalletId
+                  : w.id === toWalletId;
 
-            return (
-              <button
-                key={w.id}
-                type="button"
-                onClick={() => handleSelectWallet(w.id)}
-                className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
-                  isSelected ? 'bg-[#E2E8F0]' : 'bg-[#F1F5F9]'
-                }`}
-              >
-                <div className="flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1">
-                  {renderWalletIcon(w, 'bg-white')}
-                  <div className="min-w-0 flex-1">
-                    <p
-                      className={`text-[calc(13.5*var(--u))] font-semibold truncate ${
-                        isSelected ? 'text-[#730217]' : 'text-[#0F172A]'
-                      }`}
-                    >
-                      {getWalletDisplayLabel(w, language)}
-                    </p>
-                    <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] truncate tabular-nums mt-[calc(1*var(--u))]">
-                      {formatIDR(w.balance)}
-                    </p>
+              return (
+                <button
+                  key={w.id}
+                  type="button"
+                  onClick={() => handleSelectWallet(w.id)}
+                  className={`w-full px-[calc(13*var(--u))] py-[calc(11.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:opacity-80 ${
+                    isSelected ? 'bg-[#E2E8F0]' : 'bg-[#F8FAFC]'
+                  }`}
+                >
+                  <div className="flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1">
+                    {renderWalletIcon(w, 'bg-white')}
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={`text-[calc(13.5*var(--u))] font-semibold truncate ${
+                          isSelected ? 'text-[#730217]' : 'text-[#0F172A]'
+                        }`}
+                      >
+                        {getWalletDisplayLabel(w, language)}
+                      </p>
+                      <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] truncate tabular-nums mt-[calc(1*var(--u))]">
+                        {formatIDR(w.balance)}
+                      </p>
+                    </div>
                   </div>
-                </div>
 
-                {isSelected && (
-                  <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
-                    <Check
-                      className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
-                      strokeWidth={2.6}
-                    />
-                  </span>
-                )}
-              </button>
-            );
-          })}
+                  {isSelected && (
+                    <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
+                      <Check
+                        className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
+                        strokeWidth={2.6}
+                      />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </BottomSheet>
     </div>
