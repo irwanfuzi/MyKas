@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
 import ManageWalletSheet from '../../components/ManageWalletSheet';
+import { useBackAction } from '../../lib/back';
 import { triggerHaptic } from '../../lib/context';
 import { useAppLanguage } from '../../lib/language';
 import {
@@ -277,6 +278,11 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
     isLeavingRef.current = true;
     onBackRef.current();
   }, []);
+
+  // Batalkan aksi konfirmasi hapus terlebih dahulu jika sedang aktif
+  useBackAction(pendingDeleteWallet !== null && !deletingWallet, () => {
+    setPendingDeleteWallet(null);
+  });
 
   const sortedWallets = useMemo(
     () => [...wallets].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
