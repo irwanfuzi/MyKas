@@ -1,15 +1,29 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Briefcase,
+  Car,
   Check,
   ChevronRight,
+  Film,
+  GraduationCap,
+  HeartPulse,
   Landmark,
+  MoreHorizontal,
+  PiggyBank,
+  Plus,
+  Receipt,
+  Search,
+  ShieldAlert,
+  ShoppingBag,
+  ShoppingBasket,
   Smartphone,
-  Tag,
   TrendingUp,
+  Utensils,
   Wallet,
   X
 } from 'lucide-react';
 import BottomSheet from './BottomSheet';
+import { useBackAction } from '../lib/back';
 import { useAppLanguage } from '../lib/language';
 import { triggerHaptic } from '../lib/context';
 import { MyKasWallet, WalletKind } from '../types/finance';
@@ -38,6 +52,7 @@ export interface ManageWalletSheetProps {
   open: boolean;
   onClose: () => void;
   editingWallet: WalletEditableData | null;
+  isEditingPrimary?: boolean;
   onSave: (params: {
     id?: string;
     name: string;
@@ -45,184 +60,296 @@ export interface ManageWalletSheetProps {
     balance: number;
     category?: WalletCategoryKey | string | null;
     providerName?: string | null;
+    isPrimary?: boolean;
   }) => Promise<void>;
 }
 
-const WALLET_KINDS: ReadonlyArray<{
-  key: WalletKind;
-  label: { id: string; en: string };
-  Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
-}> = [
-  {
-    key: 'bank',
-    label: { id: 'Bank', en: 'Bank' },
-    Icon: Landmark
-  },
-  {
-    key: 'ewallet',
-    label: { id: 'E-Wallet', en: 'E-Wallet' },
-    Icon: Smartphone
-  },
-  {
-    key: 'cash',
-    label: { id: 'Tunai', en: 'Cash' },
-    Icon: Wallet
-  },
-  {
-    key: 'investment',
-    label: { id: 'Investasi', en: 'Investment' },
-    Icon: TrendingUp
-  }
+interface ProviderPreset {
+  id: string;
+  name: string;
+  kind: WalletKind;
+  logoFile: string | null;
+  keywords: string[];
+}
+
+const PROVIDER_PRESETS: ReadonlyArray<ProviderPreset> = [
+  { id: 'bca', name: 'BCA', kind: 'bank', logoFile: 'bank-bca.svg', keywords: ['bca', 'bank central asia'] },
+  { id: 'mandiri', name: 'Bank Mandiri', kind: 'bank', logoFile: 'bank-mandiri.svg', keywords: ['mandiri', 'livin'] },
+  { id: 'bri', name: 'BRI', kind: 'bank', logoFile: 'bank-bri.svg', keywords: ['bri', 'brimo'] },
+  { id: 'bni', name: 'BNI', kind: 'bank', logoFile: 'bank-bni.svg', keywords: ['bni', 'wondr'] },
+  { id: 'bsi', name: 'BSI', kind: 'bank', logoFile: 'bank-bsi.svg', keywords: ['bsi', 'byond', 'syariah'] },
+  { id: 'gopay', name: 'GoPay', kind: 'ewallet', logoFile: 'gopay.svg', keywords: ['gopay', 'go-pay', 'go pay'] },
+  { id: 'ovo', name: 'OVO', kind: 'ewallet', logoFile: 'ovo.svg', keywords: ['ovo'] },
+  { id: 'dana', name: 'DANA', kind: 'ewallet', logoFile: 'dana.svg', keywords: ['dana'] },
+  { id: 'shopeepay', name: 'ShopeePay', kind: 'ewallet', logoFile: 'shopee-pay.svg', keywords: ['shopeepay', 'shopee pay', 'spay'] },
+  { id: 'cash', name: 'Tunai', kind: 'cash', logoFile: null, keywords: ['tunai', 'cash', 'dompet'] },
+  { id: 'seabank', name: 'SeaBank', kind: 'bank', logoFile: 'seabank.svg', keywords: ['seabank', 'sea bank'] },
+  { id: 'jago', name: 'Bank Jago', kind: 'bank', logoFile: 'jago.svg', keywords: ['jago', 'bank jago'] },
+  { id: 'blu', name: 'blu by BCA Digital', kind: 'bank', logoFile: 'blu.svg', keywords: ['blu', 'bca digital'] },
+  { id: 'jenius', name: 'Jenius', kind: 'bank', logoFile: 'jenius.svg', keywords: ['jenius', 'btpn', 'smbc'] },
+  { id: 'cimb', name: 'CIMB Niaga', kind: 'bank', logoFile: 'bank-cimb.svg', keywords: ['cimb', 'niaga', 'octo'] },
+  { id: 'permata', name: 'PermataBank', kind: 'bank', logoFile: 'bank-permata.svg', keywords: ['permata'] },
+  { id: 'btn', name: 'BTN', kind: 'bank', logoFile: 'bank-btn.svg', keywords: ['btn'] },
+  { id: 'danamon', name: 'Danamon', kind: 'bank', logoFile: 'bank-danamon.svg', keywords: ['danamon'] },
+  { id: 'ocbc', name: 'OCBC', kind: 'bank', logoFile: 'bank-ocbc.svg', keywords: ['ocbc', 'nisp'] },
+  { id: 'maybank', name: 'Maybank', kind: 'bank', logoFile: 'bank-maybank.svg', keywords: ['maybank'] },
+  { id: 'mega', name: 'Bank Mega', kind: 'bank', logoFile: 'bank-mega.svg', keywords: ['mega'] },
+  { id: 'panin', name: 'PaninBank', kind: 'bank', logoFile: 'bank-panin.svg', keywords: ['panin'] },
+  { id: 'uob', name: 'UOB', kind: 'bank', logoFile: 'bank-uob.svg', keywords: ['uob', 'tmrw'] },
+  { id: 'bjb', name: 'Bank BJB', kind: 'bank', logoFile: 'bank-bjb.svg', keywords: ['bjb'] },
+  { id: 'bca-syariah', name: 'BCA Syariah', kind: 'bank', logoFile: 'bank-bca-syariah.svg', keywords: ['bca syariah', 'bcasyariah'] },
+  { id: 'bjb-syariah', name: 'BJB Syariah', kind: 'bank', logoFile: 'bank-bjb-syariah.svg', keywords: ['bjb syariah', 'bjbsyariah'] },
+  { id: 'muamalat', name: 'Bank Muamalat', kind: 'bank', logoFile: 'bank-muamalat.svg', keywords: ['muamalat'] },
+  { id: 'nanobank', name: 'Nanobank Syariah', kind: 'bank', logoFile: 'nanobank-syariah.svg', keywords: ['nanobank', 'nano bank'] },
+  { id: 'bank-jakarta', name: 'Bank DKI', kind: 'bank', logoFile: 'bank-jakarta.svg', keywords: ['bank jakarta', 'bank dki', 'dki'] },
+  { id: 'citibank', name: 'Citibank', kind: 'bank', logoFile: 'bank-citibank.svg', keywords: ['citibank', 'citi'] },
+  { id: 'allo-bank', name: 'Allo Bank', kind: 'bank', logoFile: 'allo-bank.svg', keywords: ['allo bank', 'allobank', 'allo'] },
+  { id: 'neobank', name: 'Neobank', kind: 'bank', logoFile: 'neobank.svg', keywords: ['neobank', 'neo bank', 'neo', 'bnc'] },
+  { id: 'bank-saqu', name: 'Bank Saqu', kind: 'bank', logoFile: 'bank-saqu.svg', keywords: ['bank saqu', 'saqu'] },
+  { id: 'krom', name: 'Krom Bank', kind: 'bank', logoFile: 'krom.svg', keywords: ['krom'] },
+  { id: 'linkaja', name: 'LinkAja', kind: 'ewallet', logoFile: 'link-aja.svg', keywords: ['linkaja', 'link aja'] },
+  { id: 'doku', name: 'DOKU', kind: 'ewallet', logoFile: 'doku.svg', keywords: ['doku'] }
 ];
 
 const WALLET_CATEGORY_OPTIONS: ReadonlyArray<{
   key: WalletCategoryKey;
   label: { id: string; en: string };
   desc: { id: string; en: string };
+  Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
 }> = [
   {
     key: 'daily_needs',
     label: { id: 'Kebutuhan Harian', en: 'Daily Needs' },
-    desc: { id: 'Pengeluaran sehari-hari', en: 'Everyday expenses' }
+    desc: { id: 'Pengeluaran sehari-hari', en: 'Everyday expenses' },
+    Icon: ShoppingBasket
   },
   {
     key: 'food',
     label: { id: 'Makanan', en: 'Food' },
-    desc: {
-      id: 'Makan dan kebutuhan konsumsi',
-      en: 'Meals and daily consumption'
-    }
+    desc: { id: 'Makan dan kebutuhan konsumsi', en: 'Meals and daily consumption' },
+    Icon: Utensils
   },
   {
     key: 'transport',
     label: { id: 'Transportasi', en: 'Transport' },
-    desc: {
-      id: 'BBM, parkir, dan transportasi',
-      en: 'Fuel, parking, and commuting'
-    }
+    desc: { id: 'BBM, parkir, dan transportasi', en: 'Fuel, parking, and commuting' },
+    Icon: Car
   },
   {
     key: 'bills',
     label: { id: 'Tagihan', en: 'Bills' },
-    desc: {
-      id: 'Listrik, internet, air, dan cicilan',
-      en: 'Utilities, internet, and installments'
-    }
+    desc: { id: 'Listrik, internet, air, dan cicilan', en: 'Utilities, internet, and installments' },
+    Icon: Receipt
   },
   {
     key: 'shopping',
     label: { id: 'Belanja', en: 'Shopping' },
-    desc: {
-      id: 'Kebutuhan pribadi dan rumah tangga',
-      en: 'Personal and household shopping'
-    }
+    desc: { id: 'Kebutuhan pribadi dan rumah tangga', en: 'Personal and household shopping' },
+    Icon: ShoppingBag
   },
   {
     key: 'entertainment',
     label: { id: 'Hiburan', en: 'Entertainment' },
-    desc: {
-      id: 'Rekreasi dan langganan hiburan',
-      en: 'Leisure and entertainment subscriptions'
-    }
+    desc: { id: 'Rekreasi dan langganan hiburan', en: 'Leisure and entertainment subscriptions' },
+    Icon: Film
   },
   {
     key: 'savings',
     label: { id: 'Tabungan', en: 'Savings' },
-    desc: {
-      id: 'Penyimpanan dana jangka panjang',
-      en: 'Long-term savings allocation'
-    }
+    desc: { id: 'Penyimpanan dana jangka panjang', en: 'Long-term savings allocation' },
+    Icon: PiggyBank
   },
   {
     key: 'emergency_fund',
     label: { id: 'Dana Darurat', en: 'Emergency Fund' },
-    desc: {
-      id: 'Dana untuk kebutuhan tidak terduga',
-      en: 'Reserve for unexpected needs'
-    }
+    desc: { id: 'Dana untuk kebutuhan tidak terduga', en: 'Reserve for unexpected needs' },
+    Icon: ShieldAlert
   },
   {
     key: 'education',
     label: { id: 'Pendidikan', en: 'Education' },
-    desc: {
-      id: 'Biaya sekolah dan pengembangan diri',
-      en: 'Tuition and self-development'
-    }
+    desc: { id: 'Biaya sekolah dan pengembangan diri', en: 'Tuition and self-development' },
+    Icon: GraduationCap
   },
   {
     key: 'health',
     label: { id: 'Kesehatan', en: 'Health' },
-    desc: {
-      id: 'Kebutuhan medis dan kesehatan',
-      en: 'Medical and wellness expenses'
-    }
+    desc: { id: 'Kebutuhan medis dan kesehatan', en: 'Medical and wellness expenses' },
+    Icon: HeartPulse
   },
   {
     key: 'business',
     label: { id: 'Usaha / Bisnis', en: 'Business' },
-    desc: {
-      id: 'Dana operasional usaha',
-      en: 'Business operational funds'
-    }
+    desc: { id: 'Dana operasional usaha', en: 'Business operational funds' },
+    Icon: Briefcase
   },
   {
     key: 'investment',
     label: { id: 'Investasi', en: 'Investment' },
-    desc: {
-      id: 'Dana untuk instrumen investasi',
-      en: 'Funds for investment instruments'
-    }
+    desc: { id: 'Dana untuk instrumen investasi', en: 'Funds for investment instruments' },
+    Icon: TrendingUp
   },
   {
     key: 'other',
     label: { id: 'Lainnya', en: 'Other' },
-    desc: {
-      id: 'Kebutuhan di luar kategori tersedia',
-      en: 'Other custom allocation'
-    }
+    desc: { id: 'Kebutuhan di luar kategori tersedia', en: 'Other custom allocation' },
+    Icon: MoreHorizontal
   }
 ];
+
+function resolveLogoByProviderName(name: string): string | null {
+  const normalized = name
+    .toLowerCase()
+    .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!normalized) return null;
+
+  // Prioritaskan nama spesifik/syariah lebih dulu agar tidak tertukar
+  const ordered = [
+    ...PROVIDER_PRESETS.filter((p) => p.id.includes('syariah') || p.keywords.some((k) => k.includes(' '))),
+    ...PROVIDER_PRESETS.filter((p) => !p.id.includes('syariah') && !p.keywords.some((k) => k.includes(' ')))
+  ];
+
+  for (const preset of ordered) {
+    if (preset.logoFile && preset.keywords.some((kw) => normalized.includes(kw))) {
+      return `/images/mykas/wallets/${preset.logoFile}`;
+    }
+  }
+  return null;
+}
+
+function getKindLabel(kind: WalletKind, language: 'id' | 'en'): string {
+  switch (kind) {
+    case 'bank':
+      return 'Bank';
+    case 'ewallet':
+      return 'E-Wallet';
+    case 'investment':
+      return language === 'id' ? 'Investasi' : 'Investment';
+    case 'cash':
+    default:
+      return language === 'id' ? 'Tunai' : 'Cash';
+  }
+}
+
+function getKindVisual(kind: WalletKind) {
+  switch (kind) {
+    case 'bank':
+      return { bg: 'bg-[#FEF3E2]', text: 'text-[#C26A0A]', Icon: Landmark };
+    case 'ewallet':
+      return { bg: 'bg-[#E6F4FE]', text: 'text-[#0284C7]', Icon: Smartphone };
+    case 'investment':
+      return { bg: 'bg-[#E8F8F0]', text: 'text-[#059669]', Icon: TrendingUp };
+    case 'cash':
+    default:
+      return { bg: 'bg-[#FCECEF]', text: 'text-[#730217]', Icon: Wallet };
+  }
+}
 
 function formatNumberID(num: number): string {
   if (!num) return '';
   return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(num);
 }
 
+function renderHighlightedText(text: string, query: string): React.ReactNode {
+  const q = query.trim();
+  if (!q) return text;
+  const idx = text.toLowerCase().indexOf(q.toLowerCase());
+  if (idx === -1) return text;
+  return (
+    <>
+      {text.slice(0, idx)}
+      <span className="text-[#730217] font-bold">
+        {text.slice(idx, idx + q.length)}
+      </span>
+      {text.slice(idx + q.length)}
+    </>
+  );
+}
+
 export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
   open,
   onClose,
   editingWallet,
+  isEditingPrimary = false,
   onSave
 }) => {
   const { language, t } = useAppLanguage();
 
-  const [name, setName] = useState('');
+  const [name, setName] = useState('BCA');
   const [kind, setKind] = useState<WalletKind>('bank');
-  const [providerName, setProviderName] = useState('');
-  const [category, setCategory] = useState<string | null>(null);
+  const [providerName, setProviderName] = useState('BCA');
+  const [category, setCategory] = useState<string | null>('daily_needs');
   const [balance, setBalance] = useState<number>(0);
+  const [isPrimary, setIsPrimary] = useState<boolean>(false);
   const [saving, setSaving] = useState(false);
+
+  const [providerSheetOpen, setProviderSheetOpen] = useState(false);
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
+  const [providerSearch, setProviderSearch] = useState('');
+  const [brokenLogos, setBrokenLogos] = useState<Record<string, boolean>>({});
+  const [isBalanceFocused, setIsBalanceFocused] = useState(false);
+
+  const balanceInputRef = useRef<HTMLInputElement | null>(null);
+  const providerSearchRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!open) {
+      setProviderSheetOpen(false);
       setCategorySheetOpen(false);
+      setProviderSearch('');
+      setIsBalanceFocused(false);
       return;
     }
+
     if (editingWallet) {
       setName(editingWallet.name);
       setKind(editingWallet.kind);
-      setProviderName(editingWallet.providerName || '');
+      setProviderName(
+        editingWallet.kind === 'cash'
+          ? language === 'id'
+            ? 'Tunai'
+            : 'Cash'
+          : editingWallet.providerName?.trim() || editingWallet.name
+      );
       setCategory(editingWallet.category || null);
       setBalance(editingWallet.balance);
+      setIsPrimary(isEditingPrimary);
     } else {
-      setName('');
+      setName('BCA');
       setKind('bank');
-      setProviderName('');
-      setCategory(null);
+      setProviderName('BCA');
+      setCategory('daily_needs');
       setBalance(0);
+      setIsPrimary(false);
     }
-  }, [open, editingWallet]);
+  }, [open, editingWallet, isEditingPrimary, language]);
+
+  const blurBalanceInput = useCallback(() => {
+    triggerHaptic(8);
+    balanceInputRef.current?.blur();
+    setIsBalanceFocused(false);
+  }, []);
+
+  const clearProviderSearch = useCallback(() => {
+    triggerHaptic(8);
+    setProviderSearch('');
+    providerSearchRef.current?.blur();
+  }, []);
+
+  // Prioritas 1: Lepas fokus input saldo saat swipe-back sebelum menutup BottomSheet
+  useBackAction(
+    open && isBalanceFocused && !providerSheetOpen && !categorySheetOpen,
+    blurBalanceInput
+  );
+
+  // Prioritas 1: Bersihkan pencarian penyedia dulu saat swipe-back sebelum menutup sheet penyedia
+  useBackAction(
+    providerSheetOpen && providerSearch.trim().length > 0,
+    clearProviderSearch
+  );
 
   const selectedCategoryMeta = useMemo(() => {
     if (!category) return null;
@@ -236,8 +363,56 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
     );
   }, [category]);
 
-  const isNameValid = name.trim().length >= 2;
-  const canSubmit = isNameValid && !saving;
+  const filteredProviders = useMemo(() => {
+    const q = providerSearch.trim().toLowerCase();
+    if (!q) return PROVIDER_PRESETS;
+    return PROVIDER_PRESETS.filter(
+      (item) =>
+        item.name.toLowerCase().includes(q) ||
+        item.keywords.some((kw) => kw.includes(q)) ||
+        getKindLabel(item.kind, language).toLowerCase().includes(q)
+    );
+  }, [providerSearch, language]);
+
+  const selectedProviderLabel =
+    kind === 'cash'
+      ? language === 'id'
+        ? 'Tunai'
+        : 'Cash'
+      : providerName.trim() || name.trim();
+
+  const selectedProviderLogo = useMemo(
+    () => (kind === 'cash' ? null : resolveLogoByProviderName(selectedProviderLabel)),
+    [kind, selectedProviderLabel]
+  );
+
+  const canSubmit = selectedProviderLabel.length >= 2 && !saving;
+
+  const handleSelectProvider = (preset: ProviderPreset) => {
+    triggerHaptic(8);
+    const displayName =
+      preset.kind === 'cash'
+        ? language === 'id'
+          ? 'Tunai'
+          : 'Cash'
+        : preset.name;
+    setName(displayName);
+    setProviderName(displayName);
+    setKind(preset.kind);
+    setProviderSearch('');
+    setProviderSheetOpen(false);
+  };
+
+  const handleUseCustomProvider = () => {
+    const custom = providerSearch.trim();
+    if (custom.length < 2) return;
+    triggerHaptic(8);
+    setName(custom);
+    setProviderName(custom);
+    setKind('bank');
+    setProviderSearch('');
+    setProviderSheetOpen(false);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -246,17 +421,16 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
       return;
     }
 
-    const trimmedProvider = providerName.trim();
-
     setSaving(true);
     try {
       await onSave({
         id: editingWallet?.id,
-        name: name.trim(),
+        name: selectedProviderLabel,
         kind,
         balance,
         category: category || null,
-        providerName: kind === 'cash' ? null : trimmedProvider || null
+        providerName: kind === 'cash' ? null : selectedProviderLabel,
+        isPrimary
       });
       triggerHaptic([12, 25, 12]);
       onClose();
@@ -264,6 +438,53 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
       setSaving(false);
     }
   };
+
+  const renderProviderAvatar = (
+    label: string,
+    itemKind: WalletKind,
+    logoSrc: string | null,
+    logoKey: string,
+    bgClass = 'bg-[#FAFAFA]'
+  ) => {
+    const showLogo = Boolean(logoSrc && !brokenLogos[logoKey]);
+    const visual = getKindVisual(itemKind);
+
+    if (showLogo && logoSrc) {
+      return (
+        <span
+          className={`w-[calc(32*var(--u))] h-[calc(32*var(--u))] rounded-full ${bgClass} p-[calc(5*var(--u))] flex items-center justify-center shrink-0 overflow-hidden`}
+        >
+          <img
+            src={logoSrc}
+            alt={label}
+            draggable={false}
+            loading="eager"
+            decoding="async"
+            onError={() =>
+              setBrokenLogos((prev) => ({
+                ...prev,
+                [logoKey]: true
+              }))
+            }
+            className="w-full h-full object-contain pointer-events-none select-none"
+          />
+        </span>
+      );
+    }
+
+    return (
+      <span
+        className={`w-[calc(32*var(--u))] h-[calc(32*var(--u))] rounded-full ${visual.bg} ${visual.text} flex items-center justify-center shrink-0`}
+      >
+        <visual.Icon
+          className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]"
+          strokeWidth={2}
+        />
+      </span>
+    );
+  };
+
+  const SelectedCategoryIcon = selectedCategoryMeta?.Icon || ShoppingBasket;
 
   return (
     <>
@@ -273,185 +494,101 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
         title={
           editingWallet
             ? language === 'id'
-              ? 'Ubah Rincian Wallet'
-              : 'Edit Wallet Details'
+              ? 'Ubah Wallet'
+              : 'Edit Wallet'
             : language === 'id'
-              ? 'Tambah Wallet Baru'
-              : 'Add New Wallet'
-        }
-        subtitle={
-          editingWallet
-            ? language === 'id'
-              ? 'Sesuaikan nama, jenis, kategori, atau saldo saat ini'
-              : 'Adjust wallet name, type, category, or current balance'
-            : language === 'id'
-              ? 'Buat rekening, e-wallet, atau kantong tabungan baru'
-              : 'Create a new bank account, e-wallet, or savings pocket'
+              ? 'Tambah Wallet'
+              : 'Add Wallet'
         }
       >
         <form
           onSubmit={handleSubmit}
           onContextMenu={(e) => e.preventDefault()}
-          className="space-y-[calc(12*var(--u))] select-none"
+          className="space-y-[calc(14*var(--u))] select-none"
         >
-          {/* Nama Wallet */}
-          <div className="space-y-[calc(5*var(--u))]">
-            <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
-              {language === 'id' ? 'Nama Wallet' : 'Wallet Name'}
+          {/* Penyedia Wallet */}
+          <div className="space-y-[calc(6*var(--u))]">
+            <label className="block text-[calc(13*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A]">
+              {language === 'id' ? 'Penyedia Wallet' : 'Wallet Provider'}
             </label>
-            <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white flex items-center transition-colors duration-[240ms]">
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={
-                  language === 'id'
-                    ? 'Contoh: BCA Tabungan, GoPay, Dompet Tunai'
-                    : 'e.g. BCA Savings, GoPay, Cash Wallet'
-                }
-                className="w-full bg-transparent text-[calc(13.5*var(--u))] font-medium text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
-              />
-            </div>
-          </div>
 
-          {/* Jenis Wallet */}
-          <div className="space-y-[calc(5*var(--u))]">
-            <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
-              {language === 'id' ? 'Jenis Wallet' : 'Wallet Type'}
-            </label>
-            <div className="grid grid-cols-4 gap-[calc(6*var(--u))]">
-              {WALLET_KINDS.map((item) => {
-                const IconComp = item.Icon;
-                const active = kind === item.key;
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(8);
-                      setKind(item.key);
-                      if (item.key === 'cash') {
-                        setProviderName('');
-                      }
-                    }}
-                    className={`py-[calc(10*var(--u))] px-[calc(6*var(--u))] rounded-[calc(8*var(--u))] flex flex-col items-center gap-[calc(5*var(--u))] transition-[transform,background-color,color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
-                      active
-                        ? 'bg-[#730217]/10 text-[#730217]'
-                        : 'bg-[#FAFAFA] text-[#64748B]'
-                    }`}
-                  >
-                    <IconComp className="w-[calc(17.5*var(--u))] h-[calc(17.5*var(--u))]" />
-                    <span className="text-[calc(10.5*var(--u))] font-semibold">
-                      {item.label[language]}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Nama Bank / Nama Penyedia (Dinamis, tidak tampil untuk Tunai) */}
-          {kind !== 'cash' && (
-            <div className="space-y-[calc(5*var(--u))]">
-              <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
-                {kind === 'bank'
-                  ? language === 'id'
-                    ? 'Nama Bank (Opsional)'
-                    : 'Bank Name (Optional)'
-                  : language === 'id'
-                    ? 'Nama Penyedia (Opsional)'
-                    : 'Provider Name (Optional)'}
-              </label>
-              <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white flex items-center transition-colors duration-[240ms]">
-                <input
-                  type="text"
-                  value={providerName}
-                  onChange={(e) => setProviderName(e.target.value)}
-                  placeholder={
-                    kind === 'bank'
-                      ? language === 'id'
-                        ? 'Contoh: BCA, Mandiri, BRI, BNI'
-                        : 'e.g. BCA, Mandiri, BRI, BNI'
-                      : kind === 'ewallet'
-                        ? language === 'id'
-                          ? 'Contoh: GoPay, OVO, DANA, ShopeePay'
-                          : 'e.g. GoPay, OVO, DANA, ShopeePay'
-                        : language === 'id'
-                          ? 'Contoh: Bibit, Bareksa, Stockbit'
-                          : 'e.g. Bibit, Bareksa, Stockbit'
-                  }
-                  className="w-full bg-transparent text-[calc(13.5*var(--u))] font-medium text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
-                />
+            <button
+              type="button"
+              onClick={() => {
+                if (isBalanceFocused) blurBalanceInput();
+                triggerHaptic(8);
+                setProviderSheetOpen(true);
+              }}
+              className="w-full h-[calc(48*var(--u))] px-[calc(12*var(--u))] rounded-[calc(10*var(--u))] bg-white border border-[#E2E8F0] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
+            >
+              <div className="flex items-center gap-[calc(10*var(--u))] min-w-0 flex-1">
+                {renderProviderAvatar(
+                  selectedProviderLabel,
+                  kind,
+                  selectedProviderLogo,
+                  `selected-${selectedProviderLabel}`,
+                  'bg-[#FAFAFA]'
+                )}
+                <span className="text-[calc(14*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate">
+                  {selectedProviderLabel}
+                </span>
               </div>
-            </div>
-          )}
 
-          {/* Kategori Wallet (Opsional) */}
-          <div className="space-y-[calc(5*var(--u))]">
-            <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
-              {language === 'id'
-                ? 'Kategori Wallet (Opsional)'
-                : 'Wallet Category (Optional)'}
+              <ChevronRight
+                className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#64748B] shrink-0"
+                strokeWidth={2}
+              />
+            </button>
+          </div>
+
+          {/* Kategori Wallet */}
+          <div className="space-y-[calc(6*var(--u))]">
+            <label className="block text-[calc(13*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A]">
+              {language === 'id' ? 'Kategori Wallet' : 'Wallet Category'}
             </label>
-            <div className="flex items-center gap-[calc(6*var(--u))]">
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic(8);
-                  setCategorySheetOpen(true);
-                }}
-                className="flex-1 h-[calc(44*var(--u))] px-[calc(12*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] flex items-center justify-between gap-[calc(8*var(--u))] text-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
-              >
-                <div className="flex items-center gap-[calc(8*var(--u))] min-w-0">
-                  <Tag
-                    className={`w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))] shrink-0 ${
-                      category ? 'text-[#730217]' : 'text-[#94A3B8]'
-                    }`}
+
+            <button
+              type="button"
+              onClick={() => {
+                if (isBalanceFocused) blurBalanceInput();
+                triggerHaptic(8);
+                setCategorySheetOpen(true);
+              }}
+              className="w-full h-[calc(48*var(--u))] px-[calc(12*var(--u))] rounded-[calc(10*var(--u))] bg-white border border-[#E2E8F0] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
+            >
+              <div className="flex items-center gap-[calc(10*var(--u))] min-w-0 flex-1">
+                <span className="w-[calc(32*var(--u))] h-[calc(32*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center shrink-0">
+                  <SelectedCategoryIcon
+                    className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]"
                     strokeWidth={2}
                   />
-                  <span
-                    className={`text-[calc(13.5*var(--u))] truncate ${
-                      category
-                        ? 'font-medium text-[#0F172A]'
-                        : 'font-normal text-[#94A3B8]'
-                    }`}
-                  >
-                    {selectedCategoryMeta
-                      ? selectedCategoryMeta.label[language]
-                      : category ||
-                        (language === 'id'
-                          ? 'Pilih kategori alokasi dana'
-                          : 'Select fund allocation category')}
-                  </span>
-                </div>
-
-                <ChevronRight
-                  className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] shrink-0"
-                  strokeWidth={2}
-                />
-              </button>
-
-              {category && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(8);
-                    setCategory(null);
-                  }}
-                  aria-label={
-                    language === 'id' ? 'Hapus kategori' : 'Clear category'
-                  }
-                  className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#64748B] active:bg-[#E2E8F0]/60 flex items-center justify-center shrink-0 transition-transform duration-[240ms] active:scale-90"
+                </span>
+                <span
+                  className={`text-[calc(14*var(--u))] tracking-[-0.01em] truncate ${
+                    selectedCategoryMeta || category
+                      ? 'font-semibold text-[#0F172A]'
+                      : 'font-normal text-[#94A3B8]'
+                  }`}
                 >
-                  <X className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]" />
-                </button>
-              )}
-            </div>
+                  {selectedCategoryMeta
+                    ? selectedCategoryMeta.label[language]
+                    : category ||
+                      (language === 'id'
+                        ? 'Pilih kategori (Opsional)'
+                        : 'Select category (Optional)')}
+                </span>
+              </div>
+
+              <ChevronRight
+                className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#64748B] shrink-0"
+                strokeWidth={2}
+              />
+            </button>
           </div>
 
           {/* Saldo Awal / Saldo Saat Ini */}
-          <div className="space-y-[calc(5*var(--u))]">
-            <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
+          <div className="space-y-[calc(6*var(--u))]">
+            <label className="block text-[calc(13*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A]">
               {editingWallet
                 ? language === 'id'
                   ? 'Saldo Saat Ini'
@@ -460,14 +597,22 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
                   ? 'Saldo Awal'
                   : 'Initial Balance'}
             </label>
-            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
-              <span className="text-[calc(16*var(--u))] font-semibold text-[#64748B]">
+
+            <div className="flex items-center gap-[calc(6*var(--u))] px-[calc(14*var(--u))] h-[calc(48*var(--u))] rounded-[calc(10*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
+              <span
+                className={`text-[calc(15*var(--u))] font-semibold shrink-0 ${
+                  balance > 0 ? 'text-[#0F172A]' : 'text-[#94A3B8]'
+                }`}
+              >
                 Rp
               </span>
               <input
+                ref={balanceInputRef}
                 type="text"
                 inputMode="numeric"
                 value={formatNumberID(balance)}
+                onFocus={() => setIsBalanceFocused(true)}
+                onBlur={() => setIsBalanceFocused(false)}
                 onChange={(e) => {
                   const digits = e.target.value.replace(/\D/g, '');
                   const num = digits ? Number(digits) : 0;
@@ -476,81 +621,311 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
                   }
                 }}
                 placeholder="0"
-                className="w-full bg-transparent text-[calc(20*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] placeholder:text-[#94A3B8] tabular-nums outline-none focus:outline-none select-text"
+                className="w-full bg-transparent text-[calc(16*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] placeholder:text-[#94A3B8] placeholder:font-semibold tabular-nums outline-none focus:outline-none select-text"
               />
+
+              {balance > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    setBalance(0);
+                  }}
+                  aria-label={
+                    language === 'id' ? 'Hapus nominal' : 'Clear amount'
+                  }
+                  className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-[#FAFAFA] text-[#64748B] active:bg-[#F1F5F9] flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                >
+                  <X
+                    className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
+                    strokeWidth={2.4}
+                  />
+                </button>
+              )}
             </div>
           </div>
 
-          <button
-            type="submit"
-            disabled={!canSubmit}
-            className={`w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] text-[calc(13.5*var(--u))] font-semibold transition-all duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-              canSubmit
-                ? 'bg-[#730217] active:bg-[#BF0B2C] text-white active:scale-[0.98]'
-                : 'bg-[#CBD5E1] text-white cursor-not-allowed'
-            }`}
-          >
-            {saving ? t.common.loading : t.common.save}
-          </button>
+          {/* Toggle Jadikan Wallet Utama */}
+          <div className="rounded-[calc(10*var(--u))] bg-[#FAFAFA] px-[calc(14*var(--u))] py-[calc(12.5*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]">
+            <div className="min-w-0 flex-1">
+              <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.01em] text-[#0F172A] leading-snug">
+                {language === 'id'
+                  ? 'Jadikan Wallet Utama'
+                  : 'Set as Primary Wallet'}
+              </p>
+              <p className="text-[calc(11*var(--u))] font-normal text-[#64748B] mt-[calc(2*var(--u))] leading-[1.35]">
+                {language === 'id'
+                  ? 'Digunakan sebagai wallet default untuk transaksi.'
+                  : 'Used as your default wallet for transactions.'}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isPrimary}
+              aria-label={
+                language === 'id'
+                  ? 'Jadikan Wallet Utama'
+                  : 'Set as Primary Wallet'
+              }
+              onClick={() => {
+                triggerHaptic(10);
+                setIsPrimary((prev) => !prev);
+              }}
+              className={`relative w-[calc(44*var(--u))] h-[calc(26*var(--u))] rounded-full transition-colors duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] shrink-0 ${
+                isPrimary ? 'bg-[#730217]' : 'bg-[#CBD5E1]'
+              }`}
+            >
+              <span
+                style={{
+                  transform: isPrimary
+                    ? 'translate3d(calc(20 * var(--u)), 0, 0)'
+                    : 'translate3d(calc(2 * var(--u)), 0, 0)'
+                }}
+                className="block w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-full bg-white shadow-[0_1px_3px_rgba(15,23,42,0.16)] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
+              />
+            </button>
+          </div>
+
+          {/* Tombol Aksi Bawah (Batal & Simpan Wallet) */}
+          <div className="pt-[calc(4*var(--u))] grid grid-cols-2 gap-[calc(10*var(--u))]">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                onClose();
+              }}
+              className="h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+            >
+              {t.common.cancel}
+            </button>
+
+            <button
+              type="submit"
+              disabled={!canSubmit}
+              className={`h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                canSubmit
+                  ? 'bg-[#730217] active:bg-[#BF0B2C] text-white active:scale-[0.97]'
+                  : 'bg-[#CBD5E1] text-white cursor-not-allowed'
+              }`}
+            >
+              {saving
+                ? t.common.loading
+                : language === 'id'
+                  ? 'Simpan Wallet'
+                  : 'Save Wallet'}
+            </button>
+          </div>
         </form>
       </BottomSheet>
 
-      {/* Bottom Sheet Pemilih 13 Kategori Wallet */}
+      {/* Bottom Sheet Pemilih Penyedia Wallet — Fixed Height + Suggestion Search + Inset Grouped */}
+      <BottomSheet
+        open={providerSheetOpen}
+        onClose={() => {
+          setProviderSearch('');
+          setProviderSheetOpen(false);
+        }}
+        title={language === 'id' ? 'Pilih Penyedia Wallet' : 'Select Wallet Provider'}
+      >
+        <div className="h-[62dvh] flex flex-col space-y-[calc(10*var(--u))] select-none">
+          {/* Kolom Suggestion Search */}
+          <div className="px-[calc(12*var(--u))] h-[calc(42*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus-within:border-[#730217] focus-within:bg-white flex items-center gap-[calc(8*var(--u))] shrink-0 transition-colors duration-[240ms]">
+            <Search
+              className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] shrink-0"
+              strokeWidth={2}
+            />
+            <input
+              ref={providerSearchRef}
+              type="text"
+              value={providerSearch}
+              onChange={(e) => setProviderSearch(e.target.value)}
+              placeholder={
+                language === 'id'
+                  ? 'Cari bank, e-wallet, atau tunai...'
+                  : 'Search bank, e-wallet, or cash...'
+              }
+              className="w-full bg-transparent text-[calc(13*var(--u))] font-medium text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
+            />
+            {providerSearch.length > 0 && (
+              <button
+                type="button"
+                onClick={clearProviderSearch}
+                aria-label={language === 'id' ? 'Hapus pencarian' : 'Clear search'}
+                className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] bg-[#F1F5F9] text-[#64748B] flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+              >
+                <X className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]" strokeWidth={2.4} />
+              </button>
+            )}
+          </div>
+
+          {providerSearch.trim().length > 0 && (
+            <p className="text-[calc(11*var(--u))] font-medium text-[#64748B] shrink-0">
+              {language === 'id'
+                ? `${filteredProviders.length} saran ditemukan`
+                : `${filteredProviders.length} suggestions found`}
+            </p>
+          )}
+
+          {/* Daftar Penyedia Scrollable (Inset Grouped) */}
+          <div className="flex-1 overflow-y-auto no-scrollbar pb-[calc(6*var(--u))]">
+            {filteredProviders.length > 0 ? (
+              <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60">
+                {filteredProviders.map((item) => {
+                  const displayName =
+                    item.kind === 'cash'
+                      ? language === 'id'
+                        ? 'Tunai'
+                        : 'Cash'
+                      : item.name;
+                  const isSelected =
+                    selectedProviderLabel.toLowerCase() === displayName.toLowerCase() &&
+                    kind === item.kind;
+                  const logoSrc = item.logoFile
+                    ? `/images/mykas/wallets/${item.logoFile}`
+                    : null;
+
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleSelectProvider(item)}
+                      className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[220ms] active:opacity-80 ${
+                        isSelected ? 'bg-[#F1F5F9]' : 'bg-[#FAFAFA]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1">
+                        {renderProviderAvatar(
+                          displayName,
+                          item.kind,
+                          logoSrc,
+                          `list-${item.id}`,
+                          'bg-white'
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p
+                            className={`text-[calc(13.5*var(--u))] font-semibold truncate ${
+                              isSelected ? 'text-[#730217]' : 'text-[#0F172A]'
+                            }`}
+                          >
+                            {renderHighlightedText(displayName, providerSearch)}
+                          </p>
+                          <p className="text-[calc(11*var(--u))] font-normal text-[#64748B] truncate mt-[calc(1*var(--u))]">
+                            {getKindLabel(item.kind, language)}
+                          </p>
+                        </div>
+                      </div>
+
+                      {isSelected && (
+                        <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
+                          <Check
+                            className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
+                            strokeWidth={2.6}
+                          />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="py-[calc(24*var(--u))] px-[calc(12*var(--u))] text-center space-y-[calc(12*var(--u))]">
+                <p className="text-[calc(12.5*var(--u))] text-[#64748B]">
+                  {language === 'id'
+                    ? `Penyedia "${providerSearch.trim()}" tidak ditemukan.`
+                    : `Provider "${providerSearch.trim()}" not found.`}
+                </p>
+
+                {providerSearch.trim().length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={handleUseCustomProvider}
+                    className="inline-flex items-center gap-[calc(6*var(--u))] px-[calc(14*var(--u))] h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold transition-transform active:scale-95"
+                  >
+                    <Plus className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" strokeWidth={2.4} />
+                    <span>
+                      {language === 'id'
+                        ? `Gunakan "${providerSearch.trim()}"`
+                        : `Use "${providerSearch.trim()}"`}
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </BottomSheet>
+
+      {/* Bottom Sheet Pemilih 13 Kategori Wallet (Inset Grouped) */}
       <BottomSheet
         open={categorySheetOpen}
         onClose={() => setCategorySheetOpen(false)}
         title={language === 'id' ? 'Kategori Wallet' : 'Wallet Category'}
-        subtitle={
-          language === 'id'
-            ? 'Opsional — pilih 1 kategori alokasi dana'
-            : 'Optional — choose 1 fund allocation category'
-        }
       >
-        <div className="max-h-[56dvh] overflow-y-auto no-scrollbar space-y-[calc(6*var(--u))] pb-[calc(4*var(--u))]">
-          {WALLET_CATEGORY_OPTIONS.map((opt) => {
-            const isSelected =
-              category === opt.key ||
-              (typeof category === 'string' &&
-                (category.toLowerCase() === opt.label.id.toLowerCase() ||
-                  category.toLowerCase() === opt.label.en.toLowerCase()));
+        <div className="max-h-[58dvh] overflow-y-auto no-scrollbar pb-[calc(6*var(--u))] select-none">
+          <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60">
+            {WALLET_CATEGORY_OPTIONS.map((opt) => {
+              const IconComp = opt.Icon;
+              const isSelected =
+                category === opt.key ||
+                (typeof category === 'string' &&
+                  (category.toLowerCase() === opt.label.id.toLowerCase() ||
+                    category.toLowerCase() === opt.label.en.toLowerCase()));
 
-            return (
-              <button
-                key={opt.key}
-                type="button"
-                onClick={() => {
-                  triggerHaptic(8);
-                  setCategory(isSelected ? null : opt.key);
-                  setCategorySheetOpen(false);
-                }}
-                className={`w-full px-[calc(13*var(--u))] py-[calc(10.5*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[220ms] active:scale-[0.99] ${
-                  isSelected ? 'bg-[#730217]/[0.07]' : 'bg-[#FAFAFA]'
-                }`}
-              >
-                <div className="min-w-0 flex-1">
-                  <p
-                    className={`text-[calc(13.5*var(--u))] font-semibold truncate ${
-                      isSelected ? 'text-[#730217]' : 'text-[#0F172A]'
-                    }`}
-                  >
-                    {opt.label[language]}
-                  </p>
-                  <p className="text-[calc(11*var(--u))] text-[#64748B] truncate mt-[calc(1.5*var(--u))]">
-                    {opt.desc[language]}
-                  </p>
-                </div>
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    setCategory(isSelected ? null : opt.key);
+                    setCategorySheetOpen(false);
+                  }}
+                  className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[220ms] active:opacity-80 ${
+                    isSelected ? 'bg-[#F1F5F9]' : 'bg-[#FAFAFA]'
+                  }`}
+                >
+                  <div className="flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1">
+                    <span
+                      className={`w-[calc(32*var(--u))] h-[calc(32*var(--u))] rounded-full flex items-center justify-center shrink-0 ${
+                        isSelected
+                          ? 'bg-[#FCECEF] text-[#730217]'
+                          : 'bg-white text-[#730217]'
+                      }`}
+                    >
+                      <IconComp
+                        className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]"
+                        strokeWidth={2}
+                      />
+                    </span>
 
-                {isSelected && (
-                  <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
-                    <Check
-                      className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
-                      strokeWidth={2.6}
-                    />
-                  </span>
-                )}
-              </button>
-            );
-          })}
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={`text-[calc(13.5*var(--u))] font-semibold truncate ${
+                          isSelected ? 'text-[#730217]' : 'text-[#0F172A]'
+                        }`}
+                      >
+                        {opt.label[language]}
+                      </p>
+                      <p className="text-[calc(11*var(--u))] text-[#64748B] truncate mt-[calc(1*var(--u))]">
+                        {opt.desc[language]}
+                      </p>
+                    </div>
+                  </div>
+
+                  {isSelected && (
+                    <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
+                      <Check
+                        className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
+                        strokeWidth={2.6}
+                      />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </BottomSheet>
     </>
