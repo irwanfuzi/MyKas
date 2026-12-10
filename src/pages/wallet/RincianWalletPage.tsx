@@ -42,6 +42,7 @@ export interface RincianWalletPageProps {
     balance: number;
     category?: WalletCategoryKey | string | null;
     providerName?: string | null;
+    isPrimary?: boolean;
   }) => Promise<void>;
   onDeleteWallet: (walletId: string) => Promise<void>;
   onTransferWallet?: (walletId: string) => void;
@@ -281,6 +282,11 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
     () => [...wallets].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
     [wallets]
   );
+
+  const isEditingPrimary = useMemo(() => {
+    if (!editingWallet || sortedWallets.length === 0) return false;
+    return sortedWallets[0].id === editingWallet.id;
+  }, [editingWallet, sortedWallets]);
 
   const formatIDR = (val: number) =>
     'Rp ' +
@@ -749,6 +755,7 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
         open={walletFormOpen}
         onClose={() => setWalletFormOpen(false)}
         editingWallet={editingWallet}
+        isEditingPrimary={isEditingPrimary}
         onSave={onSaveWallet}
       />
 
