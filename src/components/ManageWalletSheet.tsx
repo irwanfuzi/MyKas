@@ -824,7 +824,7 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
                       key={item.id}
                       type="button"
                       onClick={() => handleSelectProvider(item)}
-                      className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[220ms] active:opacity-80 ${
+                      className={`w-full px-[calc(13*var(--u))] py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[220ms] active:opacity-80 ${
                         isSelected ? 'bg-[#F1F5F9]' : 'bg-[#FAFAFA]'
                       }`}
                     >
@@ -836,18 +836,13 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
                           `list-${item.id}`,
                           'bg-white'
                         )}
-                        <div className="min-w-0 flex-1">
-                          <p
-                            className={`text-[calc(13.5*var(--u))] font-semibold truncate ${
-                              isSelected ? 'text-[#730217]' : 'text-[#0F172A]'
-                            }`}
-                          >
-                            {renderHighlightedText(displayName, providerSearch)}
-                          </p>
-                          <p className="text-[calc(11*var(--u))] font-normal text-[#64748B] truncate mt-[calc(1*var(--u))]">
-                            {getKindLabel(item.kind, language)}
-                          </p>
-                        </div>
+                        <p
+                          className={`text-[calc(13.5*var(--u))] font-semibold truncate ${
+                            isSelected ? 'text-[#730217]' : 'text-[#0F172A]'
+                          }`}
+                        >
+                          {renderHighlightedText(displayName, providerSearch)}
+                        </p>
                       </div>
 
                       {isSelected && (
