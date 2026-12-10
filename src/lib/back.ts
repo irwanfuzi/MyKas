@@ -6,10 +6,11 @@ type BackEntry = {
   onBack: () => void;
 };
 
-const BACK_COOLDOWN_MS = 320;
-const CLEANUP_DEBOUNCE_MS = 140;
-const IGNORE_POPSTATE_TTL_MS = 250;
-const MAX_GUARD_DEPTH = 20;
+const BACK_COOLDOWN_MS = 300;
+const CLEANUP_DEBOUNCE_MS = 180;
+const IGNORE_POPSTATE_TTL_MS = 300;
+const EXTRA_GUARD_BUFFER = 2;
+const MAX_GUARD_DEPTH = 24;
 
 const actionStack: BackEntry[] = [];
 const screenStack: BackEntry[] = [];
@@ -19,7 +20,6 @@ let edgeSwipeStart: { x: number; y: number } | null = null;
 let lastBackExecutedAt = 0;
 let historyGuardDepth = 0;
 let guardSequence = 0;
-let needsUserGestureRefresh = false;
 let ignoredPopStateCount = 0;
 let ignorePopStateResetTimer: ReturnType<typeof setTimeout> | null = null;
 let cleanupTimer: ReturnType<typeof setTimeout> | null = null;
@@ -74,23 +74,29 @@ function markIgnoreNextPopState() {
   }, IGNORE_POPSTATE_TTL_MS);
 }
 
-function pushHistoryGuard(fromUserGesture = hasUserActivation()) {
+/**
+ * Dorong entri history HANYA saat userActivation aktif agar tidak ditandai
+ * sebagai "skippable" oleh Chrome/Android PWA History Manipulation Intervention.
+ */
+function topUpGestureGuards() {
   if (typeof window === 'undefined') return;
+  if (!hasAnyBackLayer()) return;
+  if (!hasUserActivation()) return;
+
   cancelPendingCleanup();
 
-  if (historyGuardDepth >= MAX_GUARD_DEPTH) return;
-
-  guardSequence += 1;
-  window.history.pushState(
-    { mykasBackGuard: true, seq: guardSequence },
-    ''
+  const targetDepth = Math.min(
+    MAX_GUARD_DEPTH,
+    getTotalLayers() + EXTRA_GUARD_BUFFER
   );
-  historyGuardDepth += 1;
 
-  if (fromUserGesture) {
-    needsUserGestureRefresh = false;
-  } else {
-    needsUserGestureRefresh = true;
+  while (historyGuardDepth < targetDepth) {
+    guardSequence += 1;
+    window.history.pushState(
+      { mykasBackGuard: true, seq: guardSequence },
+      ''
+    );
+    historyGuardDepth += 1;
   }
 }
 
@@ -105,30 +111,18 @@ function scheduleGuardCleanupIfEmpty() {
     if (!hasAnyBackLayer() && historyGuardDepth > 0) {
       const stepsToUnwind = historyGuardDepth;
       historyGuardDepth = 0;
-      needsUserGestureRefresh = false;
       markIgnoreNextPopState();
       window.history.go(-stepsToUnwind);
     }
   }, CLEANUP_DEBOUNCE_MS);
 }
 
-function refreshGuardOnUserGesture() {
-  if (!hasAnyBackLayer()) return;
-  if (!hasUserActivation()) return;
-
-  if (needsUserGestureRefresh || historyGuardDepth < getTotalLayers()) {
-    pushHistoryGuard(true);
-  }
-}
-
 export function executeSingleStepBack(fromPopState = false): boolean {
   if (isInCooldown()) {
-    if (fromPopState && hasAnyBackLayer() && historyGuardDepth === 0) {
-      pushHistoryGuard(false);
-    }
     return true;
   }
 
+  // Prioritas 1: Tutup / batalkan aksi atau overlay paling atas (BottomSheet, fokus input, dll.)
   if (actionStack.length > 0) {
     const topAction = actionStack.pop();
     if (!topAction) return false;
@@ -137,18 +131,15 @@ export function executeSingleStepBack(fromPopState = false): boolean {
     triggerHaptic(10);
     topAction.onBack();
 
-    if (hasAnyBackLayer()) {
-      // Tandai agar pada sentuhan berikutnya guard disegarkan dengan userActivation aktif
-      needsUserGestureRefresh = true;
-      if (historyGuardDepth === 0) {
-        pushHistoryGuard(false);
-      }
-    } else {
+    if (!hasAnyBackLayer()) {
       scheduleGuardCleanupIfEmpty();
+    } else if (!fromPopState) {
+      topUpGestureGuards();
     }
     return true;
   }
 
+  // Prioritas 2: Mundur tepat 1 layar sebelumnya
   if (screenStack.length > 0) {
     const topScreen = screenStack[screenStack.length - 1];
     if (!topScreen) return false;
@@ -157,15 +148,10 @@ export function executeSingleStepBack(fromPopState = false): boolean {
     triggerHaptic(10);
     topScreen.onBack();
 
-    // Setelah layar teratas ditutup, jika masih ada layar di bawahnya (misal RincianWalletPage),
-    // pastikan sentinel tersedia dan siap disegarkan saat sentuhan berikutnya dimulai
-    if (screenStack.length > 1 || actionStack.length > 0) {
-      needsUserGestureRefresh = true;
-      if (historyGuardDepth <= 1) {
-        pushHistoryGuard(false);
-      }
-    } else {
+    if (!hasAnyBackLayer()) {
       scheduleGuardCleanupIfEmpty();
+    } else if (!fromPopState) {
+      topUpGestureGuards();
     }
     return true;
   }
@@ -194,29 +180,39 @@ function handleGlobalPopState(event: PopStateEvent) {
   executeSingleStepBack(true);
 }
 
-function handleGlobalTouchStart(event: TouchEvent) {
-  // Segarkan guard segera saat jari menyentuh layar (userActivation aktif sebelum swipe-back sistem selesai)
-  refreshGuardOnUserGesture();
+function handleGlobalPointerOrTouchStart(x: number, y: number, isTouch: boolean, touchCount = 1) {
+  // Isi ulang cadangan guard non-skippable segera saat pengguna menyentuh/mengetuk layar
+  topUpGestureGuards();
 
-  if (
-    isDesktopViewport() ||
-    !hasAnyBackLayer() ||
-    event.touches.length !== 1
-  ) {
+  if (!isTouch || isDesktopViewport() || !hasAnyBackLayer() || touchCount !== 1) {
     edgeSwipeStart = null;
     return;
   }
 
-  const touch = event.touches[0];
-  if (touch.clientX <= 44) {
-    edgeSwipeStart = { x: touch.clientX, y: touch.clientY };
+  if (x <= 44) {
+    edgeSwipeStart = { x, y };
   } else {
     edgeSwipeStart = null;
   }
 }
 
+function handleGlobalTouchStart(event: TouchEvent) {
+  const touch = event.touches[0];
+  handleGlobalPointerOrTouchStart(
+    touch?.clientX ?? 999,
+    touch?.clientY ?? 0,
+    true,
+    event.touches.length
+  );
+}
+
+function handleGlobalPointerDown(event: PointerEvent) {
+  if (event.pointerType === 'touch') return;
+  handleGlobalPointerOrTouchStart(event.clientX, event.clientY, false, 1);
+}
+
 function handleGlobalTouchEnd(event: TouchEvent) {
-  refreshGuardOnUserGesture();
+  topUpGestureGuards();
 
   if (!edgeSwipeStart) return;
 
@@ -231,7 +227,7 @@ function handleGlobalTouchEnd(event: TouchEvent) {
 }
 
 function handleGlobalClick() {
-  refreshGuardOnUserGesture();
+  topUpGestureGuards();
 }
 
 function ensureGlobalListeners() {
@@ -242,7 +238,14 @@ function ensureGlobalListeners() {
     capture: true,
     passive: true
   });
-  window.addEventListener('touchend', handleGlobalTouchEnd, { passive: true });
+  window.addEventListener('pointerdown', handleGlobalPointerDown, {
+    capture: true,
+    passive: true
+  });
+  window.addEventListener('touchend', handleGlobalTouchEnd, {
+    capture: true,
+    passive: true
+  });
   window.addEventListener('click', handleGlobalClick, {
     capture: true,
     passive: true
@@ -267,10 +270,7 @@ export function registerBackAction(onCancel: () => void): () => void {
 
   const id = Symbol('mykas-back-action');
   actionStack.push({ id, onBack: onCancel });
-
-  if (hasUserActivation() || historyGuardDepth < getTotalLayers()) {
-    pushHistoryGuard();
-  }
+  topUpGestureGuards();
 
   return () => {
     removeEntry(actionStack, id);
@@ -283,10 +283,7 @@ export function registerScreenBack(onBack: () => void): () => void {
 
   const id = Symbol('mykas-screen-back');
   screenStack.push({ id, onBack });
-
-  if (hasUserActivation() || historyGuardDepth < getTotalLayers()) {
-    pushHistoryGuard();
-  }
+  topUpGestureGuards();
 
   return () => {
     removeEntry(screenStack, id);
