@@ -14,10 +14,15 @@ import {
   RotateCw,
   ShieldCheck,
   Trash2,
-  UserRound
+  UserRound,
+  X
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
 import { useBackAction } from '../../lib/back';
+import {
+  isImagePredecoded,
+  preloadAndDecodeImage
+} from '../../lib/imagePreload';
 import { LANGUAGE_OPTIONS, useAppLanguage } from '../../lib/language';
 import {
   readContextPreference,
@@ -73,6 +78,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
   const [draftName, setDraftName] = useState(profileData.fullName);
   const [draftUsername, setDraftUsername] = useState(profileData.username);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [isEditInputFocused, setIsEditInputFocused] = useState(false);
 
   const [avatarSheetOpen, setAvatarSheetOpen] = useState(false);
   const [avatarRotation, setAvatarRotation] = useState<number>(0);
@@ -83,17 +89,58 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
   const [newPinInput, setNewPinInput] = useState('');
   const [confirmPinInput, setConfirmPinInput] = useState('');
   const [pinSheetError, setPinSheetError] = useState('');
+  const [isPinInputFocused, setIsPinInputFocused] = useState(false);
 
   const [logoutSheetOpen, setLogoutSheetOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
+  const [failedFlags, setFailedFlags] = useState<Record<string, boolean>>({});
+  const [, setFlagDecodeTick] = useState(0);
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const editFormRef = useRef<HTMLFormElement | null>(null);
+  const pinFormRef = useRef<HTMLFormElement | null>(null);
+
+  // Pastikan aset bendera bahasa ter-decode halus tanpa garis tepi <img>
+  useEffect(() => {
+    let active = true;
+    LANGUAGE_OPTIONS.forEach((opt) => {
+      if (!isImagePredecoded(opt.flagSrc)) {
+        void preloadAndDecodeImage(opt.flagSrc).then(() => {
+          if (active) setFlagDecodeTick((n) => n + 1);
+        });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const blurSheetInput = useCallback(() => {
+    triggerHaptic(8);
+    if (
+      typeof document !== 'undefined' &&
+      document.activeElement instanceof HTMLElement
+    ) {
+      document.activeElement.blur();
+    }
+    setIsEditInputFocused(false);
+    setIsPinInputFocused(false);
+  }, []);
 
   const cancelDeleteAvatarConfirm = useCallback(() => {
     setConfirmDeleteAvatarOpen(false);
   }, []);
 
-  // Prioritas 1 bertingkat: batalkan konfirmasi hapus foto dulu sebelum menutup sheet avatar
+  // Prioritas 1 bertingkat:
+  // 1) Lepas fokus input (tutup keyboard) dulu pada sheet Ubah Data Pribadi / Atur PIN
+  useBackAction(
+    (editProfileOpen && isEditInputFocused) ||
+      (pinSheetOpen && isPinInputFocused),
+    blurSheetInput
+  );
+
+  // 2) Batalkan konfirmasi hapus foto dulu sebelum menutup sheet avatar
   useBackAction(
     avatarSheetOpen && confirmDeleteAvatarOpen,
     cancelDeleteAvatarConfirm
@@ -163,6 +210,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
       return;
     }
 
+    if (isEditInputFocused) blurSheetInput();
     setSavingProfile(true);
     try {
       await onSaveProfile({
@@ -207,6 +255,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
       return;
     }
 
+    if (isPinInputFocused) blurSheetInput();
     triggerHaptic([12, 30, 15]);
     writeContextPreference('app_pin_code', newPinInput);
     writeContextPreference('pin_lock_enabled', true);
@@ -231,6 +280,9 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
 
   const activeLangOption =
     LANGUAGE_OPTIONS.find((opt) => opt.code === language) || LANGUAGE_OPTIONS[0];
+  const showActiveLangFlag =
+    !failedFlags[activeLangOption.flagSrc] &&
+    isImagePredecoded(activeLangOption.flagSrc);
 
   const isProfileDraftValid =
     draftName.trim().length >= 2 &&
@@ -325,6 +377,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
               triggerHaptic(10);
               setDraftName(profileData.fullName);
               setDraftUsername(profileData.username);
+              setIsEditInputFocused(false);
               setEditProfileOpen(true);
             }}
             className="inline-flex items-center gap-[calc(5*var(--u))] px-[calc(9.5*var(--u))] py-[calc(5*var(--u))] rounded-[calc(6*var(--u))] bg-[#730217]/10 text-[#730217] text-[calc(11.5*var(--u))] font-semibold shrink-0 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
@@ -422,15 +475,21 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
           </div>
 
           <div className="flex items-center gap-[calc(8*var(--u))]">
-            <img
-              src={activeLangOption.flagSrc}
-              alt={activeLangOption.label}
-              draggable={false}
-              onError={(e) => {
-                e.currentTarget.style.display = 'none';
-              }}
-              className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-full object-cover pointer-events-none"
-            />
+            {showActiveLangFlag && (
+              <img
+                src={activeLangOption.flagSrc}
+                alt={activeLangOption.label}
+                draggable={false}
+                decoding="async"
+                onError={() =>
+                  setFailedFlags((prev) => ({
+                    ...prev,
+                    [activeLangOption.flagSrc]: true
+                  }))
+                }
+                className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-full object-cover pointer-events-none"
+              />
+            )}
             <ChevronRight className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8]" />
           </div>
         </button>
@@ -491,6 +550,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             setNewPinInput('');
             setConfirmPinInput('');
             setPinSheetError('');
+            setIsPinInputFocused(false);
             setPinSheetOpen(true);
           }}
           className="w-full p-[calc(11.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
@@ -616,11 +676,14 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                       ? 'Yakin ingin menghapus foto profil?'
                       : 'Are you sure you want to remove your photo?'}
                   </p>
-                  <div className="flex gap-[calc(8*var(--u))]">
+                  <div className="grid grid-cols-2 gap-[calc(8*var(--u))]">
                     <button
                       type="button"
-                      onClick={cancelDeleteAvatarConfirm}
-                      className="flex-1 h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] bg-white text-[#0F172A] text-[calc(12.5*var(--u))] font-semibold transition-transform duration-[240ms] active:scale-[0.97]"
+                      onClick={() => {
+                        triggerHaptic(8);
+                        cancelDeleteAvatarConfirm();
+                      }}
+                      className="h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(12.5*var(--u))] font-semibold transition-transform duration-[240ms] active:scale-[0.97]"
                     >
                       {t.common.cancel}
                     </button>
@@ -636,7 +699,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                         setConfirmDeleteAvatarOpen(false);
                         setAvatarSheetOpen(false);
                       }}
-                      className="flex-1 h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold transition-transform duration-[240ms] active:scale-[0.97]"
+                      className="h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold transition-transform duration-[240ms] active:scale-[0.97]"
                     >
                       {t.common.delete}
                     </button>
@@ -651,10 +714,24 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
       {/* Bottom Sheet Edit Data Pribadi */}
       <BottomSheet
         open={editProfileOpen}
-        onClose={() => setEditProfileOpen(false)}
+        onClose={() => {
+          setIsEditInputFocused(false);
+          setEditProfileOpen(false);
+        }}
         title={language === 'id' ? 'Ubah Data Pribadi' : 'Edit Personal Info'}
       >
         <form
+          ref={editFormRef}
+          onFocusCapture={() => setIsEditInputFocused(true)}
+          onBlurCapture={(e) => {
+            const nextTarget = e.relatedTarget as Node | null;
+            if (
+              !nextTarget ||
+              !editFormRef.current?.contains(nextTarget)
+            ) {
+              setIsEditInputFocused(false);
+            }
+          }}
           onSubmit={handleSaveProfileForm}
           className="space-y-[calc(12*var(--u))]"
         >
@@ -662,13 +739,29 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
               {language === 'id' ? 'Nama Lengkap' : 'Full Name'}
             </label>
-            <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms] flex items-center">
+            <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms] flex items-center gap-[calc(8*var(--u))]">
               <input
                 type="text"
                 value={draftName}
                 onChange={(e) => setDraftName(e.target.value)}
                 className="w-full bg-transparent text-[calc(13.5*var(--u))] font-medium text-[#0F172A] outline-none focus:outline-none select-text"
               />
+              {draftName.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    setDraftName('');
+                  }}
+                  aria-label={language === 'id' ? 'Hapus nama' : 'Clear name'}
+                  className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-white active:bg-[#F1F5F9] text-[#64748B] flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                >
+                  <X
+                    className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]"
+                    strokeWidth={2.4}
+                  />
+                </button>
+              )}
             </div>
           </div>
 
@@ -676,95 +769,158 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
               Username
             </label>
-            <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms] flex items-center gap-[calc(4*var(--u))]">
-              <span className="text-[#64748B] font-semibold">@</span>
+            <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms] flex items-center gap-[calc(6*var(--u))]">
+              <span className="text-[#64748B] font-semibold shrink-0">@</span>
               <input
                 type="text"
                 value={draftUsername}
-                onChange={(e) => setDraftUsername(e.target.value)}
+                onChange={(e) =>
+                  setDraftUsername(
+                    e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, '')
+                  )
+                }
                 className="w-full bg-transparent text-[calc(13.5*var(--u))] font-medium text-[#0F172A] outline-none focus:outline-none select-text"
               />
+              {draftUsername.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    setDraftUsername('');
+                  }}
+                  aria-label={
+                    language === 'id' ? 'Hapus username' : 'Clear username'
+                  }
+                  className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-white active:bg-[#F1F5F9] text-[#64748B] flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                >
+                  <X
+                    className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]"
+                    strokeWidth={2.4}
+                  />
+                </button>
+              )}
             </div>
           </div>
 
-          <button
-            type="submit"
-            disabled={!isProfileDraftValid || savingProfile}
-            className={`w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] text-[calc(13.5*var(--u))] font-semibold transition-all duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-              isProfileDraftValid && !savingProfile
-                ? 'bg-[#730217] active:bg-[#BF0B2C] text-white active:scale-[0.98]'
-                : 'bg-[#CBD5E1] text-white cursor-not-allowed'
-            }`}
-          >
-            {savingProfile ? t.common.loading : t.common.save}
-          </button>
+          <div className="grid grid-cols-2 gap-[calc(10*var(--u))] pt-[calc(2*var(--u))]">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                setIsEditInputFocused(false);
+                setEditProfileOpen(false);
+              }}
+              className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+            >
+              {t.common.cancel}
+            </button>
+
+            <button
+              type="submit"
+              disabled={!isProfileDraftValid || savingProfile}
+              className={`h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] text-[calc(13.5*var(--u))] font-semibold transition-all duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                isProfileDraftValid && !savingProfile
+                  ? 'bg-[#730217] active:bg-[#BF0B2C] text-white active:scale-[0.97]'
+                  : 'bg-[#CBD5E1] text-white cursor-not-allowed'
+              }`}
+            >
+              {savingProfile ? t.common.loading : t.common.save}
+            </button>
+          </div>
         </form>
       </BottomSheet>
 
-      {/* Bottom Sheet Pemilih Bahasa */}
+      {/* Bottom Sheet Pemilih Bahasa — Inset Grouped 1 Kartu Utuh Tanpa Celah */}
       <BottomSheet
         open={languageSheetOpen}
         onClose={() => setLanguageSheetOpen(false)}
         title={t.profil.selectLanguage}
       >
-        <div className="space-y-[calc(8*var(--u))]">
-          {LANGUAGE_OPTIONS.map((opt) => {
-            const active = language === opt.code;
-            return (
-              <button
-                key={opt.code}
-                type="button"
-                onClick={() => {
-                  triggerHaptic(12);
-                  setLanguage(opt.code);
-                  setLanguageSheetOpen(false);
-                }}
-                className={`w-full p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
-                  active ? 'bg-[#730217]/[0.07]' : 'bg-[#FAFAFA]'
-                }`}
-              >
-                <div className="flex items-center gap-[calc(12*var(--u))]">
-                  <img
-                    src={opt.flagSrc}
-                    alt={opt.label}
-                    draggable={false}
-                    onError={(e) => {
-                      e.currentTarget.style.display = 'none';
-                    }}
-                    className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-full object-cover pointer-events-none"
-                  />
-                  <div className="text-left">
-                    <p
-                      className={`text-[calc(13.5*var(--u))] font-semibold ${
-                        active ? 'text-[#730217]' : 'text-[#0F172A]'
-                      }`}
-                    >
-                      {opt.label}
-                    </p>
-                    <p className="text-[calc(11.5*var(--u))] text-[#64748B]">
-                      {opt.nativeLabel}
-                    </p>
-                  </div>
-                </div>
+        <div className="pb-[calc(4*var(--u))]">
+          <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60">
+            {LANGUAGE_OPTIONS.map((opt) => {
+              const active = language === opt.code;
+              const showOptionFlag =
+                !failedFlags[opt.flagSrc] && isImagePredecoded(opt.flagSrc);
 
-                {active && (
-                  <Check className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#730217]" />
-                )}
-              </button>
-            );
-          })}
+              return (
+                <button
+                  key={opt.code}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(12);
+                    setLanguage(opt.code);
+                    setLanguageSheetOpen(false);
+                  }}
+                  className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:opacity-80 ${
+                    active ? 'bg-[#F1F5F9]' : 'bg-[#FAFAFA]'
+                  }`}
+                >
+                  <div className="flex items-center gap-[calc(12*var(--u))] min-w-0">
+                    {showOptionFlag && (
+                      <img
+                        src={opt.flagSrc}
+                        alt={opt.label}
+                        draggable={false}
+                        decoding="async"
+                        onError={() =>
+                          setFailedFlags((prev) => ({
+                            ...prev,
+                            [opt.flagSrc]: true
+                          }))
+                        }
+                        className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-full object-cover shrink-0 pointer-events-none"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <p
+                        className={`text-[calc(13.5*var(--u))] font-semibold leading-snug ${
+                          active ? 'text-[#730217]' : 'text-[#0F172A]'
+                        }`}
+                      >
+                        {opt.label}
+                      </p>
+                      <p className="text-[calc(11.5*var(--u))] text-[#64748B] leading-tight mt-[calc(1*var(--u))]">
+                        {opt.nativeLabel}
+                      </p>
+                    </div>
+                  </div>
+
+                  {active && (
+                    <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
+                      <Check
+                        className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
+                        strokeWidth={2.6}
+                      />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </BottomSheet>
 
       {/* Bottom Sheet Ubah Kode PIN */}
       <BottomSheet
         open={pinSheetOpen}
-        onClose={() => setPinSheetOpen(false)}
+        onClose={() => {
+          setIsPinInputFocused(false);
+          setPinSheetOpen(false);
+        }}
         title={
           language === 'id' ? 'Atur Kode PIN Baru' : 'Set New Security PIN'
         }
       >
         <form
+          ref={pinFormRef}
+          onFocusCapture={() => setIsPinInputFocused(true)}
+          onBlurCapture={(e) => {
+            const nextTarget = e.relatedTarget as Node | null;
+            if (!nextTarget || !pinFormRef.current?.contains(nextTarget)) {
+              setIsPinInputFocused(false);
+            }
+          }}
           onSubmit={handleSaveNewPin}
           className="space-y-[calc(12*var(--u))]"
         >
@@ -772,7 +928,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
               {language === 'id' ? 'PIN Baru (6 Angka)' : 'New PIN (6 Digits)'}
             </label>
-            <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms] flex items-center">
+            <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms] flex items-center gap-[calc(8*var(--u))]">
               <input
                 type="password"
                 inputMode="numeric"
@@ -785,6 +941,23 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                 placeholder="••••••"
                 className="w-full bg-transparent text-[calc(16*var(--u))] font-bold tracking-[0.3em] text-[#0F172A] tabular-nums outline-none focus:outline-none select-text"
               />
+              {newPinInput.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    setPinSheetError('');
+                    setNewPinInput('');
+                  }}
+                  aria-label={language === 'id' ? 'Hapus PIN' : 'Clear PIN'}
+                  className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-white active:bg-[#F1F5F9] text-[#64748B] flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                >
+                  <X
+                    className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]"
+                    strokeWidth={2.4}
+                  />
+                </button>
+              )}
             </div>
           </div>
 
@@ -792,7 +965,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             <label className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
               {language === 'id' ? 'Ulangi PIN Baru' : 'Confirm New PIN'}
             </label>
-            <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms] flex items-center">
+            <div className="px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms] flex items-center gap-[calc(8*var(--u))]">
               <input
                 type="password"
                 inputMode="numeric"
@@ -807,6 +980,27 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                 placeholder="••••••"
                 className="w-full bg-transparent text-[calc(16*var(--u))] font-bold tracking-[0.3em] text-[#0F172A] tabular-nums outline-none focus:outline-none select-text"
               />
+              {confirmPinInput.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    setPinSheetError('');
+                    setConfirmPinInput('');
+                  }}
+                  aria-label={
+                    language === 'id'
+                      ? 'Hapus konfirmasi PIN'
+                      : 'Clear PIN confirmation'
+                  }
+                  className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-white active:bg-[#F1F5F9] text-[#64748B] flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                >
+                  <X
+                    className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]"
+                    strokeWidth={2.4}
+                  />
+                </button>
+              )}
             </div>
           </div>
 
@@ -816,12 +1010,26 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             </p>
           )}
 
-          <button
-            type="submit"
-            className="w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
-          >
-            {t.common.save}
-          </button>
+          <div className="grid grid-cols-2 gap-[calc(10*var(--u))] pt-[calc(2*var(--u))]">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                setIsPinInputFocused(false);
+                setPinSheetOpen(false);
+              }}
+              className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+            >
+              {t.common.cancel}
+            </button>
+
+            <button
+              type="submit"
+              className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+            >
+              {t.common.save}
+            </button>
+          </div>
         </form>
       </BottomSheet>
 
@@ -836,11 +1044,14 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             : 'Your financial data remains safely stored in Firebase cloud.'
         }
       >
-        <div className="flex items-center gap-[calc(8*var(--u))]">
+        <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
           <button
             type="button"
-            onClick={() => setLogoutSheetOpen(false)}
-            className="flex-1 h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#0F172A] text-[calc(13*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+            onClick={() => {
+              triggerHaptic(8);
+              setLogoutSheetOpen(false);
+            }}
+            className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
           >
             {t.common.cancel}
           </button>
@@ -848,7 +1059,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             type="button"
             disabled={loggingOut}
             onClick={handleConfirmLogout}
-            className="flex-1 h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold disabled:opacity-50 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+            className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold disabled:opacity-50 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
           >
             {loggingOut
               ? t.common.loading
