@@ -1,18 +1,24 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
   AtSign,
+  Check,
   CheckCircle2,
   Eye,
   EyeOff,
   KeyRound,
   Lock,
   Mail,
-  UserRound
+  UserRound,
+  X
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
 import { useBackAction } from '../../lib/back';
+import {
+  isImagePredecoded,
+  preloadAndDecodeImage
+} from '../../lib/imagePreload';
 import {
   LANGUAGE_OPTIONS,
   useAppLanguage
@@ -31,6 +37,8 @@ export interface LoginPageProps {
   /** Opsional: izinkan masuk sebagai mode lokal/demo jika pengguna belum ingin login cloud */
   onContinueOfflineDemo?: () => void;
 }
+
+const MYKAS_ICON_URL = '/images/mykas/logo/logo_mykas.png';
 
 function mapFirebaseAuthError(code: string, lang: 'id' | 'en'): string {
   switch (code) {
@@ -81,16 +89,76 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [isFieldFocused, setIsFieldFocused] = useState(false);
 
   // Bottom Sheet Pemilih Bahasa & Lupa Kata Sandi (back handling otomatis via BottomSheet -> useBackAction)
   const [languageSheetOpen, setLanguageSheetOpen] = useState(false);
   const [resetSheetOpen, setResetSheetOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
   const [resetSubmitting, setResetSubmitting] = useState(false);
+  const [isResetInputFocused, setIsResetInputFocused] = useState(false);
   const [resetFeedback, setResetFeedback] = useState<{
     type: 'success' | 'error';
     message: string;
   } | null>(null);
+
+  const [logoError, setLogoError] = useState(false);
+  const [failedFlags, setFailedFlags] = useState<Record<string, boolean>>({});
+  const [, setAssetsTick] = useState(0);
+
+  const formContainerRef = useRef<HTMLFormElement | null>(null);
+  const resetInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Sinkronkan status bar & latar atas ke #730217 agar menyatu dengan Hero Header
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', '#730217');
+    }
+    document.documentElement.style.backgroundColor = '#730217';
+    document.body.style.backgroundColor = '#730217';
+
+    return () => {
+      if (metaTheme) {
+        metaTheme.setAttribute('content', '#FAFAFA');
+      }
+      document.documentElement.style.backgroundColor = '#FAFAFA';
+      document.body.style.backgroundColor = '#FAFAFA';
+    };
+  }, []);
+
+  // Pastikan aset logo & bendera ter-decode halus tanpa garis tepi <img>
+  useEffect(() => {
+    let active = true;
+    const urls = [
+      MYKAS_ICON_URL,
+      ...LANGUAGE_OPTIONS.map((opt) => opt.flagSrc)
+    ];
+    urls.forEach((url) => {
+      if (!isImagePredecoded(url)) {
+        void preloadAndDecodeImage(url).then(() => {
+          if (active) setAssetsTick((n) => n + 1);
+        });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const blurActiveField = useCallback(() => {
+    triggerHaptic(8);
+    resetInputRef.current?.blur();
+    if (
+      typeof document !== 'undefined' &&
+      document.activeElement instanceof HTMLElement
+    ) {
+      document.activeElement.blur();
+    }
+    setIsFieldFocused(false);
+    setIsResetInputFocused(false);
+  }, []);
 
   const switchMode = useCallback((nextMode: AuthMode) => {
     setMode((prev) => {
@@ -105,8 +173,19 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     switchMode('login');
   }, [switchMode]);
 
-  // Prioritas 1 Back Handler: saat di tab Daftar Baru, swipe-back kembali ke tab Masuk dulu
-  useBackAction(mode === 'register', backToLoginMode);
+  // Prioritas 1 Back Handler:
+  // 1) Lepas fokus input (tutup keyboard) lebih dulu jika aktif
+  // 2) Saat di tab Daftar Baru, swipe-back kembali ke tab Masuk dulu
+  useBackAction(
+    (isFieldFocused && !languageSheetOpen && !resetSheetOpen) ||
+      (resetSheetOpen && isResetInputFocused),
+    blurActiveField
+  );
+
+  useBackAction(
+    mode === 'register' && !isFieldFocused && !languageSheetOpen && !resetSheetOpen,
+    backToLoginMode
+  );
 
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const isPasswordValid = password.length >= 6;
@@ -198,10 +277,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
   };
 
+  const activeFlagSrc =
+    language === 'id'
+      ? '/images/mykas/bahasa/bahasa-indonesia.png'
+      : '/images/mykas/bahasa/bahasa-inggris.png';
+  const showHeaderLogo = !logoError && isImagePredecoded(MYKAS_ICON_URL);
+  const showHeaderFlag =
+    !failedFlags[activeFlagSrc] && isImagePredecoded(activeFlagSrc);
+
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="relative min-h-dvh w-full bg-[#FAFAFA] text-[#0F172A] flex justify-center select-none"
+      className="relative min-h-dvh w-full bg-[#FAFAFA] text-[#0F172A] flex justify-center select-none overscroll-y-none"
     >
       {/* Top Bleed Maroon Solid Anti Garis Putih Status Bar */}
       <div
@@ -216,22 +303,23 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         className="w-full max-w-[680px] flex flex-col justify-between"
       >
         <div>
-          {/* 1. Hero Header Solid Primary Maroon (#730217) */}
+          {/* 1. Hero Header Solid Primary Maroon (#730217) — Overlap 2px Anti Sub-Pixel Seam */}
           <header
-            style={{ paddingTop: 'calc(16 * var(--u) + var(--sat))' }}
-            className="bg-[#730217] text-white px-[calc(20*var(--u))] pb-[calc(62*var(--u))]"
+            style={{ paddingTop: 'calc(16 * var(--u) + var(--sat) + 2px)' }}
+            className="bg-[#730217] text-white -mt-[2px] px-[calc(20*var(--u))] pb-[calc(62*var(--u))]"
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-[calc(8*var(--u))]">
-                <img
-                  src="/images/mykas/logo/logo_mykas.png"
-                  alt="MyKas"
-                  draggable={false}
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none';
-                  }}
-                  className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-[calc(7*var(--u))] object-contain bg-white/15 p-[calc(2*var(--u))] pointer-events-none"
-                />
+                {showHeaderLogo && (
+                  <img
+                    src={MYKAS_ICON_URL}
+                    alt="MyKas"
+                    draggable={false}
+                    decoding="async"
+                    onError={() => setLogoError(true)}
+                    className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-[calc(7*var(--u))] object-contain bg-white/15 p-[calc(2*var(--u))] pointer-events-none"
+                  />
+                )}
                 <span className="text-[calc(18*var(--u))] font-bold tracking-[-0.015em]">
                   {t.appName}
                 </span>
@@ -241,24 +329,27 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  if (isFieldFocused) blurActiveField();
                   triggerHaptic(8);
                   setLanguageSheetOpen(true);
                 }}
                 className="h-[calc(30*var(--u))] px-[calc(10*var(--u))] rounded-[calc(8*var(--u))] bg-white/15 text-white flex items-center gap-[calc(6*var(--u))] text-[calc(11.5*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
               >
-                <img
-                  src={
-                    language === 'id'
-                      ? '/images/mykas/bahasa/bahasa-indonesia.png'
-                      : '/images/mykas/bahasa/bahasa-inggris.png'
-                  }
-                  alt={language.toUpperCase()}
-                  draggable={false}
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none';
-                  }}
-                  className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] rounded-full object-cover pointer-events-none"
-                />
+                {showHeaderFlag && (
+                  <img
+                    src={activeFlagSrc}
+                    alt={language.toUpperCase()}
+                    draggable={false}
+                    decoding="async"
+                    onError={() =>
+                      setFailedFlags((prev) => ({
+                        ...prev,
+                        [activeFlagSrc]: true
+                      }))
+                    }
+                    className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] rounded-full object-cover pointer-events-none"
+                  />
+                )}
                 <span>{language.toUpperCase()}</span>
               </button>
             </div>
@@ -287,7 +378,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
           {/* 2. Kartu Formulir Autentikasi Semi-Rounded & Borderless */}
           <main className="px-[calc(16*var(--u))] -mt-[calc(42*var(--u))]">
-            <section className="animate-mk-enter bg-white rounded-[calc(10*var(--u))] p-[calc(18*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] space-y-[calc(14*var(--u))]">
+            <section className="bg-white rounded-[calc(10*var(--u))] p-[calc(18*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] space-y-[calc(14*var(--u))]">
               {/* Segmented Switch Masuk / Daftar */}
               <div className="p-[calc(4*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] grid grid-cols-2 gap-[calc(4*var(--u))]">
                 <button
@@ -327,7 +418,21 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               )}
 
               {/* Form Input */}
-              <form onSubmit={handleSubmit} className="space-y-[calc(12*var(--u))]">
+              <form
+                ref={formContainerRef}
+                onFocusCapture={() => setIsFieldFocused(true)}
+                onBlurCapture={(e) => {
+                  const nextTarget = e.relatedTarget as Node | null;
+                  if (
+                    !nextTarget ||
+                    !formContainerRef.current?.contains(nextTarget)
+                  ) {
+                    setIsFieldFocused(false);
+                  }
+                }}
+                onSubmit={handleSubmit}
+                className="space-y-[calc(12*var(--u))]"
+              >
                 {mode === 'register' && (
                   <>
                     {/* Nama Lengkap */}
@@ -348,6 +453,24 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                           }
                           className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
                         />
+                        {fullName.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(8);
+                              setFullName('');
+                            }}
+                            aria-label={
+                              language === 'id' ? 'Hapus teks' : 'Clear text'
+                            }
+                            className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-white active:bg-[#F1F5F9] text-[#64748B] flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                          >
+                            <X
+                              className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]"
+                              strokeWidth={2.4}
+                            />
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -371,6 +494,24 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                           placeholder="budisantoso"
                           className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
                         />
+                        {username.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(8);
+                              setUsername('');
+                            }}
+                            aria-label={
+                              language === 'id' ? 'Hapus teks' : 'Clear text'
+                            }
+                            className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-white active:bg-[#F1F5F9] text-[#64748B] flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                          >
+                            <X
+                              className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]"
+                              strokeWidth={2.4}
+                            />
+                          </button>
+                        )}
                       </div>
                     </div>
                   </>
@@ -394,6 +535,25 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       placeholder="nama@email.com"
                       className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
                     />
+                    {email.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(8);
+                          setErrorMessage('');
+                          setEmail('');
+                        }}
+                        aria-label={
+                          language === 'id' ? 'Hapus email' : 'Clear email'
+                        }
+                        className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-white active:bg-[#F1F5F9] text-[#64748B] flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                      >
+                        <X
+                          className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]"
+                          strokeWidth={2.4}
+                        />
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -407,9 +567,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       <button
                         type="button"
                         onClick={() => {
+                          if (isFieldFocused) blurActiveField();
                           triggerHaptic(8);
                           setResetEmail(email);
                           setResetFeedback(null);
+                          setIsResetInputFocused(false);
                           setResetSheetOpen(true);
                         }}
                         className="text-[calc(11.5*var(--u))] font-semibold text-[#730217] transition-opacity duration-[240ms] active:opacity-65"
@@ -512,14 +674,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
               {/* Opsi Lanjut Mode Lokal Tanpa Login */}
               {onContinueOfflineDemo && (
-                <div className="pt-[calc(6*var(--u))] border-t border-[#F1F5F9] text-center">
+                <div className="pt-[calc(4*var(--u))] text-center">
                   <button
                     type="button"
                     onClick={() => {
                       triggerHaptic(10);
                       onContinueOfflineDemo();
                     }}
-                    className="text-[calc(12.5*var(--u))] font-semibold text-[#64748B] hover:text-[#730217] py-[calc(6*var(--u))] transition-colors duration-[240ms]"
+                    className="text-[calc(12.5*var(--u))] font-semibold text-[#64748B] active:text-[#730217] py-[calc(6*var(--u))] transition-colors duration-[240ms]"
                   >
                     {language === 'id'
                       ? 'Lanjutkan tanpa akun (Mode Lokal)'
@@ -531,76 +693,89 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           </main>
         </div>
 
-        <footer className="text-center text-[calc(11.5*var(--u))] text-[#94A3B8] pt-[calc(20*var(--u))]">
+        <footer className="text-center text-[calc(11.5*var(--u))] text-[#94A3B8] pt-[calc(24*var(--u))]">
           {t.appName} • {t.tagline}
         </footer>
       </div>
 
-      {/* Bottom Sheet Pemilih Bahasa */}
+      {/* Bottom Sheet Pemilih Bahasa — Inset Grouped 1 Kartu Utuh Tanpa Celah */}
       <BottomSheet
         open={languageSheetOpen}
         onClose={() => setLanguageSheetOpen(false)}
         title={t.profil.selectLanguage}
       >
-        <div className="space-y-[calc(8*var(--u))]">
-          {LANGUAGE_OPTIONS.map((opt) => {
-            const active = language === opt.code;
-            return (
-              <button
-                key={opt.code}
-                type="button"
-                onClick={() => {
-                  triggerHaptic(12);
-                  setLanguage(opt.code);
-                  setLanguageSheetOpen(false);
-                }}
-                className={`w-full p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
-                  active ? 'bg-[#730217]/[0.07]' : 'bg-[#FAFAFA]'
-                }`}
-              >
-                <div className="flex items-center gap-[calc(12*var(--u))]">
-                  <img
-                    src={opt.flagSrc}
-                    alt={opt.label}
-                    draggable={false}
-                    onError={(e) => {
-                      e.currentTarget.style.display = 'none';
-                    }}
-                    className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-full object-cover pointer-events-none"
-                  />
-                  <div className="text-left">
-                    <p
-                      className={`text-[calc(13.5*var(--u))] font-semibold ${
-                        active ? 'text-[#730217]' : 'text-[#0F172A]'
-                      }`}
-                    >
-                      {opt.label}
-                    </p>
-                    <p className="text-[calc(11.5*var(--u))] text-[#64748B]">
-                      {opt.nativeLabel}
-                    </p>
-                  </div>
-                </div>
+        <div className="pb-[calc(4*var(--u))]">
+          <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60">
+            {LANGUAGE_OPTIONS.map((opt) => {
+              const active = language === opt.code;
+              const showOptionFlag =
+                !failedFlags[opt.flagSrc] && isImagePredecoded(opt.flagSrc);
 
-                <span
-                  className={`w-[calc(19*var(--u))] h-[calc(19*var(--u))] rounded-full border-2 flex items-center justify-center ${
-                    active ? 'border-[#730217]' : 'border-[#CBD5E1]'
+              return (
+                <button
+                  key={opt.code}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(12);
+                    setLanguage(opt.code);
+                    setLanguageSheetOpen(false);
+                  }}
+                  className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:opacity-80 ${
+                    active ? 'bg-[#F1F5F9]' : 'bg-[#FAFAFA]'
                   }`}
                 >
+                  <div className="flex items-center gap-[calc(12*var(--u))] min-w-0">
+                    {showOptionFlag && (
+                      <img
+                        src={opt.flagSrc}
+                        alt={opt.label}
+                        draggable={false}
+                        decoding="async"
+                        onError={() =>
+                          setFailedFlags((prev) => ({
+                            ...prev,
+                            [opt.flagSrc]: true
+                          }))
+                        }
+                        className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-full object-cover shrink-0 pointer-events-none"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <p
+                        className={`text-[calc(13.5*var(--u))] font-semibold leading-snug ${
+                          active ? 'text-[#730217]' : 'text-[#0F172A]'
+                        }`}
+                      >
+                        {opt.label}
+                      </p>
+                      <p className="text-[calc(11.5*var(--u))] text-[#64748B] leading-tight mt-[calc(1*var(--u))]">
+                        {opt.nativeLabel}
+                      </p>
+                    </div>
+                  </div>
+
                   {active && (
-                    <span className="w-[calc(9.5*var(--u))] h-[calc(9.5*var(--u))] rounded-full bg-[#730217]" />
+                    <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
+                      <Check
+                        className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
+                        strokeWidth={2.6}
+                      />
+                    </span>
                   )}
-                </span>
-              </button>
-            );
-          })}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </BottomSheet>
 
       {/* Bottom Sheet Reset Kata Sandi */}
       <BottomSheet
         open={resetSheetOpen}
-        onClose={() => setResetSheetOpen(false)}
+        onClose={() => {
+          setIsResetInputFocused(false);
+          setResetSheetOpen(false);
+        }}
         title={
           language === 'id' ? 'Atur Ulang Kata Sandi' : 'Reset Password'
         }
@@ -610,12 +785,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             : 'Enter your MyKas account email to receive a recovery link.'
         }
       >
-        <form onSubmit={handlePasswordReset} className="space-y-[calc(12*var(--u))]">
+        <form onSubmit={handlePasswordReset} className="space-y-[calc(14*var(--u))]">
           <div className="flex items-center gap-[calc(10*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
             <KeyRound className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] text-[#64748B] shrink-0" />
             <input
+              ref={resetInputRef}
               type="email"
               value={resetEmail}
+              onFocus={() => setIsResetInputFocused(true)}
+              onBlur={() => setIsResetInputFocused(false)}
               onChange={(e) => {
                 setResetFeedback(null);
                 setResetEmail(e.target.value);
@@ -623,6 +801,25 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               placeholder="nama@email.com"
               className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
             />
+            {resetEmail.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  setResetFeedback(null);
+                  setResetEmail('');
+                }}
+                aria-label={
+                  language === 'id' ? 'Hapus email' : 'Clear email'
+                }
+                className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-white active:bg-[#F1F5F9] text-[#64748B] flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+              >
+                <X
+                  className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]"
+                  strokeWidth={2.4}
+                />
+              </button>
+            )}
           </div>
 
           {resetFeedback && (
@@ -642,17 +839,31 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={resetSubmitting}
-            className="w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold disabled:opacity-50 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
-          >
-            {resetSubmitting
-              ? t.common.loading
-              : language === 'id'
-                ? 'Kirim Tautan Pemulihan'
-                : 'Send Recovery Link'}
-          </button>
+          <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                setIsResetInputFocused(false);
+                setResetSheetOpen(false);
+              }}
+              className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13*var(--u))] font-semibold transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+            >
+              {t.common.cancel}
+            </button>
+
+            <button
+              type="submit"
+              disabled={resetSubmitting}
+              className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold disabled:opacity-50 transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+            >
+              {resetSubmitting
+                ? t.common.loading
+                : language === 'id'
+                  ? 'Kirim Tautan'
+                  : 'Send Link'}
+            </button>
+          </div>
         </form>
       </BottomSheet>
     </div>
