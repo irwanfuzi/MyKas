@@ -45,6 +45,12 @@ function formatIDR(amount: number): string {
   );
 }
 
+function isStreamLive(stream: MediaStream | null): boolean {
+  if (!stream || !stream.active) return false;
+  const tracks = stream.getVideoTracks();
+  return tracks.length > 0 && tracks.some((track) => track.readyState === 'live');
+}
+
 export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   onBack,
   onApplyReceipt
@@ -55,6 +61,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const streamRef = useRef<MediaStream | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const nativeCameraInputRef = useRef<HTMLInputElement | null>(null);
+  const mountedRef = useRef(true);
+  const streamRequestIdRef = useRef(0);
 
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraUnavailable, setCameraUnavailable] = useState(false);
@@ -97,6 +105,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   }, []);
 
   const stopCameraStream = useCallback(() => {
+    streamRequestIdRef.current += 1;
     const stream = streamRef.current;
     if (stream) {
       stream.getTracks().forEach((track) => {
@@ -108,10 +117,38 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       });
       streamRef.current = null;
     }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
     setCameraReady(false);
     setFlashOn(false);
     setTorchSupported(false);
   }, []);
+
+  const attachStreamAndPlay = useCallback(
+    async (stream: MediaStream): Promise<boolean> => {
+      const videoEl = videoRef.current;
+      if (!videoEl || !isStreamLive(stream)) {
+        return false;
+      }
+
+      if (videoEl.srcObject !== stream) {
+        videoEl.srcObject = stream;
+      }
+
+      try {
+        await videoEl.play();
+      } catch {
+        // Tetap lanjutkan pengecekan kesiapan video
+      }
+
+      if (!mountedRef.current) return false;
+      setCameraUnavailable(false);
+      setCameraReady(true);
+      return true;
+    },
+    []
+  );
 
   const startCameraStream = useCallback(async () => {
     if (
@@ -119,12 +156,18 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       !navigator.mediaDevices ||
       !navigator.mediaDevices.getUserMedia
     ) {
-      setCameraUnavailable(true);
+      if (mountedRef.current) {
+        setCameraUnavailable(true);
+        setCameraReady(false);
+      }
       return;
     }
 
     stopCameraStream();
-    setCameraUnavailable(false);
+    const currentReqId = streamRequestIdRef.current;
+    if (mountedRef.current) {
+      setCameraUnavailable(false);
+    }
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -135,6 +178,17 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         },
         audio: false
       });
+
+      if (!mountedRef.current || currentReqId !== streamRequestIdRef.current) {
+        stream.getTracks().forEach((track) => {
+          try {
+            track.stop();
+          } catch {
+            // Abaikan
+          }
+        });
+        return;
+      }
 
       streamRef.current = stream;
 
@@ -150,25 +204,52 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         }
       }
 
-      const videoEl = videoRef.current;
-      if (videoEl) {
-        videoEl.srcObject = stream;
-        await videoEl.play().catch(() => {});
-      }
-
-      setCameraReady(true);
+      await attachStreamAndPlay(stream);
     } catch {
+      if (!mountedRef.current || currentReqId !== streamRequestIdRef.current) {
+        return;
+      }
       setCameraUnavailable(true);
       setCameraReady(false);
     }
-  }, [stopCameraStream]);
+  }, [attachStreamAndPlay, stopCameraStream]);
 
   useEffect(() => {
+    mountedRef.current = true;
     void startCameraStream();
     return () => {
+      mountedRef.current = false;
       stopCameraStream();
     };
   }, [startCameraStream, stopCameraStream]);
+
+  const ensureLiveCameraActive = useCallback(async () => {
+    const existingStream = streamRef.current;
+    if (isStreamLive(existingStream) && existingStream) {
+      const ok = await attachStreamAndPlay(existingStream);
+      if (ok) return;
+    }
+    await startCameraStream();
+  }, [attachStreamAndPlay, startCameraStream]);
+
+  // Pulihkan kamera otomatis jika PWA kembali aktif setelah membuka galeri/aplikasi lain
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const handleVisibilityChange = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        !capturedPreviewUrl &&
+        !scanResult &&
+        !isScanning
+      ) {
+        void ensureLiveCameraActive();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [capturedPreviewUrl, ensureLiveCameraActive, isScanning, scanResult]);
 
   const showTemporaryHint = useCallback((msg: string) => {
     setToastHint(msg);
@@ -208,14 +289,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   const resetToLiveCamera = useCallback(() => {
     triggerHaptic(8);
-    setCapturedPreviewUrl(null);
     setScanResult(null);
+    setCapturedPreviewUrl(null);
     setScanError('');
     setIsScanning(false);
-    if (!streamRef.current && !cameraUnavailable) {
-      void startCameraStream();
-    }
-  }, [cameraUnavailable, startCameraStream]);
+    void ensureLiveCameraActive();
+  }, [ensureLiveCameraActive]);
 
   // Prioritas 1 Back Handler: jika sedang menampilkan pratinjau hasil/error tanpa sheet terbuka, reset ke kamera live dulu
   useBackAction(
@@ -412,30 +491,31 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
         {/* 2. Area Viewfinder Kamera Penuh */}
         <div className="relative flex-1 w-full overflow-hidden flex flex-col justify-between">
-          {/* Feed Kamera Live / Pratinjau Foto Terambil */}
-          {capturedPreviewUrl ? (
+          {/* Elemen Video Selalu Terpasang di DOM agar Tidak Pernah Gelap saat Foto Ulang */}
+          <video
+            ref={videoRef}
+            playsInline
+            muted
+            autoPlay
+            className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 ${
+              cameraReady ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
+
+          {/* Layer Pratinjau Foto Terambil di Atas Live Video */}
+          {capturedPreviewUrl && (
             <img
               src={capturedPreviewUrl}
               alt="Preview Struk"
               draggable={false}
-              className="absolute inset-0 w-full h-full object-cover pointer-events-none"
-            />
-          ) : (
-            <video
-              ref={videoRef}
-              playsInline
-              muted
-              autoPlay
-              className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${
-                cameraReady ? 'opacity-100' : 'opacity-0'
-              }`}
+              className="absolute inset-0 z-[1] w-full h-full object-cover pointer-events-none"
             />
           )}
 
           {/* Vignet Halus Atas & Bawah agar Elemen Putih Terbaca Jelas */}
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/45 pointer-events-none"
+            className="absolute inset-0 z-[2] bg-gradient-to-b from-black/25 via-transparent to-black/45 pointer-events-none"
           />
 
           {/* Fallback jika Kamera Live Diblokir / Perangkat Tanpa Kamera */}
@@ -642,10 +722,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       {/* BottomSheet Hasil Pembacaan Struk */}
       <BottomSheet
         open={scanResult !== null}
-        onClose={() => {
-          setScanResult(null);
-          setCapturedPreviewUrl(null);
-        }}
+        onClose={resetToLiveCamera}
         title={
           language === 'id' ? 'Hasil Scan Struk' : 'Receipt Scan Result'
         }
@@ -746,11 +823,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
               <button
                 type="button"
-                onClick={() => {
-                  triggerHaptic(8);
-                  setScanResult(null);
-                  setCapturedPreviewUrl(null);
-                }}
+                onClick={resetToLiveCamera}
                 className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
               >
                 {language === 'id' ? 'Scan Ulang' : 'Scan Again'}
