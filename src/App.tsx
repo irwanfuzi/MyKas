@@ -455,7 +455,7 @@ export default function App() {
     [firebaseUser, transactions]
   );
 
-  // Handler Tambah / Edit Wallet (mendukung category & providerName)
+  // Handler Tambah / Edit Wallet (mendukung category, providerName, dan isPrimary)
   const handleSaveWallet = useCallback(
     async (params: {
       id?: string;
@@ -464,27 +464,60 @@ export default function App() {
       balance: number;
       category?: WalletCategoryKey | string | null;
       providerName?: string | null;
+      isPrimary?: boolean;
     }) => {
-      const nextOrder = wallets.length + 1;
+      const sortedCurrent = [...wallets].sort(
+        (a, b) => (a.order ?? 0) - (b.order ?? 0)
+      );
+      const minOrder =
+        sortedCurrent.length > 0 ? (sortedCurrent[0].order ?? 0) : 1;
+      const maxOrder =
+        sortedCurrent.length > 0
+          ? (sortedCurrent[sortedCurrent.length - 1].order ??
+            sortedCurrent.length)
+          : 0;
+      const existingWallet = params.id
+        ? wallets.find((w) => w.id === params.id)
+        : undefined;
+      const wasPrimary =
+        Boolean(params.id) &&
+        sortedCurrent.length > 0 &&
+        sortedCurrent[0].id === params.id;
+
+      let targetOrder: number;
+      if (params.isPrimary) {
+        targetOrder = wasPrimary ? (existingWallet?.order ?? minOrder) : minOrder - 1;
+      } else if (existingWallet) {
+        targetOrder =
+          wasPrimary && params.isPrimary === false && wallets.length > 1
+            ? maxOrder + 1
+            : (existingWallet.order ?? maxOrder + 1);
+      } else {
+        targetOrder = maxOrder + 1;
+      }
+
       const normalizedCategory = params.category || null;
       const normalizedProviderName =
         params.kind === 'cash' ? null : params.providerName?.trim() || null;
 
       if (firebaseUser) {
         await upsertUserWallet(firebaseUser.uid, {
-          ...params,
+          id: params.id,
+          name: params.name,
+          kind: params.kind,
+          balance: params.balance,
           category: normalizedCategory,
           providerName: normalizedProviderName,
-          order: nextOrder
+          order: targetOrder
         });
         return;
       }
 
       const nowIso = new Date().toISOString();
       setWallets((prev) => {
-        let next: MyKasWallet[];
+        let updated: MyKasWallet[];
         if (params.id) {
-          next = prev.map((w) =>
+          updated = prev.map((w) =>
             w.id === params.id
               ? {
                   ...w,
@@ -494,6 +527,7 @@ export default function App() {
                   balance: Math.max(0, Math.round(params.balance)),
                   category: normalizedCategory,
                   providerName: normalizedProviderName,
+                  order: targetOrder,
                   updatedAt: nowIso
                 }
               : w
@@ -507,17 +541,22 @@ export default function App() {
             balance: Math.max(0, Math.round(params.balance)),
             category: normalizedCategory,
             providerName: normalizedProviderName,
-            order: nextOrder,
+            order: targetOrder,
             createdAt: nowIso,
             updatedAt: nowIso
           };
-          next = [...prev, newWallet];
+          updated = [...prev, newWallet];
         }
+
+        const next = [...updated]
+          .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+          .map((w, idx) => ({ ...w, order: idx + 1 }));
+
         writeContextPreference('local_wallets_v1', next);
         return next;
       });
     },
-    [firebaseUser, wallets.length]
+    [firebaseUser, wallets]
   );
 
   // Handler Hapus Wallet
