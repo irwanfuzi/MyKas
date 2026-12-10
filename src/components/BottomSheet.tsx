@@ -285,17 +285,12 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         {/* Header */}
         {(title || showCloseButton || headerExtra) && (
           <div className="px-[calc(18*var(--u))] pt-[calc(4*var(--u))] pb-[calc(12*var(--u))] border-b border-[#F1F5F9] shrink-0">
-            <div className="flex items-start justify-between gap-[calc(12*var(--u))]">
+            <div className="flex items-center justify-between gap-[calc(12*var(--u))]">
               <div className="min-w-0 flex-1">
                 {title && (
-                  <h2 className="text-[calc(16*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-snug truncate">
+                  <h2 className="text-[calc(16*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-tight truncate">
                     {title}
                   </h2>
-                )}
-                {subtitle && (
-                  <p className="text-[calc(12*var(--u))] text-[#64748B] mt-[calc(2*var(--u))] leading-normal">
-                    {subtitle}
-                  </p>
                 )}
               </div>
 
@@ -304,12 +299,18 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
                   type="button"
                   onClick={requestDismiss}
                   aria-label={language === 'id' ? 'Tutup' : 'Close'}
-                  className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#64748B] hover:text-[#730217] active:bg-[#730217]/10 active:text-[#730217] flex items-center justify-center shrink-0 transition-[transform,colors] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                  className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#64748B] hover:text-[#730217] active:bg-[#730217]/10 active:text-[#730217] flex items-center justify-center shrink-0 transition-[transform,color,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
                 >
                   <X className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]" />
                 </button>
               )}
             </div>
+
+            {subtitle && (
+              <p className="text-[calc(12*var(--u))] text-[#64748B] mt-[calc(3*var(--u))] leading-normal">
+                {subtitle}
+              </p>
+            )}
 
             {headerExtra && (
               <div className="mt-[calc(12*var(--u))]">{headerExtra}</div>
