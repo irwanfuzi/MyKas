@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -261,8 +261,25 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
     useState<WalletWithMeta | null>(null);
   const [deletingWallet, setDeletingWallet] = useState(false);
 
+  const isLeavingRef = useRef(false);
+  const onBackRef = useRef(onBack);
+  onBackRef.current = onBack;
+
+  useEffect(() => {
+    isLeavingRef.current = false;
+    return () => {
+      isLeavingRef.current = false;
+    };
+  }, []);
+
+  const safeBack = useCallback(() => {
+    if (isLeavingRef.current) return;
+    isLeavingRef.current = true;
+    onBackRef.current();
+  }, []);
+
   // Daftarkan ke Global Back Handler (Prioritas 2: mundur 1 layar saat tidak ada BottomSheet terbuka)
-  useScreenBack(true, onBack);
+  useScreenBack(!deletingWallet, safeBack);
 
   const sortedWallets = useMemo(
     () => [...wallets].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
@@ -331,7 +348,7 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
             type="button"
             onClick={() => {
               triggerHaptic(10);
-              onBack();
+              safeBack();
             }}
             aria-label={language === 'id' ? 'Kembali' : 'Back'}
             className="p-[calc(3*var(--u))] -ml-[calc(3*var(--u))] text-white transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:opacity-75 shrink-0"
@@ -510,7 +527,7 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
         {selectedWallet && selectedWalletVisual && (
           <div className="space-y-[calc(12*var(--u))]">
             {/* Kartu Horizontal: Logo + Nama Wallet + Nominal Saldo + Toggle Eye */}
-            <div className="rounded-[calc(10*var(--u))] bg-[#FDF2F4] px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+            <div className="rounded-[calc(10*var(--u))] bg-[#F1F5F9] px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
               <div className="flex items-center gap-[calc(10*var(--u))] min-w-0 flex-1">
                 {showSelectedWalletLogo && selectedWalletLogo ? (
                   <span className="w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-full bg-white p-[calc(7*var(--u))] flex items-center justify-center shrink-0 overflow-hidden">
@@ -575,7 +592,7 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
                         ? 'Sembunyikan saldo'
                         : 'Hide balance'
                   }
-                  className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full text-[#64748B] active:bg-[#730217]/10 flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                  className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full text-[#64748B] active:bg-[#0F172A]/10 flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
                 >
                   {hideDetailBalance ? (
                     <EyeOff
