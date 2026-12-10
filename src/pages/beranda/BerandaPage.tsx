@@ -29,6 +29,10 @@ import {
   triggerHaptic,
   writeContextPreference
 } from '../../lib/context';
+import {
+  isImagePredecoded,
+  preloadAndDecodeImage
+} from '../../lib/imagePreload';
 import CustomizeQuickActionsSheet, {
   QuickActionId
 } from '../../components/CustomizeQuickActionsSheet';
@@ -367,6 +371,23 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   const [budgetIllustrationError, setBudgetIllustrationError] = useState(false);
   const [emptyTxIllustrationError, setEmptyTxIllustrationError] =
     useState(false);
+  const [, setSecondaryLogosTick] = useState(0);
+
+  // Pastikan logo wallet sekunder yang belum masuk daftar inti ter-decode halus tanpa garis tepi <img>
+  useEffect(() => {
+    let active = true;
+    wallets.forEach((w) => {
+      const src = resolveWalletImageSrc(w);
+      if (src && !isImagePredecoded(src)) {
+        void preloadAndDecodeImage(src).then(() => {
+          if (active) setSecondaryLogosTick((n) => n + 1);
+        });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [wallets]);
 
   // State Floating Pull-to-Refresh Maskot MyKas (Halaman Tetap Diam)
   const [pullDistance, setPullDistance] = useState(0);
@@ -599,7 +620,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
     [transactions]
   );
 
-  // Skeleton tampil saat initial load maupun setiap kali pull-to-refresh aktif
+  // Skeleton tampil saat initial load data maupun setiap kali pull-to-refresh aktif
   const showSkeleton = isLoading || isRefreshing;
   const hasWalletData = !isRefreshing && wallets.length > 0;
   const hasTransactionData = !isRefreshing && transactions.length > 0;
@@ -634,6 +655,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 src="/images/mykas/logo/logo-putih-tulisan.svg"
                 alt={t.appName}
                 draggable={false}
+                decoding="async"
                 onError={() => setLogoError(true)}
                 className="h-[calc(32*var(--u))] w-auto object-contain object-left block pointer-events-none"
               />
@@ -870,7 +892,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                     const FallbackIcon = getWalletFallbackIcon(wallet.kind);
                     const iconSrc = resolveWalletImageSrc(wallet);
                     const showLogo = Boolean(
-                      iconSrc && !failedWalletIcons[wallet.id]
+                      iconSrc &&
+                        !failedWalletIcons[wallet.id] &&
+                        isImagePredecoded(iconSrc)
                     );
                     const statusBadge = getWalletStatusBadge(wallet, idx, language);
 
@@ -892,7 +916,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                                   src={iconSrc}
                                   alt={wallet.name}
                                   draggable={false}
-                                  loading="eager"
                                   decoding="async"
                                   onError={() =>
                                     setFailedWalletIcons((prev) => ({
@@ -900,7 +923,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                                       [wallet.id]: true
                                     }))
                                   }
-                                  className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] object-contain pointer-events-none select-none"
+                                  className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] object-contain block pointer-events-none select-none"
                                 />
                               ) : (
                                 <FallbackIcon
@@ -948,7 +971,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </SkeletonSection>
           </section>
 
-          {/* 3. Aksi Cepat — Judul & 4 Ilustrasi Ikut Skeleton saat Loading/Refreshing */}
+          {/* 3. Aksi Cepat — Judul & 4 Ilustrasi Ikut Skeleton saat Loading/Refreshing Data */}
           <section>
             <div className="flex items-center justify-between mb-[calc(12*var(--u))]">
               {showSkeleton ? (
@@ -1022,13 +1045,14 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                             src={meta.imageSrc}
                             alt={meta.label[language]}
                             draggable={false}
+                            decoding="async"
                             onError={() =>
                               setFailedQuickActionImages((prev) => ({
                                 ...prev,
                                 [actionId]: true
                               }))
                             }
-                            className={`${imageSizeClass} object-contain scale-[1.08] pointer-events-none transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-100`}
+                            className={`${imageSizeClass} object-contain block scale-[1.08] pointer-events-none transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-100`}
                           />
                         ) : (
                           <FallbackIcon
@@ -1145,14 +1169,15 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   alt=""
                   aria-hidden="true"
                   draggable={false}
+                  decoding="async"
                   onError={() => setBudgetIllustrationError(true)}
-                  className="h-[calc(114*var(--u))] w-auto max-w-none absolute -right-[calc(32*var(--u))] top-[calc(50%+3px)] -translate-y-[42%] object-contain pointer-events-none select-none z-0"
+                  className="h-[calc(114*var(--u))] w-auto max-w-none absolute -right-[calc(32*var(--u))] top-[calc(50%+3px)] -translate-y-[42%] object-contain block pointer-events-none select-none z-0"
                 />
               )}
             </section>
           </SkeletonSection>
 
-          {/* 5. Transaksi Terbaru — Judul & Konten Ikut Skeleton saat Loading/Refreshing */}
+          {/* 5. Transaksi Terbaru — Judul & Konten Ikut Skeleton saat Loading/Refreshing Data */}
           <section>
             <div className="flex items-center justify-between mb-[calc(12*var(--u))]">
               {showSkeleton ? (
@@ -1192,8 +1217,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                       alt=""
                       aria-hidden="true"
                       draggable={false}
+                      decoding="async"
                       onError={() => setEmptyTxIllustrationError(true)}
-                      className="w-[calc(168*var(--u))] h-[calc(132*var(--u))] p-0 -mb-[calc(14*var(--u))] object-contain pointer-events-none"
+                      className="w-[calc(168*var(--u))] h-[calc(132*var(--u))] p-0 -mb-[calc(14*var(--u))] object-contain block pointer-events-none"
                     />
                   )}
                   <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#64748B]">
@@ -1324,6 +1350,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             src="/images/mykas/mascot/mascot-head.png"
             alt=""
             draggable={false}
+            decoding="async"
             className={`w-[calc(25*var(--u))] h-[calc(25*var(--u))] object-contain pointer-events-none ${
               isRefreshing ? 'animate-mk-breathe' : ''
             }`}
