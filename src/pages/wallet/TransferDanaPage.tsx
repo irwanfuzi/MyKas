@@ -442,10 +442,10 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
           )}
         </section>
 
-        {/* Wallet Sumber */}
+        {/* Dari Wallet */}
         <section className="space-y-[calc(5*var(--u))]">
           <label className="block text-[calc(12.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A]">
-            {language === 'id' ? 'Wallet Sumber' : 'Source Wallet'}
+            {language === 'id' ? 'Dari Wallet' : 'From Wallet'}
           </label>
 
           <button
@@ -499,10 +499,10 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
           </button>
         </div>
 
-        {/* Wallet Tujuan */}
+        {/* Ke Wallet */}
         <section className="space-y-[calc(5*var(--u))]">
           <label className="block text-[calc(12.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A]">
-            {language === 'id' ? 'Wallet Tujuan' : 'Destination Wallet'}
+            {language === 'id' ? 'Ke Wallet' : 'To Wallet'}
           </label>
 
           <button
