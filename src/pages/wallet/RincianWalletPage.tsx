@@ -409,7 +409,7 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
           )}
         </section>
 
-        {/* Daftar Semua Wallet — Borderless + Ambient Shadow 3% */}
+        {/* Daftar Semua Wallet — Borderless + Ambient Shadow 3% + Tinggi Proporsional */}
         <section>
           <h3 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] mb-[calc(12*var(--u))]">
             {language === 'id'
@@ -434,13 +434,13 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
                     setHideDetailBalance(false);
                     setSelectedWallet(w);
                   }}
-                  className={`w-full px-[calc(14*var(--u))] py-[calc(13.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[220ms] active:bg-[#FAFAFA] ${
+                  className={`w-full px-[calc(13*var(--u))] py-[calc(10.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[220ms] active:bg-[#FAFAFA] ${
                     isHighlighted ? 'bg-[#730217]/[0.03]' : 'bg-white'
                   }`}
                 >
-                  <div className="flex items-center gap-[calc(12*var(--u))] min-w-0 flex-1">
+                  <div className="flex items-center gap-[calc(10*var(--u))] min-w-0 flex-1">
                     {showLogo && logoSrc ? (
-                      <span className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-[#FAFAFA] p-[calc(7*var(--u))] flex items-center justify-center shrink-0 overflow-hidden">
+                      <span className="w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-full bg-[#FAFAFA] p-[calc(6*var(--u))] flex items-center justify-center shrink-0 overflow-hidden">
                         <img
                           src={logoSrc}
                           alt={w.name}
@@ -458,10 +458,10 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
                       </span>
                     ) : (
                       <span
-                        className={`w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full ${bg} ${text} flex items-center justify-center shrink-0`}
+                        className={`w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-full ${bg} ${text} flex items-center justify-center shrink-0`}
                       >
                         <IconComp
-                          className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
+                          className="w-[calc(17.5*var(--u))] h-[calc(17.5*var(--u))]"
                           strokeWidth={2}
                         />
                       </span>
@@ -469,29 +469,29 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
-                        <span className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] truncate">
+                        <span className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-snug truncate">
                           {w.name}
                         </span>
 
                         {isPrimary && (
-                          <span className="px-[calc(7*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] text-[calc(10*var(--u))] font-semibold leading-tight shrink-0">
+                          <span className="px-[calc(6.5*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0">
                             {language === 'id' ? 'Utama' : 'Primary'}
                           </span>
                         )}
                       </div>
 
-                      <p className="text-[calc(11.5*var(--u))] font-normal text-[#64748B] mt-[calc(1.5*var(--u))] truncate">
+                      <p className="text-[calc(11.5*var(--u))] font-normal text-[#64748B] leading-tight mt-[calc(1.5*var(--u))] truncate">
                         {getWalletCategoryLabel(w.category, language)}
                       </p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-[calc(6*var(--u))] shrink-0">
-                    <span className="text-[calc(14*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] tabular-nums">
+                  <div className="flex items-center gap-[calc(5*var(--u))] shrink-0">
+                    <span className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] tabular-nums">
                       {formatIDR(w.balance)}
                     </span>
                     <ChevronRight
-                      className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] shrink-0"
+                      className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))] text-[#94A3B8] shrink-0"
                       strokeWidth={2}
                     />
                   </div>
@@ -526,7 +526,7 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
         </div>
       </div>
 
-      {/* Bottom Sheet Detail Wallet */}
+      {/* Bottom Sheet Detail Wallet — Tinggi Proporsional dengan Ikon & Tulisan */}
       <BottomSheet
         open={selectedWallet !== null}
         onClose={() => setSelectedWallet(null)}
@@ -535,10 +535,10 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
         {selectedWallet && selectedWalletVisual && (
           <div className="space-y-[calc(12*var(--u))]">
             {/* Kartu Horizontal: Logo + Nama Wallet + Nominal Saldo + Toggle Eye */}
-            <div className="rounded-[calc(10*var(--u))] bg-[#F1F5F9] px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+            <div className="rounded-[calc(10*var(--u))] bg-[#F1F5F9] px-[calc(13*var(--u))] py-[calc(10.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
               <div className="flex items-center gap-[calc(10*var(--u))] min-w-0 flex-1">
                 {showSelectedWalletLogo && selectedWalletLogo ? (
-                  <span className="w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-full bg-white p-[calc(7*var(--u))] flex items-center justify-center shrink-0 overflow-hidden">
+                  <span className="w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-full bg-white p-[calc(6*var(--u))] flex items-center justify-center shrink-0 overflow-hidden">
                     <img
                       src={selectedWalletLogo}
                       alt={selectedWallet.name}
@@ -556,17 +556,17 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
                   </span>
                 ) : (
                   <span
-                    className={`w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-full ${selectedWalletVisual.bg} ${selectedWalletVisual.text} flex items-center justify-center shrink-0`}
+                    className={`w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-full ${selectedWalletVisual.bg} ${selectedWalletVisual.text} flex items-center justify-center shrink-0`}
                   >
                     <selectedWalletVisual.Icon
-                      className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
+                      className="w-[calc(17.5*var(--u))] h-[calc(17.5*var(--u))]"
                       strokeWidth={2}
                     />
                   </span>
                 )}
 
                 <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
-                  <h3 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
+                  <h3 className="text-[calc(14*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] leading-snug truncate">
                     {selectedWallet.name}
                   </h3>
 
@@ -578,8 +578,8 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-[calc(6*var(--u))] shrink-0">
-                <span className="text-[calc(15*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] tabular-nums">
+              <div className="flex items-center gap-[calc(5*var(--u))] shrink-0">
+                <span className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] tabular-nums">
                   {hideDetailBalance
                     ? 'Rp ••••••••'
                     : formatIDR(selectedWallet.balance)}
@@ -600,16 +600,16 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
                         ? 'Sembunyikan saldo'
                         : 'Hide balance'
                   }
-                  className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full text-[#64748B] active:bg-[#0F172A]/10 flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                  className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-full text-[#64748B] active:bg-[#0F172A]/10 flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
                 >
                   {hideDetailBalance ? (
                     <EyeOff
-                      className="w-[calc(17.5*var(--u))] h-[calc(17.5*var(--u))]"
+                      className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
                       strokeWidth={2}
                     />
                   ) : (
                     <Eye
-                      className="w-[calc(17.5*var(--u))] h-[calc(17.5*var(--u))]"
+                      className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
                       strokeWidth={2}
                     />
                   )}
@@ -636,37 +636,37 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
             {/* Daftar Informasi Detail Wallet */}
             <div className="rounded-[calc(10*var(--u))] bg-[#FAFAFA] divide-y divide-[#F1F5F9] overflow-hidden">
               {/* Jenis Wallet */}
-              <div className="px-[calc(14*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
-                <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+              <div className="px-[calc(13*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+                <div className="flex items-center gap-[calc(9*var(--u))] min-w-0">
                   <CreditCard
-                    className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#730217] shrink-0"
+                    className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))] text-[#730217] shrink-0"
                     strokeWidth={2}
                   />
-                  <span className="text-[calc(12.5*var(--u))] font-normal text-[#64748B] truncate">
+                  <span className="text-[calc(12.5*var(--u))] font-normal text-[#64748B] leading-snug truncate">
                     {language === 'id' ? 'Jenis Wallet' : 'Wallet Type'}
                   </span>
                 </div>
-                <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] shrink-0">
+                <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] leading-snug shrink-0">
                   {getWalletKindLabel(selectedWallet.kind, language)}
                 </span>
               </div>
 
               {/* Informasi Dinamis: Nama Bank / Nama Penyedia (Tidak Tampil untuk Tunai) */}
               {selectedWallet.kind !== 'cash' && (
-                <div className="px-[calc(14*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
-                  <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+                <div className="px-[calc(13*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+                  <div className="flex items-center gap-[calc(9*var(--u))] min-w-0">
                     {selectedWallet.kind === 'bank' ? (
                       <Landmark
-                        className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#730217] shrink-0"
+                        className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))] text-[#730217] shrink-0"
                         strokeWidth={2}
                       />
                     ) : (
                       <Smartphone
-                        className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#730217] shrink-0"
+                        className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))] text-[#730217] shrink-0"
                         strokeWidth={2}
                       />
                     )}
-                    <span className="text-[calc(12.5*var(--u))] font-normal text-[#64748B] truncate">
+                    <span className="text-[calc(12.5*var(--u))] font-normal text-[#64748B] leading-snug truncate">
                       {selectedWallet.kind === 'bank'
                         ? language === 'id'
                           ? 'Nama Bank'
@@ -676,25 +676,25 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
                           : 'Provider Name'}
                     </span>
                   </div>
-                  <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] truncate max-w-[52%] text-right">
+                  <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] leading-snug truncate max-w-[52%] text-right">
                     {selectedWallet.providerName || selectedWallet.name}
                   </span>
                 </div>
               )}
 
               {/* Kategori Wallet (Opsional) */}
-              <div className="px-[calc(14*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
-                <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+              <div className="px-[calc(13*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+                <div className="flex items-center gap-[calc(9*var(--u))] min-w-0">
                   <Tag
-                    className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#730217] shrink-0"
+                    className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))] text-[#730217] shrink-0"
                     strokeWidth={2}
                   />
-                  <span className="text-[calc(12.5*var(--u))] font-normal text-[#64748B] truncate">
+                  <span className="text-[calc(12.5*var(--u))] font-normal text-[#64748B] leading-snug truncate">
                     {language === 'id' ? 'Kategori Wallet' : 'Wallet Category'}
                   </span>
                 </div>
                 <span
-                  className={`text-[calc(13*var(--u))] font-semibold truncate max-w-[52%] text-right ${
+                  className={`text-[calc(13*var(--u))] font-semibold leading-snug truncate max-w-[52%] text-right ${
                     selectedWallet.category
                       ? 'text-[#0F172A]'
                       : 'text-[#94A3B8] font-medium'
@@ -705,17 +705,17 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
               </div>
 
               {/* Terakhir Diperbarui */}
-              <div className="px-[calc(14*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
-                <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+              <div className="px-[calc(13*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+                <div className="flex items-center gap-[calc(9*var(--u))] min-w-0">
                   <RefreshCw
-                    className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#730217] shrink-0"
+                    className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))] text-[#730217] shrink-0"
                     strokeWidth={2}
                   />
-                  <span className="text-[calc(12.5*var(--u))] font-normal text-[#64748B] truncate">
+                  <span className="text-[calc(12.5*var(--u))] font-normal text-[#64748B] leading-snug truncate">
                     {language === 'id' ? 'Terakhir Diperbarui' : 'Last Updated'}
                   </span>
                 </div>
-                <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] tabular-nums shrink-0">
+                <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] leading-snug tabular-nums shrink-0">
                   {formatWalletDate(selectedWallet.updatedAt, language)}
                 </span>
               </div>
