@@ -14,7 +14,11 @@ import RincianWalletPage from './pages/wallet/RincianWalletPage';
 import TransferDanaPage from './pages/wallet/TransferDanaPage';
 import LockScreen from './pages/auth/LockScreen';
 import LoginPage from './pages/auth/LoginPage';
-import { hasActiveBackAction, useScreenBack } from './lib/back';
+import {
+  hasActiveBackAction,
+  pushBackGuardNow,
+  useScreenBack
+} from './lib/back';
 import { LANGUAGE_OPTIONS, useAppLanguage } from './lib/language';
 import {
   readContextPreference,
@@ -581,7 +585,7 @@ export default function App() {
     [firebaseUser]
   );
 
-  // Mundur 1 tingkat dari subpage aktif (tanpa blocked oleh overlay yang baru ditutup)
+  // Mundur tepat 1 tingkat dari subpage aktif (transfer-dana -> wallets-all -> beranda)
   const stepBackSubpage = useCallback(() => {
     setSubpage((prev) => {
       if (!prev) return null;
@@ -592,15 +596,11 @@ export default function App() {
     });
   }, []);
 
-  // Navigasi bertahap 1 tingkat untuk subpage umum (NotifikasiPage, RincianWalletPage & TransferDanaPage mendaftarkan useScreenBack sendiri)
-  const isGenericSubpage =
-    isAppShellReady &&
-    subpage !== null &&
-    !isNotificationsSubpage &&
-    !isWalletSubpage &&
-    !isTransferSubpage;
+  // Satu useScreenBack terpusat untuk semua subpage kecuali NotifikasiPage (agar tidak remount saat transfer -> rincian wallet)
+  const isAppManagedSubpage =
+    isAppShellReady && subpage !== null && !isNotificationsSubpage;
 
-  useScreenBack(isGenericSubpage, stepBackSubpage);
+  useScreenBack(isAppManagedSubpage, stepBackSubpage);
 
   // Navigasi bertahap 1 tab sebelumnya saat berada di tab selain 'beranda' dan tanpa subpage
   const canStepBackTab =
@@ -654,8 +654,10 @@ export default function App() {
     [activeTab, subpage]
   );
 
+  // Dorong history guard secara sinkron tepat saat klik agar selalu non-skippable di Android PWA
   const openSubpage = useCallback((route: Exclude<SubpageRoute, null>) => {
     triggerHaptic(10);
+    pushBackGuardNow();
     setSubpage(route);
   }, []);
 
