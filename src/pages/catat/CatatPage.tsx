@@ -14,6 +14,7 @@ import {
   HeartPulse,
   Home,
   Landmark,
+  ScanLine,
   Search,
   ShoppingBag,
   Smartphone,
@@ -21,6 +22,7 @@ import {
   TrendingUp,
   Utensils,
   Wallet,
+  WifiOff,
   X
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
@@ -35,6 +37,7 @@ import {
   triggerHaptic,
   writeContextPreference
 } from '../../lib/context';
+import { ScannedReceiptResult } from '../../lib/receiptScanner';
 import {
   MyKasWallet,
   NewTransactionInput,
@@ -55,6 +58,9 @@ export interface CategoryOption {
 export interface CatatPageProps {
   initialType?: TransactionTypeKey;
   wallets: MyKasWallet[];
+  prefillReceipt?: ScannedReceiptResult | null;
+  onClearPrefillReceipt?: () => void;
+  onOpenScanReceipt?: () => void;
   onSubmitTransaction: (input: NewTransactionInput) => Promise<void>;
   onDoneNavigate?: () => void;
   /** @deprecated Ditangani otomatis oleh Global Back Handler (src/lib/back.ts) */
@@ -278,6 +284,9 @@ function getWalletVisual(kind: MyKasWallet['kind']) {
 export const CatatPage: React.FC<CatatPageProps> = ({
   initialType = 'expense',
   wallets,
+  prefillReceipt = null,
+  onClearPrefillReceipt,
+  onOpenScanReceipt,
   onSubmitTransaction,
   onDoneNavigate
 }) => {
@@ -290,17 +299,27 @@ export const CatatPage: React.FC<CatatPageProps> = ({
 
   const primaryWalletId = sortedWallets[0]?.id ?? null;
 
-  const [txType, setTxType] = useState<TransactionTypeKey>(initialType);
-  const [amountValue, setAmountValue] = useState<number>(0);
+  const [txType, setTxType] = useState<TransactionTypeKey>(() =>
+    prefillReceipt ? 'expense' : initialType
+  );
+  const [amountValue, setAmountValue] = useState<number>(() =>
+    prefillReceipt ? prefillReceipt.amount : 0
+  );
   const [selectedCategoryKey, setSelectedCategoryKey] = useState<string>(() =>
-    readContextPreference<string>('catat_last_category', 'food_drink')
+    prefillReceipt
+      ? prefillReceipt.categoryKey
+      : readContextPreference<string>('catat_last_category', 'food_drink')
   );
   const [selectedWalletId, setSelectedWalletId] = useState<string>(() =>
     readContextPreference<string>('catat_last_wallet', 'wallet-bca')
   );
   const [toWalletId, setToWalletId] = useState<string>('wallet-gopay');
-  const [dateISO, setDateISO] = useState<string>(() => getTodayISO());
-  const [note, setNote] = useState<string>('');
+  const [dateISO, setDateISO] = useState<string>(() =>
+    prefillReceipt ? prefillReceipt.dateISO : getTodayISO()
+  );
+  const [note, setNote] = useState<string>(() =>
+    prefillReceipt ? prefillReceipt.note : ''
+  );
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
@@ -341,6 +360,18 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     };
   }, [sortedWallets]);
 
+  // Terapkan hasil Scan Struk otomatis setiap kali prefillReceipt masuk
+  useEffect(() => {
+    if (!prefillReceipt) return;
+    setSavedRecord(null);
+    setSubmitError('');
+    setTxType('expense');
+    setAmountValue(Math.max(0, Math.round(prefillReceipt.amount)));
+    setSelectedCategoryKey(prefillReceipt.categoryKey || 'shopping');
+    setDateISO(prefillReceipt.dateISO || getTodayISO());
+    setNote(prefillReceipt.note || prefillReceipt.merchantName || '');
+  }, [prefillReceipt]);
+
   const blurActiveField = useCallback(() => {
     triggerHaptic(8);
     categorySearchInputRef.current?.blur();
@@ -359,7 +390,8 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     setAmountValue(0);
     setNote('');
     setSubmitError('');
-  }, []);
+    onClearPrefillReceipt?.();
+  }, [onClearPrefillReceipt]);
 
   const clearCategorySearch = useCallback(() => {
     triggerHaptic(8);
@@ -386,19 +418,23 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   useBackAction(savedRecord !== null && !isAnySheetOpen, resetForNextEntry);
 
   useEffect(() => {
+    if (prefillReceipt) return;
     setTxType(initialType);
     if (initialType === 'income') {
       setSelectedCategoryKey('salary');
     } else if (initialType === 'expense') {
       setSelectedCategoryKey('food_drink');
     }
-  }, [initialType]);
+  }, [initialType, prefillReceipt]);
 
   const handleSelectType = (nextType: TransactionTypeKey) => {
     if (nextType === txType) return;
     triggerHaptic(10);
     setSubmitError('');
     setTxType(nextType);
+    if (nextType !== 'expense' && prefillReceipt) {
+      onClearPrefillReceipt?.();
+    }
     if (nextType === 'income') {
       const currentCat = SYSTEM_CATEGORIES.find(
         (c) => c.key === selectedCategoryKey
@@ -512,6 +548,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
       triggerHaptic([12, 30, 16]);
       writeContextPreference('catat_last_category', activeCategory.key);
       writeContextPreference('catat_last_wallet', sourceWallet.id);
+      onClearPrefillReceipt?.();
       setSavedRecord(payload);
     } catch (err: unknown) {
       triggerHaptic([30, 40, 30]);
@@ -638,6 +675,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
                 type="button"
                 onClick={() => {
                   triggerHaptic(8);
+                  onClearPrefillReceipt?.();
                   onDoneNavigate();
                 }}
                 className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
@@ -687,6 +725,80 @@ export const CatatPage: React.FC<CatatPageProps> = ({
       onContextMenu={(e) => e.preventDefault()}
       className="space-y-[calc(14*var(--u))] select-none"
     >
+      {/* Kartu Lampiran Hasil Scan Struk (Tampil Otomatis Setelah Scan) */}
+      {prefillReceipt && (
+        <section className="bg-white rounded-[calc(10*var(--u))] p-[calc(12*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center justify-between gap-[calc(10*var(--u))]">
+          <div className="flex items-center gap-[calc(10*var(--u))] min-w-0 flex-1">
+            <img
+              src={prefillReceipt.previewDataUrl}
+              alt={prefillReceipt.merchantName}
+              draggable={false}
+              className="w-[calc(40*var(--u))] h-[calc(48*var(--u))] rounded-[calc(6*var(--u))] object-cover bg-[#FAFAFA] shrink-0 pointer-events-none"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-[calc(5*var(--u))]">
+                <span className="inline-flex items-center gap-[calc(3*var(--u))] px-[calc(6*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#730217]/[0.08] text-[#730217] text-[calc(9.5*var(--u))] font-semibold">
+                  {prefillReceipt.engine === 'gemini' ? (
+                    <Sparkles className="w-[calc(10*var(--u))] h-[calc(10*var(--u))]" />
+                  ) : (
+                    <WifiOff className="w-[calc(10*var(--u))] h-[calc(10*var(--u))]" />
+                  )}
+                  <span>
+                    {prefillReceipt.engine === 'gemini'
+                      ? 'Scan Struk AI'
+                      : 'Scan Struk Offline'}
+                  </span>
+                </span>
+              </div>
+              <p className="text-[calc(12.5*var(--u))] font-semibold text-[#0F172A] truncate mt-[calc(3*var(--u))]">
+                {prefillReceipt.merchantName}
+              </p>
+              <p className="text-[calc(10.5*var(--u))] text-[#64748B] truncate">
+                {language === 'id'
+                  ? 'Periksa kembali rincian sebelum menyimpan.'
+                  : 'Review details before saving.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-[calc(6*var(--u))] shrink-0">
+            {onOpenScanReceipt && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (isFieldFocused) blurActiveField();
+                  triggerHaptic(10);
+                  onOpenScanReceipt();
+                }}
+                className="px-[calc(8.5*var(--u))] h-[calc(30*var(--u))] rounded-[calc(6*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(11*var(--u))] font-semibold transition-transform duration-[240ms] active:scale-95"
+              >
+                {language === 'id' ? 'Ulang' : 'Rescan'}
+              </button>
+            )}
+            {onClearPrefillReceipt && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  onClearPrefillReceipt();
+                }}
+                aria-label={
+                  language === 'id'
+                    ? 'Hapus lampiran struk'
+                    : 'Remove receipt attachment'
+                }
+                className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-[calc(6*var(--u))] bg-[#FAFAFA] active:bg-[#F1F5F9] text-[#64748B] flex items-center justify-center transition-transform duration-[240ms] active:scale-90"
+              >
+                <X
+                  className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
+                  strokeWidth={2.4}
+                />
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
       {/* 1. Segmented Control Jenis Transaksi */}
       <div className="bg-white p-[calc(4*var(--u))] rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] grid grid-cols-3 gap-[calc(4*var(--u))]">
         {(
@@ -730,12 +842,32 @@ export const CatatPage: React.FC<CatatPageProps> = ({
 
       {/* 2. Kartu Input Nominal Utama */}
       <section className="bg-white rounded-[calc(10*var(--u))] p-[calc(15*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] space-y-[calc(10*var(--u))]">
-        <label
-          htmlFor="mk-amount-input"
-          className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]"
-        >
-          {t.catat.amount}
-        </label>
+        <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
+          <label
+            htmlFor="mk-amount-input"
+            className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]"
+          >
+            {t.catat.amount}
+          </label>
+
+          {txType === 'expense' && onOpenScanReceipt && (
+            <button
+              type="button"
+              onClick={() => {
+                if (isFieldFocused) blurActiveField();
+                triggerHaptic(10);
+                onOpenScanReceipt();
+              }}
+              className="inline-flex items-center gap-[calc(5*var(--u))] px-[calc(9*var(--u))] py-[calc(4*var(--u))] rounded-[calc(6*var(--u))] bg-[#730217]/[0.08] text-[#730217] text-[calc(11*var(--u))] font-semibold transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
+            >
+              <ScanLine
+                className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]"
+                strokeWidth={2.2}
+              />
+              <span>{language === 'id' ? 'Scan Struk' : 'Scan Receipt'}</span>
+            </button>
+          )}
+        </div>
 
         <div
           className={`flex items-center gap-[calc(8*var(--u))] px-[calc(13*var(--u))] h-[calc(54*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border transition-colors duration-[240ms] ${
