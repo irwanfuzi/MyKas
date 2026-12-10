@@ -113,9 +113,12 @@ function scheduleGuardCleanupIfEmpty() {
 }
 
 function refreshGuardOnUserGesture() {
-  if (!needsUserGestureRefresh || !hasAnyBackLayer()) return;
+  if (!hasAnyBackLayer()) return;
   if (!hasUserActivation()) return;
-  pushHistoryGuard(true);
+
+  if (needsUserGestureRefresh || historyGuardDepth < getTotalLayers()) {
+    pushHistoryGuard(true);
+  }
 }
 
 export function executeSingleStepBack(fromPopState = false): boolean {
@@ -135,6 +138,8 @@ export function executeSingleStepBack(fromPopState = false): boolean {
     topAction.onBack();
 
     if (hasAnyBackLayer()) {
+      // Tandai agar pada sentuhan berikutnya guard disegarkan dengan userActivation aktif
+      needsUserGestureRefresh = true;
       if (historyGuardDepth === 0) {
         pushHistoryGuard(false);
       }
@@ -152,8 +157,11 @@ export function executeSingleStepBack(fromPopState = false): boolean {
     triggerHaptic(10);
     topScreen.onBack();
 
-    if (hasAnyBackLayer()) {
-      if (historyGuardDepth === 0) {
+    // Setelah layar teratas ditutup, jika masih ada layar di bawahnya (misal RincianWalletPage),
+    // pastikan sentinel tersedia dan siap disegarkan saat sentuhan berikutnya dimulai
+    if (screenStack.length > 1 || actionStack.length > 0) {
+      needsUserGestureRefresh = true;
+      if (historyGuardDepth <= 1) {
         pushHistoryGuard(false);
       }
     } else {
@@ -187,6 +195,9 @@ function handleGlobalPopState(event: PopStateEvent) {
 }
 
 function handleGlobalTouchStart(event: TouchEvent) {
+  // Segarkan guard segera saat jari menyentuh layar (userActivation aktif sebelum swipe-back sistem selesai)
+  refreshGuardOnUserGesture();
+
   if (
     isDesktopViewport() ||
     !hasAnyBackLayer() ||
@@ -228,6 +239,7 @@ function ensureGlobalListeners() {
 
   window.addEventListener('popstate', handleGlobalPopState, true);
   window.addEventListener('touchstart', handleGlobalTouchStart, {
+    capture: true,
     passive: true
   });
   window.addEventListener('touchend', handleGlobalTouchEnd, { passive: true });
