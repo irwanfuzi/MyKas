@@ -725,7 +725,7 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
         </div>
       </form>
 
-      {/* Bottom Sheet Pemilih Wallet (Dari / Ke) — Inset Grouped Tanpa Celah Putih */}
+      {/* Bottom Sheet Pemilih Wallet (Dari / Ke) — Seragam dengan Container Detail Wallet (#FAFAFA) */}
       <BottomSheet
         open={pickerMode !== null}
         onClose={() => setPickerMode(null)}
@@ -740,7 +740,7 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
         }
       >
         <div className="max-h-[56dvh] overflow-y-auto no-scrollbar pb-[calc(4*var(--u))]">
-          <div className="rounded-[calc(10*var(--u))] overflow-hidden divide-y divide-[#E2E8F0]/80">
+          <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60">
             {sortedWallets.map((w) => {
               const isSelected =
                 pickerMode === 'from'
@@ -753,7 +753,7 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
                   type="button"
                   onClick={() => handleSelectWallet(w.id)}
                   className={`w-full px-[calc(13*var(--u))] py-[calc(11.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:opacity-80 ${
-                    isSelected ? 'bg-[#E2E8F0]' : 'bg-[#F8FAFC]'
+                    isSelected ? 'bg-[#F1F5F9]' : 'bg-[#FAFAFA]'
                   }`}
                 >
                   <div className="flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1">
