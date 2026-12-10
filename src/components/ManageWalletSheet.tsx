@@ -10,7 +10,6 @@ import {
   Landmark,
   MoreHorizontal,
   PiggyBank,
-  Plus,
   Receipt,
   Search,
   ShieldAlert,
@@ -71,6 +70,18 @@ interface ProviderPreset {
   logoFile: string | null;
   keywords: string[];
 }
+
+type ProviderFilterKey = 'all' | 'bank' | 'ewallet' | 'cash';
+
+const PROVIDER_FILTER_CHIPS: ReadonlyArray<{
+  key: ProviderFilterKey;
+  label: { id: string; en: string };
+}> = [
+  { key: 'all', label: { id: 'Semua', en: 'All' } },
+  { key: 'bank', label: { id: 'Bank', en: 'Bank' } },
+  { key: 'ewallet', label: { id: 'E-Wallet', en: 'E-Wallet' } },
+  { key: 'cash', label: { id: 'Tunai', en: 'Cash' } }
+];
 
 const PROVIDER_PRESETS: ReadonlyArray<ProviderPreset> = [
   { id: 'bca', name: 'BCA', kind: 'bank', logoFile: 'bank-bca.svg', keywords: ['bca', 'bank central asia'] },
@@ -281,7 +292,7 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
   const [name, setName] = useState('BCA');
   const [kind, setKind] = useState<WalletKind>('bank');
   const [providerName, setProviderName] = useState('BCA');
-  const [category, setCategory] = useState<string | null>('daily_needs');
+  const [category, setCategory] = useState<string | null>(null);
   const [balance, setBalance] = useState<number>(0);
   const [isPrimary, setIsPrimary] = useState<boolean>(false);
   const [saving, setSaving] = useState(false);
@@ -289,6 +300,7 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
   const [providerSheetOpen, setProviderSheetOpen] = useState(false);
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
   const [providerSearch, setProviderSearch] = useState('');
+  const [providerFilter, setProviderFilter] = useState<ProviderFilterKey>('all');
   const [brokenLogos, setBrokenLogos] = useState<Record<string, boolean>>({});
   const [isBalanceFocused, setIsBalanceFocused] = useState(false);
 
@@ -300,6 +312,7 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
       setProviderSheetOpen(false);
       setCategorySheetOpen(false);
       setProviderSearch('');
+      setProviderFilter('all');
       setIsBalanceFocused(false);
       return;
     }
@@ -321,7 +334,7 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
       setName('BCA');
       setKind('bank');
       setProviderName('BCA');
-      setCategory('daily_needs');
+      setCategory(null);
       setBalance(0);
       setIsPrimary(false);
     }
@@ -345,7 +358,7 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
     blurBalanceInput
   );
 
-  // Prioritas 1: Bersihkan pencarian penyedia dulu saat swipe-back sebelum menutup sheet penyedia
+  // Prioritas 1: Bersihkan pencarian wallet dulu saat swipe-back sebelum menutup sheet pemilih
   useBackAction(
     providerSheetOpen && providerSearch.trim().length > 0,
     clearProviderSearch
@@ -365,14 +378,18 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
 
   const filteredProviders = useMemo(() => {
     const q = providerSearch.trim().toLowerCase();
-    if (!q) return PROVIDER_PRESETS;
-    return PROVIDER_PRESETS.filter(
-      (item) =>
+    return PROVIDER_PRESETS.filter((item) => {
+      if (providerFilter !== 'all' && item.kind !== providerFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
         item.name.toLowerCase().includes(q) ||
         item.keywords.some((kw) => kw.includes(q)) ||
         getKindLabel(item.kind, language).toLowerCase().includes(q)
-    );
-  }, [providerSearch, language]);
+      );
+    });
+  }, [providerSearch, providerFilter, language]);
 
   const selectedProviderLabel =
     kind === 'cash'
@@ -400,17 +417,7 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
     setProviderName(displayName);
     setKind(preset.kind);
     setProviderSearch('');
-    setProviderSheetOpen(false);
-  };
-
-  const handleUseCustomProvider = () => {
-    const custom = providerSearch.trim();
-    if (custom.length < 2) return;
-    triggerHaptic(8);
-    setName(custom);
-    setProviderName(custom);
-    setKind('bank');
-    setProviderSearch('');
+    setProviderFilter('all');
     setProviderSheetOpen(false);
   };
 
@@ -506,10 +513,10 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
           onContextMenu={(e) => e.preventDefault()}
           className="space-y-[calc(14*var(--u))] select-none"
         >
-          {/* Penyedia Wallet */}
+          {/* Nama Wallet */}
           <div className="space-y-[calc(6*var(--u))]">
             <label className="block text-[calc(13*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A]">
-              {language === 'id' ? 'Penyedia Wallet' : 'Wallet Provider'}
+              {language === 'id' ? 'Nama Wallet' : 'Wallet Name'}
             </label>
 
             <button
@@ -517,6 +524,7 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
               onClick={() => {
                 if (isBalanceFocused) blurBalanceInput();
                 triggerHaptic(8);
+                setProviderFilter('all');
                 setProviderSheetOpen(true);
               }}
               className="w-full h-[calc(48*var(--u))] px-[calc(12*var(--u))] rounded-[calc(10*var(--u))] bg-white border border-[#E2E8F0] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
@@ -720,14 +728,15 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
         </form>
       </BottomSheet>
 
-      {/* Bottom Sheet Pemilih Penyedia Wallet — Fixed Height + Suggestion Search + Inset Grouped */}
+      {/* Bottom Sheet Pemilih Wallet — Fixed Height + Suggestion Search + Filter Chip + Inset Grouped */}
       <BottomSheet
         open={providerSheetOpen}
         onClose={() => {
           setProviderSearch('');
+          setProviderFilter('all');
           setProviderSheetOpen(false);
         }}
-        title={language === 'id' ? 'Pilih Penyedia Wallet' : 'Select Wallet Provider'}
+        title={language === 'id' ? 'Pilih Wallet' : 'Select Wallet'}
       >
         <div className="h-[62dvh] flex flex-col space-y-[calc(10*var(--u))] select-none">
           {/* Kolom Suggestion Search */}
@@ -760,6 +769,30 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
             )}
           </div>
 
+          {/* Chip Filter Jenis Wallet (Semua, Bank, E-Wallet, Tunai) */}
+          <div className="flex items-center gap-[calc(6*var(--u))] overflow-x-auto no-scrollbar shrink-0">
+            {PROVIDER_FILTER_CHIPS.map((chip) => {
+              const active = providerFilter === chip.key;
+              return (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    setProviderFilter(chip.key);
+                  }}
+                  className={`h-[calc(32*var(--u))] px-[calc(12*var(--u))] rounded-[calc(8*var(--u))] text-[calc(12*var(--u))] font-semibold whitespace-nowrap shrink-0 transition-[transform,background-color,color] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
+                    active
+                      ? 'bg-[#730217] text-white'
+                      : 'bg-[#FAFAFA] text-[#475569]'
+                  }`}
+                >
+                  {chip.label[language]}
+                </button>
+              );
+            })}
+          </div>
+
           {providerSearch.trim().length > 0 && (
             <p className="text-[calc(11*var(--u))] font-medium text-[#64748B] shrink-0">
               {language === 'id'
@@ -768,7 +801,7 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
             </p>
           )}
 
-          {/* Daftar Penyedia Scrollable (Inset Grouped) */}
+          {/* Daftar Wallet Scrollable (Inset Grouped) */}
           <div className="flex-1 overflow-y-auto no-scrollbar pb-[calc(6*var(--u))]">
             {filteredProviders.length > 0 ? (
               <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60">
@@ -830,27 +863,12 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
                 })}
               </div>
             ) : (
-              <div className="py-[calc(24*var(--u))] px-[calc(12*var(--u))] text-center space-y-[calc(12*var(--u))]">
+              <div className="py-[calc(28*var(--u))] px-[calc(12*var(--u))] text-center">
                 <p className="text-[calc(12.5*var(--u))] text-[#64748B]">
                   {language === 'id'
-                    ? `Penyedia "${providerSearch.trim()}" tidak ditemukan.`
-                    : `Provider "${providerSearch.trim()}" not found.`}
+                    ? `Wallet "${providerSearch.trim()}" tidak ditemukan.`
+                    : `Wallet "${providerSearch.trim()}" not found.`}
                 </p>
-
-                {providerSearch.trim().length >= 2 && (
-                  <button
-                    type="button"
-                    onClick={handleUseCustomProvider}
-                    className="inline-flex items-center gap-[calc(6*var(--u))] px-[calc(14*var(--u))] h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold transition-transform active:scale-95"
-                  >
-                    <Plus className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" strokeWidth={2.4} />
-                    <span>
-                      {language === 'id'
-                        ? `Gunakan "${providerSearch.trim()}"`
-                        : `Use "${providerSearch.trim()}"`}
-                    </span>
-                  </button>
-                )}
               </div>
             )}
           </div>
