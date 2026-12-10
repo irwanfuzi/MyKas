@@ -60,37 +60,19 @@ function cancelPendingHashClean() {
 
 function buildCleanBaseUrl(): string {
   const { pathname, search } = window.location;
-  return `${pathname}${search}`;
-}
-
-function isOnGuardHash(): boolean {
-  if (typeof window === 'undefined') return false;
-  return window.location.hash.startsWith(HASH_PREFIX);
-}
-
-/**
- * Mendorong entri history dengan fragment hash unik (#mk-N).
- * Hanya dipanggil saat ada gestur pengguna aktif atau ketika belum berada
- * di hash guard agar tidak membuat entri "skippable" di Chrome/Android PWA.
- */
-function pushHashGuard() {
-  if (typeof window === 'undefined') return;
-  cancelPendingHashClean();
-
-  guardSequence += 1;
-  const base = buildCleanBaseUrl();
-  window.history.pushState(
-    { mykasBackGuard: true, seq: guardSequence },
-    '',
-    `${base}${HASH_PREFIX}${guardSequence}`
+  return `${pathname}${search}`; }  function isOnGuardHash(): boolean { if (typeof window === 'undefined') return false; return window.location.hash.startsWith(HASH_PREFIX); }  function pushHashGuard() { if (typeof window === 'undefined') return; cancelPendingHashClean();  guardSequence += 1; const base = buildCleanBaseUrl(); window.history.pushState( { mykasBackGuard: true, seq: guardSequence }, '', `${base}${HASH_PREFIX}${guardSequence}`
   );
 }
 
 /**
- * Membersihkan hash di tempat (replaceState) dengan debounce singkat agar tidak
- * menghapus hash saat transisi unmount -> mount antar subpage, dan TIDAK PERNAH
- * memanggil history.go() / history.back() agar PWA tidak pernah keluar ke homescreen.
+ * Panggil secara sinkron di dalam handler klik (mis. openSubpage) saat userActivation aktif
+ * agar setiap perpindahan subpage punya entri history non-skippable sendiri.
  */
+export function pushBackGuardNow() {
+  ensureGlobalListeners();
+  pushHashGuard();
+}
+
 function scheduleCleanHashInPlace() {
   if (typeof window === 'undefined') return;
   cancelPendingHashClean();
@@ -253,7 +235,7 @@ export function registerScreenBack(onBack: () => void): () => void {
   const id = Symbol('mykas-screen-back');
   screenStack.push({ id, onBack });
 
-  if (hasUserActivation() || !isOnGuardHash()) {
+  if (!isOnGuardHash()) {
     pushHashGuard();
   }
 
