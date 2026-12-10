@@ -7,10 +7,8 @@ type BackEntry = {
 };
 
 const BACK_COOLDOWN_MS = 300;
-const CLEANUP_DEBOUNCE_MS = 180;
+const CLEANUP_DEBOUNCE_MS = 160;
 const IGNORE_POPSTATE_TTL_MS = 300;
-const EXTRA_GUARD_BUFFER = 2;
-const MAX_GUARD_DEPTH = 24;
 
 const actionStack: BackEntry[] = [];
 const screenStack: BackEntry[] = [];
@@ -20,6 +18,7 @@ let edgeSwipeStart: { x: number; y: number } | null = null;
 let lastBackExecutedAt = 0;
 let historyGuardDepth = 0;
 let guardSequence = 0;
+let hasFreshAnchorSinceLastPop = false;
 let ignoredPopStateCount = 0;
 let ignorePopStateResetTimer: ReturnType<typeof setTimeout> | null = null;
 let cleanupTimer: ReturnType<typeof setTimeout> | null = null;
@@ -75,29 +74,28 @@ function markIgnoreNextPopState() {
 }
 
 /**
- * Dorong entri history HANYA saat userActivation aktif agar tidak ditandai
- * sebagai "skippable" oleh Chrome/Android PWA History Manipulation Intervention.
+ * Dorong TEPAT SATU entri history non-skippable per gestur sentuh/klik aktif.
+ * Chromium/Android PWA menandai pushState ke-2+ dalam satu gestur sebagai "skippable",
+ * jadi kita selalu mendorong 1 anchor segar setiap kali user menyentuh layar.
  */
-function topUpGestureGuards() {
+function armSingleGestureAnchor(force = false) {
   if (typeof window === 'undefined') return;
   if (!hasAnyBackLayer()) return;
   if (!hasUserActivation()) return;
 
   cancelPendingCleanup();
 
-  const targetDepth = Math.min(
-    MAX_GUARD_DEPTH,
-    getTotalLayers() + EXTRA_GUARD_BUFFER
-  );
-
-  while (historyGuardDepth < targetDepth) {
-    guardSequence += 1;
-    window.history.pushState(
-      { mykasBackGuard: true, seq: guardSequence },
-      ''
-    );
-    historyGuardDepth += 1;
+  if (hasFreshAnchorSinceLastPop && historyGuardDepth > 0 && !force) {
+    return;
   }
+
+  guardSequence += 1;
+  window.history.pushState(
+    { mykasBackGuard: true, seq: guardSequence },
+    ''
+  );
+  historyGuardDepth += 1;
+  hasFreshAnchorSinceLastPop = true;
 }
 
 function scheduleGuardCleanupIfEmpty() {
@@ -111,6 +109,7 @@ function scheduleGuardCleanupIfEmpty() {
     if (!hasAnyBackLayer() && historyGuardDepth > 0) {
       const stepsToUnwind = historyGuardDepth;
       historyGuardDepth = 0;
+      hasFreshAnchorSinceLastPop = false;
       markIgnoreNextPopState();
       window.history.go(-stepsToUnwind);
     }
@@ -134,7 +133,7 @@ export function executeSingleStepBack(fromPopState = false): boolean {
     if (!hasAnyBackLayer()) {
       scheduleGuardCleanupIfEmpty();
     } else if (!fromPopState) {
-      topUpGestureGuards();
+      armSingleGestureAnchor(true);
     }
     return true;
   }
@@ -151,7 +150,7 @@ export function executeSingleStepBack(fromPopState = false): boolean {
     if (!hasAnyBackLayer()) {
       scheduleGuardCleanupIfEmpty();
     } else if (!fromPopState) {
-      topUpGestureGuards();
+      armSingleGestureAnchor(true);
     }
     return true;
   }
@@ -171,6 +170,9 @@ function handleGlobalPopState(event: PopStateEvent) {
   }
 
   historyGuardDepth = Math.max(0, historyGuardDepth - 1);
+  // Tandai bahwa anchor saat ini telah dikonsumsi oleh popstate;
+  // sentuhan berikutnya (touchstart) akan langsung memasang 1 anchor non-skippable baru.
+  hasFreshAnchorSinceLastPop = false;
 
   if (!hasAnyBackLayer()) {
     return;
@@ -180,16 +182,22 @@ function handleGlobalPopState(event: PopStateEvent) {
   executeSingleStepBack(true);
 }
 
-function handleGlobalPointerOrTouchStart(x: number, y: number, isTouch: boolean, touchCount = 1) {
-  // Isi ulang cadangan guard non-skippable segera saat pengguna menyentuh/mengetuk layar
-  topUpGestureGuards();
+function handleGlobalPointerOrTouchStart(
+  x: number,
+  y: number,
+  isTouch: boolean,
+  touchCount = 1
+) {
+  // Segera pasang 1 anchor non-skippable saat jari menyentuh layar
+  // (berjalan sebelum Android Edge-Back Gesture menyelesaikan swipe dan memicu popstate)
+  armSingleGestureAnchor(false);
 
   if (!isTouch || isDesktopViewport() || !hasAnyBackLayer() || touchCount !== 1) {
     edgeSwipeStart = null;
     return;
   }
 
-  if (x <= 44) {
+  if (x <= 72) {
     edgeSwipeStart = { x, y };
   } else {
     edgeSwipeStart = null;
@@ -212,7 +220,7 @@ function handleGlobalPointerDown(event: PointerEvent) {
 }
 
 function handleGlobalTouchEnd(event: TouchEvent) {
-  topUpGestureGuards();
+  armSingleGestureAnchor(false);
 
   if (!edgeSwipeStart) return;
 
@@ -227,7 +235,7 @@ function handleGlobalTouchEnd(event: TouchEvent) {
 }
 
 function handleGlobalClick() {
-  topUpGestureGuards();
+  armSingleGestureAnchor(false);
 }
 
 function ensureGlobalListeners() {
@@ -270,7 +278,7 @@ export function registerBackAction(onCancel: () => void): () => void {
 
   const id = Symbol('mykas-back-action');
   actionStack.push({ id, onBack: onCancel });
-  topUpGestureGuards();
+  armSingleGestureAnchor(true);
 
   return () => {
     removeEntry(actionStack, id);
@@ -283,7 +291,7 @@ export function registerScreenBack(onBack: () => void): () => void {
 
   const id = Symbol('mykas-screen-back');
   screenStack.push({ id, onBack });
-  topUpGestureGuards();
+  armSingleGestureAnchor(true);
 
   return () => {
     removeEntry(screenStack, id);
