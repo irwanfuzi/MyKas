@@ -435,20 +435,17 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
               decoding="async"
               onError={() => setBannerError(true)}
               style={{
-                transform: 'translate3d(calc(22 * var(--u) + 18px), 0, 0)'
+                transform: 'translate3d(calc(22 * var(--u) + 22px), 0, 0)'
               }}
               className="absolute right-0 bottom-0 p-0 m-0 h-[calc(118*var(--u))] w-auto max-w-none object-contain object-right-bottom pointer-events-none select-none will-change-transform"
             />
           )}
         </section>
 
-        {/* Dari Wallet (Sumber Dana) — Compact dengan Nominal Saldo */}
+        {/* Wallet Sumber */}
         <section className="space-y-[calc(5*var(--u))]">
           <label className="block text-[calc(12.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A]">
-            {language === 'id'
-              ? 'Dari Wallet (Sumber Dana)'
-              : 'From Wallet (Source)'}{' '}
-            <span className="text-[#BF0B2C]">*</span>
+            {language === 'id' ? 'Wallet Sumber' : 'Source Wallet'}
           </label>
 
           <button
@@ -502,13 +499,10 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
           </button>
         </div>
 
-        {/* Ke Wallet (Tujuan Dana) — Compact dengan Nominal Saldo */}
+        {/* Wallet Tujuan */}
         <section className="space-y-[calc(5*var(--u))]">
           <label className="block text-[calc(12.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A]">
-            {language === 'id'
-              ? 'Ke Wallet (Tujuan Dana)'
-              : 'To Wallet (Destination)'}{' '}
-            <span className="text-[#BF0B2C]">*</span>
+            {language === 'id' ? 'Wallet Tujuan' : 'Destination Wallet'}
           </label>
 
           <button
@@ -543,11 +537,10 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
           </button>
         </section>
 
-        {/* Nominal Transfer + Container Silang Batal Konsisten */}
+        {/* Nominal Transfer + Container Silang Batal Seragam dengan Bottom Sheet */}
         <section className="space-y-[calc(8*var(--u))] pt-[calc(2*var(--u))]">
           <label className="block text-[calc(13*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A]">
-            {language === 'id' ? 'Nominal Transfer' : 'Transfer Amount'}{' '}
-            <span className="text-[#BF0B2C]">*</span>
+            {language === 'id' ? 'Nominal Transfer' : 'Transfer Amount'}
           </label>
 
           <div
@@ -588,7 +581,7 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
                 aria-label={
                   language === 'id' ? 'Batalkan nominal' : 'Clear amount'
                 }
-                className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-[#F1F5F9] text-[#64748B] active:bg-[#E2E8F0] flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-[#FAFAFA] text-[#64748B] active:bg-[#F1F5F9] flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
               >
                 <X
                   className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
