@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeftRight,
@@ -141,24 +141,54 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
 
   const [filterType, setFilterType] = useState<HistoryFilterKey>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [pendingDeleteItem, setPendingDeleteItem] =
     useState<MyKasTransaction | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const blurSearchInput = useCallback(() => {
+    triggerHaptic(8);
+    searchInputRef.current?.blur();
+    if (
+      typeof document !== 'undefined' &&
+      document.activeElement instanceof HTMLElement
+    ) {
+      document.activeElement.blur();
+    }
+    setIsSearchFocused(false);
+  }, []);
+
   const clearSearch = useCallback(() => {
+    triggerHaptic(8);
     setSearchQuery('');
   }, []);
 
-  // Prioritas 1 Back Handler: bersihkan pencarian aktif dulu sebelum keluar dari halaman Riwayat
-  useBackAction(searchQuery.trim().length > 0, clearSearch);
+  // Prioritas 1 Back Handler bertahap (LIFO):
+  // 1) Bersihkan teks pencarian aktif (setelah fokus dilepas) sebelum keluar dari Riwayat
+  useBackAction(
+    pendingDeleteItem === null && searchQuery.trim().length > 0,
+    clearSearch
+  );
+
+  // 2) Lepas fokus input (tutup keyboard) dulu saat kolom pencarian aktif
+  useBackAction(
+    pendingDeleteItem === null && isSearchFocused,
+    blurSearchInput
+  );
 
   const showSkeleton = isLoading || isRefreshing;
   const hasTransactionData = !showSkeleton && transactions.length > 0;
 
-  const openDeleteConfirm = useCallback((item: MyKasTransaction) => {
-    triggerHaptic(12);
-    setPendingDeleteItem(item);
-  }, []);
+  const openDeleteConfirm = useCallback(
+    (item: MyKasTransaction) => {
+      if (isSearchFocused) blurSearchInput();
+      triggerHaptic(12);
+      setPendingDeleteItem(item);
+    },
+    [isSearchFocused, blurSearchInput]
+  );
 
   const closeDeleteConfirm = useCallback(() => {
     setPendingDeleteItem(null);
@@ -186,7 +216,8 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
       return (
         item.categoryLabel[language].toLowerCase().includes(q) ||
         (item.note && item.note.toLowerCase().includes(q)) ||
-        item.walletName.toLowerCase().includes(q)
+        item.walletName.toLowerCase().includes(q) ||
+        Boolean(item.toWalletName && item.toWalletName.toLowerCase().includes(q))
       );
     });
   }, [transactions, filterType, searchQuery, language]);
@@ -224,86 +255,92 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="space-y-[calc(14*var(--u))] pb-[calc(16*var(--u))] select-none"
+      className="space-y-[calc(24*var(--u))] pb-[calc(16*var(--u))] select-none"
     >
-      {/* 1. Kolom Pencarian Cepat — Ikut Skeleton Shimmer saat Loading/Refreshing */}
-      {showSkeleton ? (
-        <div className="mykas-skeleton h-[calc(44*var(--u))] w-full rounded-[calc(8*var(--u))]" />
-      ) : (
-        <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] border border-transparent focus-within:border-[#730217] transition-colors duration-[240ms] mykas-skeleton-reveal">
-          <Search className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] text-[#64748B] shrink-0" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={t.riwayat.searchPlaceholder}
-            className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic(6);
-                clearSearch();
-              }}
-              aria-label={
-                language === 'id' ? 'Hapus pencarian' : 'Clear search'
-              }
-              className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-[#FAFAFA] text-[#64748B] flex items-center justify-center shrink-0 transition-transform duration-[240ms] active:scale-90"
-            >
-              <X className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]" />
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* 2. Chip Filter Jenis Transaksi — Borderless & Ikut Skeleton Shimmer */}
-      {showSkeleton ? (
-        <div className="flex items-center gap-[calc(6*var(--u))] overflow-hidden">
-          {[58, 92, 86, 76].map((w, idx) => (
-            <div
-              key={idx}
-              style={{ width: `calc(${w} * var(--u))` }}
-              className="mykas-skeleton h-[calc(33*var(--u))] rounded-[calc(8*var(--u))] shrink-0"
+      {/* Kelompok Kontrol Pencarian & Filter */}
+      <div className="space-y-[calc(12*var(--u))]">
+        {/* 1. Kolom Pencarian Cepat — Ikut Skeleton Shimmer saat Loading/Refreshing */}
+        {showSkeleton ? (
+          <div className="mykas-skeleton h-[calc(44*var(--u))] w-full rounded-[calc(8*var(--u))]" />
+        ) : (
+          <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] border border-transparent focus-within:border-[#730217] transition-colors duration-[240ms] mykas-skeleton-reveal">
+            <Search className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] text-[#64748B] shrink-0" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onFocus={() => setIsSearchFocused(true)}
+              onBlur={() => setIsSearchFocused(false)}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t.riwayat.searchPlaceholder}
+              className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
             />
-          ))}
-        </div>
-      ) : (
-        <div className="flex items-center gap-[calc(6*var(--u))] overflow-x-auto no-scrollbar py-[calc(2*var(--u))] -my-[calc(2*var(--u))] mykas-skeleton-reveal">
-          {filterChips.map((chip) => {
-            const active = filterType === chip.key;
-            return (
+            {searchQuery.length > 0 && (
               <button
-                key={chip.key}
                 type="button"
-                onClick={() => {
-                  triggerHaptic(8);
-                  setFilterType(chip.key);
-                }}
-                className={`px-[calc(13*var(--u))] h-[calc(33*var(--u))] rounded-[calc(8*var(--u))] text-[calc(12*var(--u))] font-semibold shrink-0 transition-[transform,background-color,color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
-                  active
-                    ? 'bg-[#730217] text-white'
-                    : 'bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[#64748B]'
-                }`}
+                onClick={clearSearch}
+                aria-label={
+                  language === 'id' ? 'Hapus pencarian' : 'Clear search'
+                }
+                className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-[#FAFAFA] active:bg-[#F1F5F9] text-[#64748B] flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
               >
-                {chip.label}
+                <X
+                  className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]"
+                  strokeWidth={2.4}
+                />
               </button>
-            );
-          })}
-        </div>
-      )}
+            )}
+          </div>
+        )}
+
+        {/* 2. Chip Filter Jenis Transaksi — Borderless & Ikut Skeleton Shimmer */}
+        {showSkeleton ? (
+          <div className="flex items-center gap-[calc(6*var(--u))] overflow-hidden">
+            {[58, 92, 86, 76].map((w, idx) => (
+              <div
+                key={idx}
+                style={{ width: `calc(${w} * var(--u))` }}
+                className="mykas-skeleton h-[calc(33*var(--u))] rounded-[calc(8*var(--u))] shrink-0"
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="flex items-center gap-[calc(6*var(--u))] overflow-x-auto no-scrollbar py-[calc(2*var(--u))] -my-[calc(2*var(--u))] mykas-skeleton-reveal">
+            {filterChips.map((chip) => {
+              const active = filterType === chip.key;
+              return (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    setFilterType(chip.key);
+                  }}
+                  className={`px-[calc(13*var(--u))] h-[calc(33*var(--u))] rounded-[calc(8*var(--u))] text-[calc(12*var(--u))] font-semibold shrink-0 transition-[transform,background-color,color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
+                    active
+                      ? 'bg-[#730217] text-white'
+                      : 'bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[#64748B]'
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
       {/* 3. Daftar Riwayat Transaksi — Skeleton Penuh, Empty State Lepas, Kartu Borderless */}
       <SkeletonSection
         isLoading={showSkeleton}
         hasData={hasTransactionData}
         fallback={
-          <div className="space-y-[calc(20*var(--u))] pt-[calc(4*var(--u))]">
-            <div className="space-y-[calc(10*var(--u))]">
+          <div className="space-y-[calc(24*var(--u))]">
+            <div className="space-y-[calc(12*var(--u))]">
               <SkeletonTitle width="78px" size="sm" />
               <SkeletonList count={3} variant="transaction" />
             </div>
-            <div className="space-y-[calc(10*var(--u))]">
+            <div className="space-y-[calc(12*var(--u))]">
               <SkeletonTitle width="96px" size="sm" />
               <SkeletonList count={2} variant="transaction" />
             </div>
@@ -311,27 +348,30 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
         }
       >
         {groupedSections.length === 0 ? (
-          <div className="py-[calc(36*var(--u))] px-[calc(16*var(--u))] text-center space-y-[calc(8*var(--u))] opacity-80">
-            <div className="w-[calc(48*var(--u))] h-[calc(48*var(--u))] rounded-[calc(10*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[#94A3B8] flex items-center justify-center mx-auto">
-              <ReceiptText className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]" />
-            </div>
+          <div className="py-[calc(32*var(--u))] px-[calc(16*var(--u))] flex flex-col items-center justify-center text-center opacity-80">
+            <span className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full bg-[#F1F5F9] text-[#94A3B8] flex items-center justify-center mb-[calc(8*var(--u))]">
+              <ReceiptText
+                className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
+                strokeWidth={2}
+              />
+            </span>
             <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#64748B]">
               {t.common.noResults}
             </p>
-            <p className="text-[calc(11.5*var(--u))] text-[#94A3B8] max-w-[calc(240*var(--u))] mx-auto leading-snug">
+            <p className="mt-[calc(3*var(--u))] text-[calc(11.5*var(--u))] font-normal text-[#94A3B8] max-w-[calc(240*var(--u))] leading-snug">
               {language === 'id'
                 ? 'Belum ada transaksi atau coba ubah filter pencarian.'
                 : 'No transactions found or try changing your filter.'}
             </p>
           </div>
         ) : (
-          <div className="space-y-[calc(20*var(--u))] pt-[calc(4*var(--u))]">
+          <div className="space-y-[calc(24*var(--u))]">
             {groupedSections.map((group) => (
               <section
                 key={group.dateKey}
-                className="space-y-[calc(10*var(--u))]"
+                className="space-y-[calc(12*var(--u))]"
               >
-                <h3 className="text-[calc(11.5*var(--u))] font-semibold text-[#64748B] px-[calc(2*var(--u))]">
+                <h3 className="text-[calc(12*var(--u))] font-semibold text-[#64748B] px-[calc(2*var(--u))]">
                   {group.dateLabel}
                 </h3>
 
@@ -355,6 +395,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                         <button
                           type="button"
                           onClick={() => {
+                            if (isSearchFocused) blurSearchInput();
                             triggerHaptic(10);
                             onSelectTransaction?.(item.id);
                           }}
@@ -436,11 +477,14 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
               </p>
             </div>
 
-            <div className="flex items-center gap-[calc(8*var(--u))]">
+            <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
               <button
                 type="button"
-                onClick={closeDeleteConfirm}
-                className="flex-1 h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#0F172A] text-[calc(13*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+                onClick={() => {
+                  triggerHaptic(8);
+                  closeDeleteConfirm();
+                }}
+                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13*var(--u))] font-semibold transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
               >
                 {t.common.cancel}
               </button>
@@ -448,7 +492,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                 type="button"
                 disabled={deleting}
                 onClick={confirmDelete}
-                className="flex-1 h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold disabled:opacity-50 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold disabled:opacity-50 transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
               >
                 {deleting ? t.common.loading : t.common.delete}
               </button>
