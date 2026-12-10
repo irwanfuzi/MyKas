@@ -581,6 +581,17 @@ export default function App() {
     [firebaseUser]
   );
 
+  // Mundur 1 tingkat dari subpage aktif (tanpa blocked oleh overlay yang baru ditutup)
+  const stepBackSubpage = useCallback(() => {
+    setSubpage((prev) => {
+      if (!prev) return null;
+      if (prev.id === 'transfer-dana' && prev.returnTo === 'wallets-all') {
+        return { id: 'wallets-all' };
+      }
+      return null;
+    });
+  }, []);
+
   // Navigasi bertahap 1 tingkat untuk subpage umum (NotifikasiPage, RincianWalletPage & TransferDanaPage mendaftarkan useScreenBack sendiri)
   const isGenericSubpage =
     isAppShellReady &&
@@ -589,11 +600,7 @@ export default function App() {
     !isWalletSubpage &&
     !isTransferSubpage;
 
-  const closeCurrentSubpage = useCallback(() => {
-    setSubpage(null);
-  }, []);
-
-  useScreenBack(isGenericSubpage, closeCurrentSubpage);
+  useScreenBack(isGenericSubpage, stepBackSubpage);
 
   // Navigasi bertahap 1 tab sebelumnya saat berada di tab selain 'beranda' dan tanpa subpage
   const canStepBackTab =
@@ -620,11 +627,7 @@ export default function App() {
 
     if (subpage !== null) {
       triggerHaptic(10);
-      if (subpage.id === 'transfer-dana' && subpage.returnTo === 'wallets-all') {
-        setSubpage({ id: 'wallets-all' });
-        return;
-      }
-      setSubpage(null);
+      stepBackSubpage();
       return;
     }
 
@@ -632,7 +635,7 @@ export default function App() {
       triggerHaptic(10);
       stepBackTab();
     }
-  }, [subpage, tabHistory.length, stepBackTab]);
+  }, [subpage, stepBackSubpage, tabHistory.length, stepBackTab]);
 
   const handleSelectTab = useCallback(
     (nextTab: MainTabKey) => {
@@ -706,7 +709,7 @@ export default function App() {
       <NotifikasiPage
         notifications={notifications}
         isDesktop={isDesktopViewport}
-        onBack={handleHeaderBack}
+        onBack={stepBackSubpage}
         onMarkAsRead={handleMarkNotificationAsRead}
         onMarkAllAsRead={handleMarkAllNotificationsAsRead}
         onDeleteNotifications={handleDeleteNotifications}
@@ -720,7 +723,7 @@ export default function App() {
       <TransferDanaPage
         wallets={wallets}
         initialFromWalletId={subpage.fromWalletId ?? null}
-        onBack={handleHeaderBack}
+        onBack={stepBackSubpage}
         onSubmitTransfer={handleCreateTransaction}
       />
     );
@@ -733,7 +736,7 @@ export default function App() {
         highlightedWalletId={
           subpage.id === 'wallet-detail' ? subpage.walletId : null
         }
-        onBack={handleHeaderBack}
+        onBack={stepBackSubpage}
         onSaveWallet={handleSaveWallet}
         onDeleteWallet={handleDeleteWallet}
         onTransferWallet={(walletId) => {
