@@ -750,7 +750,7 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
                 type="button"
                 onClick={() => handleSelectWallet(w.id)}
                 className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
-                  isSelected ? 'bg-[#E6ECF2]' : 'bg-[#F5F7FA]'
+                  isSelected ? 'bg-[#E2E8F0]' : 'bg-[#F1F5F9]'
                 }`}
               >
                 <div className="flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1">
