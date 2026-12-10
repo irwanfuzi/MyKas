@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowDownLeft,
@@ -18,11 +18,17 @@ import {
   ShoppingBag,
   Smartphone,
   Sparkles,
+  TrendingUp,
   Utensils,
-  Wallet
+  Wallet,
+  X
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
 import { useBackAction } from '../../lib/back';
+import {
+  isImagePredecoded,
+  preloadAndDecodeImage
+} from '../../lib/imagePreload';
 import { AppLanguage, useAppLanguage } from '../../lib/language';
 import {
   readContextPreference,
@@ -58,6 +64,44 @@ export interface CatatPageProps {
     closeFn: () => void
   ) => void;
 }
+
+const WALLET_LOGO_MATCHERS: Array<{ keywords: string[]; file: string }> = [
+  { keywords: ['bca syariah', 'bcasyariah'], file: 'bank-bca-syariah.svg' },
+  { keywords: ['bjb syariah', 'bjbsyariah'], file: 'bank-bjb-syariah.svg' },
+  { keywords: ['allo bank', 'allobank', 'allo'], file: 'allo-bank.svg' },
+  { keywords: ['nanobank', 'nano bank'], file: 'nanobank-syariah.svg' },
+  { keywords: ['bank jakarta', 'bank dki', 'dki'], file: 'bank-jakarta.svg' },
+  { keywords: ['shopee pay', 'shopeepay', 'spay'], file: 'shopee-pay.svg' },
+  { keywords: ['link aja', 'linkaja'], file: 'link-aja.svg' },
+  { keywords: ['bank saqu', 'saqu'], file: 'bank-saqu.svg' },
+  { keywords: ['neobank', 'neo bank', 'neo', 'bnc'], file: 'neobank.svg' },
+  { keywords: ['seabank', 'sea bank'], file: 'seabank.svg' },
+  { keywords: ['maybank'], file: 'bank-maybank.svg' },
+  { keywords: ['muamalat'], file: 'bank-muamalat.svg' },
+  { keywords: ['danamon'], file: 'bank-danamon.svg' },
+  { keywords: ['citibank', 'citi'], file: 'bank-citibank.svg' },
+  { keywords: ['mandiri', 'livin'], file: 'bank-mandiri.svg' },
+  { keywords: ['permata'], file: 'bank-permata.svg' },
+  { keywords: ['cimb', 'niaga', 'octo'], file: 'bank-cimb.svg' },
+  { keywords: ['ocbc', 'nisp'], file: 'bank-ocbc.svg' },
+  { keywords: ['panin'], file: 'bank-panin.svg' },
+  { keywords: ['mega'], file: 'bank-mega.svg' },
+  { keywords: ['uob', 'tmrw'], file: 'bank-uob.svg' },
+  { keywords: ['bca'], file: 'bank-bca.svg' },
+  { keywords: ['bjb'], file: 'bank-bjb.svg' },
+  { keywords: ['bni', 'wondr'], file: 'bank-bni.svg' },
+  { keywords: ['bri', 'brimo'], file: 'bank-bri.svg' },
+  { keywords: ['bsi', 'byond'], file: 'bank-bsi.svg' },
+  { keywords: ['btn'], file: 'bank-btn.svg' },
+  { keywords: ['blu'], file: 'blu.svg' },
+  { keywords: ['dana'], file: 'dana.svg' },
+  { keywords: ['doku'], file: 'doku.svg' },
+  { keywords: ['gopay', 'go-pay', 'go pay'], file: 'gopay.svg' },
+  { keywords: ['jago'], file: 'jago.svg' },
+  { keywords: ['jenius'], file: 'jenius.svg' },
+  { keywords: ['krom'], file: 'krom.svg' },
+  { keywords: ['ovo'], file: 'ovo.svg' }
+];
 
 export const SYSTEM_CATEGORIES: ReadonlyArray<CategoryOption> = [
   {
@@ -117,6 +161,24 @@ export const SYSTEM_CATEGORIES: ReadonlyArray<CategoryOption> = [
     Icon: Sparkles
   }
 ] as const;
+
+function resolveWalletLogoSrc(walletName: string): string | null {
+  const normalized = walletName
+    .toLowerCase()
+    .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!normalized) return null;
+
+  for (const matcher of WALLET_LOGO_MATCHERS) {
+    if (matcher.keywords.some((kw) => normalized.includes(kw))) {
+      return `/images/mykas/wallets/${matcher.file}`;
+    }
+  }
+
+  return null;
+}
 
 function formatNumberID(num: number): string {
   if (!num) return '';
@@ -183,10 +245,34 @@ function renderHighlightedText(text: string, query: string): React.ReactNode {
   );
 }
 
-function getWalletIcon(kind: MyKasWallet['kind']) {
-  if (kind === 'bank') return Landmark;
-  if (kind === 'ewallet') return Smartphone;
-  return Wallet;
+function getWalletVisual(kind: MyKasWallet['kind']) {
+  switch (kind) {
+    case 'bank':
+      return {
+        bg: 'bg-[#FEF3E2]',
+        text: 'text-[#C26A0A]',
+        Icon: Landmark
+      };
+    case 'ewallet':
+      return {
+        bg: 'bg-[#E6F4FE]',
+        text: 'text-[#0284C7]',
+        Icon: Smartphone
+      };
+    case 'investment':
+      return {
+        bg: 'bg-[#E8F8F0]',
+        text: 'text-[#059669]',
+        Icon: TrendingUp
+      };
+    case 'cash':
+    default:
+      return {
+        bg: 'bg-[#FCECEF]',
+        text: 'text-[#730217]',
+        Icon: Wallet
+      };
+  }
 }
 
 export const CatatPage: React.FC<CatatPageProps> = ({
@@ -196,6 +282,13 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   onDoneNavigate
 }) => {
   const { language, t } = useAppLanguage();
+
+  const sortedWallets = useMemo(
+    () => [...wallets].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
+    [wallets]
+  );
+
+  const primaryWalletId = sortedWallets[0]?.id ?? null;
 
   const [txType, setTxType] = useState<TransactionTypeKey>(initialType);
   const [amountValue, setAmountValue] = useState<number>(0);
@@ -211,6 +304,10 @@ export const CatatPage: React.FC<CatatPageProps> = ({
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const [isFieldFocused, setIsFieldFocused] = useState(false);
+
+  const [brokenLogos, setBrokenLogos] = useState<Record<string, boolean>>({});
+  const [, setLogoDecodeTick] = useState(0);
 
   // Bottom Sheets state (back handling otomatis via BottomSheet -> useBackAction)
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
@@ -225,6 +322,37 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     null
   );
 
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const categorySearchInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Pre-decode logo wallet sekunder jika belum tersedia di cache sesi
+  useEffect(() => {
+    let active = true;
+    sortedWallets.forEach((w) => {
+      const src = resolveWalletLogoSrc(w.name);
+      if (src && !isImagePredecoded(src)) {
+        void preloadAndDecodeImage(src).then(() => {
+          if (active) setLogoDecodeTick((n) => n + 1);
+        });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [sortedWallets]);
+
+  const blurActiveField = useCallback(() => {
+    triggerHaptic(8);
+    categorySearchInputRef.current?.blur();
+    if (
+      typeof document !== 'undefined' &&
+      document.activeElement instanceof HTMLElement
+    ) {
+      document.activeElement.blur();
+    }
+    setIsFieldFocused(false);
+  }, []);
+
   const resetForNextEntry = useCallback(() => {
     triggerHaptic(10);
     setSavedRecord(null);
@@ -233,8 +361,29 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     setSubmitError('');
   }, []);
 
-  // Swipe-back pada layar sukses transaksi kembali ke formulir Catat terlebih dahulu
-  useBackAction(savedRecord !== null, resetForNextEntry);
+  const clearCategorySearch = useCallback(() => {
+    triggerHaptic(8);
+    setCategoryQuery('');
+  }, []);
+
+  const isAnySheetOpen =
+    categorySheetOpen || walletSheetMode !== null || dateSheetOpen;
+
+  // Prioritas 1 Back Handler:
+  // 1) Lepas fokus input (tutup keyboard) dulu pada form utama
+  useBackAction(
+    isFieldFocused && !isAnySheetOpen && savedRecord === null,
+    blurActiveField
+  );
+
+  // 2) Bersihkan pencarian kategori aktif sebelum menutup sheet kategori
+  useBackAction(
+    categorySheetOpen && categoryQuery.trim().length > 0,
+    clearCategorySearch
+  );
+
+  // 3) Pada layar sukses transaksi, swipe-back kembali ke formulir Catat terlebih dahulu
+  useBackAction(savedRecord !== null && !isAnySheetOpen, resetForNextEntry);
 
   useEffect(() => {
     setTxType(initialType);
@@ -303,16 +452,20 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   }, [availableCategories, selectedCategoryKey]);
 
   const sourceWallet = useMemo(() => {
-    return wallets.find((w) => w.id === selectedWalletId) || wallets[0];
-  }, [wallets, selectedWalletId]);
+    return (
+      sortedWallets.find((w) => w.id === selectedWalletId) || sortedWallets[0]
+    );
+  }, [sortedWallets, selectedWalletId]);
 
   const targetWallet = useMemo(() => {
     return (
-      wallets.find((w) => w.id === toWalletId && w.id !== sourceWallet?.id) ||
-      wallets.find((w) => w.id !== sourceWallet?.id) ||
-      wallets[0]
+      sortedWallets.find(
+        (w) => w.id === toWalletId && w.id !== sourceWallet?.id
+      ) ||
+      sortedWallets.find((w) => w.id !== sourceWallet?.id) ||
+      sortedWallets[0]
     );
-  }, [wallets, toWalletId, sourceWallet?.id]);
+  }, [sortedWallets, toWalletId, sourceWallet?.id]);
 
   // Validasi real-time
   const isAmountValid = amountValue > 0;
@@ -333,6 +486,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
       return;
     }
 
+    if (isFieldFocused) blurActiveField();
     triggerHaptic(12);
     setSubmitting(true);
     setSubmitError('');
@@ -371,6 +525,50 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const renderWalletIcon = (
+    wallet: MyKasWallet,
+    logoBgClass: string = 'bg-[#FAFAFA]'
+  ) => {
+    const logoSrc = resolveWalletLogoSrc(wallet.name);
+    const showLogo = Boolean(
+      logoSrc && !brokenLogos[wallet.id] && isImagePredecoded(logoSrc)
+    );
+    const { bg, text, Icon: IconComp } = getWalletVisual(wallet.kind);
+
+    if (showLogo && logoSrc) {
+      return (
+        <span
+          className={`w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] ${logoBgClass} p-[calc(6*var(--u))] flex items-center justify-center shrink-0 overflow-hidden`}
+        >
+          <img
+            src={logoSrc}
+            alt={wallet.name}
+            draggable={false}
+            decoding="async"
+            onError={() =>
+              setBrokenLogos((prev) => ({
+                ...prev,
+                [wallet.id]: true
+              }))
+            }
+            className="w-full h-full object-contain pointer-events-none select-none"
+          />
+        </span>
+      );
+    }
+
+    return (
+      <span
+        className={`w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] ${bg} ${text} flex items-center justify-center shrink-0`}
+      >
+        <IconComp
+          className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
+          strokeWidth={2}
+        />
+      </span>
+    );
   };
 
   if (savedRecord) {
@@ -442,7 +640,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
                   triggerHaptic(8);
                   onDoneNavigate();
                 }}
-                className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#0F172A] text-[calc(13*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
+                className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
               >
                 {language === 'id' ? 'Kembali ke Beranda' : 'Back to Home'}
               </button>
@@ -454,12 +652,6 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   }
 
   const ActiveCatIcon = activeCategory.Icon;
-  const SourceWalletIcon = sourceWallet
-    ? getWalletIcon(sourceWallet.kind)
-    : Wallet;
-  const TargetWalletIcon = targetWallet
-    ? getWalletIcon(targetWallet.kind)
-    : Wallet;
 
   const datePresets = [
     { iso: getTodayISO(), label: language === 'id' ? 'Hari Ini' : 'Today' },
@@ -483,9 +675,17 @@ export const CatatPage: React.FC<CatatPageProps> = ({
 
   return (
     <form
+      ref={formRef}
+      onFocusCapture={() => setIsFieldFocused(true)}
+      onBlurCapture={(e) => {
+        const nextTarget = e.relatedTarget as Node | null;
+        if (!nextTarget || !formRef.current?.contains(nextTarget)) {
+          setIsFieldFocused(false);
+        }
+      }}
       onSubmit={handleSubmit}
       onContextMenu={(e) => e.preventDefault()}
-      className="space-y-[calc(12*var(--u))] select-none"
+      className="space-y-[calc(14*var(--u))] select-none"
     >
       {/* 1. Segmented Control Jenis Transaksi */}
       <div className="bg-white p-[calc(4*var(--u))] rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] grid grid-cols-3 gap-[calc(4*var(--u))]">
@@ -554,18 +754,24 @@ export const CatatPage: React.FC<CatatPageProps> = ({
             value={formatNumberID(amountValue)}
             onChange={(e) => handleAmountChange(e.target.value)}
             placeholder="0"
-            className="w-full bg-transparent outline-none focus:outline-none text-[calc(25*var(--u))] font-bold text-[#0F172A] placeholder:text-[#CBD5E1] tracking-[-0.025em] tabular-nums"
+            className="w-full bg-transparent outline-none focus:outline-none text-[calc(25*var(--u))] font-bold text-[#0F172A] placeholder:text-[#CBD5E1] tracking-[-0.025em] tabular-nums select-text"
           />
           {amountValue > 0 && (
             <button
               type="button"
               onClick={() => {
-                triggerHaptic(6);
+                triggerHaptic(8);
                 setAmountValue(0);
               }}
-              className="px-[calc(8*var(--u))] py-[calc(4*var(--u))] rounded-[calc(6*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[#64748B] text-[calc(11*var(--u))] font-medium shrink-0 transition-transform duration-[240ms] active:scale-95"
+              aria-label={
+                language === 'id' ? 'Batalkan nominal' : 'Clear amount'
+              }
+              className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-white active:bg-[#F1F5F9] text-[#64748B] flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
             >
-              Reset
+              <X
+                className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
+                strokeWidth={2.4}
+              />
             </button>
           )}
         </div>
@@ -603,6 +809,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
           <button
             type="button"
             onClick={() => {
+              if (isFieldFocused) blurActiveField();
               triggerHaptic(10);
               setCategoryQuery('');
               setCategorySheetOpen(true);
@@ -631,15 +838,20 @@ export const CatatPage: React.FC<CatatPageProps> = ({
         <button
           type="button"
           onClick={() => {
+            if (isFieldFocused) blurActiveField();
             triggerHaptic(10);
             setWalletSheetMode('source');
           }}
           className="w-full py-[calc(11.5*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
         >
           <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
-            <span className="w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217]/10 text-[#730217] flex items-center justify-center shrink-0">
-              <SourceWalletIcon className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
-            </span>
+            {sourceWallet ? (
+              renderWalletIcon(sourceWallet)
+            ) : (
+              <span className="w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] bg-[#FCECEF] text-[#730217] flex items-center justify-center shrink-0">
+                <Wallet className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
+              </span>
+            )}
             <div className="min-w-0">
               <p className="text-[calc(11*var(--u))] font-medium text-[#64748B]">
                 {txType === 'transfer'
@@ -648,11 +860,18 @@ export const CatatPage: React.FC<CatatPageProps> = ({
                     : 'From Wallet'
                   : t.catat.wallet}
               </p>
-              <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate tabular-nums">
-                {sourceWallet
-                  ? `${sourceWallet.name} • ${formatIDR(sourceWallet.balance)}`
-                  : '-'}
-              </p>
+              <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+                <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate tabular-nums">
+                  {sourceWallet
+                    ? `${sourceWallet.name} • ${formatIDR(sourceWallet.balance)}`
+                    : '-'}
+                </p>
+                {sourceWallet && sourceWallet.id === primaryWalletId && (
+                  <span className="px-[calc(6.5*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0">
+                    {language === 'id' ? 'Utama' : 'Primary'}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
           <ChevronRight className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] shrink-0" />
@@ -662,22 +881,28 @@ export const CatatPage: React.FC<CatatPageProps> = ({
           <button
             type="button"
             onClick={() => {
+              if (isFieldFocused) blurActiveField();
               triggerHaptic(10);
               setWalletSheetMode('target');
             }}
             className="w-full py-[calc(11.5*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
           >
             <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
-              <span className="w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] bg-[#F28C0F]/15 text-[#D97706] flex items-center justify-center shrink-0">
-                <TargetWalletIcon className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
-              </span>
+              {renderWalletIcon(targetWallet)}
               <div className="min-w-0">
                 <p className="text-[calc(11*var(--u))] font-medium text-[#64748B]">
-                  {language === 'id' ? 'Ke Wallet Tujuan' : 'To Target Wallet'}
+                  {language === 'id' ? 'Ke Wallet' : 'To Wallet'}
                 </p>
-                <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate tabular-nums">
-                  {targetWallet.name} • {formatIDR(targetWallet.balance)}
-                </p>
+                <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+                  <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate tabular-nums">
+                    {targetWallet.name} • {formatIDR(targetWallet.balance)}
+                  </p>
+                  {targetWallet.id === primaryWalletId && (
+                    <span className="px-[calc(6.5*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0">
+                      {language === 'id' ? 'Utama' : 'Primary'}
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
             <ChevronRight className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] shrink-0" />
@@ -687,6 +912,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
         <button
           type="button"
           onClick={() => {
+            if (isFieldFocused) blurActiveField();
             triggerHaptic(10);
             setDateSheetOpen(true);
           }}
@@ -718,15 +944,31 @@ export const CatatPage: React.FC<CatatPageProps> = ({
           <FileText className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]" />
           <span>{t.catat.note}</span>
         </label>
-        <div className="px-[calc(12*var(--u))] py-[calc(9.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
+        <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(42*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
           <input
             id="mk-note-input"
             type="text"
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder={t.catat.notePlaceholder}
-            className="w-full bg-transparent outline-none focus:outline-none text-[calc(13*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8]"
+            className="w-full bg-transparent outline-none focus:outline-none text-[calc(13*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] select-text"
           />
+          {note.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                setNote('');
+              }}
+              aria-label={language === 'id' ? 'Hapus catatan' : 'Clear note'}
+              className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-white active:bg-[#F1F5F9] text-[#64748B] flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+            >
+              <X
+                className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]"
+                strokeWidth={2.4}
+              />
+            </button>
+          )}
         </div>
       </section>
 
@@ -750,7 +992,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
         {submitting ? t.common.loading : t.catat.saveTransaction}
       </button>
 
-      {/* Bottom Sheet Pemilih Kategori */}
+      {/* Bottom Sheet Pemilih Kategori — Tinggi Terkunci + Suggestion Search + Inset Grouped */}
       <BottomSheet
         open={categorySheetOpen}
         onClose={() => setCategorySheetOpen(false)}
@@ -762,12 +1004,28 @@ export const CatatPage: React.FC<CatatPageProps> = ({
             <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(42*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
               <Search className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))] text-[#64748B] shrink-0" />
               <input
+                ref={categorySearchInputRef}
                 type="text"
                 value={categoryQuery}
                 onChange={(e) => setCategoryQuery(e.target.value)}
                 placeholder={t.common.search}
-                className="w-full bg-transparent outline-none focus:outline-none text-[calc(13*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8]"
+                className="w-full bg-transparent outline-none focus:outline-none text-[calc(13*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] select-text"
               />
+              {categoryQuery.length > 0 && (
+                <button
+                  type="button"
+                  onClick={clearCategorySearch}
+                  aria-label={
+                    language === 'id' ? 'Hapus pencarian' : 'Clear search'
+                  }
+                  className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-white active:bg-[#F1F5F9] text-[#64748B] flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                >
+                  <X
+                    className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]"
+                    strokeWidth={2.4}
+                  />
+                </button>
+              )}
             </div>
             <p className="text-[calc(11*var(--u))] font-medium text-[#64748B] tabular-nums">
               {t.common.suggestionsCount.replace(
@@ -788,143 +1046,186 @@ export const CatatPage: React.FC<CatatPageProps> = ({
             </p>
           </div>
         ) : (
-          <div className="space-y-[calc(8*var(--u))]">
-            {filteredCategories.map((cat) => {
-              const IconComp = cat.Icon;
-              const selected = cat.key === activeCategory.key;
-              return (
-                <button
-                  key={cat.key}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(10);
-                    setSelectedCategoryKey(cat.key);
-                    setCategorySheetOpen(false);
-                  }}
-                  className={`w-full p-[calc(11*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
-                    selected
-                      ? 'bg-[#730217]/[0.07]'
-                      : 'bg-[#FAFAFA]'
-                  }`}
-                >
-                  <div className="flex items-center gap-[calc(11*var(--u))]">
-                    <span
-                      className={`w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-[calc(8*var(--u))] ${cat.iconBg} ${cat.iconText} flex items-center justify-center`}
-                    >
-                      <IconComp className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
-                    </span>
-                    <span className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
-                      {renderHighlightedText(
-                        cat.label[language],
-                        categoryQuery
-                      )}
-                    </span>
-                  </div>
-                  {selected && (
-                    <Check className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#730217]" />
-                  )}
-                </button>
-              );
-            })}
+          <div className="pb-[calc(4*var(--u))]">
+            <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60">
+              {filteredCategories.map((cat) => {
+                const IconComp = cat.Icon;
+                const selected = cat.key === activeCategory.key;
+                return (
+                  <button
+                    key={cat.key}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(10);
+                      setSelectedCategoryKey(cat.key);
+                      setCategorySheetOpen(false);
+                    }}
+                    className={`w-full px-[calc(13*var(--u))] py-[calc(10.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:opacity-80 ${
+                      selected ? 'bg-[#F1F5F9]' : 'bg-[#FAFAFA]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
+                      <span
+                        className={`w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-[calc(8*var(--u))] ${cat.iconBg} ${cat.iconText} flex items-center justify-center shrink-0`}
+                      >
+                        <IconComp className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))]" />
+                      </span>
+                      <span
+                        className={`text-[calc(13.5*var(--u))] font-semibold leading-snug truncate ${
+                          selected ? 'text-[#730217]' : 'text-[#0F172A]'
+                        }`}
+                      >
+                        {renderHighlightedText(
+                          cat.label[language],
+                          categoryQuery
+                        )}
+                      </span>
+                    </div>
+                    {selected && (
+                      <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
+                        <Check
+                          className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
+                          strokeWidth={2.6}
+                        />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
       </BottomSheet>
 
-      {/* Bottom Sheet Pemilih Wallet */}
+      {/* Bottom Sheet Pemilih Wallet — Inset Grouped 1 Kartu Utuh Tanpa Celah */}
       <BottomSheet
         open={walletSheetMode !== null}
         onClose={() => setWalletSheetMode(null)}
         title={t.catat.selectWallet}
       >
-        <div className="space-y-[calc(8*var(--u))]">
-          {wallets.map((w) => {
-            const IconComp = getWalletIcon(w.kind);
-            const isTarget = walletSheetMode === 'target';
-            const disabled = isTarget && w.id === sourceWallet?.id;
-            const selected = isTarget
-              ? w.id === targetWallet?.id
-              : w.id === sourceWallet?.id;
+        <div className="max-h-[56dvh] overflow-y-auto no-scrollbar pb-[calc(4*var(--u))]">
+          <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60">
+            {sortedWallets.map((w) => {
+              const isTarget = walletSheetMode === 'target';
+              const disabled = isTarget && w.id === sourceWallet?.id;
+              const selected = isTarget
+                ? w.id === targetWallet?.id
+                : w.id === sourceWallet?.id;
+              const isPrimary = w.id === primaryWalletId;
 
-            return (
-              <button
-                key={w.id}
-                type="button"
-                disabled={disabled}
-                onClick={() => {
-                  triggerHaptic(10);
-                  if (isTarget) {
-                    setToWalletId(w.id);
-                  } else {
-                    setSelectedWalletId(w.id);
-                    if (w.id === toWalletId) {
-                      const alt = wallets.find((item) => item.id !== w.id);
-                      if (alt) setToWalletId(alt.id);
+              return (
+                <button
+                  key={w.id}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => {
+                    triggerHaptic(10);
+                    if (isTarget) {
+                      setToWalletId(w.id);
+                    } else {
+                      setSelectedWalletId(w.id);
+                      if (w.id === toWalletId) {
+                        const alt = sortedWallets.find(
+                          (item) => item.id !== w.id
+                        );
+                        if (alt) setToWalletId(alt.id);
+                      }
                     }
-                  }
-                  setWalletSheetMode(null);
-                }}
-                className={`w-full p-[calc(12*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
-                  disabled
-                    ? 'opacity-45 bg-[#FAFAFA] cursor-not-allowed'
-                    : selected
-                      ? 'bg-[#730217]/[0.07]'
-                      : 'bg-[#FAFAFA]'
-                }`}
-              >
-                <div className="flex items-center gap-[calc(11*var(--u))]">
-                  <span className="w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217]/10 text-[#730217] flex items-center justify-center">
-                    <IconComp className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
-                  </span>
-                  <div className="text-left">
-                    <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
-                      {w.name}
-                    </p>
-                    <p className="text-[calc(11.5*var(--u))] text-[#64748B] tabular-nums">
-                      {formatIDR(w.balance)}
-                    </p>
+                    setWalletSheetMode(null);
+                  }}
+                  className={`w-full px-[calc(13*var(--u))] py-[calc(10.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    disabled
+                      ? 'opacity-45 bg-[#FAFAFA] cursor-not-allowed'
+                      : selected
+                        ? 'bg-[#F1F5F9] active:opacity-80'
+                        : 'bg-[#FAFAFA] active:opacity-80'
+                  }`}
+                >
+                  <div className="flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1">
+                    {renderWalletIcon(w, 'bg-white')}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+                        <p
+                          className={`text-[calc(13.5*var(--u))] font-semibold leading-snug truncate ${
+                            selected && !disabled
+                              ? 'text-[#730217]'
+                              : 'text-[#0F172A]'
+                          }`}
+                        >
+                          {w.name}
+                        </p>
+                        {isPrimary && (
+                          <span className="px-[calc(6.5*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-white text-[#730217] text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0">
+                            {language === 'id' ? 'Utama' : 'Primary'}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] truncate tabular-nums mt-[calc(1*var(--u))]">
+                        {formatIDR(w.balance)}
+                      </p>
+                    </div>
                   </div>
-                </div>
 
-                {selected && !disabled && (
-                  <Check className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#730217]" />
-                )}
-              </button>
-            );
-          })}
+                  {selected && !disabled && (
+                    <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
+                      <Check
+                        className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
+                        strokeWidth={2.6}
+                      />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </BottomSheet>
 
-      {/* Bottom Sheet Pemilih Tanggal */}
+      {/* Bottom Sheet Pemilih Tanggal — Inset Grouped 1 Kartu Utuh Tanpa Celah */}
       <BottomSheet
         open={dateSheetOpen}
         onClose={() => setDateSheetOpen(false)}
         title={t.catat.date}
       >
-        <div className="space-y-[calc(8*var(--u))]">
-          {datePresets.map((item) => {
-            const active = dateISO === item.iso;
-            return (
-              <button
-                key={item.iso}
-                type="button"
-                onClick={() => {
-                  triggerHaptic(10);
-                  setDateISO(item.iso);
-                  setDateSheetOpen(false);
-                }}
-                className={`w-full px-[calc(13*var(--u))] py-[calc(12*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-between transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
-                  active
-                    ? 'bg-[#730217]/[0.07] text-[#730217] font-semibold'
-                    : 'bg-[#FAFAFA] text-[#0F172A]'
-                }`}
-              >
-                <span className="text-[calc(13.5*var(--u))]">{item.label}</span>
-                <span className="text-[calc(11.5*var(--u))] text-[#64748B] tabular-nums">
-                  {item.iso}
-                </span>
-              </button>
-            );
-          })}
+        <div className="pb-[calc(4*var(--u))]">
+          <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60">
+            {datePresets.map((item) => {
+              const active = dateISO === item.iso;
+              return (
+                <button
+                  key={item.iso}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(10);
+                    setDateISO(item.iso);
+                    setDateSheetOpen(false);
+                  }}
+                  className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:opacity-80 ${
+                    active
+                      ? 'bg-[#F1F5F9] text-[#730217] font-semibold'
+                      : 'bg-[#FAFAFA] text-[#0F172A] font-medium'
+                  }`}
+                >
+                  <span className="text-[calc(13.5*var(--u))] leading-snug">
+                    {item.label}
+                  </span>
+                  <div className="flex items-center gap-[calc(8*var(--u))] shrink-0">
+                    <span className="text-[calc(11.5*var(--u))] text-[#64748B] tabular-nums">
+                      {item.iso}
+                    </span>
+                    {active && (
+                      <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
+                        <Check
+                          className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
+                          strokeWidth={2.6}
+                        />
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </BottomSheet>
     </form>
