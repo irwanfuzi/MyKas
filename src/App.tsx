@@ -6,6 +6,7 @@ import MkPullToRefresh from './components/MkPullToRefresh';
 import BottomSheet from './components/BottomSheet';
 import BerandaPage from './pages/beranda/BerandaPage';
 import CatatPage, { TransactionTypeKey } from './pages/catat/CatatPage';
+import ScanStrukPage from './pages/catat/ScanStrukPage';
 import AnalisisPage from './pages/analisis/AnalisisPage';
 import RiwayatPage from './pages/riwayat/RiwayatPage';
 import ProfilPage, { UserProfileData } from './pages/profil/ProfilPage';
@@ -24,6 +25,7 @@ import {
   preloadAndDecodeImage,
   useMyKasAssetsReady
 } from './lib/imagePreload';
+import { ScannedReceiptResult } from './lib/receiptScanner';
 import { LANGUAGE_OPTIONS, useAppLanguage } from './lib/language';
 import {
   readContextPreference,
@@ -71,6 +73,7 @@ export type SubpageRoute =
       fromWalletId?: string | null;
       returnTo?: 'wallets-all' | 'beranda';
     }
+  | { id: 'scan-receipt'; returnTo?: 'beranda' | 'catat' }
   | { id: 'notifications' }
   | null;
 
@@ -181,6 +184,8 @@ export default function App() {
   const [subpage, setSubpage] = useState<SubpageRoute>(null);
   const [catatInitialType, setCatatInitialType] =
     useState<TransactionTypeKey>('expense');
+  const [scannedReceiptPrefill, setScannedReceiptPrefill] =
+    useState<ScannedReceiptResult | null>(null);
 
   // State Lock Screen
   const [isLocked, setIsLocked] = useState<boolean>(() =>
@@ -216,6 +221,7 @@ export default function App() {
   const isWalletSubpage =
     subpage?.id === 'wallets-all' || subpage?.id === 'wallet-detail';
   const isTransferSubpage = subpage?.id === 'transfer-dana';
+  const isScanReceiptSubpage = subpage?.id === 'scan-receipt';
   const isSubpageOpen = subpage !== null;
   const isAppShellReady =
     authReady &&
@@ -232,7 +238,8 @@ export default function App() {
       isBerandaRoot ||
       isNotificationsSubpage ||
       isWalletSubpage ||
-      isTransferSubpage
+      isTransferSubpage ||
+      isScanReceiptSubpage
         ? '#730217'
         : '#FAFAFA';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
@@ -245,7 +252,8 @@ export default function App() {
     isBerandaRoot,
     isNotificationsSubpage,
     isWalletSubpage,
-    isTransferSubpage
+    isTransferSubpage,
+    isScanReceiptSubpage
   ]);
 
   // Simpan notifikasi secara persisten & evaluasi aturan ambang anggaran (dengan deduplikasi)
@@ -777,6 +785,23 @@ export default function App() {
     );
   }
 
+  if (isScanReceiptSubpage) {
+    return (
+      <ScanStrukPage
+        onBack={stepBackSubpage}
+        onApplyReceipt={(result) => {
+          setScannedReceiptPrefill(result);
+          setCatatInitialType('expense');
+          setSubpage(null);
+          setActiveTab('catat');
+          setTabHistory((prev) =>
+            prev[prev.length - 1] === 'catat' ? prev : [...prev, 'catat']
+          );
+        }}
+      />
+    );
+  }
+
   if (isNotificationsSubpage) {
     return (
       <NotifikasiPage
@@ -931,26 +956,35 @@ export default function App() {
               monthlyBudget={monthlyBudget}
               unreadNotifications={unreadNotificationsCount}
               onNavigateTab={(tab) => {
-                if (tab === 'catat') setCatatInitialType('expense');
+                if (tab === 'catat') {
+                  setCatatInitialType('expense');
+                  setScannedReceiptPrefill(null);
+                }
                 handleSelectTab(tab);
               }}
               onTriggerQuickAction={(actionId) => {
                 if (actionId === 'record_income') {
                   setCatatInitialType('income');
+                  setScannedReceiptPrefill(null);
                   handleSelectTab('catat');
                 } else if (actionId === 'transfer_wallet') {
                   openSubpage({
                     id: 'transfer-dana',
                     returnTo: 'beranda'
                   });
+                } else if (actionId === 'scan_receipt') {
+                  openSubpage({
+                    id: 'scan-receipt',
+                    returnTo: 'beranda'
+                  });
                 } else if (
                   actionId === 'record_transaction' ||
                   actionId === 'record_expense' ||
                   actionId === 'pay_bills' ||
-                  actionId === 'scan_receipt' ||
                   actionId === 'recurring_transaction'
                 ) {
                   setCatatInitialType('expense');
+                  setScannedReceiptPrefill(null);
                   handleSelectTab('catat');
                 } else if (actionId === 'manage_wallets') {
                   openSubpage({ id: 'wallets-all' });
@@ -976,6 +1010,11 @@ export default function App() {
             <CatatPage
               initialType={catatInitialType}
               wallets={wallets}
+              prefillReceipt={scannedReceiptPrefill}
+              onClearPrefillReceipt={() => setScannedReceiptPrefill(null)}
+              onOpenScanReceipt={() =>
+                openSubpage({ id: 'scan-receipt', returnTo: 'catat' })
+              }
               onSubmitTransaction={handleCreateTransaction}
               onDoneNavigate={() => handleSelectTab('beranda')}
             />
@@ -1028,7 +1067,10 @@ export default function App() {
       <MkBottomNavBar
         activeTab={activeTab}
         onSelectTab={(tab) => {
-          if (tab === 'catat') setCatatInitialType('expense');
+          if (tab === 'catat') {
+            setCatatInitialType('expense');
+            setScannedReceiptPrefill(null);
+          }
           handleSelectTab(tab);
         }}
         hidden={isSubpageOpen}
