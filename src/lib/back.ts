@@ -7,7 +7,9 @@ type BackEntry = {
 };
 
 const BACK_COOLDOWN_MS = 320;
-const SENTINEL_CLEANUP_DELAY_MS = 60;
+const CLEANUP_DEBOUNCE_MS = 140;
+const IGNORE_POPSTATE_TTL_MS = 250;
+const MAX_GUARD_DEPTH = 20;
 
 const actionStack: BackEntry[] = [];
 const screenStack: BackEntry[] = [];
@@ -15,12 +17,19 @@ const screenStack: BackEntry[] = [];
 let isGlobalListenerAttached = false;
 let edgeSwipeStart: { x: number; y: number } | null = null;
 let lastBackExecutedAt = 0;
+let historyGuardDepth = 0;
+let guardSequence = 0;
+let needsUserGestureRefresh = false;
 let ignoredPopStateCount = 0;
-let hasActiveSentinel = false;
-let sentinelCleanupTimer: ReturnType<typeof setTimeout> | null = null;
+let ignorePopStateResetTimer: ReturnType<typeof setTimeout> | null = null;
+let cleanupTimer: ReturnType<typeof setTimeout> | null = null;
+
+function getTotalLayers(): number {
+  return actionStack.length + screenStack.length;
+}
 
 function hasAnyBackLayer(): boolean {
-  return actionStack.length > 0 || screenStack.length > 0;
+  return getTotalLayers() > 0;
 }
 
 function isDesktopViewport(): boolean {
@@ -28,6 +37,15 @@ function isDesktopViewport(): boolean {
   return (
     window.matchMedia('(pointer: fine)').matches && window.innerWidth >= 1024
   );
+}
+
+function hasUserActivation(): boolean {
+  if (typeof navigator === 'undefined') return true;
+  const navWithActivation = navigator as Navigator & {
+    userActivation?: { isActive?: boolean };
+  };
+  if (!navWithActivation.userActivation) return true;
+  return Boolean(navWithActivation.userActivation.isActive);
 }
 
 function isInCooldown(): boolean {
@@ -38,43 +56,72 @@ function markBackExecuted() {
   lastBackExecutedAt = Date.now();
 }
 
-function cancelPendingSentinelCleanup() {
-  if (sentinelCleanupTimer !== null) {
-    clearTimeout(sentinelCleanupTimer);
-    sentinelCleanupTimer = null;
+function cancelPendingCleanup() {
+  if (cleanupTimer !== null) {
+    clearTimeout(cleanupTimer);
+    cleanupTimer = null;
   }
 }
 
-function ensureHistorySentinel() {
-  if (typeof window === 'undefined') return;
-  cancelPendingSentinelCleanup();
+function markIgnoreNextPopState() {
+  ignoredPopStateCount += 1;
+  if (ignorePopStateResetTimer !== null) {
+    clearTimeout(ignorePopStateResetTimer);
+  }
+  ignorePopStateResetTimer = setTimeout(() => {
+    ignorePopStateResetTimer = null;
+    ignoredPopStateCount = 0;
+  }, IGNORE_POPSTATE_TTL_MS);
+}
 
-  if (!hasActiveSentinel && hasAnyBackLayer()) {
-    window.history.pushState({ mykasBackGuard: true }, '');
-    hasActiveSentinel = true;
+function pushHistoryGuard(fromUserGesture = hasUserActivation()) {
+  if (typeof window === 'undefined') return;
+  cancelPendingCleanup();
+
+  if (historyGuardDepth >= MAX_GUARD_DEPTH) return;
+
+  guardSequence += 1;
+  window.history.pushState(
+    { mykasBackGuard: true, seq: guardSequence },
+    ''
+  );
+  historyGuardDepth += 1;
+
+  if (fromUserGesture) {
+    needsUserGestureRefresh = false;
+  } else {
+    needsUserGestureRefresh = true;
   }
 }
 
-function scheduleSentinelCleanupIfEmpty() {
+function scheduleGuardCleanupIfEmpty() {
   if (typeof window === 'undefined') return;
-  cancelPendingSentinelCleanup();
+  cancelPendingCleanup();
 
-  if (hasAnyBackLayer() || !hasActiveSentinel) return;
+  if (hasAnyBackLayer() || historyGuardDepth <= 0) return;
 
-  sentinelCleanupTimer = setTimeout(() => {
-    sentinelCleanupTimer = null;
-    if (!hasAnyBackLayer() && hasActiveSentinel) {
-      hasActiveSentinel = false;
-      ignoredPopStateCount += 1;
-      window.history.back();
+  cleanupTimer = setTimeout(() => {
+    cleanupTimer = null;
+    if (!hasAnyBackLayer() && historyGuardDepth > 0) {
+      const stepsToUnwind = historyGuardDepth;
+      historyGuardDepth = 0;
+      needsUserGestureRefresh = false;
+      markIgnoreNextPopState();
+      window.history.go(-stepsToUnwind);
     }
-  }, SENTINEL_CLEANUP_DELAY_MS);
+  }, CLEANUP_DEBOUNCE_MS);
+}
+
+function refreshGuardOnUserGesture() {
+  if (!needsUserGestureRefresh || !hasAnyBackLayer()) return;
+  if (!hasUserActivation()) return;
+  pushHistoryGuard(true);
 }
 
 export function executeSingleStepBack(fromPopState = false): boolean {
   if (isInCooldown()) {
-    if (fromPopState && hasAnyBackLayer()) {
-      ensureHistorySentinel();
+    if (fromPopState && hasAnyBackLayer() && historyGuardDepth === 0) {
+      pushHistoryGuard(false);
     }
     return true;
   }
@@ -88,9 +135,11 @@ export function executeSingleStepBack(fromPopState = false): boolean {
     topAction.onBack();
 
     if (hasAnyBackLayer()) {
-      ensureHistorySentinel();
+      if (historyGuardDepth === 0) {
+        pushHistoryGuard(false);
+      }
     } else {
-      scheduleSentinelCleanupIfEmpty();
+      scheduleGuardCleanupIfEmpty();
     }
     return true;
   }
@@ -104,9 +153,11 @@ export function executeSingleStepBack(fromPopState = false): boolean {
     topScreen.onBack();
 
     if (hasAnyBackLayer()) {
-      ensureHistorySentinel();
+      if (historyGuardDepth === 0) {
+        pushHistoryGuard(false);
+      }
     } else {
-      scheduleSentinelCleanupIfEmpty();
+      scheduleGuardCleanupIfEmpty();
     }
     return true;
   }
@@ -117,11 +168,15 @@ export function executeSingleStepBack(fromPopState = false): boolean {
 function handleGlobalPopState(event: PopStateEvent) {
   if (ignoredPopStateCount > 0) {
     ignoredPopStateCount -= 1;
+    if (ignoredPopStateCount === 0 && ignorePopStateResetTimer !== null) {
+      clearTimeout(ignorePopStateResetTimer);
+      ignorePopStateResetTimer = null;
+    }
     event.stopImmediatePropagation();
     return;
   }
 
-  hasActiveSentinel = false;
+  historyGuardDepth = Math.max(0, historyGuardDepth - 1);
 
   if (!hasAnyBackLayer()) {
     return;
@@ -150,6 +205,8 @@ function handleGlobalTouchStart(event: TouchEvent) {
 }
 
 function handleGlobalTouchEnd(event: TouchEvent) {
+  refreshGuardOnUserGesture();
+
   if (!edgeSwipeStart) return;
 
   const touch = event.changedTouches[0];
@@ -162,6 +219,10 @@ function handleGlobalTouchEnd(event: TouchEvent) {
   }
 }
 
+function handleGlobalClick() {
+  refreshGuardOnUserGesture();
+}
+
 function ensureGlobalListeners() {
   if (typeof window === 'undefined' || isGlobalListenerAttached) return;
 
@@ -170,6 +231,10 @@ function ensureGlobalListeners() {
     passive: true
   });
   window.addEventListener('touchend', handleGlobalTouchEnd, { passive: true });
+  window.addEventListener('click', handleGlobalClick, {
+    capture: true,
+    passive: true
+  });
   isGlobalListenerAttached = true;
 }
 
@@ -180,16 +245,20 @@ function removeEntry(stack: BackEntry[], id: symbol) {
   }
 
   if (!hasAnyBackLayer()) {
-    scheduleSentinelCleanupIfEmpty();
+    scheduleGuardCleanupIfEmpty();
   }
 }
 
 export function registerBackAction(onCancel: () => void): () => void {
   ensureGlobalListeners();
+  cancelPendingCleanup();
 
   const id = Symbol('mykas-back-action');
   actionStack.push({ id, onBack: onCancel });
-  ensureHistorySentinel();
+
+  if (hasUserActivation() || historyGuardDepth < getTotalLayers()) {
+    pushHistoryGuard();
+  }
 
   return () => {
     removeEntry(actionStack, id);
@@ -198,10 +267,14 @@ export function registerBackAction(onCancel: () => void): () => void {
 
 export function registerScreenBack(onBack: () => void): () => void {
   ensureGlobalListeners();
+  cancelPendingCleanup();
 
   const id = Symbol('mykas-screen-back');
   screenStack.push({ id, onBack });
-  ensureHistorySentinel();
+
+  if (hasUserActivation() || historyGuardDepth < getTotalLayers()) {
+    pushHistoryGuard();
+  }
 
   return () => {
     removeEntry(screenStack, id);
