@@ -21,7 +21,9 @@ import {
 } from '../../lib/imagePreload';
 import { useAppLanguage } from '../../lib/language';
 import {
+  analyzeReceiptFraming,
   ReceiptCategoryKey,
+  ReceiptFramingStatus,
   ScannedReceiptResult,
   scanReceiptHybrid
 } from '../../lib/receiptScanner';
@@ -29,6 +31,17 @@ import {
 export interface ScanStrukPageProps {
   onBack: () => void;
   onApplyReceipt: (result: ScannedReceiptResult) => void;
+}
+
+interface ExtendedMediaTrackCapabilities extends MediaTrackCapabilities {
+  torch?: boolean;
+  focusMode?: string[];
+}
+
+interface ExtendedMediaTrackConstraintSet extends MediaTrackConstraintSet {
+  torch?: boolean;
+  focusMode?: string;
+  pointsOfInterest?: Array<{ x: number; y: number }>;
 }
 
 const TIPS_SCAN_MASCOT_URL = '/images/mykas/Scan/tips-scan.png';
@@ -57,6 +70,17 @@ function isStreamLive(stream: MediaStream | null): boolean {
   return tracks.length > 0 && tracks.some((track) => track.readyState === 'live');
 }
 
+function readFilePreviewDataUrl(file: File): Promise<string | null> {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      resolve(typeof reader.result === 'string' ? reader.result : null);
+    };
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
+}
+
 export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   onBack,
   onApplyReceipt
@@ -64,16 +88,27 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const { language } = useAppLanguage();
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const viewfinderRef = useRef<HTMLDivElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const nativeCameraInputRef = useRef<HTMLInputElement | null>(null);
   const mountedRef = useRef(true);
   const streamRequestIdRef = useRef(0);
+  const focusTimerRef = useRef<number | null>(null);
+  const continuousRestoreTimerRef = useRef<number | null>(null);
 
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraUnavailable, setCameraUnavailable] = useState(false);
   const [torchSupported, setTorchSupported] = useState(false);
   const [flashOn, setFlashOn] = useState(false);
+
+  const [framingStatus, setFramingStatus] =
+    useState<ReceiptFramingStatus>('not_aligned');
+  const [focusReticle, setFocusReticle] = useState<{
+    id: number;
+    x: number;
+    y: number;
+  } | null>(null);
 
   const [capturedPreviewUrl, setCapturedPreviewUrl] = useState<string | null>(
     null
@@ -128,6 +163,14 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   const stopCameraStream = useCallback(() => {
     streamRequestIdRef.current += 1;
+    if (focusTimerRef.current !== null) {
+      window.clearTimeout(focusTimerRef.current);
+      focusTimerRef.current = null;
+    }
+    if (continuousRestoreTimerRef.current !== null) {
+      window.clearTimeout(continuousRestoreTimerRef.current);
+      continuousRestoreTimerRef.current = null;
+    }
     const stream = streamRef.current;
     if (stream) {
       stream.getTracks().forEach((track) => {
@@ -217,10 +260,21 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       const videoTrack = stream.getVideoTracks()[0];
       if (videoTrack && typeof videoTrack.getCapabilities === 'function') {
         try {
-          const caps = videoTrack.getCapabilities() as MediaTrackCapabilities & {
-            torch?: boolean;
-          };
+          const caps =
+            videoTrack.getCapabilities() as ExtendedMediaTrackCapabilities;
           setTorchSupported(Boolean(caps.torch));
+
+          if (
+            Array.isArray(caps.focusMode) &&
+            caps.focusMode.includes('continuous')
+          ) {
+            const continuousConstraint: ExtendedMediaTrackConstraintSet = {
+              focusMode: 'continuous'
+            };
+            await videoTrack
+              .applyConstraints({ advanced: [continuousConstraint] })
+              .catch(() => {});
+          }
         } catch {
           setTorchSupported(false);
         }
@@ -273,12 +327,133 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     };
   }, [capturedPreviewUrl, ensureLiveCameraActive, isScanning, scanResult]);
 
+  // Deteksi posisi struk secara real-time saat kamera aktif
+  useEffect(() => {
+    if (
+      !cameraReady ||
+      capturedPreviewUrl ||
+      isScanning ||
+      scanResult ||
+      helpSheetOpen
+    ) {
+      return;
+    }
+
+    const evaluateFraming = () => {
+      const nextStatus = analyzeReceiptFraming(videoRef.current);
+      setFramingStatus(nextStatus);
+    };
+
+    evaluateFraming();
+    const timer = window.setInterval(evaluateFraming, 480);
+    return () => window.clearInterval(timer);
+  }, [
+    cameraReady,
+    capturedPreviewUrl,
+    helpSheetOpen,
+    isScanning,
+    scanResult
+  ]);
+
   const showTemporaryHint = useCallback((msg: string) => {
     setToastHint(msg);
     window.setTimeout(() => {
       setToastHint((prev) => (prev === msg ? '' : prev));
     }, 2400);
   }, []);
+
+  // Tap-to-Focus pada area kamera
+  const handleViewfinderTap = useCallback(
+    async (e: React.MouseEvent<HTMLDivElement>) => {
+      if (
+        !cameraReady ||
+        capturedPreviewUrl ||
+        isScanning ||
+        scanResult ||
+        helpSheetOpen
+      ) {
+        return;
+      }
+
+      const container = viewfinderRef.current;
+      if (!container) return;
+
+      const rect = container.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const localX = Math.max(
+        24,
+        Math.min(rect.width - 24, e.clientX - rect.left)
+      );
+      const localY = Math.max(
+        24,
+        Math.min(rect.height - 24, e.clientY - rect.top)
+      );
+
+      const normX = Math.max(0.05, Math.min(0.95, localX / rect.width));
+      const normY = Math.max(0.05, Math.min(0.95, localY / rect.height));
+
+      triggerHaptic(8);
+      setFocusReticle({ id: Date.now(), x: localX, y: localY });
+
+      if (focusTimerRef.current !== null) {
+        window.clearTimeout(focusTimerRef.current);
+      }
+      focusTimerRef.current = window.setTimeout(() => {
+        setFocusReticle(null);
+        focusTimerRef.current = null;
+      }, 1150);
+
+      const videoTrack = streamRef.current?.getVideoTracks()[0];
+      if (!videoTrack || typeof videoTrack.applyConstraints !== 'function') {
+        return;
+      }
+
+      try {
+        const caps = (
+          typeof videoTrack.getCapabilities === 'function'
+            ? videoTrack.getCapabilities()
+            : {}
+        ) as ExtendedMediaTrackCapabilities;
+        const supportedModes = Array.isArray(caps.focusMode)
+          ? caps.focusMode
+          : [];
+
+        const constraint: ExtendedMediaTrackConstraintSet = {
+          pointsOfInterest: [{ x: normX, y: normY }]
+        };
+
+        if (supportedModes.includes('single-shot')) {
+          constraint.focusMode = 'single-shot';
+        } else if (supportedModes.includes('continuous')) {
+          constraint.focusMode = 'continuous';
+        }
+
+        await videoTrack.applyConstraints({ advanced: [constraint] });
+
+        if (
+          constraint.focusMode === 'single-shot' &&
+          supportedModes.includes('continuous')
+        ) {
+          if (continuousRestoreTimerRef.current !== null) {
+            window.clearTimeout(continuousRestoreTimerRef.current);
+          }
+          continuousRestoreTimerRef.current = window.setTimeout(() => {
+            const restoreConstraint: ExtendedMediaTrackConstraintSet = {
+              focusMode: 'continuous'
+            };
+            void videoTrack
+              .applyConstraints({ advanced: [restoreConstraint] })
+              .catch(() => {});
+            continuousRestoreTimerRef.current = null;
+          }, 1200);
+        }
+      } catch {
+        // Tetap tampilkan umpan balik visual cincin fokus pada browser yang membatasi pointsOfInterest
+      }
+    },
+    [cameraReady, capturedPreviewUrl, helpSheetOpen, isScanning, scanResult]
+  );
 
   const handleToggleFlash = async () => {
     triggerHaptic(10);
@@ -296,8 +471,11 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
     const nextFlash = !flashOn;
     try {
+      const torchConstraint: ExtendedMediaTrackConstraintSet = {
+        torch: nextFlash
+      };
       await videoTrack.applyConstraints({
-        advanced: [{ torch: nextFlash } as MediaTrackConstraintSet]
+        advanced: [torchConstraint]
       });
       setFlashOn(nextFlash);
     } catch {
@@ -351,8 +529,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         triggerHaptic([28, 40, 28]);
         setScanError(
           language === 'id'
-            ? 'Struk belum terbaca jelas. Pastikan pencahayaan cukup lalu coba lagi.'
-            : 'Receipt could not be read clearly. Ensure good lighting and try again.'
+            ? 'Foto struk gagal diproses. Coba pilih foto lain atau potret ulang.'
+            : 'Failed to process receipt photo. Try another photo or capture again.'
         );
       }
     },
@@ -392,12 +570,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     if (!file || isScanning) return;
 
     triggerHaptic(12);
-    const localObjectUrl = URL.createObjectURL(file);
-    try {
-      await processReceiptSource(file, localObjectUrl);
-    } finally {
-      URL.revokeObjectURL(localObjectUrl);
-    }
+    // Baca DataURL via FileReader agar kompatibel penuh dengan Android Photo Picker (content://)
+    const previewDataUrl = await readFilePreviewDataUrl(file);
+    await processReceiptSource(file, previewDataUrl || undefined);
   };
 
   const handleApplyAndContinue = () => {
@@ -425,25 +600,111 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       : 'Preparing receipt image...';
   })();
 
+  const framingGuidance = (() => {
+    if (isScanning) {
+      return {
+        title: scanningStatusText,
+        subtitle:
+          language === 'id'
+            ? 'Mohon tunggu sebentar...'
+            : 'Please wait a moment...',
+        isReady: false
+      };
+    }
+
+    if (!cameraReady || capturedPreviewUrl) {
+      return {
+        title:
+          language === 'id'
+            ? 'Arahkan kamera ke struk'
+            : 'Point camera at receipt',
+        subtitle:
+          language === 'id'
+            ? 'Agar seluruh struk terlihat jelas.'
+            : 'So the entire receipt is clearly visible.',
+        isReady: false
+      };
+    }
+
+    if (framingStatus === 'ready') {
+      return {
+        title:
+          language === 'id'
+            ? 'Posisi struk sudah pas'
+            : 'Receipt aligned & ready',
+        subtitle:
+          language === 'id'
+            ? 'Tekan tombol kamera untuk memindai.'
+            : 'Tap the shutter button to scan.',
+        isReady: true
+      };
+    }
+
+    if (framingStatus === 'too_dark') {
+      return {
+        title:
+          language === 'id'
+            ? 'Pencahayaan terlalu redup'
+            : 'Lighting is too dim',
+        subtitle:
+          language === 'id'
+            ? 'Nyalakan Flash atau pindah ke tempat terang.'
+            : 'Turn on Flash or move to a brighter area.',
+        isReady: false
+      };
+    }
+
+    if (framingStatus === 'too_far') {
+      return {
+        title:
+          language === 'id'
+            ? 'Struk terlalu jauh'
+            : 'Receipt is too far',
+        subtitle:
+          language === 'id'
+            ? 'Dekatkan kamera atau tap layar agar fokus.'
+            : 'Move camera closer or tap screen to focus.',
+        isReady: false
+      };
+    }
+
+    return {
+      title:
+        language === 'id'
+          ? 'Arahkan kamera ke struk'
+          : 'Point camera at receipt',
+      subtitle:
+        language === 'id'
+          ? 'Posisikan struk di dalam 4 garis siku.'
+          : 'Place the receipt inside the 4 corner brackets.',
+      isReady: false
+    };
+  })();
+
   const scanTipsList =
     language === 'id'
       ? [
           'Posisikan struk di dalam 4 garis siku',
           'Pastikan bagian Total & Tanggal tidak terpotong',
-          'Gunakan Flash saat tempat redup atau pilih foto dari Galeri'
+          'Tap layar kamera untuk fokus, atau pilih foto dari Galeri'
         ]
       : [
           'Position the receipt inside the 4 corner brackets',
           'Make sure the Total & Date sections are not cut off',
-          'Turn on Flash in dim light or pick a photo from Gallery'
+          'Tap the camera screen to focus, or pick a photo from Gallery'
         ];
+
+  const cornerBorderColorClass =
+    cameraReady && !capturedPreviewUrl && framingStatus === 'ready'
+      ? 'border-[#34D399]'
+      : 'border-white';
 
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
       className="relative min-h-dvh w-full bg-[#0F172A] text-white flex justify-center select-none overscroll-y-none overflow-hidden"
     >
-      {/* Animasi Laser Pemindai 60fps GPU-Only */}
+      {/* Animasi Laser Pemindai & Tap-to-Focus 60fps GPU-Only */}
       <style>{`
         @keyframes mykasLaserSweep {
           0% {
@@ -459,17 +720,43 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             opacity: 0.72;
           }
         }
+        @keyframes mykasFocusPulse {
+          0% {
+            transform: translate3d(-50%, -50%, 0) scale(1.32);
+            opacity: 0.2;
+          }
+          35% {
+            transform: translate3d(-50%, -50%, 0) scale(0.95);
+            opacity: 1;
+          }
+          65% {
+            transform: translate3d(-50%, -50%, 0) scale(1);
+            opacity: 0.95;
+          }
+          100% {
+            transform: translate3d(-50%, -50%, 0) scale(1);
+            opacity: 0;
+          }
+        }
         .mykas-laser-beam {
           animation: mykasLaserSweep 2.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
         }
         .mykas-laser-beam-fast {
           animation: mykasLaserSweep 1.15s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
         }
+        .mykas-focus-ring {
+          animation: mykasFocusPulse 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
         @media (prefers-reduced-motion: reduce) {
           .mykas-laser-beam,
           .mykas-laser-beam-fast {
             animation: none;
             transform: translate3d(0, 48%, 0);
+          }
+          .mykas-focus-ring {
+            animation: none;
+            transform: translate3d(-50%, -50%, 0) scale(1);
+            opacity: 0.9;
           }
         }
       `}</style>
@@ -524,8 +811,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           </button>
         </header>
 
-        {/* 2. Area Viewfinder Kamera Penuh */}
-        <div className="relative flex-1 w-full overflow-hidden flex flex-col justify-between">
+        {/* 2. Area Viewfinder Kamera Penuh (Tap di Layar untuk Fokus) */}
+        <div
+          ref={viewfinderRef}
+          onClick={(e) => void handleViewfinderTap(e)}
+          className="relative flex-1 w-full overflow-hidden flex flex-col justify-between"
+        >
           {/* Elemen Video Selalu Terpasang di DOM agar Tidak Pernah Gelap saat Foto Ulang */}
           <video
             ref={videoRef}
@@ -552,6 +843,21 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             aria-hidden="true"
             className="absolute inset-0 z-[2] bg-gradient-to-b from-black/25 via-transparent to-black/45 pointer-events-none"
           />
+
+          {/* Cincin Indikator Tap-to-Focus */}
+          {focusReticle && (
+            <div
+              key={focusReticle.id}
+              aria-hidden="true"
+              style={{
+                left: `${focusReticle.x}px`,
+                top: `${focusReticle.y}px`
+              }}
+              className="mykas-focus-ring pointer-events-none absolute z-[15] w-[calc(62*var(--u))] h-[calc(62*var(--u))] rounded-full border-[calc(2*var(--u))] border-[#F28C0F] shadow-[0_0_14px_rgba(242,140,15,0.55)] will-change-[transform,opacity]"
+            >
+              <span className="absolute inset-0 m-auto w-[calc(6*var(--u))] h-[calc(6*var(--u))] rounded-full bg-[#F28C0F]" />
+            </div>
+          )}
 
           {/* Fallback jika Kamera Live Diblokir / Perangkat Tanpa Kamera */}
           {cameraUnavailable && !capturedPreviewUrl && (
@@ -582,22 +888,22 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 {/* Siku Kiri Atas */}
                 <span
                   aria-hidden="true"
-                  className="absolute top-0 left-0 w-[calc(34*var(--u))] h-[calc(34*var(--u))] border-t-[calc(3.5*var(--u))] border-l-[calc(3.5*var(--u))] border-white rounded-tl-[calc(18*var(--u))] pointer-events-none"
+                  className={`absolute top-0 left-0 w-[calc(34*var(--u))] h-[calc(34*var(--u))] border-t-[calc(3.5*var(--u))] border-l-[calc(3.5*var(--u))] ${cornerBorderColorClass} rounded-tl-[calc(18*var(--u))] transition-colors duration-200 pointer-events-none`}
                 />
                 {/* Siku Kanan Atas */}
                 <span
                   aria-hidden="true"
-                  className="absolute top-0 right-0 w-[calc(34*var(--u))] h-[calc(34*var(--u))] border-t-[calc(3.5*var(--u))] border-r-[calc(3.5*var(--u))] border-white rounded-tr-[calc(18*var(--u))] pointer-events-none"
+                  className={`absolute top-0 right-0 w-[calc(34*var(--u))] h-[calc(34*var(--u))] border-t-[calc(3.5*var(--u))] border-r-[calc(3.5*var(--u))] ${cornerBorderColorClass} rounded-tr-[calc(18*var(--u))] transition-colors duration-200 pointer-events-none`}
                 />
                 {/* Siku Kiri Bawah */}
                 <span
                   aria-hidden="true"
-                  className="absolute bottom-0 left-0 w-[calc(34*var(--u))] h-[calc(34*var(--u))] border-b-[calc(3.5*var(--u))] border-l-[calc(3.5*var(--u))] border-white rounded-bl-[calc(18*var(--u))] pointer-events-none"
+                  className={`absolute bottom-0 left-0 w-[calc(34*var(--u))] h-[calc(34*var(--u))] border-b-[calc(3.5*var(--u))] border-l-[calc(3.5*var(--u))] ${cornerBorderColorClass} rounded-bl-[calc(18*var(--u))] transition-colors duration-200 pointer-events-none`}
                 />
                 {/* Siku Kanan Bawah */}
                 <span
                   aria-hidden="true"
-                  className="absolute bottom-0 right-0 w-[calc(34*var(--u))] h-[calc(34*var(--u))] border-b-[calc(3.5*var(--u))] border-r-[calc(3.5*var(--u))] border-white rounded-br-[calc(18*var(--u))] pointer-events-none"
+                  className={`absolute bottom-0 right-0 w-[calc(34*var(--u))] h-[calc(34*var(--u))] border-b-[calc(3.5*var(--u))] border-r-[calc(3.5*var(--u))] ${cornerBorderColorClass} rounded-br-[calc(18*var(--u))] transition-colors duration-200 pointer-events-none`}
                 />
 
                 {/* Sinar Laser Pemindai 60fps */}
@@ -614,28 +920,31 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 )}
               </div>
 
-              {/* Pill Instruksi Mengambang ("Arahkan kamera ke struk") */}
-              <div className="mt-[calc(16*var(--u))] px-[calc(16*var(--u))] py-[calc(9*var(--u))] rounded-[calc(16*var(--u))] bg-black/50 backdrop-blur-md flex items-center gap-[calc(11*var(--u))] max-w-[calc(318*var(--u))]">
-                <ReceiptText
-                  className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] text-white shrink-0"
-                  strokeWidth={1.9}
-                />
+              {/* Pill Instruksi & Status Posisi Struk */}
+              <div className="mt-[calc(16*var(--u))] px-[calc(16*var(--u))] py-[calc(9*var(--u))] rounded-[calc(16*var(--u))] bg-black/50 backdrop-blur-md flex items-center gap-[calc(11*var(--u))] max-w-[calc(324*var(--u))]">
+                {framingGuidance.isReady ? (
+                  <CheckCircle2
+                    className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] text-[#34D399] shrink-0"
+                    strokeWidth={2}
+                  />
+                ) : (
+                  <ReceiptText
+                    className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] text-white shrink-0"
+                    strokeWidth={1.9}
+                  />
+                )}
                 <div className="text-left min-w-0">
-                  <p className="text-[calc(12.5*var(--u))] font-semibold text-white leading-tight">
-                    {isScanning
-                      ? scanningStatusText
-                      : language === 'id'
-                        ? 'Arahkan kamera ke struk'
-                        : 'Point camera at receipt'}
+                  <p
+                    className={`text-[calc(12.5*var(--u))] font-semibold leading-tight ${
+                      framingGuidance.isReady
+                        ? 'text-[#6EE7B7]'
+                        : 'text-white'
+                    }`}
+                  >
+                    {framingGuidance.title}
                   </p>
                   <p className="text-[calc(11*var(--u))] font-normal text-white/80 leading-snug mt-[calc(2*var(--u))]">
-                    {isScanning
-                      ? language === 'id'
-                        ? 'Mohon tunggu sebentar...'
-                        : 'Please wait a moment...'
-                      : language === 'id'
-                        ? 'Agar seluruh struk terlihat jelas.'
-                        : 'So the entire receipt is clearly visible.'}
+                    {framingGuidance.subtitle}
                   </p>
                 </div>
               </div>
@@ -644,7 +953,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
           {/* Notifikasi Singkat di Atas Dock (misal Info Flash atau Error Scan) */}
           {(toastHint || scanError) && (
-            <div className="relative z-20 px-[calc(20*var(--u))] mb-[calc(8*var(--u))] flex justify-center">
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative z-20 px-[calc(20*var(--u))] mb-[calc(8*var(--u))] flex justify-center"
+            >
               <div
                 className={`px-[calc(14*var(--u))] py-[calc(8*var(--u))] rounded-[calc(10*var(--u))] backdrop-blur-md text-[calc(11.5*var(--u))] font-medium flex items-center gap-[calc(7*var(--u))] ${
                   scanError
@@ -669,6 +981,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
           {/* 3. Dock Kontrol Bawah: Galeri | Tombol Shutter Maroon | Flash */}
           <div
+            onClick={(e) => e.stopPropagation()}
             style={{ paddingBottom: 'calc(18 * var(--u) + var(--sab))' }}
             className="relative z-20 px-[calc(20*var(--u))] pt-[calc(8*var(--u))]"
           >
@@ -679,7 +992,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 disabled={isScanning}
                 onClick={() => {
                   triggerHaptic(10);
-                  galleryInputRef.current?.click();
+                  if (galleryInputRef.current) {
+                    galleryInputRef.current.value = '';
+                    galleryInputRef.current.click();
+                  }
                 }}
                 className="flex items-center gap-[calc(8*var(--u))] text-white disabled:opacity-45 transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
               >
@@ -741,7 +1057,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       <input
         ref={galleryInputRef}
         type="file"
-        accept="image/*"
+        accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/*"
         onChange={(e) => void handleFileSelected(e)}
         className="hidden"
       />
@@ -849,8 +1165,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             {scanResult.amount <= 0 && (
               <p className="text-[calc(11.5*var(--u))] text-[#B45309] bg-[#F28C0F]/15 px-[calc(12*var(--u))] py-[calc(9*var(--u))] rounded-[calc(8*var(--u))]">
                 {language === 'id'
-                  ? 'Total nominal belum terbaca otomatis. Kamu tetap bisa lanjut dan mengisi nominalnya secara manual.'
-                  : 'Total amount was not detected automatically. You can still continue and enter it manually.'}
+                  ? 'Total nominal belum terbaca otomatis. Pastikan bagian Total pada struk tidak terpotong atau isi nominal secara manual.'
+                  : 'Total amount was not detected automatically. Make sure the Total section is visible or enter it manually.'}
               </p>
             )}
 
