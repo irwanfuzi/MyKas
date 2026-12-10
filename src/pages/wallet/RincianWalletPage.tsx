@@ -18,7 +18,6 @@ import {
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
 import ManageWalletSheet from '../../components/ManageWalletSheet';
-import { useScreenBack } from '../../lib/back';
 import { triggerHaptic } from '../../lib/context';
 import { useAppLanguage } from '../../lib/language';
 import {
@@ -277,9 +276,6 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
     isLeavingRef.current = true;
     onBackRef.current();
   }, []);
-
-  // Daftarkan ke Global Back Handler (Prioritas 2: mundur 1 layar saat tidak ada BottomSheet terbuka)
-  useScreenBack(!deletingWallet, safeBack);
 
   const sortedWallets = useMemo(
     () => [...wallets].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
