@@ -824,11 +824,11 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
                       key={item.id}
                       type="button"
                       onClick={() => handleSelectProvider(item)}
-                      className={`w-full px-[calc(13*var(--u))] py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[220ms] active:opacity-80 ${
+                      className={`w-full px-[calc(13*var(--u))] py-[calc(9.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[220ms] active:opacity-80 ${
                         isSelected ? 'bg-[#F1F5F9]' : 'bg-[#FAFAFA]'
                       }`}
                     >
-                      <div className="flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1">
+                      <div className="flex items-center gap-[calc(10*var(--u))] min-w-0 flex-1">
                         {renderProviderAvatar(
                           displayName,
                           item.kind,
@@ -837,7 +837,7 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
                           'bg-white'
                         )}
                         <p
-                          className={`text-[calc(13.5*var(--u))] font-semibold truncate ${
+                          className={`text-[calc(13.5*var(--u))] font-semibold leading-snug truncate ${
                             isSelected ? 'text-[#730217]' : 'text-[#0F172A]'
                           }`}
                         >
