@@ -7,8 +7,7 @@ type BackEntry = {
 };
 
 const BACK_COOLDOWN_MS = 280;
-const CLEANUP_DEBOUNCE_MS = 140;
-const IGNORE_POPSTATE_TTL_MS = 300;
+const HASH_CLEAN_DEBOUNCE_MS = 80;
 const HASH_PREFIX = '#mk-';
 
 const actionStack: BackEntry[] = [];
@@ -17,11 +16,8 @@ const screenStack: BackEntry[] = [];
 let isGlobalListenerAttached = false;
 let edgeSwipeStart: { x: number; y: number } | null = null;
 let lastBackExecutedAt = 0;
-let historyGuardDepth = 0;
 let guardSequence = 0;
-let ignoredPopStateCount = 0;
-let ignorePopStateResetTimer: ReturnType<typeof setTimeout> | null = null;
-let cleanupTimer: ReturnType<typeof setTimeout> | null = null;
+let hashCleanTimer: ReturnType<typeof setTimeout> | null = null;
 
 function getTotalLayers(): number {
   return actionStack.length + screenStack.length;
@@ -38,6 +34,15 @@ function isDesktopViewport(): boolean {
   );
 }
 
+function hasUserActivation(): boolean {
+  if (typeof navigator === 'undefined') return true;
+  const navWithActivation = navigator as Navigator & {
+    userActivation?: { isActive?: boolean };
+  };
+  if (!navWithActivation.userActivation) return true;
+  return Boolean(navWithActivation.userActivation.isActive);
+}
+
 function isInCooldown(): boolean {
   return Date.now() - lastBackExecutedAt < BACK_COOLDOWN_MS;
 }
@@ -46,22 +51,11 @@ function markBackExecuted() {
   lastBackExecutedAt = Date.now();
 }
 
-function cancelPendingCleanup() {
-  if (cleanupTimer !== null) {
-    clearTimeout(cleanupTimer);
-    cleanupTimer = null;
+function cancelPendingHashClean() {
+  if (hashCleanTimer !== null) {
+    clearTimeout(hashCleanTimer);
+    hashCleanTimer = null;
   }
-}
-
-function markIgnoreNextPopState() {
-  ignoredPopStateCount += 1;
-  if (ignorePopStateResetTimer !== null) {
-    clearTimeout(ignorePopStateResetTimer);
-  }
-  ignorePopStateResetTimer = setTimeout(() => {
-    ignorePopStateResetTimer = null;
-    ignoredPopStateCount = 0;
-  }, IGNORE_POPSTATE_TTL_MS);
 }
 
 function buildCleanBaseUrl(): string {
@@ -69,15 +63,19 @@ function buildCleanBaseUrl(): string {
   return `${pathname}${search}`;
 }
 
+function isOnGuardHash(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.location.hash.startsWith(HASH_PREFIX);
+}
+
 /**
  * Mendorong entri history dengan fragment hash unik (#mk-N).
- * Chromium / Android WebAPK memperlakukan perubahan hash sebagai navigasi
- * dokumen tersendiri sehingga TIDAK PERNAH ditandai "skippable" oleh
- * History Manipulation Intervention meskipun swipe-back dilakukan beruntun.
+ * Hanya dipanggil saat ada gestur pengguna aktif atau ketika belum berada
+ * di hash guard agar tidak membuat entri "skippable" di Chrome/Android PWA.
  */
 function pushHashGuard() {
   if (typeof window === 'undefined') return;
-  cancelPendingCleanup();
+  cancelPendingHashClean();
 
   guardSequence += 1;
   const base = buildCleanBaseUrl();
@@ -86,46 +84,31 @@ function pushHashGuard() {
     '',
     `${base}${HASH_PREFIX}${guardSequence}`
   );
-  historyGuardDepth += 1;
 }
 
-function ensureMinimumOneGuard() {
+/**
+ * Membersihkan hash di tempat (replaceState) dengan debounce singkat agar tidak
+ * menghapus hash saat transisi unmount -> mount antar subpage, dan TIDAK PERNAH
+ * memanggil history.go() / history.back() agar PWA tidak pernah keluar ke homescreen.
+ */
+function scheduleCleanHashInPlace() {
   if (typeof window === 'undefined') return;
-  if (!hasAnyBackLayer()) return;
+  cancelPendingHashClean();
 
-  if (
-    historyGuardDepth <= 0 ||
-    !window.location.hash.startsWith(HASH_PREFIX)
-  ) {
-    pushHashGuard();
-  }
-}
+  if (hasAnyBackLayer() || !isOnGuardHash()) return;
 
-function scheduleGuardCleanupIfEmpty() {
-  if (typeof window === 'undefined') return;
-  cancelPendingCleanup();
-
-  if (hasAnyBackLayer()) return;
-
-  cleanupTimer = setTimeout(() => {
-    cleanupTimer = null;
-    if (hasAnyBackLayer()) return;
-
-    if (historyGuardDepth > 0) {
-      const stepsToUnwind = historyGuardDepth;
-      historyGuardDepth = 0;
-      markIgnoreNextPopState();
-      window.history.go(-stepsToUnwind);
-    } else if (window.location.hash.startsWith(HASH_PREFIX)) {
+  hashCleanTimer = setTimeout(() => {
+    hashCleanTimer = null;
+    if (!hasAnyBackLayer() && isOnGuardHash()) {
       window.history.replaceState(null, '', buildCleanBaseUrl());
     }
-  }, CLEANUP_DEBOUNCE_MS);
+  }, HASH_CLEAN_DEBOUNCE_MS);
 }
 
 export function executeSingleStepBack(fromPopState = false): boolean {
   if (isInCooldown()) {
-    if (fromPopState && hasAnyBackLayer()) {
-      ensureMinimumOneGuard();
+    if (fromPopState && hasAnyBackLayer() && !isOnGuardHash()) {
+      pushHashGuard();
     }
     return true;
   }
@@ -140,9 +123,11 @@ export function executeSingleStepBack(fromPopState = false): boolean {
     topAction.onBack();
 
     if (hasAnyBackLayer()) {
-      ensureMinimumOneGuard();
+      if (!isOnGuardHash()) {
+        pushHashGuard();
+      }
     } else {
-      scheduleGuardCleanupIfEmpty();
+      scheduleCleanHashInPlace();
     }
     return true;
   }
@@ -157,9 +142,11 @@ export function executeSingleStepBack(fromPopState = false): boolean {
     topScreen.onBack();
 
     if (hasAnyBackLayer()) {
-      ensureMinimumOneGuard();
+      if (!isOnGuardHash()) {
+        pushHashGuard();
+      }
     } else {
-      scheduleGuardCleanupIfEmpty();
+      scheduleCleanHashInPlace();
     }
     return true;
   }
@@ -168,25 +155,8 @@ export function executeSingleStepBack(fromPopState = false): boolean {
 }
 
 function handleGlobalPopState(event: PopStateEvent) {
-  if (ignoredPopStateCount > 0) {
-    ignoredPopStateCount -= 1;
-    if (ignoredPopStateCount === 0 && ignorePopStateResetTimer !== null) {
-      clearTimeout(ignorePopStateResetTimer);
-      ignorePopStateResetTimer = null;
-    }
-    if (!hasAnyBackLayer() && window.location.hash.startsWith(HASH_PREFIX)) {
-      window.history.replaceState(null, '', buildCleanBaseUrl());
-    }
-    event.stopImmediatePropagation();
-    return;
-  }
-
-  historyGuardDepth = Math.max(0, historyGuardDepth - 1);
-
   if (!hasAnyBackLayer()) {
-    if (window.location.hash.startsWith(HASH_PREFIX)) {
-      window.history.replaceState(null, '', buildCleanBaseUrl());
-    }
+    scheduleCleanHashInPlace();
     return;
   }
 
@@ -206,7 +176,6 @@ function handleGlobalTouchStart(event: TouchEvent) {
 
   const touch = event.touches[0];
   const vw = window.innerWidth;
-  // Mendukung gestur tepi kiri maupun tepi kanan layar
   if (touch.clientX <= 48 || touch.clientX >= vw - 48) {
     edgeSwipeStart = { x: touch.clientX, y: touch.clientY };
   } else {
@@ -257,17 +226,20 @@ function removeEntry(stack: BackEntry[], id: symbol) {
   }
 
   if (!hasAnyBackLayer()) {
-    scheduleGuardCleanupIfEmpty();
+    scheduleCleanHashInPlace();
   }
 }
 
 export function registerBackAction(onCancel: () => void): () => void {
   ensureGlobalListeners();
-  cancelPendingCleanup();
+  cancelPendingHashClean();
 
   const id = Symbol('mykas-back-action');
   actionStack.push({ id, onBack: onCancel });
-  pushHashGuard();
+
+  if (hasUserActivation() || !isOnGuardHash()) {
+    pushHashGuard();
+  }
 
   return () => {
     removeEntry(actionStack, id);
@@ -276,11 +248,14 @@ export function registerBackAction(onCancel: () => void): () => void {
 
 export function registerScreenBack(onBack: () => void): () => void {
   ensureGlobalListeners();
-  cancelPendingCleanup();
+  cancelPendingHashClean();
 
   const id = Symbol('mykas-screen-back');
   screenStack.push({ id, onBack });
-  pushHashGuard();
+
+  if (hasUserActivation() || !isOnGuardHash()) {
+    pushHashGuard();
+  }
 
   return () => {
     removeEntry(screenStack, id);
