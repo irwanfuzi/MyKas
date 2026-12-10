@@ -10,7 +10,6 @@ import {
   RefreshCw,
   Sparkles,
   WifiOff,
-  X,
   Zap
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
@@ -880,58 +879,45 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         )}
       </BottomSheet>
 
-      {/* BottomSheet Panduan Scan Struk (?) — Sesuai Referensi UI */}
+      {/* BottomSheet Panduan Scan Struk (?) — Menggunakan Header & Tombol Silang Tunggal Bawaan BottomSheet */}
       <BottomSheet
         open={helpSheetOpen}
         onClose={() => setHelpSheetOpen(false)}
-        title=""
+        title={language === 'id' ? 'Tips Scan Struk' : 'Receipt Scan Tips'}
       >
         <div className="space-y-[calc(14*var(--u))] text-[#0F172A]">
-          {/* Header Maskot + Pemisah Vertikal + Judul + Tombol Tutup */}
-          <div className="flex items-center justify-between gap-[calc(10*var(--u))]">
-            <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
-              {tipsMascotReady && !tipsMascotError ? (
-                <img
-                  src={TIPS_SCAN_MASCOT_URL}
-                  alt="Tips Scan Struk"
-                  draggable={false}
-                  decoding="async"
-                  onError={() => setTipsMascotError(true)}
-                  className="w-[calc(56*var(--u))] h-[calc(56*var(--u))] object-contain shrink-0 pointer-events-none select-none"
+          {/* Banner Maskot Tips Scan Struk */}
+          <div className="rounded-[calc(10*var(--u))] bg-[#F1F5F9] px-[calc(14*var(--u))] py-[calc(10*var(--u))] flex items-center gap-[calc(12*var(--u))]">
+            {tipsMascotReady && !tipsMascotError ? (
+              <img
+                src={TIPS_SCAN_MASCOT_URL}
+                alt="Tips Scan Struk"
+                draggable={false}
+                decoding="async"
+                onError={() => setTipsMascotError(true)}
+                className="w-[calc(58*var(--u))] h-[calc(58*var(--u))] object-contain shrink-0 pointer-events-none select-none"
+              />
+            ) : (
+              <div className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(10*var(--u))] bg-white text-[#730217] flex items-center justify-center shrink-0">
+                <ReceiptText
+                  className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
+                  strokeWidth={2}
                 />
-              ) : (
-                <div className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(10*var(--u))] bg-[#730217]/[0.08] text-[#730217] flex items-center justify-center shrink-0">
-                  <ReceiptText
-                    className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
-                    strokeWidth={2}
-                  />
-                </div>
-              )}
+              </div>
+            )}
 
-              <span
-                aria-hidden="true"
-                className="w-[1px] h-[calc(26*var(--u))] bg-[#E2E8F0] shrink-0"
-              />
-
-              <h2 className="text-[calc(16.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] leading-tight truncate">
-                {language === 'id' ? 'Tips Scan Struk' : 'Receipt Scan Tips'}
-              </h2>
+            <div className="min-w-0 flex-1">
+              <p className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] leading-snug">
+                {language === 'id'
+                  ? 'Hasil Scan Lebih Akurat'
+                  : 'More Accurate Scan Results'}
+              </p>
+              <p className="text-[calc(11.5*var(--u))] font-normal text-[#64748B] leading-relaxed mt-[calc(2*var(--u))]">
+                {language === 'id'
+                  ? 'Ikuti 3 langkah singkat berikut agar nominal, tanggal, dan toko terbaca otomatis.'
+                  : 'Follow these 3 quick steps so amount, date, and merchant are detected automatically.'}
+              </p>
             </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic(8);
-                setHelpSheetOpen(false);
-              }}
-              aria-label={language === 'id' ? 'Tutup' : 'Close'}
-              className="w-[calc(32*var(--u))] h-[calc(32*var(--u))] rounded-full bg-[#F1F5F9] active:bg-[#E2E8F0] text-[#475569] flex items-center justify-center shrink-0 transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
-            >
-              <X
-                className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]"
-                strokeWidth={2.2}
-              />
-            </button>
           </div>
 
           {/* Kartu 3 Tips Bernomor 1–3 */}
