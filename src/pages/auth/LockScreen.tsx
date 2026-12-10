@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Delete, Lock, RotateCcw, ShieldAlert } from 'lucide-react';
+import { isImagePredecoded } from '../../lib/imagePreload';
 import { useAppLanguage } from '../../lib/language';
 import {
   readContextPreference,
@@ -15,6 +16,7 @@ export interface LockScreenProps {
 const PIN_LENGTH = 6;
 const MAX_ATTEMPTS = 5;
 const COOLDOWN_SECONDS = 30;
+const MYKAS_ICON_URL = '/images/mykas/logo/logo_mykas.png';
 
 export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
   const { language, t } = useAppLanguage();
@@ -25,6 +27,17 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
   const [failedAttempts, setFailedAttempts] = useState<number>(0);
   const [cooldownLeft, setCooldownLeft] = useState<number>(0);
   const [forgotSheetOpen, setForgotSheetOpen] = useState<boolean>(false);
+  const [logoError, setLogoError] = useState<boolean>(false);
+
+  const verifyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (verifyTimerRef.current !== null) {
+        window.clearTimeout(verifyTimerRef.current);
+      }
+    };
+  }, []);
 
   // Hitung mundur bila terlalu banyak percobaan gagal
   useEffect(() => {
@@ -76,18 +89,32 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
     setPinInput(next);
 
     if (next.length === PIN_LENGTH) {
-      window.setTimeout(() => verifyPin(next), 120);
+      if (verifyTimerRef.current !== null) {
+        window.clearTimeout(verifyTimerRef.current);
+      }
+      verifyTimerRef.current = window.setTimeout(() => {
+        verifyTimerRef.current = null;
+        verifyPin(next);
+      }, 120);
     }
   };
 
   const handleBackspace = () => {
     if (cooldownLeft > 0 || pinInput.length === 0) return;
+    if (verifyTimerRef.current !== null) {
+      window.clearTimeout(verifyTimerRef.current);
+      verifyTimerRef.current = null;
+    }
     triggerHaptic(8);
     setErrorMessage('');
     setPinInput((prev) => prev.slice(0, -1));
   };
 
   const handleResetPinToDefault = () => {
+    if (verifyTimerRef.current !== null) {
+      window.clearTimeout(verifyTimerRef.current);
+      verifyTimerRef.current = null;
+    }
     triggerHaptic([14, 30, 14]);
     writeContextPreference<string>('app_pin_code', '123456');
     setForgotSheetOpen(false);
@@ -103,11 +130,12 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
   };
 
   const keypadKeys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'DEL'];
+  const showBrandLogo = !logoError && isImagePredecoded(MYKAS_ICON_URL);
 
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="min-h-dvh w-full bg-[#FAFAFA] text-[#0F172A] flex justify-center select-none"
+      className="min-h-dvh w-full bg-[#FAFAFA] text-[#0F172A] flex justify-center select-none overscroll-y-none"
     >
       <div
         style={{
@@ -119,15 +147,16 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
         {/* Bagian Atas: Brand, Ikon Gembok & Dot Indikator */}
         <div className="w-full flex flex-col items-center text-center pt-[calc(12*var(--u))]">
           <div className="flex items-center gap-[calc(8*var(--u))] mb-[calc(24*var(--u))]">
-            <img
-              src="/images/mykas/logo/logo_mykas.png"
-              alt="MyKas"
-              draggable={false}
-              onError={(e) => {
-                e.currentTarget.style.display = 'none';
-              }}
-              className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-[calc(7*var(--u))] object-contain pointer-events-none"
-            />
+            {showBrandLogo && (
+              <img
+                src={MYKAS_ICON_URL}
+                alt="MyKas"
+                draggable={false}
+                decoding="async"
+                onError={() => setLogoError(true)}
+                className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-[calc(7*var(--u))] object-contain pointer-events-none"
+              />
+            )}
             <span className="text-[calc(17*var(--u))] font-bold text-[#730217] tracking-[-0.015em]">
               {t.appName}
             </span>
@@ -157,7 +186,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
                   key={index}
                   className={`w-[calc(13*var(--u))] h-[calc(13*var(--u))] rounded-full transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     filled
-                      ? 'bg-[#730217] scale-115'
+                      ? 'bg-[#730217] scale-[1.15]'
                       : hasError
                         ? 'bg-[#BF0B2C]/35'
                         : 'bg-[#CBD5E1]'
@@ -267,18 +296,21 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
             </p>
           </div>
 
-          <div className="flex items-center gap-[calc(8*var(--u))]">
+          <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
             <button
               type="button"
-              onClick={() => setForgotSheetOpen(false)}
-              className="flex-1 h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#0F172A] text-[calc(13*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+              onClick={() => {
+                triggerHaptic(8);
+                setForgotSheetOpen(false);
+              }}
+              className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13*var(--u))] font-semibold transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
             >
               {t.common.cancel}
             </button>
             <button
               type="button"
               onClick={handleResetPinToDefault}
-              className="flex-1 h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+              className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
             >
               {language === 'id' ? 'Reset ke 123456' : 'Reset to 123456'}
             </button>
