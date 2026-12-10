@@ -425,9 +425,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       : 'Preparing receipt image...';
   })();
 
-  const scanTipsTitle =
-    language === 'id' ? 'Tips Scan Struk' : 'Receipt Scan Tips';
-
   const scanTipsList =
     language === 'id'
       ? [
@@ -517,7 +514,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               triggerHaptic(8);
               setHelpSheetOpen(true);
             }}
-            aria-label={scanTipsTitle}
+            aria-label={language === 'id' ? 'Tips Scan Struk' : 'Receipt Scan Tips'}
             className="p-[calc(3*var(--u))] -mr-[calc(3*var(--u))] text-white transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:opacity-75 shrink-0"
           >
             <HelpCircle
@@ -882,13 +879,13 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         )}
       </BottomSheet>
 
-      {/* BottomSheet Panduan Scan Struk (?) — Header Maskot + Pemisah Vertikal + Judul Sejajar Tombol Tutup Tunggal */}
+      {/* BottomSheet Panduan Scan Struk (?) — Header Maskot + Pemisah + Judul Sesuai Referensi */}
       <BottomSheet
         open={helpSheetOpen}
         onClose={() => setHelpSheetOpen(false)}
-        ariaLabel={scanTipsTitle}
+        ariaLabel={language === 'id' ? 'Tips Scan Struk' : 'Receipt Scan Tips'}
         title={
-          <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+          <div className="flex items-center gap-[calc(12*var(--u))] min-w-0">
             {tipsMascotReady && !tipsMascotError ? (
               <img
                 src={TIPS_SCAN_MASCOT_URL}
@@ -897,12 +894,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 draggable={false}
                 decoding="async"
                 onError={() => setTipsMascotError(true)}
-                className="w-[calc(54*var(--u))] h-[calc(54*var(--u))] object-contain shrink-0 pointer-events-none select-none"
+                className="w-[calc(74*var(--u))] h-[calc(74*var(--u))] object-contain shrink-0 pointer-events-none select-none"
               />
             ) : (
-              <div className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-[calc(10*var(--u))] bg-[#730217]/[0.08] text-[#730217] flex items-center justify-center shrink-0">
+              <div className="w-[calc(46*var(--u))] h-[calc(46*var(--u))] rounded-[calc(10*var(--u))] bg-[#730217]/[0.08] text-[#730217] flex items-center justify-center shrink-0">
                 <ReceiptText
-                  className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]"
+                  className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
                   strokeWidth={2}
                 />
               </div>
@@ -910,11 +907,11 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
             <span
               aria-hidden="true"
-              className="w-[1px] h-[calc(26*var(--u))] bg-[#E2E8F0] shrink-0"
+              className="w-[1.5px] h-[calc(30*var(--u))] bg-[#E2E8F0] shrink-0"
             />
 
-            <h2 className="text-[calc(16*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-tight truncate">
-              {scanTipsTitle}
+            <h2 className="text-[calc(17*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] leading-tight truncate">
+              {language === 'id' ? 'Tips Scan Struk' : 'Receipt Scan Tips'}
             </h2>
           </div>
         }
