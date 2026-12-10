@@ -159,6 +159,8 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
     [wallets]
   );
 
+  const primaryWalletId = sortedWallets[0]?.id ?? null;
+
   const [fromWalletId, setFromWalletId] = useState<string>(() => {
     if (
       initialFromWalletId &&
@@ -454,9 +456,16 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
               <div className="flex items-center gap-[calc(10*var(--u))] min-w-0 flex-1">
                 {renderWalletIcon(fromWallet)}
                 <div className="min-w-0 flex-1">
-                  <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate leading-tight">
-                    {getWalletDisplayLabel(fromWallet, language)}
-                  </p>
+                  <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+                    <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate leading-tight">
+                      {getWalletDisplayLabel(fromWallet, language)}
+                    </p>
+                    {fromWallet.id === primaryWalletId && (
+                      <span className="px-[calc(6.5*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0">
+                        {language === 'id' ? 'Utama' : 'Primary'}
+                      </span>
+                    )}
+                  </div>
                   <p className="text-[calc(11.5*var(--u))] font-semibold text-[#64748B] truncate mt-[calc(1.5*var(--u))] tabular-nums leading-tight">
                     {formatIDR(fromWallet.balance)}
                   </p>
@@ -511,9 +520,16 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
               <div className="flex items-center gap-[calc(10*var(--u))] min-w-0 flex-1">
                 {renderWalletIcon(toWallet)}
                 <div className="min-w-0 flex-1">
-                  <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate leading-tight">
-                    {getWalletDisplayLabel(toWallet, language)}
-                  </p>
+                  <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+                    <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate leading-tight">
+                      {getWalletDisplayLabel(toWallet, language)}
+                    </p>
+                    {toWallet.id === primaryWalletId && (
+                      <span className="px-[calc(6.5*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0">
+                        {language === 'id' ? 'Utama' : 'Primary'}
+                      </span>
+                    )}
+                  </div>
                   <p className="text-[calc(11.5*var(--u))] font-semibold text-[#64748B] truncate mt-[calc(1.5*var(--u))] tabular-nums leading-tight">
                     {formatIDR(toWallet.balance)}
                   </p>
@@ -736,26 +752,34 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
                 pickerMode === 'from'
                   ? w.id === fromWalletId
                   : w.id === toWalletId;
+              const isPrimary = w.id === primaryWalletId;
 
               return (
                 <button
                   key={w.id}
                   type="button"
                   onClick={() => handleSelectWallet(w.id)}
-                  className={`w-full px-[calc(13*var(--u))] py-[calc(11.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:opacity-80 ${
+                  className={`w-full px-[calc(13*var(--u))] py-[calc(10.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:opacity-80 ${
                     isSelected ? 'bg-[#F1F5F9]' : 'bg-[#FAFAFA]'
                   }`}
                 >
                   <div className="flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1">
                     {renderWalletIcon(w, 'bg-white')}
                     <div className="min-w-0 flex-1">
-                      <p
-                        className={`text-[calc(13.5*var(--u))] font-semibold truncate ${
-                          isSelected ? 'text-[#730217]' : 'text-[#0F172A]'
-                        }`}
-                      >
-                        {getWalletDisplayLabel(w, language)}
-                      </p>
+                      <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+                        <p
+                          className={`text-[calc(13.5*var(--u))] font-semibold leading-snug truncate ${
+                            isSelected ? 'text-[#730217]' : 'text-[#0F172A]'
+                          }`}
+                        >
+                          {getWalletDisplayLabel(w, language)}
+                        </p>
+                        {isPrimary && (
+                          <span className="px-[calc(6.5*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-white text-[#730217] text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0">
+                            {language === 'id' ? 'Utama' : 'Primary'}
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] truncate tabular-nums mt-[calc(1*var(--u))]">
                         {formatIDR(w.balance)}
                       </p>
