@@ -12,7 +12,7 @@ import {
   X
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
-import { useBackAction, useScreenBack } from '../../lib/back';
+import { useBackAction } from '../../lib/back';
 import { triggerHaptic } from '../../lib/context';
 import { useAppLanguage } from '../../lib/language';
 import {
@@ -223,9 +223,6 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
   // Prioritas 1: Lepas fokus input (tutup keyboard) dulu saat swipe-back sebelum keluar halaman
   // (BottomSheet pemilih wallet sudah otomatis mendaftarkan useBackAction secara internal)
   useBackAction(isFieldFocused && pickerMode === null, blurActiveField);
-
-  // Prioritas 2: Mundur 1 layar saat tidak ada BottomSheet maupun fokus input aktif
-  useScreenBack(!submitting, safeBack);
 
   useEffect(() => {
     if (sortedWallets.length === 0) return;
