@@ -10,11 +10,16 @@ import {
   RefreshCw,
   Sparkles,
   WifiOff,
+  X,
   Zap
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
 import { useBackAction } from '../../lib/back';
 import { triggerHaptic } from '../../lib/context';
+import {
+  isImagePredecoded,
+  preloadAndDecodeImage
+} from '../../lib/imagePreload';
 import { useAppLanguage } from '../../lib/language';
 import {
   ReceiptCategoryKey,
@@ -26,6 +31,8 @@ export interface ScanStrukPageProps {
   onBack: () => void;
   onApplyReceipt: (result: ScannedReceiptResult) => void;
 }
+
+const TIPS_SCAN_MASCOT_URL = '/images/mykas/Scan/tips-scan.png';
 
 const CATEGORY_LABELS: Record<
   ReceiptCategoryKey,
@@ -81,9 +88,25 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   // BottomSheet bantuan & hasil scan (ditangani otomatis oleh Global Back Handler)
   const [helpSheetOpen, setHelpSheetOpen] = useState(false);
+  const [tipsMascotReady, setTipsMascotReady] = useState<boolean>(() =>
+    isImagePredecoded(TIPS_SCAN_MASCOT_URL)
+  );
+  const [tipsMascotError, setTipsMascotError] = useState(false);
   const [scanResult, setScanResult] = useState<ScannedReceiptResult | null>(
     null
   );
+
+  // Pre-decode ilustrasi maskot Tips Scan Struk agar tampil instan tanpa garis tepi <img>
+  useEffect(() => {
+    if (tipsMascotReady) return;
+    let active = true;
+    void preloadAndDecodeImage(TIPS_SCAN_MASCOT_URL).then(() => {
+      if (active) setTipsMascotReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [tipsMascotReady]);
 
   // Sinkronkan status bar & warna dasar ke #730217 saat layar Scan Struk aktif
   useEffect(() => {
@@ -403,6 +426,19 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       : 'Preparing receipt image...';
   })();
 
+  const scanTipsList =
+    language === 'id'
+      ? [
+          'Posisikan struk di dalam 4 garis siku',
+          'Pastikan bagian Total & Tanggal tidak terpotong',
+          'Gunakan Flash saat tempat redup atau pilih foto dari Galeri'
+        ]
+      : [
+          'Position the receipt inside the 4 corner brackets',
+          'Make sure the Total & Date sections are not cut off',
+          'Turn on Flash in dim light or pick a photo from Gallery'
+        ];
+
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
@@ -479,7 +515,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               triggerHaptic(8);
               setHelpSheetOpen(true);
             }}
-            aria-label={language === 'id' ? 'Panduan Scan Struk' : 'Scan Help'}
+            aria-label={language === 'id' ? 'Tips Scan Struk' : 'Receipt Scan Tips'}
             className="p-[calc(3*var(--u))] -mr-[calc(3*var(--u))] text-white transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:opacity-75 shrink-0"
           >
             <HelpCircle
@@ -844,40 +880,85 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         )}
       </BottomSheet>
 
-      {/* BottomSheet Panduan Scan Struk (?) */}
+      {/* BottomSheet Panduan Scan Struk (?) — Sesuai Referensi UI */}
       <BottomSheet
         open={helpSheetOpen}
         onClose={() => setHelpSheetOpen(false)}
-        title={
-          language === 'id' ? 'Tips Agar Scan Akurat' : 'Tips for Accurate Scan'
-        }
+        title=""
       >
-        <div className="space-y-[calc(12*var(--u))]">
-          <div className="rounded-[calc(10*var(--u))] bg-[#FAFAFA] p-[calc(13*var(--u))] space-y-[calc(9*var(--u))] text-[calc(12.5*var(--u))] text-[#475569]">
-            <p className="font-semibold text-[#0F172A]">
-              {language === 'id'
-                ? '1. Posisikan struk di dalam 4 garis siku'
-                : '1. Align the receipt inside the 4 corner brackets'}
-            </p>
-            <p className="font-semibold text-[#0F172A]">
-              {language === 'id'
-                ? '2. Pastikan bagian Total & Tanggal tidak terpotong'
-                : '2. Keep the Total and Date lines fully visible'}
-            </p>
-            <p className="font-semibold text-[#0F172A]">
-              {language === 'id'
-                ? '3. Gunakan Flash saat tempat redup atau pilih foto dari Galeri'
-                : '3. Turn on Flash in dim light or pick a photo from Gallery'}
-            </p>
+        <div className="space-y-[calc(14*var(--u))] text-[#0F172A]">
+          {/* Header Maskot + Pemisah Vertikal + Judul + Tombol Tutup */}
+          <div className="flex items-center justify-between gap-[calc(10*var(--u))]">
+            <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+              {tipsMascotReady && !tipsMascotError ? (
+                <img
+                  src={TIPS_SCAN_MASCOT_URL}
+                  alt="Tips Scan Struk"
+                  draggable={false}
+                  decoding="async"
+                  onError={() => setTipsMascotError(true)}
+                  className="w-[calc(56*var(--u))] h-[calc(56*var(--u))] object-contain shrink-0 pointer-events-none select-none"
+                />
+              ) : (
+                <div className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(10*var(--u))] bg-[#730217]/[0.08] text-[#730217] flex items-center justify-center shrink-0">
+                  <ReceiptText
+                    className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
+                    strokeWidth={2}
+                  />
+                </div>
+              )}
+
+              <span
+                aria-hidden="true"
+                className="w-[1px] h-[calc(26*var(--u))] bg-[#E2E8F0] shrink-0"
+              />
+
+              <h2 className="text-[calc(16.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] leading-tight truncate">
+                {language === 'id' ? 'Tips Scan Struk' : 'Receipt Scan Tips'}
+              </h2>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                setHelpSheetOpen(false);
+              }}
+              aria-label={language === 'id' ? 'Tutup' : 'Close'}
+              className="w-[calc(32*var(--u))] h-[calc(32*var(--u))] rounded-full bg-[#F1F5F9] active:bg-[#E2E8F0] text-[#475569] flex items-center justify-center shrink-0 transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+            >
+              <X
+                className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]"
+                strokeWidth={2.2}
+              />
+            </button>
           </div>
 
+          {/* Kartu 3 Tips Bernomor 1–3 */}
+          <div className="rounded-[calc(10*var(--u))] bg-[#FAFAFA] p-[calc(14*var(--u))] space-y-[calc(12*var(--u))]">
+            {scanTipsList.map((tipText, idx) => (
+              <div
+                key={idx}
+                className="flex items-start gap-[calc(12*var(--u))]"
+              >
+                <span className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-full bg-[#730217]/[0.10] text-[#730217] text-[calc(12*var(--u))] font-bold tabular-nums flex items-center justify-center shrink-0 mt-[calc(1*var(--u))]">
+                  {idx + 1}
+                </span>
+                <p className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] leading-[1.4]">
+                  {tipText}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          {/* Tombol Utama Mengerti */}
           <button
             type="button"
             onClick={() => {
               triggerHaptic(8);
               setHelpSheetOpen(false);
             }}
-            className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
+            className="w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
           >
             {language === 'id' ? 'Mengerti' : 'Got It'}
           </button>
