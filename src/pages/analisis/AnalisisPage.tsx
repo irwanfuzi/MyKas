@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -13,7 +13,8 @@ import {
   ShoppingBag,
   Target,
   TrendingUp,
-  Utensils
+  Utensils,
+  X
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
 import {
@@ -23,6 +24,7 @@ import {
   SkeletonText,
   SkeletonTitle
 } from '../../components/skeleton';
+import { useBackAction } from '../../lib/back';
 import { AppLanguage, useAppLanguage } from '../../lib/language';
 import {
   readContextPreference,
@@ -134,10 +136,31 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   );
   const [periodSheetOpen, setPeriodSheetOpen] = useState(false);
 
-  // Sheet edit batas anggaran bulanan (back handling otomatis via BottomSheet -> useBackAction)
+  // Sheet edit batas anggaran bulanan (back handling sheet otomatis via BottomSheet -> useBackAction)
   const [editBudgetSheetOpen, setEditBudgetSheetOpen] = useState(false);
   const [budgetLimitInput, setBudgetLimitInput] = useState<number>(12000000);
   const [savingBudget, setSavingBudget] = useState(false);
+  const [isBudgetInputFocused, setIsBudgetInputFocused] = useState(false);
+
+  const budgetInputRef = useRef<HTMLInputElement | null>(null);
+
+  const blurBudgetInput = useCallback(() => {
+    triggerHaptic(8);
+    budgetInputRef.current?.blur();
+    if (
+      typeof document !== 'undefined' &&
+      document.activeElement instanceof HTMLElement
+    ) {
+      document.activeElement.blur();
+    }
+    setIsBudgetInputFocused(false);
+  }, []);
+
+  // Lepas fokus input (tutup keyboard) dulu saat swipe-back sebelum menutup BottomSheet anggaran
+  useBackAction(
+    editBudgetSheetOpen && isBudgetInputFocused,
+    blurBudgetInput
+  );
 
   const activePeriod = useMemo(() => {
     return (
@@ -217,10 +240,12 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const openBudgetSheet = useCallback(() => {
     triggerHaptic(10);
     setBudgetLimitInput(totalBudget);
+    setIsBudgetInputFocused(false);
     setEditBudgetSheetOpen(true);
   }, [totalBudget]);
 
   const closeBudgetSheet = useCallback(() => {
+    setIsBudgetInputFocused(false);
     setEditBudgetSheetOpen(false);
   }, []);
 
@@ -452,13 +477,19 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
           fallback={<SkeletonList count={3} variant="transaction" />}
         >
           {categoryBreakdown.length === 0 ? (
-            <div className="py-[calc(24*var(--u))] px-[calc(16*var(--u))] text-center opacity-80">
-              <p className="text-[calc(13*var(--u))] font-semibold tracking-[-0.015em] text-[#64748B]">
+            <div className="py-[calc(22*var(--u))] px-[calc(16*var(--u))] flex flex-col items-center justify-center text-center opacity-80">
+              <span className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-full bg-[#F1F5F9] text-[#94A3B8] flex items-center justify-center mb-[calc(8*var(--u))]">
+                <Receipt
+                  className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
+                  strokeWidth={2}
+                />
+              </span>
+              <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#64748B]">
                 {language === 'id'
                   ? 'Belum Ada Pengeluaran'
                   : 'No Expenses Yet'}
               </p>
-              <p className="mt-[calc(3*var(--u))] text-[calc(11*var(--u))] font-normal text-[#94A3B8]">
+              <p className="mt-[calc(3*var(--u))] text-[calc(11*var(--u))] font-normal text-[#94A3B8] max-w-[calc(230*var(--u))] leading-snug">
                 {language === 'id'
                   ? 'Belum ada pengeluaran tercatat pada periode ini.'
                   : 'No expenses recorded in this period.'}
@@ -515,41 +546,47 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         </SkeletonSection>
       </section>
 
-      {/* Bottom Sheet Pemilih Periode */}
+      {/* Bottom Sheet Pemilih Periode — Inset Grouped 1 Kartu Utuh Tanpa Celah */}
       <BottomSheet
         open={periodSheetOpen}
         onClose={closePeriodSheet}
         title={t.analisis.period}
       >
-        <div className="space-y-[calc(8*var(--u))]">
-          {periodOptions.map((item) => {
-            const active = item.key === activePeriod.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => {
-                  triggerHaptic(10);
-                  setSelectedPeriodKey(item.key);
-                  writeContextPreference('analisis_period_key', item.key);
-                  closePeriodSheet();
-                }}
-                className={`w-full px-[calc(13*var(--u))] py-[calc(12*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-between capitalize transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
-                  active
-                    ? 'bg-[#730217]/[0.07] text-[#730217] font-semibold'
-                    : 'bg-[#FAFAFA] text-[#0F172A] font-medium'
-                }`}
-              >
-                <span className="text-[calc(13.5*var(--u))]">{item.label}</span>
-                {active && (
-                  <Check
-                    className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#730217]"
-                    strokeWidth={2.3}
-                  />
-                )}
-              </button>
-            );
-          })}
+        <div className="pb-[calc(4*var(--u))]">
+          <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60">
+            {periodOptions.map((item) => {
+              const active = item.key === activePeriod.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(10);
+                    setSelectedPeriodKey(item.key);
+                    writeContextPreference('analisis_period_key', item.key);
+                    closePeriodSheet();
+                  }}
+                  className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] capitalize text-left transition-colors duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:opacity-80 ${
+                    active
+                      ? 'bg-[#F1F5F9] text-[#730217] font-semibold'
+                      : 'bg-[#FAFAFA] text-[#0F172A] font-medium'
+                  }`}
+                >
+                  <span className="text-[calc(13.5*var(--u))] leading-snug">
+                    {item.label}
+                  </span>
+                  {active && (
+                    <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
+                      <Check
+                        className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
+                        strokeWidth={2.6}
+                      />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </BottomSheet>
 
@@ -565,33 +602,78 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         subtitle={activePeriod.label}
       >
         <form onSubmit={handleSaveBudget} className="space-y-[calc(14*var(--u))]">
-          <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(13*var(--u))] h-[calc(50*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
-            <span className="text-[calc(17*var(--u))] font-semibold text-[#64748B]">
+          <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(14*var(--u))] h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
+            <span className="text-[calc(17*var(--u))] font-bold text-[#0F172A] shrink-0">
               Rp
             </span>
             <input
+              ref={budgetInputRef}
               type="text"
               inputMode="numeric"
               value={
                 budgetLimitInput
-                  ? new Intl.NumberFormat('id-ID').format(budgetLimitInput)
+                  ? new Intl.NumberFormat('id-ID', {
+                      maximumFractionDigits: 0
+                    }).format(budgetLimitInput)
                   : ''
               }
+              onFocus={() => setIsBudgetInputFocused(true)}
+              onBlur={() => setIsBudgetInputFocused(false)}
               onChange={(e) => {
                 const digits = e.target.value.replace(/\D/g, '');
-                setBudgetLimitInput(digits ? Number(digits) : 0);
+                const num = digits ? Number(digits) : 0;
+                if (num <= 999_999_999_999) {
+                  setBudgetLimitInput(num);
+                }
               }}
-              className="w-full bg-transparent text-[calc(21*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] tabular-nums outline-none focus:outline-none"
+              placeholder="0"
+              className="w-full bg-transparent text-[calc(18*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] placeholder:text-[#94A3B8] tabular-nums outline-none focus:outline-none select-text"
             />
+
+            {budgetLimitInput > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  setBudgetLimitInput(0);
+                }}
+                aria-label={
+                  language === 'id' ? 'Batalkan nominal' : 'Clear amount'
+                }
+                className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-white active:bg-[#F1F5F9] text-[#64748B] flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+              >
+                <X
+                  className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
+                  strokeWidth={2.4}
+                />
+              </button>
+            )}
           </div>
 
-          <button
-            type="submit"
-            disabled={budgetLimitInput <= 0 || savingBudget}
-            className="w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold disabled:opacity-50 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
-          >
-            {savingBudget ? t.common.loading : t.common.save}
-          </button>
+          <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                closeBudgetSheet();
+              }}
+              className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+            >
+              {t.common.cancel}
+            </button>
+
+            <button
+              type="submit"
+              disabled={budgetLimitInput <= 0 || savingBudget}
+              className={`h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                budgetLimitInput > 0 && !savingBudget
+                  ? 'bg-[#730217] active:bg-[#BF0B2C] text-white active:scale-[0.97]'
+                  : 'bg-[#CBD5E1] text-white cursor-not-allowed'
+              }`}
+            >
+              {savingBudget ? t.common.loading : t.common.save}
+            </button>
+          </div>
         </form>
       </BottomSheet>
     </div>
