@@ -19,6 +19,11 @@ import {
   pushBackGuardNow,
   useScreenBack
 } from './lib/back';
+import {
+  isImagePredecoded,
+  preloadAndDecodeImage,
+  useMyKasAssetsReady
+} from './lib/imagePreload';
 import { LANGUAGE_OPTIONS, useAppLanguage } from './lib/language';
 import {
   readContextPreference,
@@ -69,6 +74,8 @@ export type SubpageRoute =
   | { id: 'notifications' }
   | null;
 
+const SPLASH_MASCOT_URL = '/images/mykas/mascot/mascot-full.png';
+
 const LOCAL_FALLBACK_WALLETS: MyKasWallet[] = [
   {
     id: 'wallet-bca',
@@ -118,6 +125,23 @@ const LOCAL_DEFAULT_PROFILE: UserProfileData = {
 
 export default function App() {
   const { language, setLanguage, t } = useAppLanguage();
+
+  // Gerbang Pre-Decode Aset Gambar Terpusat (Menahan Splash saat Clear Cache)
+  const { assetsReady } = useMyKasAssetsReady();
+  const [splashMascotReady, setSplashMascotReady] = useState<boolean>(() =>
+    isImagePredecoded(SPLASH_MASCOT_URL)
+  );
+
+  useEffect(() => {
+    if (splashMascotReady) return;
+    let active = true;
+    void preloadAndDecodeImage(SPLASH_MASCOT_URL).then(() => {
+      if (active) setSplashMascotReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [splashMascotReady]);
 
   // State Firebase Auth
   const [authReady, setAuthReady] = useState<boolean>(!isFirebaseConfigured);
@@ -195,6 +219,7 @@ export default function App() {
   const isSubpageOpen = subpage !== null;
   const isAppShellReady =
     authReady &&
+    assetsReady &&
     !(isFirebaseConfigured && !firebaseUser && !offlineDemoMode) &&
     !isLocked;
   const isBerandaRoot =
@@ -700,17 +725,24 @@ export default function App() {
     setSubpage(route);
   }, []);
 
-  /* Splash Loading Maskot MyKas */
-  if (!authReady) {
+  /* Splash Loading Maskot MyKas (Menahan Tampilan hingga Auth & Seluruh Aset Gambar Inti Siap) */
+  if (!authReady || !assetsReady) {
     return (
-      <div className="min-h-dvh w-full bg-[#FAFAFA] flex items-center justify-center px-[calc(24*var(--u))] select-none">
+      <div
+        onContextMenu={(e) => e.preventDefault()}
+        className="min-h-dvh w-full bg-[#FAFAFA] flex items-center justify-center px-[calc(24*var(--u))] select-none"
+      >
         <div className="flex flex-col items-center gap-[calc(12*var(--u))]">
-          <img
-            src="/images/mykas/mascot/mascot-full.png"
-            alt="MyKas"
-            draggable={false}
-            className="w-[calc(112*var(--u))] h-[calc(112*var(--u))] object-contain pointer-events-none animate-mk-breathe"
-          />
+          <div className="w-[calc(112*var(--u))] h-[calc(112*var(--u))] flex items-center justify-center">
+            {splashMascotReady && (
+              <img
+                src={SPLASH_MASCOT_URL}
+                alt="MyKas"
+                draggable={false}
+                className="w-full h-full object-contain pointer-events-none animate-mk-breathe"
+              />
+            )}
+          </div>
 
           <div className="w-[calc(116*var(--u))] h-[calc(3.5*var(--u))] rounded-full bg-[#730217]/10 overflow-hidden">
             <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-[#730217] to-[#F28C0F] animate-mk-indeterminate" />
