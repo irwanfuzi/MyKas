@@ -22,6 +22,9 @@ export const MYKAS_CORE_IMAGE_ASSETS: ReadonlyArray<string> = [
   '/images/mykas/beranda/budget-clipboard.png',
   '/images/mykas/beranda/transaksi-terbaru.png',
 
+  // Aset Pemindai Struk (Scan)
+  '/images/mykas/Scan/tips-scan.png',
+
   // Banner & Logo Wallet Utama
   '/images/mykas/wallets/banner-wallet.png',
   '/images/mykas/wallets/banner-transfer-dana.png',
