@@ -27,6 +27,10 @@ import {
   X
 } from 'lucide-react';
 import { useBackAction, useScreenBack } from '../../lib/back';
+import {
+  isImagePredecoded,
+  preloadAndDecodeImage
+} from '../../lib/imagePreload';
 import { useAppLanguage } from '../../lib/language';
 import { triggerHaptic } from '../../lib/context';
 import { formatNotificationDateHeading } from '../../lib/notifications';
@@ -47,9 +51,11 @@ const FLOATING_BAR_EXIT_MS = 280;
 const SNACKBAR_DURATION_MS = 4500;
 const SNACKBAR_ENTER_MS = 320;
 const SNACKBAR_EXIT_MS = 300;
+const EMPTY_NOTIF_ILLUSTRATION_URL =
+  '/images/mykas/notifikasi/empty-state-notifikasi.png';
 
 const NOTIFICATION_ASSET_PATHS: string[] = [
-  '/images/mykas/notifikasi/empty-state-notifikasi.png',
+  EMPTY_NOTIF_ILLUSTRATION_URL,
   '/images/mykas/notifikasi/anggaran-hampir-habis.png',
   '/images/mykas/notifikasi/anggaran-kritis.png',
   '/images/mykas/notifikasi/anggaran-telah-habis.png',
@@ -318,6 +324,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   const [restoringIds, setRestoringIds] = useState<string[]>([]);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const [emptyIllustrationError, setEmptyIllustrationError] = useState(false);
+  const [, setAssetDecodeTick] = useState(0);
   const [swipeOffsets, setSwipeOffsets] = useState<Record<string, number>>({});
   const [activeSwipeId, setActiveSwipeId] = useState<string | null>(null);
   const [swipeDeletingIds, setSwipeDeletingIds] = useState<string[]>([]);
@@ -332,6 +339,10 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   const [isSnackbarEntered, setIsSnackbarEntered] = useState(false);
   const [isSnackbarClosing, setIsSnackbarClosing] = useState(false);
   const [countdownActive, setCountdownActive] = useState(false);
+
+  const isLeavingRef = useRef(false);
+  const onBackRef = useRef(onBack);
+  onBackRef.current = onBack;
 
   const touchStartRef = useRef<{
     id: string;
@@ -349,6 +360,19 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   const restoreRafRef = useRef<number | null>(null);
   const suppressClickRef = useRef(false);
 
+  useEffect(() => {
+    isLeavingRef.current = false;
+    return () => {
+      isLeavingRef.current = false;
+    };
+  }, []);
+
+  const safeBack = useCallback(() => {
+    if (isLeavingRef.current) return;
+    isLeavingRef.current = true;
+    onBackRef.current();
+  }, []);
+
   const clearSelection = useCallback(() => {
     setSelectedIds([]);
     setIsSelectionMode(false);
@@ -358,18 +382,21 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   // 1. Batalkan mode pilih dulu saat aktif
   // 2. Mundur tepat 1 layar ke halaman sebelumnya saat mode pilih tidak aktif
   useBackAction(isSelectionMode, clearSelection);
-  useScreenBack(true, onBack);
+  useScreenBack(true, safeBack);
 
+  // Pre-decode aset ilustrasi notifikasi via cache sesi agar bebas garis tepi <img>
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    let active = true;
     NOTIFICATION_ASSET_PATHS.forEach((src) => {
-      const img = new Image();
-      img.decoding = 'async';
-      img.src = src;
-      if (typeof img.decode === 'function') {
-        img.decode().catch(() => {});
+      if (!isImagePredecoded(src)) {
+        void preloadAndDecodeImage(src).then(() => {
+          if (active) setAssetDecodeTick((n) => n + 1);
+        });
       }
     });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const scheduleTimer = useCallback((fn: () => void, ms: number) => {
@@ -856,20 +883,34 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   const displaySelectedCount =
     selectedCount > 0 ? selectedCount : lastSelectedCount;
   const showReadAllButton = !isSelectionMode && unreadCount > 0;
+  const showEmptyIllustration =
+    !emptyIllustrationError && isImagePredecoded(EMPTY_NOTIF_ILLUSTRATION_URL);
 
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="min-h-dvh bg-[#FAFAFA] text-[#0F172A] select-none flex flex-col"
+      className="relative min-h-dvh bg-[#FAFAFA] text-[#0F172A] select-none flex flex-col overscroll-y-none"
     >
+      {/* Top Bleed Maroon Solid Anti Garis Putih Status Bar (Mobile + PWA) */}
+      {!isDesktop && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 -top-[120px] h-[122px] bg-[#730217] pointer-events-none"
+        />
+      )}
+
       {/* Header Maroon Solid — Tombol Back Tanpa Container */}
       <header
         style={
           isDesktop
             ? undefined
-            : { paddingTop: 'calc(11 * var(--u) + var(--sat))' }
+            : { paddingTop: 'calc(11 * var(--u) + var(--sat) + 2px)' }
         }
-        className="sticky top-0 z-30 bg-[#730217] text-white"
+        className={
+          isDesktop
+            ? 'sticky top-0 z-30 bg-[#730217] text-white'
+            : 'sticky top-0 z-30 bg-[#730217] text-white -mt-[2px]'
+        }
       >
         <div
           className={
@@ -886,7 +927,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                 if (isSelectionMode) {
                   clearSelection();
                 } else {
-                  onBack();
+                  safeBack();
                 }
               }}
               aria-label={
@@ -1002,13 +1043,12 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
             </div>
           ) : (
             <div className="flex flex-col items-center justify-center text-center select-none opacity-75">
-              {!emptyIllustrationError ? (
+              {showEmptyIllustration ? (
                 <img
-                  src="/images/mykas/notifikasi/empty-state-notifikasi.png"
+                  src={EMPTY_NOTIF_ILLUSTRATION_URL}
                   alt=""
                   aria-hidden="true"
                   draggable={false}
-                  loading="eager"
                   decoding="async"
                   onError={() => setEmptyIllustrationError(true)}
                   className="w-[calc(178*var(--u))] h-auto p-0 object-contain pointer-events-none select-none"
@@ -1055,7 +1095,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                     const isChecked = selectedIds.includes(item.id);
                     const isMarkingRead = markingReadIds.includes(item.id);
                     const isRestoring = restoringIds.includes(item.id);
-                    const isImageBroken = Boolean(brokenImages[item.kind]);
+                    const showNotifImage =
+                      !brokenImages[item.kind] && isImagePredecoded(imageSrc);
                     const isSlidingOut = slidingOutIds.includes(item.id);
                     const isSwipeDeleting = swipeDeletingIds.includes(item.id);
                     const isCollapsing = collapsingIds.includes(item.id);
@@ -1210,12 +1251,11 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                                       style={{ backfaceVisibility: 'hidden' }}
                                       className={`absolute inset-0 rounded-full overflow-hidden ${badgeBg} ${badgeText} flex items-center justify-center`}
                                     >
-                                      {!isImageBroken ? (
+                                      {showNotifImage ? (
                                         <img
                                           src={imageSrc}
                                           alt={item.title[language]}
                                           draggable={false}
-                                          loading="eager"
                                           decoding="async"
                                           onError={() =>
                                             setBrokenImages((prev) => ({
