@@ -16,13 +16,18 @@ interface ParsedReceiptPayload {
   confidence: number;
 }
 
-const VALID_CATEGORIES = new Set([
+const VALID_CATEGORIES = new Set<ParsedReceiptPayload['categoryKey']>([
   'food_drink',
   'transport',
   'shopping',
   'bills',
   'health'
 ]);
+
+const GEMINI_VISION_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite'
+] as const;
 
 function getTodayWIB(): string {
   const now = new Date(Date.now() + 7 * 60 * 60 * 1000);
@@ -46,7 +51,8 @@ function sanitizeAmount(raw: unknown): number {
     return Math.max(0, Math.round(raw));
   }
   if (typeof raw === 'string') {
-    const digits = raw.replace(/\D/g, '');
+    const cleaned = raw.replace(/,[0]{2}\b/g, '').replace(/\.[0]{2}\b/g, '');
+    const digits = cleaned.replace(/\D/g, '');
     return digits ? Math.max(0, Number(digits)) : 0;
   }
   return 0;
@@ -60,6 +66,85 @@ function jsonResponse(data: unknown, status = 200): Response {
       'Cache-Control': 'no-store'
     }
   });
+}
+
+async function callGeminiModel(params: {
+  model: string;
+  apiKey: string;
+  prompt: string;
+  mimeType: string;
+  base64Data: string;
+}): Promise<Partial<ParsedReceiptPayload> | null> {
+  const { model, apiKey, prompt, mimeType, base64Data } = params;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    model
+  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            { text: prompt },
+            {
+              inline_data: {
+                mime_type: mimeType,
+                data: base64Data
+              }
+            }
+          ]
+        }
+      ],
+      generationConfig: {
+        temperature: 0.1,
+        maxOutputTokens: 1024,
+        responseMimeType: 'application/json',
+        thinkingConfig: {
+          thinkingBudget: 0
+        }
+      }
+    })
+  });
+
+  if (!res.ok) {
+    return null;
+  }
+
+  const payload = (await res.json()) as {
+    candidates?: Array<{
+      content?: {
+        parts?: Array<{ text?: string }>;
+      };
+    }>;
+  };
+
+  const parts = payload.candidates?.[0]?.content?.parts || [];
+  const rawText = parts
+    .map((p) => p.text || '')
+    .join('')
+    .trim();
+
+  if (!rawText) {
+    return null;
+  }
+
+  const cleanedJsonText = rawText
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/```$/i, '')
+    .trim();
+
+  const jsonStart = cleanedJsonText.indexOf('{');
+  const jsonEnd = cleanedJsonText.lastIndexOf('}');
+  const slice =
+    jsonStart !== -1 && jsonEnd > jsonStart
+      ? cleanedJsonText.slice(jsonStart, jsonEnd + 1)
+      : cleanedJsonText;
+
+  return JSON.parse(slice) as Partial<ParsedReceiptPayload>;
 }
 
 export const onRequestPost = async (context: {
@@ -98,11 +183,11 @@ export const onRequestPost = async (context: {
     'Kamu adalah sistem ekstraksi struk belanja Indonesia untuk aplikasi keuangan MyKas.',
     'Analisis gambar struk ini dan kembalikan HANYA objek JSON valid tanpa markdown dengan struktur persis berikut:',
     '{',
-    '  "amount": number, // Total akhir yang dibayarkan (angka bulat Rupiah tanpa titik/koma, abaikan kembalian/subtotal jika ada total akhir)',
+    '  "amount": number, // Total akhir yang dibayarkan (angka bulat Rupiah tanpa titik/koma, abaikan kembalian/subtotal jika ada total akhir; isi 0 jika bagian total terpotong/tidak terlihat)',
     `  "dateISO": "YYYY-MM-DD", // Tanggal transaksi pada struk; jika tidak terbaca gunakan "${todayISO}"`,
-    '  "merchantName": string, // Nama toko/merchant singkat (contoh: "Alfamart", "Indomaret", "Pertamina", "Warteg Bahari")',
+    '  "merchantName": string, // Nama toko/merchant singkat (contoh: "Solaria", "Alfamart", "Indomaret", "Pertamina")',
     '  "categoryKey": "food_drink" | "transport" | "shopping" | "bills" | "health",',
-    '  "note": string, // Ringkasan singkat transaksi (maks 45 karakter, misal: "Alfamart - Belanja Harian")',
+    '  "note": string, // Ringkasan singkat transaksi (maks 45 karakter, misal: "Solaria - Makanan & Minuman")',
     '  "confidence": number // Tingkat keyakinan 0.0 sampai 1.0',
     '}',
     'Aturan pemilihan categoryKey:',
@@ -113,111 +198,62 @@ export const onRequestPost = async (context: {
     '- "shopping": minimarket (Alfamart/Indomaret), supermarket, kebutuhan harian, pakaian, elektronik, atau lainnya.'
   ].join('\n');
 
-  const geminiEndpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-    apiKey
-  )}`;
+  let parsed: Partial<ParsedReceiptPayload> | null = null;
 
-  try {
-    const geminiRes = await fetch(geminiEndpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              { text: prompt },
-              {
-                inline_data: {
-                  mime_type: mimeType,
-                  data: base64Data
-                }
-              }
-            ]
-          }
-        ],
-        generationConfig: {
-          temperature: 0.1,
-          maxOutputTokens: 512,
-          responseMimeType: 'application/json'
-        }
-      })
-    });
-
-    if (!geminiRes.ok) {
-      return jsonResponse(
-        {
-          ok: false,
-          fallbackRequired: true,
-          reason: `gemini_http_${geminiRes.status}`
-        },
-        502
-      );
+  for (const model of GEMINI_VISION_MODELS) {
+    try {
+      parsed = await callGeminiModel({
+        model,
+        apiKey,
+        prompt,
+        mimeType,
+        base64Data
+      });
+      if (parsed) break;
+    } catch {
+      parsed = null;
     }
+  }
 
-    const geminiJson = (await geminiRes.json()) as {
-      candidates?: Array<{
-        content?: {
-          parts?: Array<{ text?: string }>;
-        };
-      }>;
-    };
-
-    const rawText =
-      geminiJson.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
-    if (!rawText) {
-      return jsonResponse(
-        { ok: false, fallbackRequired: true, reason: 'empty_gemini_output' },
-        502
-      );
-    }
-
-    const cleanedJsonText = rawText
-      .replace(/^```json\s*/i, '')
-      .replace(/^```\s*/i, '')
-      .replace(/```$/i, '')
-      .trim();
-
-    const parsed = JSON.parse(cleanedJsonText) as Partial<ParsedReceiptPayload>;
-    const amount = sanitizeAmount(parsed.amount);
-    const dateISO = sanitizeDateISO(parsed.dateISO);
-    const merchantName =
-      typeof parsed.merchantName === 'string' && parsed.merchantName.trim()
-        ? parsed.merchantName.trim().slice(0, 40)
-        : 'Struk Belanja';
-    const categoryKey =
-      typeof parsed.categoryKey === 'string' &&
-      VALID_CATEGORIES.has(parsed.categoryKey)
-        ? (parsed.categoryKey as ParsedReceiptPayload['categoryKey'])
-        : 'shopping';
-    const note =
-      typeof parsed.note === 'string' && parsed.note.trim()
-        ? parsed.note.trim().slice(0, 60)
-        : merchantName;
-    const confidence =
-      typeof parsed.confidence === 'number' &&
-      Number.isFinite(parsed.confidence)
-        ? Math.max(0, Math.min(1, parsed.confidence))
-        : amount > 0
-          ? 0.9
-          : 0.4;
-
-    return jsonResponse({
-      ok: true,
-      engine: 'gemini',
-      result: {
-        amount,
-        dateISO,
-        merchantName,
-        categoryKey,
-        note,
-        confidence
-      }
-    });
-  } catch {
+  if (!parsed) {
     return jsonResponse(
-      { ok: false, fallbackRequired: true, reason: 'gemini_exception' },
+      { ok: false, fallbackRequired: true, reason: 'gemini_unavailable' },
       502
     );
   }
+
+  const amount = sanitizeAmount(parsed.amount);
+  const dateISO = sanitizeDateISO(parsed.dateISO);
+  const merchantName =
+    typeof parsed.merchantName === 'string' && parsed.merchantName.trim()
+      ? parsed.merchantName.trim().slice(0, 40)
+      : 'Struk Belanja';
+  const categoryKey =
+    typeof parsed.categoryKey === 'string' &&
+    VALID_CATEGORIES.has(parsed.categoryKey as ParsedReceiptPayload['categoryKey'])
+      ? (parsed.categoryKey as ParsedReceiptPayload['categoryKey'])
+      : 'shopping';
+  const note =
+    typeof parsed.note === 'string' && parsed.note.trim()
+      ? parsed.note.trim().slice(0, 60)
+      : merchantName;
+  const confidence =
+    typeof parsed.confidence === 'number' && Number.isFinite(parsed.confidence)
+      ? Math.max(0, Math.min(1, parsed.confidence))
+      : amount > 0
+        ? 0.92
+        : 0.7;
+
+  return jsonResponse({
+    ok: true,
+    engine: 'gemini',
+    result: {
+      amount,
+      dateISO,
+      merchantName,
+      categoryKey,
+      note,
+      confidence
+    }
+  });
 };
