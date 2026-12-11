@@ -265,14 +265,11 @@ function readStoredDeviceGallery(): DeviceGalleryItem[] {
 function persistDeviceGallery(items: DeviceGalleryItem[]): void {
   if (typeof window === 'undefined') return;
   try {
-    // Batasi maksimal 18 foto terbaru agar aman dari kuota localStorage
-    const trimmed = items.slice(0, 18);
     window.localStorage.setItem(
       DEVICE_GALLERY_STORAGE_KEY,
-      JSON.stringify(trimmed)
+      JSON.stringify(items.slice(0, 18))
     );
   } catch {
-    // Jika kuota penuh, simpan 6 foto terbaru saja
     try {
       window.localStorage.setItem(
         DEVICE_GALLERY_STORAGE_KEY,
@@ -529,7 +526,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const draggingSplitRef = useRef<boolean>(false);
 
-  // Sheet Galeri berbasis foto asli HP yang dipilih pengguna
   const [gallerySheetOpen, setGallerySheetOpen] = useState(false);
   const [galleryQuery, setGalleryQuery] = useState('');
   const [galleryFilter, setGalleryFilter] = useState<GalleryFilterKey>('all');
@@ -1089,7 +1085,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     );
   };
 
-  // Buka Sheet Galeri dan buka pemilih foto asli HP bila belum ada foto tersimpan
   const handleOpenGallerySheet = () => {
     if (isScanning) return;
     triggerHaptic(10);
@@ -1104,7 +1099,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     }
   };
 
-  // Terima foto asli dari HP, simpan ke daftar galeri perangkat, lalu tampilkan di Sheet Galeri
   const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     e.target.value = '';
@@ -1161,12 +1155,22 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   const selectedGalleryItem = useMemo(
     () =>
-      filteredGalleryItems.find((it) => it.id === selectedGalleryId) ||
-      deviceGalleryItems.find((it) => it.id === selectedGalleryId) ||
-      filteredGalleryItems[0] ||
-      null,
-    [deviceGalleryItems, filteredGalleryItems, selectedGalleryId]
+      deviceGalleryItems.find((it) => it.id === selectedGalleryId) || null,
+    [deviceGalleryItems, selectedGalleryId]
   );
+
+  // Tap foto yang sudah terpilih akan membatalkan pilihannya
+  const handleToggleGalleryItem = (itemId: string) => {
+    triggerHaptic(8);
+    setSelectedGalleryId((prev) => (prev === itemId ? null : itemId));
+  };
+
+  // Batal pilih lewat tombol di bar bawah sheet
+  const handleDeselectGalleryItem = () => {
+    if (!selectedGalleryId) return;
+    triggerHaptic(6);
+    setSelectedGalleryId(null);
+  };
 
   const handleConfirmGalleryPhoto = () => {
     if (!selectedGalleryItem || isScanning) return;
@@ -2109,7 +2113,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         className="hidden"
       />
 
-      {/* BottomSheet Pilih Foto Galeri (Foto Asli HP, Tanpa Tombol "Perangkat") */}
+      {/* BottomSheet Pilih Foto Galeri */}
       <BottomSheet
         open={gallerySheetOpen}
         onClose={() => setGallerySheetOpen(false)}
@@ -2176,10 +2180,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => {
-                      triggerHaptic(8);
-                      setSelectedGalleryId(item.id);
-                    }}
+                    onClick={() => handleToggleGalleryItem(item.id)}
+                    aria-pressed={isPicked}
                     className={`relative aspect-[3/4] rounded-[calc(8*var(--u))] overflow-hidden bg-[#F1F5F9] transition-transform duration-200 active:scale-[0.97] ${
                       isPicked ? 'ring-2 ring-[#BF0B2C]' : ''
                     }`}
@@ -2210,8 +2212,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </div>
           )}
 
-          <div className="pt-[calc(4*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
-            <div className="flex items-center gap-[calc(9*var(--u))] min-w-0">
+          <div className="pt-[calc(4*var(--u))] flex items-center justify-between gap-[calc(8*var(--u))]">
+            <div className="flex items-center gap-[calc(8*var(--u))] min-w-0">
               {selectedGalleryItem && (
                 <img
                   src={selectedGalleryItem.dataUrl}
@@ -2231,20 +2233,32 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               </span>
             </div>
 
-            <button
-              type="button"
-              disabled={!selectedGalleryItem}
-              onClick={handleConfirmGalleryPhoto}
-              className="h-[calc(40*var(--u))] px-[calc(16*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold flex items-center gap-[calc(6*var(--u))] disabled:opacity-40 shrink-0 transition-[transform,background-color] duration-200 active:scale-[0.96]"
-            >
-              <Check
-                className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
-                strokeWidth={2.4}
-              />
-              <span>
-                {language === 'id' ? 'Gunakan Foto' : 'Use Photo'}
-              </span>
-            </button>
+            <div className="flex items-center gap-[calc(6*var(--u))] shrink-0">
+              {selectedGalleryItem && (
+                <button
+                  type="button"
+                  onClick={handleDeselectGalleryItem}
+                  className="h-[calc(40*var(--u))] px-[calc(12*var(--u))] rounded-full border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(12*var(--u))] font-semibold transition-[transform,background-color] duration-200 active:scale-[0.96]"
+                >
+                  {language === 'id' ? 'Batal Pilih' : 'Deselect'}
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={!selectedGalleryItem}
+                onClick={handleConfirmGalleryPhoto}
+                className="h-[calc(40*var(--u))] px-[calc(16*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold flex items-center gap-[calc(6*var(--u))] disabled:opacity-40 transition-[transform,background-color] duration-200 active:scale-[0.96]"
+              >
+                <Check
+                  className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
+                  strokeWidth={2.4}
+                />
+                <span>
+                  {language === 'id' ? 'Gunakan Foto' : 'Use Photo'}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       </BottomSheet>
