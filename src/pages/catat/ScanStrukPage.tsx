@@ -1220,7 +1220,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
           {/* 3. Area Kontrol Bawah (Dinaikkan 5px dari batas bawah):
               - Saat Pratinjau Struk: 2 Tombol Sejajar Borderless Tanpa Ikon ("Ulangi Foto" & "Gunakan Foto")
-              - Saat Kamera Live: Dock Frosted Charcoal dengan Dropup Wallet Seamless + Galeri + Pill "Ambil Foto" + Flash */}
+              - Saat Kamera Live: Dock Frosted Charcoal dengan Dropup Wallet Seamless (Tanpa Garis Ganda) + Satu Garis Divider Tipis Sumber Wallet di Atas Tombol Kamera + Wadah Lingkaran Galeri & Flash + Pill "Ambil Foto" */}
           <div
             onClick={(e) => e.stopPropagation()}
             style={{ paddingBottom: 'calc(23 * var(--u) + var(--sab))' }}
@@ -1233,7 +1233,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   type="button"
                   disabled={isScanning}
                   onClick={resetToLiveCamera}
-                  className="h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-black/50 active:bg-black/70 backdrop-blur-md text-white text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center disabled:opacity-40 disabled:pointer-events-none transition-[transform,background-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+                  className="h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-black/50 active:bg-black/70 backdrop-blur-md text-white text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center disabled:opacity-40 disabled:pointer-events-none transition-[transform,background-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96]"
                 >
                   {language === 'id' ? 'Ulangi Foto' : 'Retake Photo'}
                 </button>
@@ -1243,26 +1243,32 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   type="button"
                   disabled={isScanning}
                   onClick={() => void handleConfirmUsePhoto()}
-                  className="h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center disabled:opacity-45 disabled:pointer-events-none transition-[transform,background-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+                  className="h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center disabled:opacity-45 disabled:pointer-events-none transition-[transform,background-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96]"
                 >
                   {language === 'id' ? 'Gunakan Foto' : 'Use Photo'}
                 </button>
               </div>
             ) : (
               <div className="mx-auto max-w-[calc(420*var(--u))] rounded-[calc(20*var(--u))] bg-[#231915]/84 backdrop-blur-md px-[calc(16*var(--u))] pt-[calc(10*var(--u))] pb-[calc(14*var(--u))] shadow-[0_8px_28px_rgba(0,0,0,0.32)]">
-                {/* Dropup Seamless Pilih Wallet — Membuka ke Atas Tepat di Atas Tombol Wallet yang Tetap Diam */}
+                {/* Dropup Seamless Pilih Wallet — Menyatu Tanpa Garis Pembatas ke Baris Sumber Wallet */}
                 {sortedWallets.length > 0 && (
                   <>
                     <div
                       aria-hidden={!walletPickerOpen}
-                      className={`grid transition-[grid-template-rows,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      className={`grid transition-[grid-template-rows,opacity] ${
                         walletPickerOpen
-                          ? 'grid-rows-[1fr] opacity-100'
-                          : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+                          ? 'grid-rows-[1fr] opacity-100 duration-[340ms] ease-[cubic-bezier(0.22,1,0.36,1)]'
+                          : 'grid-rows-[0fr] opacity-0 duration-[320ms] ease-[cubic-bezier(0.32,0.72,0,1)] pointer-events-none'
                       }`}
                     >
-                      <div className="overflow-hidden">
-                        <div className="pb-[calc(10*var(--u))] mb-[calc(8*var(--u))] border-b border-white/12">
+                      <div className="min-h-0 overflow-hidden">
+                        <div
+                          className={`pb-[calc(8*var(--u))] transition-[transform,opacity] will-change-[transform,opacity] ${
+                            walletPickerOpen
+                              ? 'translate-y-0 opacity-100 duration-[320ms] delay-[30ms] ease-[cubic-bezier(0.22,1,0.36,1)]'
+                              : 'translate-y-[calc(8*var(--u))] opacity-0 duration-[220ms] ease-[cubic-bezier(0.32,0.72,0,1)]'
+                          }`}
+                        >
                           <p className="text-[calc(12*var(--u))] font-semibold text-white/70 tracking-[-0.01em] mb-[calc(6*var(--u))] px-[calc(4*var(--u))]">
                             {language === 'id' ? 'Pilih Wallet' : 'Select Wallet'}
                           </p>
@@ -1280,7 +1286,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                                     setSelectedWalletId(w.id);
                                     setWalletPickerOpen(false);
                                   }}
-                                  className={`w-full rounded-[calc(10*var(--u))] px-[calc(10*var(--u))] py-[calc(8*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-200 ${
+                                  className={`w-full rounded-[calc(10*var(--u))] px-[calc(10*var(--u))] py-[calc(8.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-[transform,background-color] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] ${
                                     isSelected
                                       ? 'bg-[#730217]'
                                       : 'bg-transparent active:bg-white/[0.08]'
@@ -1315,47 +1321,49 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                       </div>
                     </div>
 
-                    {/* Tombol Pemicu Wallet — Tetap Diam di Posisi Bawah (Tidak Pindah ke Atas saat Dropup Dibuka) */}
+                    {/* Tombol Sumber Wallet dengan Satu Garis Divider Tipis di Atas Tombol Kamera */}
                     {selectedWallet && (
-                      <button
-                        type="button"
-                        aria-expanded={walletPickerOpen}
-                        onClick={() => {
-                          triggerHaptic(8);
-                          setWalletPickerOpen((prev) => !prev);
-                        }}
-                        className="w-full pb-[calc(12*var(--u))] pt-[calc(2*var(--u))] px-[calc(4*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left active:opacity-80 transition-opacity"
-                      >
-                        <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
-                          <WalletLogoAvatar
-                            wallet={selectedWallet}
-                            sizeClass="w-[calc(30*var(--u))] h-[calc(30*var(--u))]"
-                          />
-                          <p className="text-[calc(13.5*var(--u))] text-white truncate">
-                            <span className="font-semibold">
-                              {selectedWallet.name}
-                            </span>
-                            <span className="text-white/75 tabular-nums">
-                              {' '}
-                              · {formatIDR(selectedWallet.balance)}
-                            </span>
-                          </p>
-                        </div>
+                      <div className="border-b border-white/14 pb-[calc(10*var(--u))] mb-[calc(12*var(--u))]">
+                        <button
+                          type="button"
+                          aria-expanded={walletPickerOpen}
+                          onClick={() => {
+                            triggerHaptic(8);
+                            setWalletPickerOpen((prev) => !prev);
+                          }}
+                          className="group w-full py-[calc(4*var(--u))] px-[calc(4*var(--u))] rounded-[calc(10*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left active:bg-white/[0.06] transition-[transform,background-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
+                        >
+                          <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+                            <WalletLogoAvatar
+                              wallet={selectedWallet}
+                              sizeClass="w-[calc(30*var(--u))] h-[calc(30*var(--u))]"
+                            />
+                            <p className="text-[calc(13.5*var(--u))] text-white truncate">
+                              <span className="font-semibold">
+                                {selectedWallet.name}
+                              </span>
+                              <span className="text-white/75 tabular-nums">
+                                {' '}
+                                · {formatIDR(selectedWallet.balance)}
+                              </span>
+                            </p>
+                          </div>
 
-                        <ChevronUp
-                          className={`w-[calc(19*var(--u))] h-[calc(19*var(--u))] text-white/85 shrink-0 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                            walletPickerOpen ? 'rotate-0' : 'rotate-180'
-                          }`}
-                          strokeWidth={2.2}
-                        />
-                      </button>
+                          <ChevronUp
+                            className={`w-[calc(19*var(--u))] h-[calc(19*var(--u))] text-white/85 shrink-0 transition-transform duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                              walletPickerOpen ? 'rotate-0' : 'rotate-180'
+                            }`}
+                            strokeWidth={2.2}
+                          />
+                        </button>
+                      </div>
                     )}
                   </>
                 )}
 
-                {/* Baris Tombol Bawah Dock: Galeri | Pill Maroon "Ambil Foto" | Flash */}
-                <div className="flex items-center justify-between px-[calc(8*var(--u))]">
-                  {/* Kiri: Ikon Galeri */}
+                {/* Baris Tombol Bawah Dock: Wadah Lingkaran Galeri | Pill Maroon "Ambil Foto" | Wadah Lingkaran Flash */}
+                <div className="flex items-center justify-between px-[calc(6*var(--u))]">
+                  {/* Kiri: Ikon Galeri dalam Wadah Lingkaran */}
                   <button
                     type="button"
                     disabled={isScanning}
@@ -1367,11 +1375,11 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                       }
                     }}
                     aria-label={language === 'id' ? 'Galeri' : 'Gallery'}
-                    className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-full flex items-center justify-center text-white disabled:opacity-45 transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                    className="group w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full bg-white/[0.12] active:bg-white/[0.22] flex items-center justify-center text-white disabled:opacity-45 disabled:pointer-events-none transition-[transform,background-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.90]"
                   >
                     <ImageIcon
-                      className="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
-                      strokeWidth={1.9}
+                      className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-90"
+                      strokeWidth={2}
                     />
                   </button>
 
@@ -1380,10 +1388,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     type="button"
                     disabled={isScanning}
                     onClick={() => void handleCaptureShutter()}
-                    className="h-[calc(46*var(--u))] px-[calc(24*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14*var(--u))] font-semibold flex items-center justify-center gap-[calc(9*var(--u))] disabled:opacity-60 transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.95]"
+                    className="group h-[calc(46*var(--u))] px-[calc(24*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14*var(--u))] font-semibold flex items-center justify-center gap-[calc(9*var(--u))] disabled:opacity-60 disabled:pointer-events-none transition-[transform,background-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94]"
                   >
                     <Camera
-                      className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] shrink-0"
+                      className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-90"
                       strokeWidth={2}
                     />
                     <span>
@@ -1391,20 +1399,24 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     </span>
                   </button>
 
-                  {/* Kanan: Ikon Flash */}
+                  {/* Kanan: Ikon Flash dalam Wadah Lingkaran */}
                   <button
                     type="button"
                     disabled={isScanning}
                     onClick={() => void handleToggleFlash()}
                     aria-label="Flash"
                     aria-pressed={flashOn}
-                    className={`w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-full flex items-center justify-center disabled:opacity-45 transition-[transform,color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 ${
-                      flashOn ? 'text-[#F28C0F]' : 'text-white'
+                    className={`group w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full flex items-center justify-center disabled:opacity-45 disabled:pointer-events-none transition-[transform,background-color,color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.90] ${
+                      flashOn
+                        ? 'bg-[#F28C0F]/24 text-[#F28C0F] active:bg-[#F28C0F]/32'
+                        : 'bg-white/[0.12] text-white active:bg-white/[0.22]'
                     }`}
                   >
                     <Zap
-                      className="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
-                      strokeWidth={1.9}
+                      className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-90 ${
+                        flashOn ? 'scale-110' : 'scale-100'
+                      }`}
+                      strokeWidth={2}
                       fill={flashOn ? 'currentColor' : 'none'}
                     />
                   </button>
@@ -1538,7 +1550,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               <button
                 type="button"
                 onClick={resetToLiveCamera}
-                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96]"
               >
                 {language === 'id' ? 'Scan Ulang' : 'Scan Again'}
               </button>
@@ -1546,7 +1558,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               <button
                 type="button"
                 onClick={handleApplyAndContinue}
-                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96]"
               >
                 <CheckCircle2 className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]" />
                 <span>
@@ -1620,7 +1632,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               triggerHaptic(8);
               setHelpSheetOpen(false);
             }}
-            className="w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
+            className="w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
           >
             {language === 'id' ? 'Mengerti' : 'Got It'}
           </button>
