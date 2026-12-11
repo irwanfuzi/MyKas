@@ -65,7 +65,7 @@ interface PendingReceiptPhoto {
   previewUrl: string;
 }
 
-type GalleryCategoryFilter = 'all' | 'camera' | 'screenshot' | 'downloads';
+type GalleryFilterKey = 'all' | 'photo' | 'other';
 type AdjustMetricKey = 'brightness' | 'contrast' | 'saturation' | 'sharpness';
 
 interface PhotoAdjustmentValues {
@@ -75,11 +75,13 @@ interface PhotoAdjustmentValues {
   sharpness: number;
 }
 
-interface GallerySampleItem {
+interface DeviceGalleryItem {
   id: string;
-  label: string;
-  category: Exclude<GalleryCategoryFilter, 'all'>;
+  fileName: string;
+  mimeType: string;
+  kind: Exclude<GalleryFilterKey, 'all'>;
   dataUrl: string;
+  pickedAt: number;
 }
 
 interface ExtendedMediaTrackCapabilities extends MediaTrackCapabilities {
@@ -102,6 +104,7 @@ interface WindowWithImageCapture extends Window {
 }
 
 const TIPS_SCAN_MASCOT_URL = '/images/mykas/Scan/tips-scan.png';
+const DEVICE_GALLERY_STORAGE_KEY = 'mykas_device_gallery_items_v1';
 
 const DEFAULT_ADJUSTMENTS: PhotoAdjustmentValues = {
   brightness: 0,
@@ -240,170 +243,80 @@ function buildPhotoCssFilter(adj: PhotoAdjustmentValues): string {
   return `brightness(${brightnessPct.toFixed(3)}) contrast(${contrastPct.toFixed(3)}) saturate(${saturatePct.toFixed(3)})`;
 }
 
-function createSampleReceiptDataUrl(opts: {
-  storeTitle: string;
-  address: string;
-  dateText: string;
-  items: Array<{ name: string; qty: string; price: string }>;
-  totalText: string;
-  footerNote: string;
-}): string {
-  if (typeof document === 'undefined') return '';
-  const canvas = document.createElement('canvas');
-  canvas.width = 480;
-  canvas.height = 640;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return '';
-
-  const bgGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-  bgGrad.addColorStop(0, '#B97843');
-  bgGrad.addColorStop(1, '#9E6130');
-  ctx.fillStyle = bgGrad;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  const px = 48;
-  const py = 36;
-  const pw = canvas.width - px * 2;
-  const ph = canvas.height - py * 2;
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(px, py, pw, ph);
-
-  ctx.fillStyle = '#0F172A';
-  ctx.textAlign = 'center';
-  ctx.font = 'italic 700 32px Inter, sans-serif';
-  ctx.fillText(opts.storeTitle, canvas.width / 2, py + 62);
-
-  ctx.font = '500 15px Inter, sans-serif';
-  ctx.fillStyle = '#334155';
-  ctx.fillText(opts.address, canvas.width / 2, py + 94);
-
-  ctx.textAlign = 'left';
-  ctx.font = '600 14px Inter, sans-serif';
-  ctx.fillStyle = '#1E293B';
-  ctx.fillText(`Tanggal : ${opts.dateText}`, px + 26, py + 144);
-
-  ctx.setLineDash([5, 5]);
-  ctx.strokeStyle = '#CBD5E1';
-  ctx.beginPath();
-  ctx.moveTo(px + 24, py + 166);
-  ctx.lineTo(px + pw - 24, py + 166);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  let rowY = py + 202;
-  opts.items.forEach((it) => {
-    ctx.font = '600 15px Inter, sans-serif';
-    ctx.fillStyle = '#0F172A';
-    ctx.textAlign = 'left';
-    ctx.fillText(it.name, px + 24, rowY);
-
-    ctx.textAlign = 'center';
-    ctx.fillText(it.qty, px + pw * 0.58, rowY);
-
-    ctx.textAlign = 'right';
-    ctx.fillText(it.price, px + pw - 24, rowY);
-    rowY += 32;
-  });
-
-  ctx.setLineDash([5, 5]);
-  ctx.beginPath();
-  ctx.moveTo(px + 24, rowY + 8);
-  ctx.lineTo(px + pw - 24, rowY + 8);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  rowY += 46;
-  ctx.textAlign = 'left';
-  ctx.font = '700 22px Inter, sans-serif';
-  ctx.fillStyle = '#0F172A';
-  ctx.fillText('Total', px + 24, rowY);
-
-  ctx.textAlign = 'right';
-  ctx.fillText(opts.totalText, px + pw - 24, rowY);
-
-  rowY += 56;
-  ctx.textAlign = 'center';
-  ctx.font = '600 15px Inter, sans-serif';
-  ctx.fillStyle = '#334155';
-  ctx.fillText(opts.footerNote, canvas.width / 2, rowY);
-
-  return canvas.toDataURL('image/jpeg', 0.9);
+function readStoredDeviceGallery(): DeviceGalleryItem[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(DEVICE_GALLERY_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (it): it is DeviceGalleryItem =>
+        Boolean(it) &&
+        typeof (it as DeviceGalleryItem).id === 'string' &&
+        typeof (it as DeviceGalleryItem).dataUrl === 'string' &&
+        (it as DeviceGalleryItem).dataUrl.startsWith('data:image/')
+    );
+  } catch {
+    return [];
+  }
 }
 
-function buildGallerySamples(): GallerySampleItem[] {
-  if (typeof document === 'undefined') return [];
-  const items: GallerySampleItem[] = [
-    {
-      id: 'sample-alfamart',
-      label: 'Struk Alfamart Belanja',
-      category: 'camera',
-      dataUrl: createSampleReceiptDataUrl({
-        storeTitle: 'Alfamart',
-        address: 'Jl. Pahlawan No. 12 Bandung',
-        dateText: '08 Des 2026 10:24',
-        items: [
-          { name: 'Mie Instan Goreng', qty: '2', price: '15.000' },
-          { name: 'Minyak Goreng 1L', qty: '1', price: '18.500' },
-          { name: 'Gula Pasir 1 Kg', qty: '1', price: '15.000' },
-          { name: 'Susu UHT 1L', qty: '1', price: '17.500' }
-        ],
-        totalText: 'Rp 64.000',
-        footerNote: 'Terima Kasih'
-      })
-    },
-    {
-      id: 'sample-indomaret',
-      label: 'Struk Indomaret Minimarket',
-      category: 'camera',
-      dataUrl: createSampleReceiptDataUrl({
-        storeTitle: 'Indomaret',
-        address: 'Jl. Merdeka No. 45',
-        dateText: '07 Des 2026 18:10',
-        items: [
-          { name: 'Air Mineral 600ml', qty: '2', price: '8.000' },
-          { name: 'Roti Tawar Gandum', qty: '1', price: '16.000' },
-          { name: 'Kopi Susu Kaleng', qty: '2', price: '18.000' }
-        ],
-        totalText: 'Rp 42.000',
-        footerNote: 'Selamat Belanja Kembali'
-      })
-    },
-    {
-      id: 'sample-superindo',
-      label: 'Struk Superindo Supermarket',
-      category: 'screenshot',
-      dataUrl: createSampleReceiptDataUrl({
-        storeTitle: 'Superindo',
-        address: 'Jl. Sudirman No. 88',
-        dateText: '06 Des 2026 14:42',
-        items: [
-          { name: 'Beras Premium 5kg', qty: '1', price: '74.000' },
-          { name: 'Telur Ayam 1kg', qty: '1', price: '28.500' },
-          { name: 'Sabun Cuci Cair', qty: '1', price: '20.000' }
-        ],
-        totalText: 'Rp 122.500',
-        footerNote: 'Terima Kasih'
-      })
-    },
-    {
-      id: 'sample-yogya',
-      label: 'Struk Yogya Toserba',
-      category: 'downloads',
-      dataUrl: createSampleReceiptDataUrl({
-        storeTitle: 'YOGYA',
-        address: 'Jl. Asia Afrika No. 19',
-        dateText: '05 Des 2026 19:05',
-        items: [
-          { name: 'Teh Botol Kotak', qty: '2', price: '11.000' },
-          { name: 'Biskuit Kelapa', qty: '1', price: '14.000' },
-          { name: 'Pasta Gigi 160g', qty: '1', price: '19.000' }
-        ],
-        totalText: 'Rp 44.000',
-        footerNote: 'Terima Kasih'
-      })
+function persistDeviceGallery(items: DeviceGalleryItem[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    // Batasi maksimal 18 foto terbaru agar aman dari kuota localStorage
+    const trimmed = items.slice(0, 18);
+    window.localStorage.setItem(
+      DEVICE_GALLERY_STORAGE_KEY,
+      JSON.stringify(trimmed)
+    );
+  } catch {
+    // Jika kuota penuh, simpan 6 foto terbaru saja
+    try {
+      window.localStorage.setItem(
+        DEVICE_GALLERY_STORAGE_KEY,
+        JSON.stringify(items.slice(0, 6))
+      );
+    } catch {
+      // Abaikan jika gagal menyimpan
     }
-  ];
-  return items.filter((it) => Boolean(it.dataUrl));
+  }
+}
+
+function compressFileToDataUrl(file: File): Promise<string | null> {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const rawUrl = typeof reader.result === 'string' ? reader.result : null;
+      if (!rawUrl || typeof document === 'undefined') {
+        resolve(rawUrl);
+        return;
+      }
+
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 1280;
+        const w = img.naturalWidth || 800;
+        const h = img.naturalHeight || 1060;
+        const scale = Math.min(1, maxSide / Math.max(w, h));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(w * scale));
+        canvas.height = Math.max(1, Math.round(h * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(rawUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
+      };
+      img.onerror = () => resolve(rawUrl);
+      img.src = rawUrl;
+    };
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
 }
 
 function isStreamLive(stream: MediaStream | null): boolean {
@@ -616,15 +529,15 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const draggingSplitRef = useRef<boolean>(false);
 
+  // Sheet Galeri berbasis foto asli HP yang dipilih pengguna
   const [gallerySheetOpen, setGallerySheetOpen] = useState(false);
   const [galleryQuery, setGalleryQuery] = useState('');
-  const [galleryCategory, setGalleryCategory] =
-    useState<GalleryCategoryFilter>('all');
-  const [gallerySamples] = useState<GallerySampleItem[]>(() =>
-    buildGallerySamples()
-  );
+  const [galleryFilter, setGalleryFilter] = useState<GalleryFilterKey>('all');
+  const [deviceGalleryItems, setDeviceGalleryItems] = useState<
+    DeviceGalleryItem[]
+  >(() => readStoredDeviceGallery());
   const [selectedGalleryId, setSelectedGalleryId] = useState<string | null>(
-    () => gallerySamples[0]?.id || null
+    () => readStoredDeviceGallery()[0]?.id || null
   );
 
   const [isScanning, setIsScanning] = useState(false);
@@ -1176,54 +1089,83 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     );
   };
 
+  // Buka Sheet Galeri dan buka pemilih foto asli HP bila belum ada foto tersimpan
   const handleOpenGallerySheet = () => {
     if (isScanning) return;
     triggerHaptic(10);
     setWalletPickerOpen(false);
     setGalleryQuery('');
-    setGalleryCategory('all');
+    setGalleryFilter('all');
     setGallerySheetOpen(true);
+
+    if (deviceGalleryItems.length === 0 && galleryInputRef.current) {
+      galleryInputRef.current.value = '';
+      galleryInputRef.current.click();
+    }
   };
 
+  // Terima foto asli dari HP, simpan ke daftar galeri perangkat, lalu tampilkan di Sheet Galeri
   const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files || []);
     e.target.value = '';
-    if (!file || isScanning) return;
+    if (files.length === 0 || isScanning) return;
 
     triggerHaptic(12);
-    const previewUrl = await readBlobPreviewDataUrl(file);
-    if (!previewUrl) {
+    const now = Date.now();
+    const addedItems: DeviceGalleryItem[] = [];
+
+    for (let idx = 0; idx < files.length; idx++) {
+      const file = files[idx];
+      const dataUrl = await compressFileToDataUrl(file);
+      if (!dataUrl) continue;
+      const isNonPhoto = /pdf|document|doc|sheet|xls/i.test(
+        `${file.type} ${file.name}`
+      );
+      addedItems.push({
+        id: `dev-img-${now}-${idx}`,
+        fileName: file.name || `Foto_${idx + 1}.jpg`,
+        mimeType: file.type || 'image/jpeg',
+        kind: isNonPhoto ? 'other' : 'photo',
+        dataUrl,
+        pickedAt: now - idx
+      });
+    }
+
+    if (addedItems.length === 0) {
       setScanError(
         language === 'id'
-          ? 'Gagal membuka foto dari Galeri. Silakan pilih foto lain.'
-          : 'Failed to open photo from Gallery. Please choose another photo.'
+          ? 'Gagal memuat foto dari perangkat. Silakan coba lagi.'
+          : 'Failed to load photo from device. Please try again.'
       );
       return;
     }
 
-    setGallerySheetOpen(false);
-    setScanError('');
-    setScanResult(null);
-    resetPhotoEditState();
-    setPendingPhoto({ source: file, previewUrl });
+    setDeviceGalleryItems((prev) => {
+      const merged = [...addedItems, ...prev];
+      persistDeviceGallery(merged);
+      return merged.slice(0, 18);
+    });
+    setSelectedGalleryId(addedItems[0].id);
+    setGallerySheetOpen(true);
   };
 
-  const filteredGallerySamples = useMemo(() => {
+  const filteredGalleryItems = useMemo(() => {
     const q = galleryQuery.trim().toLowerCase();
-    return gallerySamples.filter((item) => {
-      const matchCat =
-        galleryCategory === 'all' || item.category === galleryCategory;
-      const matchQuery = !q || item.label.toLowerCase().includes(q);
-      return matchCat && matchQuery;
+    return deviceGalleryItems.filter((item) => {
+      const matchFilter =
+        galleryFilter === 'all' || item.kind === galleryFilter;
+      const matchQuery = !q || item.fileName.toLowerCase().includes(q);
+      return matchFilter && matchQuery;
     });
-  }, [galleryCategory, galleryQuery, gallerySamples]);
+  }, [deviceGalleryItems, galleryFilter, galleryQuery]);
 
   const selectedGalleryItem = useMemo(
     () =>
-      gallerySamples.find((it) => it.id === selectedGalleryId) ||
-      filteredGallerySamples[0] ||
+      filteredGalleryItems.find((it) => it.id === selectedGalleryId) ||
+      deviceGalleryItems.find((it) => it.id === selectedGalleryId) ||
+      filteredGalleryItems[0] ||
       null,
-    [filteredGallerySamples, gallerySamples, selectedGalleryId]
+    [deviceGalleryItems, filteredGalleryItems, selectedGalleryId]
   );
 
   const handleConfirmGalleryPhoto = () => {
@@ -2157,78 +2099,62 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         )}
       </div>
 
-      {/* Input File Tersembunyi untuk Unggah Foto Asli dari Perangkat */}
+      {/* Input File Asli HP */}
       <input
         ref={galleryInputRef}
         type="file"
         accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/*"
+        multiple
         onChange={(e) => void handleFileSelected(e)}
         className="hidden"
       />
 
-      {/* BottomSheet Pilih Foto Galeri */}
+      {/* BottomSheet Pilih Foto Galeri (Foto Asli HP, Tanpa Tombol "Perangkat") */}
       <BottomSheet
         open={gallerySheetOpen}
         onClose={() => setGallerySheetOpen(false)}
         title={language === 'id' ? 'Pilih Foto' : 'Select Photo'}
       >
         <div className="space-y-[calc(12*var(--u))]">
-          <div className="flex items-center gap-[calc(8*var(--u))]">
-            <div className="flex-1 h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] bg-[#F1F5F9] px-[calc(11*var(--u))] flex items-center gap-[calc(8*var(--u))]">
-              <Search className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#64748B] shrink-0" />
-              <input
-                type="text"
-                value={galleryQuery}
-                onChange={(e) => setGalleryQuery(e.target.value)}
-                placeholder={
-                  language === 'id' ? 'Cari di galeri...' : 'Search gallery...'
-                }
-                className="w-full bg-transparent text-[calc(12.5*var(--u))] text-[#0F172A] placeholder:text-[#64748B] outline-none focus:outline-none"
-              />
-              {galleryQuery && (
-                <button
-                  type="button"
-                  onClick={() => setGalleryQuery('')}
-                  aria-label={language === 'id' ? 'Hapus pencarian' : 'Clear'}
-                  className="text-[#64748B]"
-                >
-                  <X className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]" />
-                </button>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic(8);
-                if (galleryInputRef.current) {
-                  galleryInputRef.current.value = '';
-                  galleryInputRef.current.click();
-                }
-              }}
-              className="h-[calc(38*var(--u))] px-[calc(11*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] active:bg-[#F1F5F9] text-[#730217] text-[calc(11.5*var(--u))] font-semibold shrink-0 transition-colors"
-            >
-              {language === 'id' ? 'Perangkat' : 'Device'}
-            </button>
+          <div className="h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] bg-[#F1F5F9] px-[calc(11*var(--u))] flex items-center gap-[calc(8*var(--u))]">
+            <Search className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#64748B] shrink-0" />
+            <input
+              type="text"
+              value={galleryQuery}
+              onChange={(e) => setGalleryQuery(e.target.value)}
+              placeholder={
+                language === 'id' ? 'Cari di galeri...' : 'Search gallery...'
+              }
+              className="w-full bg-transparent text-[calc(12.5*var(--u))] text-[#0F172A] placeholder:text-[#64748B] outline-none focus:outline-none"
+            />
+            {galleryQuery && (
+              <button
+                type="button"
+                onClick={() => setGalleryQuery('')}
+                aria-label={language === 'id' ? 'Hapus pencarian' : 'Clear'}
+                className="text-[#64748B]"
+              >
+                <X className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]" />
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-[calc(7*var(--u))] overflow-x-auto pb-[calc(2*var(--u))]">
             {(
               [
                 { key: 'all', id: 'Semua', en: 'All' },
-                { key: 'camera', id: 'Kamera', en: 'Camera' },
-                { key: 'screenshot', id: 'Screenshot', en: 'Screenshot' },
-                { key: 'downloads', id: 'Unduhan', en: 'Downloads' }
-              ] as Array<{ key: GalleryCategoryFilter; id: string; en: string }>
+                { key: 'photo', id: 'Foto', en: 'Photos' },
+                { key: 'other', id: 'Lainnya', en: 'Other' }
+              ] as Array<{ key: GalleryFilterKey; id: string; en: string }>
             ).map((chip) => {
-              const active = galleryCategory === chip.key;
+              const active = galleryFilter === chip.key;
               return (
                 <button
                   key={chip.key}
                   type="button"
                   onClick={() => {
                     triggerHaptic(6);
-                    setGalleryCategory(chip.key);
+                    setGalleryFilter(chip.key);
                   }}
                   className={`h-[calc(32*var(--u))] px-[calc(14*var(--u))] rounded-full text-[calc(12*var(--u))] font-semibold shrink-0 transition-colors ${
                     active
@@ -2242,9 +2168,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             })}
           </div>
 
-          {filteredGallerySamples.length > 0 ? (
+          {filteredGalleryItems.length > 0 ? (
             <div className="grid grid-cols-3 gap-[calc(8*var(--u))] max-h-[calc(248*var(--u))] overflow-y-auto">
-              {filteredGallerySamples.map((item) => {
+              {filteredGalleryItems.map((item) => {
                 const isPicked = item.id === selectedGalleryItem?.id;
                 return (
                   <button
@@ -2260,7 +2186,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   >
                     <img
                       src={item.dataUrl}
-                      alt={item.label}
+                      alt={item.fileName}
                       draggable={false}
                       className="w-full h-full object-cover pointer-events-none"
                     />
@@ -2279,8 +2205,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           ) : (
             <div className="py-[calc(28*var(--u))] text-center text-[calc(12.5*var(--u))] text-[#64748B]">
               {language === 'id'
-                ? 'Tidak ada foto yang cocok. Tekan "Perangkat" untuk memilih file foto.'
-                : 'No matching photos. Tap "Device" to pick a photo file.'}
+                ? 'Belum ada foto yang dipilih dari perangkat.'
+                : 'No photos selected from device yet.'}
             </div>
           )}
 
