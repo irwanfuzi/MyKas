@@ -168,7 +168,8 @@ async function prepareReceiptCanvases(
     ''
   );
 
-  // 2. Canvas khusus OCR Offline beresolusi tinggi (maks 1800px) dengan peningkatan kontras lokal
+  // 2. Canvas khusus OCR Offline beresolusi tinggi (maks 1800px)
+  // Menggunakan perataan ringan untuk menyatukan titik tinta struk dot-matrix/thermal
   const ocrMaxSide = 1800;
   const ocrScale = Math.min(1, ocrMaxSide / Math.max(sourceWidth, sourceHeight));
   const ocrW = Math.max(1, Math.round(sourceWidth * ocrScale));
@@ -200,13 +201,13 @@ async function prepareReceiptCanvases(
       }
 
       const avgLum = lumSum / Math.max(1, pixelCount);
-      const midpoint = Math.max(92, Math.min(168, avgLum * 0.94));
+      const midpoint = Math.max(96, Math.min(172, avgLum * 0.96));
 
       for (let y = 0; y < ocrH; y++) {
         for (let x = 0; x < ocrW; x++) {
           const idx = y * ocrW + x;
           const center = grayBuf[idx];
-          let sharpened = center;
+          let smoothed = center;
 
           if (x > 0 && x < ocrW - 1 && y > 0 && y < ocrH - 1) {
             const neighbors =
@@ -215,12 +216,12 @@ async function prepareReceiptCanvases(
                 grayBuf[idx - ocrW] +
                 grayBuf[idx + ocrW]) *
               0.25;
-            sharpened = center + (center - neighbors) * 0.55;
+            smoothed = center * 0.72 + neighbors * 0.28;
           }
 
           const contrasted = Math.max(
             0,
-            Math.min(255, (sharpened - midpoint) * 1.65 + 140)
+            Math.min(255, (smoothed - midpoint) * 1.42 + 136)
           );
 
           const outIdx = idx * 4;
@@ -243,11 +244,6 @@ async function prepareReceiptCanvases(
   };
 }
 
-/**
- * Menganalisis posisi kertas struk di dalam 4 garis siku putih.
- * Memastikan kertas struk (permukaan terang & rendah saturasi warna)
- * berada di tengah bingkai dari atas hingga bawah, bukan di pinggir.
- */
 export function analyzeReceiptFraming(
   videoEl: HTMLVideoElement | null
 ): ReceiptFramingStatus {
@@ -283,7 +279,6 @@ export function analyzeReceiptFraming(
     return 'not_detected';
   }
 
-  // Hitung rata-rata pencahayaan di dalam bingkai siku (x: 18..78, y: 14..112)
   let lumSum = 0;
   let totalSamples = 0;
   for (let y = 14; y <= 112; y += 2) {
@@ -300,7 +295,6 @@ export function analyzeReceiptFraming(
     return 'too_dark';
   }
 
-  // Ambang piksel kertas struk: lebih terang dari rata-rata bingkai & rendah saturasi (bukan kain hijau/kayu)
   const paperLumThreshold = Math.max(108, avgLum * 1.03);
 
   let leftBandTotal = 0;
@@ -332,14 +326,12 @@ export function analyzeReceiptFraming(
       const chroma = Math.max(r, g, b) - Math.min(r, g, b);
       const isPaperLike = lum >= paperLumThreshold && chroma <= 34;
 
-      // Area di luar siku kiri/kanan (x < 18 atau x > 78)
       if (x < 18 || x > 78) {
         outerEdgeTotal++;
         if (isPaperLike) outerEdgePaper++;
         continue;
       }
 
-      // Pembagian kolom horizontal di dalam bingkai (18..78)
       if (x < 36) {
         leftBandTotal++;
         if (isPaperLike) leftBandPaper++;
@@ -347,7 +339,6 @@ export function analyzeReceiptFraming(
         centerBandTotal++;
         if (isPaperLike) centerBandPaper++;
 
-        // Cek kontras cetak teks di kolom tengah kertas
         const rightIdx = i + 8;
         const rightLum =
           pixels[rightIdx] * 0.299 +
@@ -361,7 +352,6 @@ export function analyzeReceiptFraming(
         if (isPaperLike) rightBandPaper++;
       }
 
-      // Pembagian baris vertikal (atas: 14..44, tengah: 46..78, bawah: 80..112)
       if (y <= 44) {
         topBandTotal++;
         if (isPaperLike) topBandPaper++;
@@ -388,12 +378,10 @@ export function analyzeReceiptFraming(
     (leftBandPaper + centerBandPaper + rightBandPaper) /
     Math.max(1, leftBandTotal + centerBandTotal + rightBandTotal);
 
-  // 1. Belum ada struk di dalam bingkai
   if (totalInsidePaper < 0.22 && outerRatio < 0.25) {
     return 'not_detected';
   }
 
-  // 2. Struk miring ke samping / keluar dari garis siku (seperti di tepi kanan)
   if (
     Math.abs(leftRatio - rightRatio) > 0.34 ||
     (outerRatio > 0.32 && centerRatio < 0.45) ||
@@ -402,7 +390,6 @@ export function analyzeReceiptFraming(
     return 'not_aligned';
   }
 
-  // 3. Struk di tengah tetapi terlalu kecil/jauh atau terpotong atas/bawah
   if (
     topRatio < 0.26 ||
     midRatio < 0.42 ||
@@ -412,7 +399,6 @@ export function analyzeReceiptFraming(
     return 'too_far';
   }
 
-  // 4. Pastikan ada pola cetak tulisan di tengah kertas (bukan tembok/kertas polos)
   const inkDensity = centerInkTransitions / Math.max(1, centerBandTotal);
   if (inkDensity < 0.04) {
     return 'too_far';
@@ -474,6 +460,16 @@ function loadTesseractFromCdn(): Promise<TesseractGlobalLike> {
   return tesseractLoaderPromise;
 }
 
+function fixOcrDigitTypos(rawNumericToken: string): string {
+  return rawNumericToken
+    .replace(/[OoQD\]]/g, '0')
+    .replace(/[Il|!\[]/g, '1')
+    .replace(/[Zz]/g, '2')
+    .replace(/[Ss]/g, '5')
+    .replace(/[G]/g, '6')
+    .replace(/[B]/g, '8');
+}
+
 const MONTH_MAP_ID_EN: Record<string, string> = {
   jan: '01',
   januari: '01',
@@ -514,53 +510,80 @@ const MONTH_MAP_ID_EN: Record<string, string> = {
   december: '12'
 };
 
-function parseReceiptDateISO(rawText: string): string {
-  const lower = rawText.toLowerCase();
+function isValidCalendarDate(y: number, m: number, d: number): boolean {
+  if (y < 2020 || y > 2035) return false;
+  if (m < 1 || m > 12) return false;
+  if (d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+}
+
+function extractDateFromSingleLine(line: string): string | null {
+  const lower = line.toLowerCase();
 
   // Format 1: 08 Des 2026 / 31 Oktober 2026
   const namedMonthMatch = lower.match(
-    /\b(\d{1,2})\s+(jan(?:uari|uary)?|feb(?:ruari|ruary)?|mar(?:et|ch)?|apr(?:il)?|mei|may|jun(?:i|e)?|jul(?:i|y)?|agu(?:stus)?|agt|aug(?:ust)?|sep(?:t|tember)?|okt(?:ober)?|oct(?:ober)?|nov(?:ember)?|des(?:ember)?|dec(?:ember)?)\s+(20\d{2})\b/
+    /\b([0-9OoQD]{1,2})\s+(jan(?:uari|uary)?|feb(?:ruari|ruary)?|mar(?:et|ch)?|apr(?:il)?|mei|may|jun(?:i|e)?|jul(?:i|y)?|agu(?:stus)?|agt|aug(?:ust)?|sep(?:t|tember)?|okt(?:ober)?|oct(?:ober)?|nov(?:ember)?|des(?:ember)?|dec(?:ember)?)\s+(20[0-9OoQD]{2})\b/
   );
   if (namedMonthMatch) {
-    const day = namedMonthMatch[1].padStart(2, '0');
-    const month = MONTH_MAP_ID_EN[namedMonthMatch[2]];
-    const year = namedMonthMatch[3];
-    if (month) return `${year}-${month}-${day}`;
-  }
-
-  // Format 2: YYYY-MM-DD atau YYYY/MM/DD
-  const isoMatch = rawText.match(/\b(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b/);
-  if (isoMatch) {
-    const y = isoMatch[1];
-    const m = isoMatch[2].padStart(2, '0');
-    const d = isoMatch[3].padStart(2, '0');
-    if (
-      Number(m) >= 1 &&
-      Number(m) <= 12 &&
-      Number(d) >= 1 &&
-      Number(d) <= 31
-    ) {
-      return `${y}-${m}-${d}`;
+    const dayNum = Number(fixOcrDigitTypos(namedMonthMatch[1]));
+    const monthStr = MONTH_MAP_ID_EN[namedMonthMatch[2]];
+    const yearNum = Number(fixOcrDigitTypos(namedMonthMatch[3]));
+    if (monthStr && isValidCalendarDate(yearNum, Number(monthStr), dayNum)) {
+      return `${yearNum}-${monthStr}-${String(dayNum).padStart(2, '0')}`;
     }
   }
 
-  // Format 3: DD/MM/YYYY atau DD-MM-YYYY atau DD/MM/YY
-  const dmyMatch = rawText.match(
-    /\b(\d{1,2})[-/.](\d{1,2})[-/.](20\d{2}|\d{2})\b/
+  // Format 2: YYYY-MM-DD atau YYYY/MM/DD (toleran salah baca digit OCR & spasi di sekitar pemisah)
+  const isoMatch = line.match(
+    /\b(2[0OoQD][0-9OoQD]{2})\s*[-/.]\s*([0-9OoQDIl|!]{1,2})\s*[-/.]\s*([0-9OoQDIl|!]{1,2})\b/
+  );
+  if (isoMatch) {
+    const y = Number(fixOcrDigitTypos(isoMatch[1]));
+    const m = Number(fixOcrDigitTypos(isoMatch[2]));
+    const d = Number(fixOcrDigitTypos(isoMatch[3]));
+    if (isValidCalendarDate(y, m, d)) {
+      return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+  }
+
+  // Format 3: DD-MM-YYYY atau DD/MM/YYYY atau DD/MM/YY (contoh: Tgl. 06-12-2026)
+  const dmyMatch = line.match(
+    /\b([0-9OoQDIl|!]{1,2})\s*[-/.]\s*([0-9OoQDIl|!]{1,2})\s*[-/.]\s*(2[0OoQD][0-9OoQDIl|!ZzSsGB]{2}|[0-9OoQDIl|!]{2})\b/
   );
   if (dmyMatch) {
-    const d = dmyMatch[1].padStart(2, '0');
-    const m = dmyMatch[2].padStart(2, '0');
-    const rawYear = dmyMatch[3];
-    const y = rawYear.length === 2 ? `20${rawYear}` : rawYear;
-    if (
-      Number(m) >= 1 &&
-      Number(m) <= 12 &&
-      Number(d) >= 1 &&
-      Number(d) <= 31
-    ) {
-      return `${y}-${m}-${d}`;
+    const d = Number(fixOcrDigitTypos(dmyMatch[1]));
+    const m = Number(fixOcrDigitTypos(dmyMatch[2]));
+    const rawYearDigits = fixOcrDigitTypos(dmyMatch[3]);
+    const y =
+      rawYearDigits.length === 2
+        ? Number(`20${rawYearDigits}`)
+        : Number(rawYearDigits);
+    if (isValidCalendarDate(y, m, d)) {
+      return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     }
+  }
+
+  return null;
+}
+
+function parseReceiptDateISO(lines: string[]): string {
+  // Prioritas 1: Baris berlabel Tgl / Tanggal / Date / Waktu
+  for (const line of lines) {
+    if (/(tgl|tanggal|date|waktu|trx)/i.test(line)) {
+      const found = extractDateFromSingleLine(line);
+      if (found) return found;
+    }
+  }
+
+  // Prioritas 2: Semua baris lainnya
+  for (const line of lines) {
+    const found = extractDateFromSingleLine(line);
+    if (found) return found;
   }
 
   return getTodayLocalISO();
@@ -572,28 +595,17 @@ interface ParsedMoneyCandidate {
   hasRpPrefix: boolean;
 }
 
-function fixOcrDigitTypos(rawNumericToken: string): string {
-  return rawNumericToken
-    .replace(/[OoQD]/g, '0')
-    .replace(/[Il|!]/g, '1')
-    .replace(/[Zz]/g, '2')
-    .replace(/[Ss]/g, '5')
-    .replace(/[G]/g, '6')
-    .replace(/[B]/g, '8');
-}
-
 function extractMoneyCandidatesFromLine(line: string): ParsedMoneyCandidate[] {
   const sanitizedLine = line
     .replace(/,[0O]{2}\b/g, '')
     .replace(/\.[0O]{2}\b/g, '')
     .replace(/,-/g, '')
     .replace(/[*+~=#]+/g, ' ')
-    .replace(/\b\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b/g, ' ')
+    .replace(/\b\d{1,2}\s*[-/.]\s*\d{1,2}\s*[-/.]\s*\d{2,4}\b/g, ' ')
     .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g, ' ');
 
-  // Pola 1: Nominal dengan pemisah ribuan (contoh: Rp32.900, Rp 29.729, 1.250.000)
   const formattedRegex =
-    /(?:rp\.?\s*)?([0-9OoQDIl|!ZzSsGB]{1,3}(?:[.,][0-9OoQDIl|!ZzSsGB]{3})+)\b/gi;
+    /(?:rp\.?\s*)?([0-9OoQDIl|!\[\]ZzSsGB]{1,3}(?:[.,][0-9OoQDIl|!\[\]ZzSsGB]{3})+)\b/gi;
   const results: ParsedMoneyCandidate[] = [];
   const consumedSpans: Array<[number, number]> = [];
 
@@ -614,8 +626,7 @@ function extractMoneyCandidatesFromLine(line: string): ParsedMoneyCandidate[] {
     }
   }
 
-  // Pola 2: Nominal tanpa pemisah ribuan (wajib diawali prefix Rp)
-  const rpPlainRegex = /\brp\.?\s*([0-9OoQDIl|!ZzSsGB]{3,8})\b/gi;
+  const rpPlainRegex = /\brp\.?\s*([0-9OoQDIl|!\[\]ZzSsGB]{3,8})\b/gi;
   while ((match = rpPlainRegex.exec(sanitizedLine)) !== null) {
     const start = match.index;
     const end = start + match[0].length;
@@ -652,16 +663,16 @@ function pickBestCandidate(candidates: ParsedMoneyCandidate[]): number {
 }
 
 /**
- * Hanya membaca nominal TOTAL akhir pembayaran (Grand Total / Total Bayar / Total),
- * tanpa menebak angka acak dari daftar item.
+ * Hanya membaca nominal TOTAL akhir pembayaran (Grand Total / Total Belanja / Total Bayar / Total),
+ * dan mengecualikan baris non-total seperti Total Item / Total Disc / Tunai / Kembalian.
  */
 function parseReceiptAmount(lines: string[]): number {
   const nonTotalLinePattern =
-    /(kembalian|kembali|change|tunai|cash|debit|kredit|credit|qris|ovo|gopay|dana|shopeepay|diskon|discount|hemat|potongan|ppn|pajak|tax|pb1|pembulatan|rounding|dpp|voucher|poin|point|trx|receipt|no\.?\s*trans|kasir|cashier|table|meja|telp|phone|npwp|member)/i;
+    /(kembalian|kembali|change|tunai|cash|debit|kredit|credit|qris|ovo|gopay|dana|shopeepay|diskon|discount|disc\.?|hemat|potongan|total\s*item|total\s*qty|total\s*barang|total\s*pcs|ppn|pajak|tax|pb1|pembulatan|rounding|dpp|voucher|poin|point|trx|receipt|no\.?\s*trans|kasir|cashier|table|meja|telp|phone|npwp|member)/i;
 
-  // Prioritas 1 (Tertinggi): Grand Total / Total Bayar / Total Akhir / Total Tagihan
+  // Prioritas 1 (Tertinggi): Grand Total / Total Belanja / Total Bayar / Total Akhir / Total Tagihan
   const grandTotalPattern =
-    /(grand\s*t[o0]tal|t[o0]tal\s*bayar|t[o0]tal\s*belanja|t[o0]tal\s*tagihan|t[o0]tal\s*akhir|jumlah\s*bayar|t[o0]tal\s*due|amount\s*due)/i;
+    /(grand\s*t[o0]tal|t[o0]tal\s*belanja|t[o0]tal\s*bayar|t[o0]tal\s*tagihan|t[o0]tal\s*akhir|jumlah\s*bayar|t[o0]tal\s*due|amount\s*due)/i;
 
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i];
@@ -680,16 +691,14 @@ function parseReceiptAmount(lines: string[]): number {
     }
   }
 
-  // Prioritas 2: Baris "Total" berdiri sendiri (bukan "Subtotal" atau "Sub Total")
+  // Prioritas 2: Baris "Total" berdiri sendiri (bukan Subtotal, Total Item, atau Total Disc)
   const subtotalPattern = /(sub\s*t[o0]tal|subt[o0]tal)/i;
   const standaloneTotalPattern = /\bt[o0]tal\b/i;
 
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i];
     if (subtotalPattern.test(line)) continue;
-    if (nonTotalLinePattern.test(line) && !standaloneTotalPattern.test(line)) {
-      continue;
-    }
+    if (nonTotalLinePattern.test(line)) continue;
 
     if (standaloneTotalPattern.test(line)) {
       const sameLineVal = pickBestCandidate(
@@ -725,18 +734,21 @@ function parseReceiptAmount(lines: string[]): number {
     if (diff >= 500) return diff;
   }
 
-  // Prioritas 4: Hitung silang dari SUBTOTAL + PAJAK/PPN - DISKON (jika baris Grand Total buram)
+  // Prioritas 4: Hitung silang dari SUBTOTAL / TOTAL ITEM + PAJAK - DISKON
   let subtotalVal = 0;
   let taxVal = 0;
   let discountVal = 0;
   for (const line of lines) {
-    if (subtotalPattern.test(line)) {
+    if (
+      subtotalPattern.test(line) ||
+      /(total\s*item|total\s*barang)/i.test(line)
+    ) {
       const val = pickBestCandidate(extractMoneyCandidatesFromLine(line));
       if (val > 0) subtotalVal = val;
     } else if (/(pajak|ppn|pb1|tax)/i.test(line)) {
       const val = pickBestCandidate(extractMoneyCandidatesFromLine(line));
       if (val > 0) taxVal = val;
-    } else if (/(diskon|discount|hemat|potongan)/i.test(line)) {
+    } else if (/(diskon|discount|disc\.?|hemat|potongan)/i.test(line)) {
       const val = pickBestCandidate(extractMoneyCandidatesFromLine(line));
       if (val > 0) discountVal = val;
     }
@@ -746,8 +758,53 @@ function parseReceiptAmount(lines: string[]): number {
     return computed >= 500 ? computed : subtotalVal;
   }
 
-  // Jangan pernah mengambil angka acak dari baris item jika Total tidak ditemukan
   return 0;
+}
+
+function isCleanMerchantHeaderLine(rawLine: string): string | null {
+  const cleaned = rawLine.replace(/[^a-zA-Z0-9\s.&'-]/g, '').trim();
+  if (cleaned.length < 4 || cleaned.length > 32) return null;
+
+  // Tolak baris alamat, kasir, bon, NPWP, tanggal, atau nomor telepon
+  if (
+    /(jl\.|jalan|raya|rt\.?|rw\.?|kec\.?|kel\.?|kota|kab\.?|tanggal|tgl|date|kasir|cashier|bon\b|transaksi|receipt|struk|nota|npwp|telp|wa\/sms|kritik|saran|table|meja|pelanggan|karyawan|terima\s*kasih|reguler|dpp|ppn)/i.test(
+      cleaned
+    )
+  ) {
+    return null;
+  }
+
+  const tokens = cleaned.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0 || tokens.length > 4) return null;
+
+  // Wajib memiliki minimal satu kata huruf murni >= 4 karakter
+  const hasRealWord = tokens.some((tok) => /^[a-zA-Z]{4,}$/.test(tok));
+  if (!hasRealWord) return null;
+
+  // Tolak baris dengan banyak huruf kecil acak tercampur angka (contoh: "mL 4 ALFmHID AES os")
+  const lettersOnly = cleaned.replace(/[^a-zA-Z]/g, '');
+  if (lettersOnly.length < 4) return null;
+
+  const upperCount = (lettersOnly.match(/[A-Z]/g) || []).length;
+  const upperRatio = upperCount / lettersOnly.length;
+
+  // Header toko di struk umumnya huruf kapital penuh (>= 75%) atau Title Case rapi
+  const isTitleCase = tokens.every(
+    (tok) => /^[A-Z][a-z]{1,}$/.test(tok) || /^[A-Z0-9.&'-]+$/.test(tok)
+  );
+  if (upperRatio < 0.75 && !isTitleCase) {
+    return null;
+  }
+
+  // Tolak token tunggal acak 1-2 huruf seperti "os", "mL", "4" yang mendominasi baris
+  const noisyShortTokens = tokens.filter(
+    (tok) => tok.length <= 2 && !/^(PT|CV|UD|TB|RM|KM|ID)$/i.test(tok)
+  );
+  if (noisyShortTokens.length >= 2) {
+    return null;
+  }
+
+  return cleaned;
 }
 
 function detectMerchantAndCategory(lines: string[]): {
@@ -776,20 +833,31 @@ function detectMerchantAndCategory(lines: string[]): {
   ) {
     categoryKey = 'bills';
   } else if (
-    /(tarobun|tarotun|solaria|bakmi\s*gm|mie\s*gacoan|gacoan|richeese|es\s*teler|kopi|coffee|cafe|kafe|resto|restaurant|restoran|warung|warteg|mie|bakso|ayam|bebek|padang|soto|sate|mcd|kfc|hokben|mixue|starbucks|chatime|fore|kenangan|janji\s*jiwa|tomoro|j\.?co|breadtalk|bakery|roti|nasi|es\s*teh|matcha|raspberry|latte|boba)/i.test(
+    /(tar[oa][bt]un|s[o0]laria|bakmi\s*gm|mie\s*gacoan|gacoan|richeese|es\s*teler|kopi|coffee|cafe|kafe|resto|restaurant|restoran|warung|warteg|mie|bakso|ayam|bebek|padang|soto|sate|mcd|kfc|hokben|mixue|starbucks|chatime|fore|kenangan|janji\s*jiwa|tomoro|j\.?co|breadtalk|bakery|roti|nasi|es\s*teh|matcha|raspberry|latte|boba)/i.test(
       joined
     )
   ) {
     categoryKey = 'food_drink';
   }
 
+  // Pencocokan toleran kesalahan baca OCR untuk nama toko/merchant populer di Indonesia
   const knownMerchants: Array<{ pattern: RegExp; name: string }> = [
+    {
+      pattern:
+        /alf[a-z0-9]{1,3}mid[il1]|alfamidi|alfmhid|midi\s*utama|alfacare/i,
+      name: 'Alfamidi'
+    },
+    {
+      pattern: /alf[a-z0-9]{1,3}mart|alfamart|sumber\s*alfaria/i,
+      name: 'Alfamart'
+    },
+    {
+      pattern: /ind[o0]m[a-z0-9]{1,3}ret|indomaret|indomarco/i,
+      name: 'Indomaret'
+    },
     { pattern: /tar[oa][bt]un/i, name: 'Tarobun' },
-    { pattern: /solaria/i, name: 'Solaria' },
-    { pattern: /alfamart/i, name: 'Alfamart' },
-    { pattern: /alfamidi/i, name: 'Alfamidi' },
-    { pattern: /indomaret/i, name: 'Indomaret' },
-    { pattern: /super\s*indo|superindo/i, name: 'Super Indo' },
+    { pattern: /s[o0]laria/i, name: 'Solaria' },
+    { pattern: /super\s*ind[o0]|superindo/i, name: 'Super Indo' },
     { pattern: /hypermart/i, name: 'Hypermart' },
     { pattern: /transmart/i, name: 'Transmart' },
     { pattern: /family\s*mart|familymart/i, name: 'FamilyMart' },
@@ -824,16 +892,9 @@ function detectMerchantAndCategory(lines: string[]): {
   }
 
   for (const line of lines.slice(0, 5)) {
-    const clean = line.replace(/[^a-zA-Z0-9\s.&'-]/g, '').trim();
-    if (
-      clean.length >= 3 &&
-      clean.length <= 32 &&
-      /[a-zA-Z]{3,}/.test(clean) &&
-      !/(jl\.|jalan|tanggal|date|kasir|cashier|transaksi|receipt|struk|nota|npwp|telp|table|meja|pelanggan|karyawan)/i.test(
-        clean
-      )
-    ) {
-      return { merchantName: clean, categoryKey };
+    const cleanHeader = isCleanMerchantHeaderLine(line);
+    if (cleanHeader) {
+      return { merchantName: cleanHeader, categoryKey };
     }
   }
 
@@ -850,7 +911,7 @@ function parseIndonesianReceiptText(
     .filter(Boolean);
 
   const amount = parseReceiptAmount(lines);
-  const dateISO = parseReceiptDateISO(rawText);
+  const dateISO = parseReceiptDateISO(lines);
   const { merchantName, categoryKey } = detectMerchantAndCategory(lines);
   const normalizedConf = Math.max(
     0.25,
