@@ -3,12 +3,10 @@ import {
   AlertCircle,
   ArrowLeft,
   Camera,
-  Check,
   CheckCircle2,
   HelpCircle,
   Image as ImageIcon,
   ReceiptText,
-  RefreshCw,
   Sparkles,
   WifiOff,
   Zap
@@ -170,9 +168,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     null
   );
   const [isScanning, setIsScanning] = useState(false);
-  const [scanStage, setScanStage] = useState<
-    'preparing' | 'ai' | 'offline_ocr'
-  >('preparing');
   const [scanError, setScanError] = useState<string>('');
   const [toastHint, setToastHint] = useState<string>('');
 
@@ -572,13 +567,14 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   };
 
   const resetToLiveCamera = useCallback(() => {
+    if (isScanning) return;
     triggerHaptic(8);
     setScanResult(null);
     setPendingPhoto(null);
     setScanError('');
     setIsScanning(false);
     void ensureLiveCameraActive();
-  }, [ensureLiveCameraActive]);
+  }, [ensureLiveCameraActive, isScanning]);
 
   // Prioritas 1 Back Handler: saat di Pratinjau Struk tanpa sheet terbuka, mundur 1 tahap ke kamera live dulu
   useBackAction(
@@ -690,21 +686,16 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     setPendingPhoto({ source: file, previewUrl });
   };
 
-  // Langkah 2: Pengguna menekan "Gunakan Foto Ini" -> jalankan pemindaian AI / Offline OCR
+  // Langkah 2: Pengguna menekan "Gunakan Foto" -> tampilkan panel loading charcoal & proses struk
   const handleConfirmUsePhoto = async () => {
     if (!pendingPhoto || isScanning) return;
     triggerHaptic(14);
     setScanError('');
     setScanResult(null);
     setIsScanning(true);
-    setScanStage('preparing');
 
     try {
-      const result = await scanReceiptHybrid(pendingPhoto.source, {
-        onProgress: (stage) => {
-          setScanStage(stage);
-        }
-      });
+      const result = await scanReceiptHybrid(pendingPhoto.source);
 
       setPendingPhoto((prev) =>
         prev ? { ...prev, previewUrl: result.previewDataUrl } : prev
@@ -717,7 +708,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       triggerHaptic([28, 40, 28]);
       setScanError(
         language === 'id'
-          ? 'Foto struk gagal diproses. Coba ambil ulang atau pilih foto lain.'
+          ? 'Foto struk gagal diproses. Coba ulangi foto atau pilih foto lain.'
           : 'Failed to process receipt photo. Try retaking or pick another photo.'
       );
     }
@@ -731,22 +722,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     stopCameraStream();
     onApplyReceipt(applied);
   };
-
-  const scanningStatusText = (() => {
-    if (scanStage === 'ai') {
-      return language === 'id'
-        ? 'Membaca detail struk dengan AI...'
-        : 'Reading receipt details with AI...';
-    }
-    if (scanStage === 'offline_ocr') {
-      return language === 'id'
-        ? 'Membaca total struk (Mode Offline)...'
-        : 'Reading receipt total (Offline Mode)...';
-    }
-    return language === 'id'
-      ? 'Menyiapkan gambar struk...'
-      : 'Preparing receipt image...';
-  })();
 
   const scanTipsList =
     language === 'id'
@@ -768,7 +743,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       onContextMenu={(e) => e.preventDefault()}
       className="relative min-h-dvh w-full bg-[#0F172A] text-white flex justify-center select-none overscroll-y-none overflow-hidden"
     >
-      {/* Animasi Cincin Tap-to-Focus 60fps GPU-Only */}
+      {/* Animasi Tap-to-Focus & Spinner 3 Titik Bergantian 60fps GPU-Only */}
       <style>{`
         @keyframes mykasFocusPulse {
           0% {
@@ -788,14 +763,32 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             opacity: 0;
           }
         }
+        @keyframes mykasDotWave {
+          0%, 80%, 100% {
+            transform: translate3d(0, 0, 0) scale(0.88);
+            opacity: 0.52;
+          }
+          40% {
+            transform: translate3d(0, -5px, 0) scale(1.15);
+            opacity: 1;
+          }
+        }
         .mykas-focus-ring {
           animation: mykasFocusPulse 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        .mykas-dot-wave {
+          animation: mykasDotWave 1.15s cubic-bezier(0.22, 1, 0.36, 1) infinite;
         }
         @media (prefers-reduced-motion: reduce) {
           .mykas-focus-ring {
             animation: none;
             transform: translate3d(-50%, -50%, 0) scale(1);
             opacity: 0.9;
+          }
+          .mykas-dot-wave {
+            animation: none;
+            transform: none;
+            opacity: 0.95;
           }
         }
       `}</style>
@@ -826,7 +819,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 onBack();
               }}
               aria-label={language === 'id' ? 'Kembali' : 'Back'}
-              className="p-[calc(3*var(--u))] -ml-[calc(3*var(--u))] text-white disabled:opacity-50 transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:opacity-75 shrink-0"
+              className="p-[calc(3*var(--u))] -ml-[calc(3*var(--u))] text-white disabled:opacity-45 transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:opacity-75 shrink-0"
             >
               <ArrowLeft
                 className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
@@ -847,12 +840,13 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
           <button
             type="button"
+            disabled={isScanning}
             onClick={() => {
               triggerHaptic(8);
               setHelpSheetOpen(true);
             }}
             aria-label={language === 'id' ? 'Tips Scan Struk' : 'Receipt Scan Tips'}
-            className="p-[calc(3*var(--u))] -mr-[calc(3*var(--u))] text-white transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:opacity-75 shrink-0"
+            className="p-[calc(3*var(--u))] -mr-[calc(3*var(--u))] text-white disabled:opacity-45 transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:opacity-75 shrink-0"
           >
             <HelpCircle
               className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
@@ -861,7 +855,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           </button>
         </header>
 
-        {/* 2. Area Utama: Kamera Langsung (Tanpa Bingkai) atau Pratinjau Struk (4 Siku Putih Tanpa Laser) */}
+        {/* 2. Area Utama: Kamera Langsung (Tanpa Bingkai) atau Pratinjau Struk */}
         <div
           ref={viewfinderRef}
           onClick={(e) => void handleViewfinderTap(e)}
@@ -878,13 +872,15 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             }`}
           />
 
-          {/* Layer Foto Hasil Jepretan / Galeri saat Mode Pratinjau Struk */}
+          {/* Layer Foto Hasil Jepretan / Galeri saat Mode Pratinjau Struk (Blur Ringan-Sedang saat Memproses) */}
           {pendingPhoto && (
             <img
               src={pendingPhoto.previewUrl}
               alt={language === 'id' ? 'Pratinjau Struk' : 'Receipt Preview'}
               draggable={false}
-              className="absolute inset-0 z-[1] w-full h-full object-cover pointer-events-none"
+              className={`absolute inset-0 z-[1] w-full h-full object-cover pointer-events-none transition-[filter,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                isScanning ? 'blur-[3px] scale-[1.015]' : 'blur-0 scale-100'
+              }`}
             />
           )}
 
@@ -909,8 +905,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </div>
           )}
 
-          {/* Bingkai 4 Siku Putih Tanpa Laser — Tampil Khusus di Layar Pratinjau Struk */}
-          {isPreviewMode && (
+          {/* Bingkai 4 Siku Putih Tanpa Laser — Tampil di Pratinjau Struk Sebelum Memproses */}
+          {isPreviewMode && !isScanning && (
             <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-[calc(26*var(--u))] pt-[calc(14*var(--u))] pb-[calc(8*var(--u))] pointer-events-none">
               <div className="relative w-full max-w-[calc(332*var(--u))] aspect-[3/4.15] max-h-[60dvh]">
                 <span
@@ -929,6 +925,47 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   aria-hidden="true"
                   className="absolute bottom-0 right-0 w-[calc(34*var(--u))] h-[calc(34*var(--u))] border-b-[calc(3.5*var(--u))] border-r-[calc(3.5*var(--u))] border-white rounded-br-[calc(18*var(--u))]"
                 />
+              </div>
+            </div>
+          )}
+
+          {/* Panel Loading Charcoal Transparan dengan Efek Blur & Spinner 3 Titik Bergantian */}
+          {isScanning && (
+            <div className="relative z-20 my-auto px-[calc(24*var(--u))] flex justify-center">
+              <div
+                role="status"
+                aria-live="polite"
+                className="w-full max-w-[calc(284*var(--u))] rounded-[calc(14*var(--u))] bg-[#18181B]/78 backdrop-blur-md px-[calc(22*var(--u))] py-[calc(20*var(--u))] flex flex-col items-center text-center shadow-[0_8px_28px_rgba(0,0,0,0.28)]"
+              >
+                {/* Spinner Tiga Titik Animasi Bergantian (2 Burgundy/Crimson + 1 Abu-abu) */}
+                <div
+                  aria-hidden="true"
+                  className="flex items-center justify-center gap-[calc(8*var(--u))] h-[calc(20*var(--u))] mb-[calc(12*var(--u))]"
+                >
+                  <span
+                    style={{ animationDelay: '0ms' }}
+                    className="mykas-dot-wave w-[calc(9.5*var(--u))] h-[calc(9.5*var(--u))] rounded-full bg-[#9B0D27] will-change-[transform,opacity]"
+                  />
+                  <span
+                    style={{ animationDelay: '180ms' }}
+                    className="mykas-dot-wave w-[calc(9.5*var(--u))] h-[calc(9.5*var(--u))] rounded-full bg-[#BF0B2C] will-change-[transform,opacity]"
+                  />
+                  <span
+                    style={{ animationDelay: '360ms' }}
+                    className="mykas-dot-wave w-[calc(9.5*var(--u))] h-[calc(9.5*var(--u))] rounded-full bg-[#94A3B8] will-change-[transform,opacity]"
+                  />
+                </div>
+
+                <p className="text-[calc(14.5*var(--u))] font-semibold text-white tracking-[-0.01em] leading-snug">
+                  {language === 'id'
+                    ? 'Memproses Data Struk...'
+                    : 'Processing Receipt Data...'}
+                </p>
+                <p className="text-[calc(12*var(--u))] font-normal text-white/75 leading-snug mt-[calc(4*var(--u))]">
+                  {language === 'id'
+                    ? 'Mohon tunggu sebentar.'
+                    : 'Please wait a moment.'}
+                </p>
               </div>
             </div>
           )}
@@ -965,37 +1002,24 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </div>
           )}
 
-          {/* Pill Panduan (Saat Kamera Live) atau Status Pemindaian (Saat "Gunakan Foto Ini" Ditekan) */}
-          {((!isPreviewMode && !cameraError) || (isPreviewMode && isScanning)) && (
+          {/* Pill Panduan (Hanya saat Kamera Live) */}
+          {!isPreviewMode && !cameraError && !isScanning && (
             <div className="relative z-10 mt-auto mb-[calc(10*var(--u))] px-[calc(20*var(--u))] flex justify-center">
               <div className="px-[calc(16*var(--u))] py-[calc(9*var(--u))] rounded-[calc(16*var(--u))] bg-black/55 backdrop-blur-md flex items-center gap-[calc(11*var(--u))] max-w-[calc(324*var(--u))]">
-                {isScanning ? (
-                  <RefreshCw
-                    className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] text-[#F28C0F] animate-spin shrink-0"
-                    strokeWidth={2.1}
-                  />
-                ) : (
-                  <ReceiptText
-                    className="w-[calc(21*var(--u))] h-[calc(21*var(--u))] text-white shrink-0"
-                    strokeWidth={1.9}
-                  />
-                )}
+                <ReceiptText
+                  className="w-[calc(21*var(--u))] h-[calc(21*var(--u))] text-white shrink-0"
+                  strokeWidth={1.9}
+                />
                 <div className="text-left min-w-0">
                   <p className="text-[calc(12.5*var(--u))] font-semibold text-white leading-tight">
-                    {isScanning
-                      ? scanningStatusText
-                      : language === 'id'
-                        ? 'Arahkan kamera ke struk'
-                        : 'Point camera at receipt'}
+                    {language === 'id'
+                      ? 'Arahkan kamera ke struk'
+                      : 'Point camera at receipt'}
                   </p>
                   <p className="text-[calc(11*var(--u))] font-normal text-white/80 leading-snug mt-[calc(2*var(--u))]">
-                    {isScanning
-                      ? language === 'id'
-                        ? 'Mohon tunggu sebentar...'
-                        : 'Please wait a moment...'
-                      : language === 'id'
-                        ? 'Ketuk layar untuk fokus, pastikan total terlihat jelas.'
-                        : 'Tap screen to focus, ensure total is clearly visible.'}
+                    {language === 'id'
+                      ? 'Ketuk layar untuk fokus, pastikan total terlihat jelas.'
+                      : 'Tap screen to focus, ensure total is clearly visible.'}
                   </p>
                 </div>
               </div>
@@ -1003,7 +1027,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           )}
 
           {/* Notifikasi Singkat di Atas Dock (Info Flash atau Error Scan) */}
-          {(toastHint || scanError) && (
+          {(toastHint || scanError) && !isScanning && (
             <div
               onClick={(e) => e.stopPropagation()}
               className="relative z-20 px-[calc(20*var(--u))] mb-[calc(10*var(--u))] flex justify-center"
@@ -1031,7 +1055,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           )}
 
           {/* 3. Area Kontrol Bawah:
-              - Saat Pratinjau Struk: 2 Tombol Sejajar ("Ambil Ulang" & "Gunakan Foto Ini")
+              - Saat Pratinjau Struk: 2 Tombol Sejajar Tanpa Ikon ("Ulangi Foto" & "Gunakan Foto")
               - Saat Kamera Live: Dock "Galeri | Tombol Shutter Maroon | Flash" */}
           <div
             onClick={(e) => e.stopPropagation()}
@@ -1040,43 +1064,24 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           >
             {isPreviewMode ? (
               <div className="mx-auto max-w-[calc(380*var(--u))] grid grid-cols-2 gap-[calc(10*var(--u))]">
-                {/* Tombol Kiri: Ambil Ulang */}
+                {/* Tombol Kiri: Ulangi Foto (Tanpa Ikon, Nonaktif saat Memproses) */}
                 <button
                   type="button"
                   disabled={isScanning}
                   onClick={resetToLiveCamera}
-                  className="h-[calc(48*var(--u))] rounded-[calc(10*var(--u))] bg-black/45 active:bg-black/65 backdrop-blur-md border border-white/55 text-white text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] disabled:opacity-50 transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+                  className="h-[calc(48*var(--u))] rounded-[calc(10*var(--u))] bg-black/45 active:bg-black/65 backdrop-blur-md border border-white/55 text-white text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center disabled:opacity-40 disabled:pointer-events-none transition-[transform,background-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
                 >
-                  <Camera
-                    className="w-[calc(18*var(--u))] h-[calc(18*var(--u))] shrink-0"
-                    strokeWidth={2}
-                  />
-                  <span>
-                    {language === 'id' ? 'Ambil Ulang' : 'Retake'}
-                  </span>
+                  {language === 'id' ? 'Ulangi Foto' : 'Retake Photo'}
                 </button>
 
-                {/* Tombol Kanan: Gunakan Foto Ini */}
+                {/* Tombol Kanan: Gunakan Foto (Tanpa Ikon, Nonaktif saat Memproses) */}
                 <button
                   type="button"
                   disabled={isScanning}
                   onClick={() => void handleConfirmUsePhoto()}
-                  className="h-[calc(48*var(--u))] rounded-[calc(10*var(--u))] bg-[#730217] active:bg-[#BF0B2C] border border-white/55 text-white text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] disabled:opacity-60 transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+                  className="h-[calc(48*var(--u))] rounded-[calc(10*var(--u))] bg-[#730217] active:bg-[#BF0B2C] border border-white/55 text-white text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center disabled:opacity-45 disabled:pointer-events-none transition-[transform,background-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
                 >
-                  {isScanning ? (
-                    <RefreshCw
-                      className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] animate-spin shrink-0"
-                      strokeWidth={2.2}
-                    />
-                  ) : (
-                    <Check
-                      className="w-[calc(18*var(--u))] h-[calc(18*var(--u))] shrink-0"
-                      strokeWidth={2.4}
-                    />
-                  )}
-                  <span>
-                    {language === 'id' ? 'Gunakan Foto Ini' : 'Use This Photo'}
-                  </span>
+                  {language === 'id' ? 'Gunakan Foto' : 'Use Photo'}
                 </button>
               </div>
             ) : (
@@ -1092,7 +1097,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                       galleryInputRef.current.click();
                     }
                   }}
-                  className="flex items-center gap-[calc(8*var(--u))] text-white disabled:opacity-45 transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
+                  className="flex items-center gap-[calc(8*var(--u))] text-white disabled:opacity-45 disabled:pointer-events-none transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
                 >
                   <ImageIcon
                     className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
@@ -1111,7 +1116,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   aria-label={
                     language === 'id' ? 'Ambil Foto Struk' : 'Capture Receipt'
                   }
-                  className="w-[calc(68*var(--u))] h-[calc(68*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] border-[calc(3*var(--u))] border-white text-white flex items-center justify-center shadow-[0_6px_20px_rgba(0,0,0,0.35)] disabled:opacity-60 transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                  className="w-[calc(68*var(--u))] h-[calc(68*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] border-[calc(3*var(--u))] border-white text-white flex items-center justify-center shadow-[0_6px_20px_rgba(0,0,0,0.35)] disabled:opacity-60 disabled:pointer-events-none transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
                 >
                   <Camera
                     className="w-[calc(28*var(--u))] h-[calc(28*var(--u))]"
@@ -1125,7 +1130,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   disabled={isScanning}
                   onClick={() => void handleToggleFlash()}
                   aria-pressed={flashOn}
-                  className={`flex items-center gap-[calc(7*var(--u))] disabled:opacity-45 transition-[transform,color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
+                  className={`flex items-center gap-[calc(7*var(--u))] disabled:opacity-45 disabled:pointer-events-none transition-[transform,color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
                     flashOn ? 'text-[#F28C0F]' : 'text-white'
                   }`}
                 >
