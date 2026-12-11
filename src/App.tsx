@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { User } from 'firebase/auth';
 import { ArrowLeft, CheckCircle2, ReceiptText } from 'lucide-react';
 import MkBottomNavBar, { MainTabKey } from './components/MkBottomNavBar';
@@ -14,7 +14,7 @@ import NotifikasiPage from './pages/notifikasi/NotifikasiPage';
 import RincianWalletPage from './pages/wallet/RincianWalletPage';
 import TransferDanaPage from './pages/wallet/TransferDanaPage';
 import LockScreen from './pages/auth/LockScreen';
-import LoginPage from './pages/auth/LoginPage'; 
+import LoginPage from './pages/auth/LoginPage';
 import {
   hasActiveBackAction,
   pushBackGuardNow,
@@ -76,11 +76,6 @@ export type SubpageRoute =
   | { id: 'scan-receipt'; returnTo?: 'beranda' | 'catat' }
   | { id: 'notifications' }
   | null;
-
-export interface PendingReceiptCapture {
-  id: number;
-  file: File;
-}
 
 const SPLASH_MASCOT_URL = '/images/mykas/mascot/mascot-full.png';
 
@@ -191,10 +186,6 @@ export default function App() {
     useState<TransactionTypeKey>('expense');
   const [scannedReceiptPrefill, setScannedReceiptPrefill] =
     useState<ScannedReceiptResult | null>(null);
-  const [pendingReceiptCapture, setPendingReceiptCapture] =
-    useState<PendingReceiptCapture | null>(null);
-
-  const nativeReceiptCameraInputRef = useRef<HTMLInputElement | null>(null);
 
   // State Lock Screen
   const [isLocked, setIsLocked] = useState<boolean>(() =>
@@ -670,7 +661,6 @@ export default function App() {
 
   // Mundur tepat 1 tingkat dari subpage aktif (transfer-dana -> wallets-all -> beranda)
   const stepBackSubpage = useCallback(() => {
-    setPendingReceiptCapture(null);
     setSubpage((prev) => {
       if (!prev) return null;
       if (prev.id === 'transfer-dana' && prev.returnTo === 'wallets-all') {
@@ -745,33 +735,12 @@ export default function App() {
     setSubpage(route);
   }, []);
 
-  // Buka kamera bawaan HP secara sinkron tepat di dalam event klik tombol Scan Struk (Mobile + PWA)
+  // Buka langsung layar kamera bawaan MyKas saat tombol Scan Struk diketuk
   const handleOpenScanReceiptFlow = useCallback(
     (returnTo: 'beranda' | 'catat') => {
       triggerHaptic(12);
-      setPendingReceiptCapture(null);
       pushBackGuardNow();
       setSubpage({ id: 'scan-receipt', returnTo });
-
-      if (!isDesktopViewport && nativeReceiptCameraInputRef.current) {
-        nativeReceiptCameraInputRef.current.value = '';
-        nativeReceiptCameraInputRef.current.click();
-      }
-    },
-    [isDesktopViewport]
-  );
-
-  const handleNativeReceiptCameraCaptured = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      e.target.value = '';
-      if (!file) return;
-
-      triggerHaptic(12);
-      setPendingReceiptCapture({
-        id: Date.now(),
-        file
-      });
     },
     []
   );
@@ -830,31 +799,18 @@ export default function App() {
 
   if (isScanReceiptSubpage) {
     return (
-      <>
-        <input
-          ref={nativeReceiptCameraInputRef}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          onChange={handleNativeReceiptCameraCaptured}
-          className="hidden"
-        />
-        <ScanStrukPage
-          initialCapture={pendingReceiptCapture}
-          onConsumeInitialCapture={() => setPendingReceiptCapture(null)}
-          onBack={stepBackSubpage}
-          onApplyReceipt={(result) => {
-            setPendingReceiptCapture(null);
-            setScannedReceiptPrefill(result);
-            setCatatInitialType('expense');
-            setSubpage(null);
-            setActiveTab('catat');
-            setTabHistory((prev) =>
-              prev[prev.length - 1] === 'catat' ? prev : [...prev, 'catat']
-            );
-          }}
-        />
-      </>
+      <ScanStrukPage
+        onBack={stepBackSubpage}
+        onApplyReceipt={(result) => {
+          setScannedReceiptPrefill(result);
+          setCatatInitialType('expense');
+          setSubpage(null);
+          setActiveTab('catat');
+          setTabHistory((prev) =>
+            prev[prev.length - 1] === 'catat' ? prev : [...prev, 'catat']
+          );
+        }}
+      />
     );
   }
 
@@ -928,16 +884,6 @@ export default function App() {
       onContextMenu={(e) => e.preventDefault()}
       className="min-h-dvh w-full bg-[#FAFAFA] text-[#0F172A] flex justify-center overscroll-y-none"
     >
-      {/* Input Kamera HP Tersembunyi agar Langsung Terpicu saat Tombol Scan Struk Diketuk */}
-      <input
-        ref={nativeReceiptCameraInputRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        onChange={handleNativeReceiptCameraCaptured}
-        className="hidden"
-      />
-
       <div
         style={{
           paddingTop: isBerandaRoot
