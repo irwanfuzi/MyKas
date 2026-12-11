@@ -4,7 +4,7 @@ import {
   ArrowLeft,
   Camera,
   CheckCircle2,
-  HelpCircle,
+  HelpCircle, 
   Image as ImageIcon,
   ReceiptText,
   RefreshCw,
