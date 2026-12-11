@@ -10,6 +10,7 @@ export type ReceiptScanEngine = 'gemini' | 'tesseract';
 export type ReceiptFramingStatus =
   | 'ready'
   | 'too_dark'
+  | 'not_detected'
   | 'not_aligned'
   | 'too_far';
 
@@ -103,7 +104,6 @@ async function loadImageElement(
     return decodeImageFromUrl(source);
   }
 
-  // Jalur 1: Object URL (cepat untuk kamera/file standar)
   let objectUrl: string | null = null;
   try {
     objectUrl = URL.createObjectURL(source);
@@ -114,7 +114,6 @@ async function loadImageElement(
     if (objectUrl) {
       URL.revokeObjectURL(objectUrl);
     }
-    // Jalur 2: Fallback FileReader DataURL (kompatibel penuh dengan Android Photo Picker content://)
     const dataUrl = await readBlobAsDataUrl(source);
     return decodeImageFromUrl(dataUrl);
   }
@@ -146,8 +145,8 @@ async function prepareReceiptCanvases(
     throw new Error('Dimensi gambar tidak valid.');
   }
 
-  // 1. Canvas utama berwarna untuk Gemini Vision & Pratinjau UI (maks 1280px)
-  const aiMaxSide = 1280;
+  // 1. Canvas utama berwarna untuk Gemini Vision & Pratinjau UI (maks 1440px)
+  const aiMaxSide = 1440;
   const aiScale = Math.min(1, aiMaxSide / Math.max(sourceWidth, sourceHeight));
   const aiW = Math.max(1, Math.round(sourceWidth * aiScale));
   const aiH = Math.max(1, Math.round(sourceHeight * aiScale));
@@ -163,14 +162,14 @@ async function prepareReceiptCanvases(
   colorCtx.fillRect(0, 0, aiW, aiH);
   colorCtx.drawImage(drawable, 0, 0, aiW, aiH);
 
-  const previewDataUrl = colorCanvas.toDataURL('image/jpeg', 0.84);
+  const previewDataUrl = colorCanvas.toDataURL('image/jpeg', 0.86);
   const base64Payload = previewDataUrl.replace(
     /^data:image\/jpeg;base64,/,
     ''
   );
 
-  // 2. Canvas khusus OCR Offline beresolusi tinggi (maks 1560px) dengan kontras adaptif & penajaman teks
-  const ocrMaxSide = 1560;
+  // 2. Canvas khusus OCR Offline beresolusi tinggi (maks 1800px) dengan peningkatan kontras lokal
+  const ocrMaxSide = 1800;
   const ocrScale = Math.min(1, ocrMaxSide / Math.max(sourceWidth, sourceHeight));
   const ocrW = Math.max(1, Math.round(sourceWidth * ocrScale));
   const ocrH = Math.max(1, Math.round(sourceHeight * ocrScale));
@@ -191,7 +190,6 @@ async function prepareReceiptCanvases(
       const pixelCount = ocrW * ocrH;
       const grayBuf = new Uint8ClampedArray(pixelCount);
 
-      // Hitung rata-rata pencahayaan untuk menyesuaikan ambang kontras struk thermal
       let lumSum = 0;
       for (let p = 0, i = 0; p < pixelCount; p++, i += 4) {
         const g = Math.round(
@@ -202,9 +200,8 @@ async function prepareReceiptCanvases(
       }
 
       const avgLum = lumSum / Math.max(1, pixelCount);
-      const midpoint = Math.max(95, Math.min(165, avgLum * 0.92));
+      const midpoint = Math.max(92, Math.min(168, avgLum * 0.94));
 
-      // Penajaman tepi vertikal/horizontal ringan + peregangan kontras
       for (let y = 0; y < ocrH; y++) {
         for (let x = 0; x < ocrW; x++) {
           const idx = y * ocrW + x;
@@ -218,12 +215,12 @@ async function prepareReceiptCanvases(
                 grayBuf[idx - ocrW] +
                 grayBuf[idx + ocrW]) *
               0.25;
-            sharpened = center + (center - neighbors) * 0.45;
+            sharpened = center + (center - neighbors) * 0.55;
           }
 
           const contrasted = Math.max(
             0,
-            Math.min(255, (sharpened - midpoint) * 1.55 + 138)
+            Math.min(255, (sharpened - midpoint) * 1.65 + 140)
           );
 
           const outIdx = idx * 4;
@@ -247,8 +244,9 @@ async function prepareReceiptCanvases(
 }
 
 /**
- * Menganalisis frame kamera secara ringan untuk memberi tahu pengguna
- * apakah posisi struk sudah pas di dalam 4 garis siku putih.
+ * Menganalisis posisi kertas struk di dalam 4 garis siku putih.
+ * Memastikan kertas struk (permukaan terang & rendah saturasi warna)
+ * berada di tengah bingkai dari atas hingga bawah, bukan di pinggir.
  */
 export function analyzeReceiptFraming(
   videoEl: HTMLVideoElement | null
@@ -259,7 +257,7 @@ export function analyzeReceiptFraming(
     videoEl.videoWidth <= 0 ||
     videoEl.videoHeight <= 0
   ) {
-    return 'ready';
+    return 'not_detected';
   }
 
   const sampleW = 96;
@@ -274,7 +272,7 @@ export function analyzeReceiptFraming(
   const ctx = framingSampleCanvas.getContext('2d', {
     willReadFrequently: true
   });
-  if (!ctx) return 'ready';
+  if (!ctx) return 'not_detected';
 
   ctx.drawImage(videoEl, 0, 0, sampleW, sampleH);
 
@@ -282,54 +280,141 @@ export function analyzeReceiptFraming(
   try {
     pixels = ctx.getImageData(0, 0, sampleW, sampleH).data;
   } catch {
-    return 'ready';
+    return 'not_detected';
   }
 
-  let centerLumSum = 0;
-  let centerCount = 0;
-  let centerEdgeSum = 0;
-  let outerLumSum = 0;
-  let outerCount = 0;
-
-  // Zona dalam bingkai 4 siku (x: 16..80, y: 14..112)
-  for (let y = 6; y < sampleH - 6; y += 2) {
-    for (let x = 6; x < sampleW - 6; x += 2) {
+  // Hitung rata-rata pencahayaan di dalam bingkai siku (x: 18..78, y: 14..112)
+  let lumSum = 0;
+  let totalSamples = 0;
+  for (let y = 14; y <= 112; y += 2) {
+    for (let x = 18; x <= 78; x += 2) {
       const i = (y * sampleW + x) * 4;
-      const lum =
+      lumSum +=
         pixels[i] * 0.299 + pixels[i + 1] * 0.587 + pixels[i + 2] * 0.114;
+      totalSamples++;
+    }
+  }
 
-      const inFrame = x >= 18 && x <= 78 && y >= 14 && y <= 112;
-      if (inFrame) {
-        centerLumSum += lum;
-        centerCount++;
+  const avgLum = lumSum / Math.max(1, totalSamples);
+  if (avgLum < 52) {
+    return 'too_dark';
+  }
 
+  // Ambang piksel kertas struk: lebih terang dari rata-rata bingkai & rendah saturasi (bukan kain hijau/kayu)
+  const paperLumThreshold = Math.max(108, avgLum * 1.03);
+
+  let leftBandTotal = 0;
+  let leftBandPaper = 0;
+  let centerBandTotal = 0;
+  let centerBandPaper = 0;
+  let rightBandTotal = 0;
+  let rightBandPaper = 0;
+
+  let topBandTotal = 0;
+  let topBandPaper = 0;
+  let midBandTotal = 0;
+  let midBandPaper = 0;
+  let bottomBandTotal = 0;
+  let bottomBandPaper = 0;
+
+  let outerEdgePaper = 0;
+  let outerEdgeTotal = 0;
+  let centerInkTransitions = 0;
+
+  for (let y = 14; y <= 112; y += 2) {
+    for (let x = 8; x < sampleW - 8; x += 2) {
+      const i = (y * sampleW + x) * 4;
+      const r = pixels[i];
+      const g = pixels[i + 1];
+      const b = pixels[i + 2];
+
+      const lum = r * 0.299 + g * 0.587 + b * 0.114;
+      const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+      const isPaperLike = lum >= paperLumThreshold && chroma <= 34;
+
+      // Area di luar siku kiri/kanan (x < 18 atau x > 78)
+      if (x < 18 || x > 78) {
+        outerEdgeTotal++;
+        if (isPaperLike) outerEdgePaper++;
+        continue;
+      }
+
+      // Pembagian kolom horizontal di dalam bingkai (18..78)
+      if (x < 36) {
+        leftBandTotal++;
+        if (isPaperLike) leftBandPaper++;
+      } else if (x <= 60) {
+        centerBandTotal++;
+        if (isPaperLike) centerBandPaper++;
+
+        // Cek kontras cetak teks di kolom tengah kertas
         const rightIdx = i + 8;
         const rightLum =
           pixels[rightIdx] * 0.299 +
           pixels[rightIdx + 1] * 0.587 +
           pixels[rightIdx + 2] * 0.114;
-        centerEdgeSum += Math.abs(lum - rightLum);
+        if (Math.abs(lum - rightLum) >= 14) {
+          centerInkTransitions++;
+        }
       } else {
-        outerLumSum += lum;
-        outerCount++;
+        rightBandTotal++;
+        if (isPaperLike) rightBandPaper++;
+      }
+
+      // Pembagian baris vertikal (atas: 14..44, tengah: 46..78, bawah: 80..112)
+      if (y <= 44) {
+        topBandTotal++;
+        if (isPaperLike) topBandPaper++;
+      } else if (y <= 78) {
+        midBandTotal++;
+        if (isPaperLike) midBandPaper++;
+      } else {
+        bottomBandTotal++;
+        if (isPaperLike) bottomBandPaper++;
       }
     }
   }
 
-  const centerAvgLum = centerLumSum / Math.max(1, centerCount);
-  const outerAvgLum = outerLumSum / Math.max(1, outerCount);
-  const avgTextContrast = centerEdgeSum / Math.max(1, centerCount);
+  const leftRatio = leftBandPaper / Math.max(1, leftBandTotal);
+  const centerRatio = centerBandPaper / Math.max(1, centerBandTotal);
+  const rightRatio = rightBandPaper / Math.max(1, rightBandTotal);
 
-  if (centerAvgLum < 52) {
-    return 'too_dark';
+  const topRatio = topBandPaper / Math.max(1, topBandTotal);
+  const midRatio = midBandPaper / Math.max(1, midBandTotal);
+  const bottomRatio = bottomBandPaper / Math.max(1, bottomBandTotal);
+  const outerRatio = outerEdgePaper / Math.max(1, outerEdgeTotal);
+
+  const totalInsidePaper =
+    (leftBandPaper + centerBandPaper + rightBandPaper) /
+    Math.max(1, leftBandTotal + centerBandTotal + rightBandTotal);
+
+  // 1. Belum ada struk di dalam bingkai
+  if (totalInsidePaper < 0.22 && outerRatio < 0.25) {
+    return 'not_detected';
   }
 
-  // Kertas struk seharusnya tampak terang dan memiliki kontras teks cetak di tengah bingkai
-  if (centerAvgLum < 102 && avgTextContrast < 7.5) {
+  // 2. Struk miring ke samping / keluar dari garis siku (seperti di tepi kanan)
+  if (
+    Math.abs(leftRatio - rightRatio) > 0.34 ||
+    (outerRatio > 0.32 && centerRatio < 0.45) ||
+    centerRatio < 0.42
+  ) {
     return 'not_aligned';
   }
 
-  if (avgTextContrast < 4.8 && Math.abs(centerAvgLum - outerAvgLum) < 12) {
+  // 3. Struk di tengah tetapi terlalu kecil/jauh atau terpotong atas/bawah
+  if (
+    topRatio < 0.26 ||
+    midRatio < 0.42 ||
+    bottomRatio < 0.26 ||
+    totalInsidePaper < 0.38
+  ) {
+    return 'too_far';
+  }
+
+  // 4. Pastikan ada pola cetak tulisan di tengah kertas (bukan tembok/kertas polos)
+  const inkDensity = centerInkTransitions / Math.max(1, centerBandTotal);
+  if (inkDensity < 0.04) {
     return 'too_far';
   }
 
@@ -488,27 +573,27 @@ interface ParsedMoneyCandidate {
 }
 
 function fixOcrDigitTypos(rawNumericToken: string): string {
-  // Perbaiki huruf yang sering tertukar dengan angka di bagian nominal harga
   return rawNumericToken
     .replace(/[OoQD]/g, '0')
     .replace(/[Il|!]/g, '1')
+    .replace(/[Zz]/g, '2')
     .replace(/[Ss]/g, '5')
+    .replace(/[G]/g, '6')
     .replace(/[B]/g, '8');
 }
 
 function extractMoneyCandidatesFromLine(line: string): ParsedMoneyCandidate[] {
-  // Bersihkan desimal nol di akhir seperti ,00 atau .00 serta tanda ,-
   const sanitizedLine = line
     .replace(/,[0O]{2}\b/g, '')
     .replace(/\.[0O]{2}\b/g, '')
     .replace(/,-/g, '')
-    // Hilangkan tanggal & jam agar tidak ikut terbaca sebagai nominal
+    .replace(/[*+~=#]+/g, ' ')
     .replace(/\b\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b/g, ' ')
     .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g, ' ');
 
-  // Pola 1: Nominal dengan pemisah ribuan (contoh: Rp 64.000, 18,500, 1.250.000)
+  // Pola 1: Nominal dengan pemisah ribuan (contoh: Rp32.900, Rp 29.729, 1.250.000)
   const formattedRegex =
-    /(?:rp\.?\s*)?([0-9OoQD]{1,3}(?:[.,][0-9OoQDIl|!SsB]{3})+)\b/gi;
+    /(?:rp\.?\s*)?([0-9OoQDIl|!ZzSsGB]{1,3}(?:[.,][0-9OoQDIl|!ZzSsGB]{3})+)\b/gi;
   const results: ParsedMoneyCandidate[] = [];
   const consumedSpans: Array<[number, number]> = [];
 
@@ -529,29 +614,23 @@ function extractMoneyCandidatesFromLine(line: string): ParsedMoneyCandidate[] {
     }
   }
 
-  // Pola 2: Nominal tanpa pemisah ribuan (hanya jika diawali Rp atau kelipatan 100 yang wajar)
-  const plainRegex = /(?:rp\.?\s*)?\b([1-9][0-9]{2,6})\b/gi;
-  while ((match = plainRegex.exec(sanitizedLine)) !== null) {
+  // Pola 2: Nominal tanpa pemisah ribuan (wajib diawali prefix Rp)
+  const rpPlainRegex = /\brp\.?\s*([0-9OoQDIl|!ZzSsGB]{3,8})\b/gi;
+  while ((match = rpPlainRegex.exec(sanitizedLine)) !== null) {
     const start = match.index;
     const end = start + match[0].length;
-    const overlaps = consumedSpans.some(
-      ([s, e]) => start < e && end > s
-    );
+    const overlaps = consumedSpans.some(([s, e]) => start < e && end > s);
     if (overlaps) continue;
 
-    const fullStr = match[0];
-    const hasRp = /rp/i.test(fullStr);
-    const val = Number(match[1]);
+    const numPart = fixOcrDigitTypos(match[1]);
+    const digits = numPart.replace(/\D/g, '');
+    const val = digits ? Number(digits) : 0;
 
-    // Tolak angka tahun (2020-2035) atau nomor resi yang tidak berkelipatan 100 tanpa prefix Rp
-    if (!hasRp && val >= 2020 && val <= 2035) continue;
-    if (!hasRp && val % 100 !== 0) continue;
-
-    if (Number.isFinite(val) && val >= 500 && val <= 5_000_000) {
+    if (Number.isFinite(val) && val >= 500 && val <= 100_000_000) {
       results.push({
         value: val,
         hasThousandsSep: false,
-        hasRpPrefix: hasRp
+        hasRpPrefix: true
       });
     }
   }
@@ -559,12 +638,9 @@ function extractMoneyCandidatesFromLine(line: string): ParsedMoneyCandidate[] {
   return results;
 }
 
-function pickBestCandidate(
-  candidates: ParsedMoneyCandidate[]
-): number {
+function pickBestCandidate(candidates: ParsedMoneyCandidate[]): number {
   if (candidates.length === 0) return 0;
 
-  // Prioritaskan angka yang memiliki pemisah ribuan (misal 64.000) atau prefix Rp
   const formatted = candidates.filter(
     (c) => c.hasThousandsSep || c.hasRpPrefix
   );
@@ -575,95 +651,103 @@ function pickBestCandidate(
   return candidates[candidates.length - 1].value;
 }
 
+/**
+ * Hanya membaca nominal TOTAL akhir pembayaran (Grand Total / Total Bayar / Total),
+ * tanpa menebak angka acak dari daftar item.
+ */
 function parseReceiptAmount(lines: string[]): number {
   const nonTotalLinePattern =
-    /(kembalian|kembali|change|tunai|cash|debit|kredit|credit|qris|ovo|gopay|dana|shopeepay|diskon|discount|hemat|potongan|ppn|pajak|tax|dpp|voucher|poin|point|trx|receipt|no\.?\s*trans|kasir|cashier|table|meja|telp|phone|npwp|member)/i;
-  const totalKeywordPattern =
-    /(grand\s*total|total\s*bayar|total\s*belanja|total\s*tagihan|total\s*akhir|jumlah\s*bayar|total\s*due|amount\s*due|\btotal\b)/i;
-  const subtotalKeywordPattern = /(sub\s*total|subtotal)/i;
-  const discountKeywordPattern = /(diskon|discount|hemat|potongan)/i;
-  const cashPaidPattern = /(tunai|cash|bayar\b)/i;
-  const changePattern = /(kembalian|kembali|change)/i;
+    /(kembalian|kembali|change|tunai|cash|debit|kredit|credit|qris|ovo|gopay|dana|shopeepay|diskon|discount|hemat|potongan|ppn|pajak|tax|pb1|pembulatan|rounding|dpp|voucher|poin|point|trx|receipt|no\.?\s*trans|kasir|cashier|table|meja|telp|phone|npwp|member)/i;
 
-  // Prioritas 1: Cari baris berlabel TOTAL dari bawah ke atas (bukan SUBTOTAL/KEMBALI/TUNAI)
+  // Prioritas 1 (Tertinggi): Grand Total / Total Bayar / Total Akhir / Total Tagihan
+  const grandTotalPattern =
+    /(grand\s*t[o0]tal|t[o0]tal\s*bayar|t[o0]tal\s*belanja|t[o0]tal\s*tagihan|t[o0]tal\s*akhir|jumlah\s*bayar|t[o0]tal\s*due|amount\s*due)/i;
+
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i];
-    if (subtotalKeywordPattern.test(line)) continue;
-    if (nonTotalLinePattern.test(line) && !totalKeywordPattern.test(line)) {
-      continue;
-    }
+    if (grandTotalPattern.test(line)) {
+      const sameLineVal = pickBestCandidate(
+        extractMoneyCandidatesFromLine(line)
+      );
+      if (sameLineVal > 0) return sameLineVal;
 
-    if (totalKeywordPattern.test(line)) {
-      const sameLineCandidates = extractMoneyCandidatesFromLine(line);
-      const pickedSameLine = pickBestCandidate(sameLineCandidates);
-      if (pickedSameLine > 0) {
-        return pickedSameLine;
-      }
-
-      // Cek 1 baris tepat di bawah label TOTAL jika nominal turun baris
       if (i + 1 < lines.length && !nonTotalLinePattern.test(lines[i + 1])) {
-        const nextLineCandidates = extractMoneyCandidatesFromLine(lines[i + 1]);
-        const pickedNextLine = pickBestCandidate(nextLineCandidates);
-        if (pickedNextLine > 0) {
-          return pickedNextLine;
-        }
+        const nextLineVal = pickBestCandidate(
+          extractMoneyCandidatesFromLine(lines[i + 1])
+        );
+        if (nextLineVal > 0) return nextLineVal;
       }
     }
   }
 
-  // Prioritas 2: Hitung silang dari TUNAI/CASH dikurangi KEMBALIAN/KEMBALI
+  // Prioritas 2: Baris "Total" berdiri sendiri (bukan "Subtotal" atau "Sub Total")
+  const subtotalPattern = /(sub\s*t[o0]tal|subt[o0]tal)/i;
+  const standaloneTotalPattern = /\bt[o0]tal\b/i;
+
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i];
+    if (subtotalPattern.test(line)) continue;
+    if (nonTotalLinePattern.test(line) && !standaloneTotalPattern.test(line)) {
+      continue;
+    }
+
+    if (standaloneTotalPattern.test(line)) {
+      const sameLineVal = pickBestCandidate(
+        extractMoneyCandidatesFromLine(line)
+      );
+      if (sameLineVal > 0) return sameLineVal;
+
+      if (i + 1 < lines.length && !nonTotalLinePattern.test(lines[i + 1])) {
+        const nextLineVal = pickBestCandidate(
+          extractMoneyCandidatesFromLine(lines[i + 1])
+        );
+        if (nextLineVal > 0) return nextLineVal;
+      }
+    }
+  }
+
+  // Prioritas 3: Hitung silang dari TUNAI/CASH dikurangi KEMBALIAN/KEMBALI
   let cashPaid = 0;
   let changeAmount = -1;
   for (const line of lines) {
-    if (cashPaidPattern.test(line) && !totalKeywordPattern.test(line)) {
+    if (/(tunai|cash|bayar\b)/i.test(line) && !standaloneTotalPattern.test(line)) {
       const val = pickBestCandidate(extractMoneyCandidatesFromLine(line));
       if (val > 0) cashPaid = val;
-    } else if (changePattern.test(line)) {
-      const val = pickBestCandidate(extractMoneyCandidatesFromLine(line));
-      if (val >= 0 && extractMoneyCandidatesFromLine(line).length > 0) {
-        changeAmount = val;
+    } else if (/(kembalian|kembali|change)/i.test(line)) {
+      const candidates = extractMoneyCandidatesFromLine(line);
+      if (candidates.length > 0) {
+        changeAmount = pickBestCandidate(candidates);
       }
     }
   }
   if (cashPaid > 0 && changeAmount >= 0 && cashPaid > changeAmount) {
     const diff = cashPaid - changeAmount;
-    if (diff >= 500) {
-      return diff;
-    }
+    if (diff >= 500) return diff;
   }
 
-  // Prioritas 3: Gunakan SUBTOTAL (dikurangi DISKON jika terbaca)
+  // Prioritas 4: Hitung silang dari SUBTOTAL + PAJAK/PPN - DISKON (jika baris Grand Total buram)
   let subtotalVal = 0;
+  let taxVal = 0;
   let discountVal = 0;
   for (const line of lines) {
-    if (subtotalKeywordPattern.test(line)) {
+    if (subtotalPattern.test(line)) {
       const val = pickBestCandidate(extractMoneyCandidatesFromLine(line));
       if (val > 0) subtotalVal = val;
-    } else if (discountKeywordPattern.test(line)) {
+    } else if (/(pajak|ppn|pb1|tax)/i.test(line)) {
+      const val = pickBestCandidate(extractMoneyCandidatesFromLine(line));
+      if (val > 0) taxVal = val;
+    } else if (/(diskon|discount|hemat|potongan)/i.test(line)) {
       const val = pickBestCandidate(extractMoneyCandidatesFromLine(line));
       if (val > 0) discountVal = val;
     }
   }
   if (subtotalVal > 0) {
-    const net = subtotalVal - discountVal;
-    return net >= 500 ? net : subtotalVal;
+    const computed = subtotalVal + taxVal - discountVal;
+    return computed >= 500 ? computed : subtotalVal;
   }
 
-  // Prioritas 4: Ambil nominal berformat ribuan (contoh 64.000) terbesar di luar baris non-total
-  let maxFormattedAmount = 0;
-  for (const line of lines) {
-    if (nonTotalLinePattern.test(line)) continue;
-    const candidates = extractMoneyCandidatesFromLine(line).filter(
-      (c) => c.hasThousandsSep
-    );
-    for (const c of candidates) {
-      if (c.value > maxFormattedAmount) {
-        maxFormattedAmount = c.value;
-      }
-    }
-  }
-
-  return maxFormattedAmount;
+  // Jangan pernah mengambil angka acak dari baris item jika Total tidak ditemukan
+  return 0;
 }
 
 function detectMerchantAndCategory(lines: string[]): {
@@ -692,7 +776,7 @@ function detectMerchantAndCategory(lines: string[]): {
   ) {
     categoryKey = 'bills';
   } else if (
-    /(solaria|bakmi\s*gm|mie\s*gacoan|gacoan|richeese|es\s*teler|kopi|coffee|cafe|kafe|resto|restaurant|restoran|warung|warteg|mie|bakso|ayam|bebek|padang|soto|sate|mcd|kfc|hokben|mixue|starbucks|chatime|fore|kenangan|janji\s*jiwa|tomoro|j\.?co|breadtalk|bakery|roti|nasi|es\s*teh)/i.test(
+    /(tarobun|tarotun|solaria|bakmi\s*gm|mie\s*gacoan|gacoan|richeese|es\s*teler|kopi|coffee|cafe|kafe|resto|restaurant|restoran|warung|warteg|mie|bakso|ayam|bebek|padang|soto|sate|mcd|kfc|hokben|mixue|starbucks|chatime|fore|kenangan|janji\s*jiwa|tomoro|j\.?co|breadtalk|bakery|roti|nasi|es\s*teh|matcha|raspberry|latte|boba)/i.test(
       joined
     )
   ) {
@@ -700,6 +784,7 @@ function detectMerchantAndCategory(lines: string[]): {
   }
 
   const knownMerchants: Array<{ pattern: RegExp; name: string }> = [
+    { pattern: /tar[oa][bt]un/i, name: 'Tarobun' },
     { pattern: /solaria/i, name: 'Solaria' },
     { pattern: /alfamart/i, name: 'Alfamart' },
     { pattern: /alfamidi/i, name: 'Alfamidi' },
@@ -744,7 +829,7 @@ function detectMerchantAndCategory(lines: string[]): {
       clean.length >= 3 &&
       clean.length <= 32 &&
       /[a-zA-Z]{3,}/.test(clean) &&
-      !/(jl\.|jalan|tanggal|date|kasir|cashier|transaksi|receipt|struk|nota|npwp|telp|table|meja)/i.test(
+      !/(jl\.|jalan|tanggal|date|kasir|cashier|transaksi|receipt|struk|nota|npwp|telp|table|meja|pelanggan|karyawan)/i.test(
         clean
       )
     ) {
@@ -843,7 +928,6 @@ async function tryGeminiReceiptApi(
         ? payload.result.merchantName.trim()
         : 'Struk Belanja';
 
-    // Tetap terima hasil Gemini jika nominal terbaca atau nama toko/kategori berhasil dikenali
     if (amount <= 0 && merchantName === 'Struk Belanja') {
       return null;
     }
