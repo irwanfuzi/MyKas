@@ -1,1633 +1,1273 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { User } from 'firebase/auth';
+import { ArrowLeft, CheckCircle2, ReceiptText } from 'lucide-react';
+import MkBottomNavBar, { MainTabKey } from './components/MkBottomNavBar';
+import MkPullToRefresh from './components/MkPullToRefresh';
+import BottomSheet from './components/BottomSheet';
+import BerandaPage from './pages/beranda/BerandaPage';
+import CatatPage, { TransactionTypeKey } from './pages/catat/CatatPage';
+import ScanStrukPage from './pages/catat/ScanStrukPage';
+import AnalisisPage from './pages/analisis/AnalisisPage';
+import RiwayatPage from './pages/riwayat/RiwayatPage';
+import ProfilPage, { UserProfileData } from './pages/profil/ProfilPage';
+import NotifikasiPage from './pages/notifikasi/NotifikasiPage';
+import RincianWalletPage from './pages/wallet/RincianWalletPage';
+import TransferDanaPage from './pages/wallet/TransferDanaPage';
+import LockScreen from './pages/auth/LockScreen';
+import LoginPage from './pages/auth/LoginPage';
 import {
-  AlertCircle,
-  ArrowLeft,
-  Banknote,
-  Camera,
-  Check,
-  CheckCircle2,
-  ChevronUp,
-  HelpCircle,
-  Image as ImageIcon,
-  Landmark,
-  ReceiptText,
-  Smartphone,
-  Sparkles,
-  Wallet,
-  WifiOff,
-  Zap
-} from 'lucide-react';
-import BottomSheet from '../../components/BottomSheet';
-import { useBackAction } from '../../lib/back';
-import { triggerHaptic } from '../../lib/context';
+  hasActiveBackAction,
+  pushBackGuardNow,
+  useScreenBack
+} from './lib/back';
 import {
   isImagePredecoded,
-  preloadAndDecodeImage
-} from '../../lib/imagePreload';
-import { useAppLanguage } from '../../lib/language';
+  preloadAndDecodeImage,
+  useMyKasAssetsReady
+} from './lib/imagePreload';
+import { ScannedReceiptResult } from './lib/receiptScanner';
+import { LANGUAGE_OPTIONS, useAppLanguage } from './lib/language';
 import {
-  ReceiptCategoryKey,
-  ScannedReceiptResult,
-  scanReceiptHybrid
-} from '../../lib/receiptScanner';
-import { MyKasWallet } from '../../types/finance';
+  readContextPreference,
+  triggerHaptic,
+  writeContextPreference
+} from './lib/context';
+import {
+  buildInitialMyKasNotifications,
+  countUnreadNotifications,
+  evaluateSystemNotifications,
+  markAllNotificationsAsRead,
+  markNotificationAsRead
+} from './lib/notifications';
+import {
+  createAtomicTransaction,
+  deleteAtomicTransaction,
+  isFirebaseConfigured,
+  logoutMyKas,
+  removeCustomWallet,
+  saveMonthlyBudget,
+  subscribeAuthUser,
+  subscribeMonthlyBudget,
+  subscribeUserProfile,
+  subscribeUserTransactions,
+  subscribeUserWallets,
+  updateUserProfileData,
+  upsertUserWallet
+} from './lib/firebase';
+import {
+  MonthlyBudgetPlan,
+  MyKasNotification,
+  MyKasTransaction,
+  MyKasWallet,
+  NewTransactionInput,
+  WalletCategoryKey,
+  WalletKind
+} from './types/finance';
 
-export interface PendingReceiptCapture {
-  id: number;
-  file: File;
-}
+export type SubpageRoute =
+  | { id: 'transaction-detail'; transactionId: string }
+  | { id: 'wallet-detail'; walletId: string }
+  | { id: 'wallets-all' }
+  | {
+      id: 'transfer-dana';
+      fromWalletId?: string | null;
+      returnTo?: 'wallets-all' | 'beranda';
+    }
+  | { id: 'scan-receipt'; returnTo?: 'beranda' | 'catat' }
+  | { id: 'notifications' }
+  | null;
 
-export interface ScanStrukPageProps {
-  wallets?: MyKasWallet[];
-  initialSelectedWalletId?: string | null;
-  initialCapture?: PendingReceiptCapture | null;
-  onConsumeInitialCapture?: () => void;
-  onBack: () => void;
-  onApplyReceipt: (
-    result: ScannedReceiptResult,
-    selectedWalletId?: string
-  ) => void;
-}
+const SPLASH_MASCOT_URL = '/images/mykas/mascot/mascot-full.png';
 
-interface PendingReceiptPhoto {
-  source: File | Blob | HTMLCanvasElement;
-  previewUrl: string;
-}
-
-interface ExtendedMediaTrackCapabilities extends MediaTrackCapabilities {
-  torch?: boolean;
-  focusMode?: string[];
-}
-
-interface ExtendedMediaTrackConstraintSet extends MediaTrackConstraintSet {
-  torch?: boolean;
-  focusMode?: string;
-  pointsOfInterest?: Array<{ x: number; y: number }>;
-}
-
-interface ImageCaptureLike {
-  takePhoto: () => Promise<Blob>;
-}
-
-interface WindowWithImageCapture extends Window {
-  ImageCapture?: new (track: MediaStreamTrack) => ImageCaptureLike;
-}
-
-const TIPS_SCAN_MASCOT_URL = '/images/mykas/Scan/tips-scan.png';
-
-const CATEGORY_LABELS: Record<
-  ReceiptCategoryKey,
-  { id: string; en: string }
-> = {
-  food_drink: { id: 'Makanan & Minuman', en: 'Food & Beverages' },
-  transport: { id: 'Transportasi & BBM', en: 'Transport & Fuel' },
-  shopping: { id: 'Belanja Harian', en: 'Daily Shopping' },
-  bills: { id: 'Tagihan & Listrik', en: 'Bills & Utilities' },
-  health: { id: 'Kesehatan', en: 'Healthcare' }
-};
-
-const WALLET_LOGO_RULES: Array<{ pattern: RegExp; path: string }> = [
+const LOCAL_FALLBACK_WALLETS: MyKasWallet[] = [
   {
-    pattern: /bca\s*syariah/i,
-    path: '/images/mykas/wallets/bank-bca-syariah.svg'
+    id: 'wallet-bca',
+    name: 'BCA',
+    kind: 'bank',
+    balance: 5000000,
+    category: 'daily_needs',
+    providerName: 'BCA',
+    iconKey: 'bank',
+    order: 1,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z'
   },
-  { pattern: /\bbca\b/i, path: '/images/mykas/wallets/bank-bca.svg' },
   {
-    pattern: /bni\s*syariah/i,
-    path: '/images/mykas/wallets/bank-bni.svg'
+    id: 'wallet-gopay',
+    name: 'GoPay',
+    kind: 'ewallet',
+    balance: 3250000,
+    category: 'food',
+    providerName: 'GoPay',
+    iconKey: 'ewallet',
+    order: 2,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z'
   },
-  { pattern: /\bbni\b/i, path: '/images/mykas/wallets/bank-bni.svg' },
   {
-    pattern: /bri\s*syariah/i,
-    path: '/images/mykas/wallets/bank-bri.svg'
-  },
-  { pattern: /\bbri\b/i, path: '/images/mykas/wallets/bank-bri.svg' },
-  {
-    pattern: /mandiri\s*taspen/i,
-    path: '/images/mykas/wallets/bank-mandiri-taspen.svg'
-  },
-  { pattern: /mandiri/i, path: '/images/mykas/wallets/bank-mandiri.svg' },
-  {
-    pattern: /\bbsi\b|bank\s*syariah\s*indonesia/i,
-    path: '/images/mykas/wallets/bank-bsi.svg'
-  },
-  { pattern: /cimb/i, path: '/images/mykas/wallets/bank-cimb-niaga.svg' },
-  { pattern: /danamon/i, path: '/images/mykas/wallets/bank-danamon.svg' },
-  { pattern: /permata/i, path: '/images/mykas/wallets/bank-permata.svg' },
-  { pattern: /\bbtn\b/i, path: '/images/mykas/wallets/bank-btn.svg' },
-  { pattern: /jago/i, path: '/images/mykas/wallets/bank-jago.svg' },
-  { pattern: /seabank/i, path: '/images/mykas/wallets/bank-seabank.svg' },
-  { pattern: /\bblu\b/i, path: '/images/mykas/wallets/bank-blu.svg' },
-  { pattern: /jenius|btpn/i, path: '/images/mykas/wallets/bank-jenius.svg' },
-  { pattern: /maybank/i, path: '/images/mykas/wallets/bank-maybank.svg' },
-  { pattern: /ocbc/i, path: '/images/mykas/wallets/bank-ocbc.svg' },
-  { pattern: /panin/i, path: '/images/mykas/wallets/bank-panin.svg' },
-  { pattern: /mega/i, path: '/images/mykas/wallets/bank-mega.svg' },
-  { pattern: /sinarmas/i, path: '/images/mykas/wallets/bank-sinarmas.svg' },
-  { pattern: /muamalat/i, path: '/images/mykas/wallets/bank-muamalat.svg' },
-  { pattern: /gopay/i, path: '/images/mykas/wallets/ewallet-gopay.svg' },
-  { pattern: /\bovo\b/i, path: '/images/mykas/wallets/ewallet-ovo.svg' },
-  { pattern: /\bdana\b/i, path: '/images/mykas/wallets/ewallet-dana.svg' },
-  {
-    pattern: /shopeepay|shopee/i,
-    path: '/images/mykas/wallets/ewallet-shopeepay.svg'
-  },
-  { pattern: /linkaja/i, path: '/images/mykas/wallets/ewallet-linkaja.svg' },
-  { pattern: /astrapay/i, path: '/images/mykas/wallets/ewallet-astrapay.svg' },
-  { pattern: /i\.?saku/i, path: '/images/mykas/wallets/ewallet-isaku.svg' },
-  { pattern: /sakuku/i, path: '/images/mykas/wallets/ewallet-sakuku.svg' }
+    id: 'wallet-cash',
+    name: 'Dompet Tunai',
+    kind: 'cash',
+    balance: 4330000,
+    category: 'transport',
+    providerName: null,
+    iconKey: 'cash',
+    order: 3,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z'
+  }
 ];
 
-function resolveWalletLogoSrc(wallet: MyKasWallet): string | null {
-  if (wallet.kind === 'cash') return null;
-  const label = `${wallet.providerName || ''} ${wallet.name || ''}`.trim();
-  if (!label) return null;
-  for (const rule of WALLET_LOGO_RULES) {
-    if (rule.pattern.test(label)) {
-      return rule.path;
-    }
-  }
-  return null;
-}
-
-function formatIDR(amount: number): string {
-  return (
-    'Rp ' +
-    new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(amount)
-  );
-}
-
-function isStreamLive(stream: MediaStream | null): boolean {
-  if (!stream || !stream.active) return false;
-  const tracks = stream.getVideoTracks();
-  return tracks.length > 0 && tracks.some((track) => track.readyState === 'live');
-}
-
-function readBlobPreviewDataUrl(blob: Blob): Promise<string | null> {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      resolve(typeof reader.result === 'string' ? reader.result : null);
-    };
-    reader.onerror = () => resolve(null);
-    reader.readAsDataURL(blob);
-  });
-}
-
-async function selectPrimaryRearCameraId(): Promise<string | undefined> {
-  if (
-    typeof navigator === 'undefined' ||
-    !navigator.mediaDevices ||
-    typeof navigator.mediaDevices.enumerateDevices !== 'function'
-  ) {
-    return undefined;
-  }
-
-  try {
-    const devices = await navigator.mediaDevices.enumerateDevices();
-    const videoInputs = devices.filter((d) => d.kind === 'videoinput');
-    if (videoInputs.length <= 1) return undefined;
-
-    const rearCameras = videoInputs.filter((d) =>
-      /(back|rear|environment)/i.test(d.label)
-    );
-    if (rearCameras.length === 0) return undefined;
-
-    const primaryLens =
-      rearCameras.find(
-        (d) =>
-          /camera2?\s*0\b/i.test(d.label) &&
-          !/(wide|ultra|macro|tele|depth)/i.test(d.label)
-      ) ||
-      rearCameras.find(
-        (d) => !/(wide|ultra|macro|tele|depth)/i.test(d.label)
-      ) ||
-      rearCameras[0];
-
-    return primaryLens?.deviceId || undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-interface WalletLogoAvatarProps {
-  wallet: MyKasWallet;
-  sizeClass?: string;
-}
-
-const WalletLogoAvatar: React.FC<WalletLogoAvatarProps> = ({
-  wallet,
-  sizeClass = 'w-[calc(32*var(--u))] h-[calc(32*var(--u))]'
-}) => {
-  const [imgFailed, setImgFailed] = useState(false);
-  const logoSrc = resolveWalletLogoSrc(wallet);
-
-  useEffect(() => {
-    setImgFailed(false);
-  }, [logoSrc]);
-
-  if (logoSrc && !imgFailed) {
-    return (
-      <span
-        className={`${sizeClass} rounded-[calc(8*var(--u))] bg-white flex items-center justify-center p-[calc(4*var(--u))] shrink-0 overflow-hidden`}
-      >
-        <img
-          src={logoSrc}
-          alt={wallet.name}
-          draggable={false}
-          onError={() => setImgFailed(true)}
-          className="w-full h-full object-contain pointer-events-none"
-        />
-      </span>
-    );
-  }
-
-  const FallbackIcon =
-    wallet.kind === 'bank'
-      ? Landmark
-      : wallet.kind === 'ewallet'
-        ? Smartphone
-        : Banknote;
-
-  return (
-    <span
-      className={`${sizeClass} rounded-[calc(8*var(--u))] bg-white text-[#730217] flex items-center justify-center shrink-0`}
-    >
-      <FallbackIcon
-        className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
-        strokeWidth={2}
-      />
-    </span>
-  );
+const LOCAL_DEFAULT_PROFILE: UserProfileData = {
+  fullName: 'Budi Santoso',
+  username: 'budisantoso',
+  email: 'budi.santoso@mykas.id',
+  memberId: 'MK-2026-0841',
+  avatarDataUrl: null
 };
 
-export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
-  wallets = [],
-  initialSelectedWalletId = null,
-  initialCapture = null,
-  onConsumeInitialCapture,
-  onBack,
-  onApplyReceipt
-}) => {
-  const { language } = useAppLanguage();
+export default function App() {
+  const { language, setLanguage, t } = useAppLanguage();
 
-  const sortedWallets = useMemo(
-    () => [...wallets].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
-    [wallets]
+  // Gerbang Pre-Decode Aset Gambar Terpusat (Menahan Splash saat Clear Cache)
+  const { assetsReady } = useMyKasAssetsReady();
+  const [splashMascotReady, setSplashMascotReady] = useState<boolean>(() =>
+    isImagePredecoded(SPLASH_MASCOT_URL)
   );
-
-  const [selectedWalletId, setSelectedWalletId] = useState<string>(() => {
-    if (
-      initialSelectedWalletId &&
-      sortedWallets.some((w) => w.id === initialSelectedWalletId)
-    ) {
-      return initialSelectedWalletId;
-    }
-    return sortedWallets[0]?.id || '';
-  });
 
   useEffect(() => {
-    if (sortedWallets.length === 0) return;
-    if (!sortedWallets.some((w) => w.id === selectedWalletId)) {
-      setSelectedWalletId(sortedWallets[0].id);
-    }
-  }, [selectedWalletId, sortedWallets]);
-
-  const selectedWallet = useMemo(
-    () =>
-      sortedWallets.find((w) => w.id === selectedWalletId) ||
-      sortedWallets[0] ||
-      null,
-    [selectedWalletId, sortedWallets]
-  );
-
-  const [walletPickerOpen, setWalletPickerOpen] = useState(false);
-
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const viewfinderRef = useRef<HTMLDivElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const galleryInputRef = useRef<HTMLInputElement | null>(null);
-  const mountedRef = useRef(true);
-  const streamRequestIdRef = useRef(0);
-  const focusTimerRef = useRef<number | null>(null);
-  const continuousRestoreTimerRef = useRef<number | null>(null);
-  const consumedCaptureIdRef = useRef<number | null>(null);
-
-  const [cameraReady, setCameraReady] = useState(false);
-  const [cameraError, setCameraError] = useState(false);
-  const [torchSupported, setTorchSupported] = useState(false);
-  const [flashOn, setFlashOn] = useState(false);
-
-  const [focusReticle, setFocusReticle] = useState<{
-    id: number;
-    x: number;
-    y: number;
-  } | null>(null);
-
-  // Tahap Pratinjau Struk sebelum pemindaian dijalankan
-  const [pendingPhoto, setPendingPhoto] = useState<PendingReceiptPhoto | null>(
-    null
-  );
-  const [isScanning, setIsScanning] = useState(false);
-  const [scanError, setScanError] = useState<string>('');
-  const [toastHint, setToastHint] = useState<string>('');
-
-  // BottomSheet bantuan & hasil scan (ditangani otomatis oleh Global Back Handler)
-  const [helpSheetOpen, setHelpSheetOpen] = useState(false);
-  const [tipsMascotReady, setTipsMascotReady] = useState<boolean>(() =>
-    isImagePredecoded(TIPS_SCAN_MASCOT_URL)
-  );
-  const [tipsMascotError, setTipsMascotError] = useState(false);
-  const [scanResult, setScanResult] = useState<ScannedReceiptResult | null>(
-    null
-  );
-
-  // Pre-decode ilustrasi maskot Tips Scan Struk agar tampil instan tanpa garis tepi <img>
-  useEffect(() => {
-    if (tipsMascotReady) return;
+    if (splashMascotReady) return;
     let active = true;
-    void preloadAndDecodeImage(TIPS_SCAN_MASCOT_URL).then(() => {
-      if (active) setTipsMascotReady(true);
+    void preloadAndDecodeImage(SPLASH_MASCOT_URL).then(() => {
+      if (active) setSplashMascotReady(true);
     });
     return () => {
       active = false;
     };
-  }, [tipsMascotReady]);
+  }, [splashMascotReady]);
 
-  // Sinkronkan status bar & warna dasar ke #730217 saat layar Scan Struk aktif
+  // State Firebase Auth
+  const [authReady, setAuthReady] = useState<boolean>(!isFirebaseConfigured);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [offlineDemoMode, setOfflineDemoMode] = useState<boolean>(() =>
+    readContextPreference<boolean>('offline_demo_mode', false)
+  );
+
+  // State Data Cloud & Lokal
+  const [wallets, setWallets] = useState<MyKasWallet[]>(() =>
+    readContextPreference<MyKasWallet[]>(
+      'local_wallets_v1',
+      LOCAL_FALLBACK_WALLETS
+    )
+  );
+  const [transactions, setTransactions] = useState<MyKasTransaction[]>(() =>
+    readContextPreference<MyKasTransaction[]>('local_transactions_v1', [])
+  );
+  const [monthlyBudget, setMonthlyBudget] =
+    useState<MonthlyBudgetPlan | null>(null);
+  const [profileData, setProfileData] = useState<UserProfileData>(() =>
+    readContextPreference<UserProfileData>(
+      'user_profile_data',
+      LOCAL_DEFAULT_PROFILE
+    )
+  );
+  const [notifications, setNotifications] = useState<MyKasNotification[]>(() =>
+    readContextPreference<MyKasNotification[]>(
+      'mykas_notifications_v1',
+      buildInitialMyKasNotifications()
+    )
+  );
+
+  // State Navigasi Utama
+  const [activeTab, setActiveTab] = useState<MainTabKey>('beranda');
+  const [tabHistory, setTabHistory] = useState<MainTabKey[]>(['beranda']);
+  const [subpage, setSubpage] = useState<SubpageRoute>(null);
+  const [catatInitialType, setCatatInitialType] =
+    useState<TransactionTypeKey>('expense');
+  const [scannedReceiptPrefill, setScannedReceiptPrefill] =
+    useState<ScannedReceiptResult | null>(null);
+  const [scanSelectedWalletId, setScanSelectedWalletId] = useState<
+    string | null
+  >(null);
+
+  // State Lock Screen
+  const [isLocked, setIsLocked] = useState<boolean>(() =>
+    readContextPreference<boolean>('pin_lock_enabled', false)
+  );
+
+  // Bottom Sheet Pemilih Bahasa di Top Header
+  const [languageSheetOpen, setLanguageSheetOpen] = useState(false);
+
+  // Deteksi Konteks Desktop vs Mobile + PWA
+  const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => setIsDesktopViewport(window.innerWidth >= 1024);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const currentPeriodKey = useMemo(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  }, []);
+
+  const unreadNotificationsCount = useMemo(
+    () => countUnreadNotifications(notifications),
+    [notifications]
+  );
+
+  // Sinkronkan urutan wallet untuk form Catat saat hasil Scan Struk diterapkan
+  const catatWallets = useMemo(() => {
+    if (!scannedReceiptPrefill || !scanSelectedWalletId) {
+      return wallets;
+    }
+    const pickedWallet = wallets.find((w) => w.id === scanSelectedWalletId);
+    if (!pickedWallet) {
+      return wallets;
+    }
+    return [
+      pickedWallet,
+      ...wallets.filter((w) => w.id !== scanSelectedWalletId)
+    ];
+  }, [wallets, scannedReceiptPrefill, scanSelectedWalletId]);
+
+  const isNotificationsSubpage = subpage?.id === 'notifications';
+  const isWalletSubpage =
+    subpage?.id === 'wallets-all' || subpage?.id === 'wallet-detail';
+  const isTransferSubpage = subpage?.id === 'transfer-dana';
+  const isScanReceiptSubpage = subpage?.id === 'scan-receipt';
+  const isSubpageOpen = subpage !== null;
+  const isAppShellReady =
+    authReady &&
+    assetsReady &&
+    !(isFirebaseConfigured && !firebaseUser && !offlineDemoMode) &&
+    !isLocked;
+  const isBerandaRoot =
+    isAppShellReady && !isSubpageOpen && activeTab === 'beranda';
+
+  // Sinkronkan theme-color & warna dasar html/body agar bebas garis putih di status bar
   useEffect(() => {
     if (typeof document === 'undefined') return;
+    const topColor =
+      isBerandaRoot ||
+      isNotificationsSubpage ||
+      isWalletSubpage ||
+      isTransferSubpage ||
+      isScanReceiptSubpage
+        ? '#730217'
+        : '#FAFAFA';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', '#730217');
+      metaTheme.setAttribute('content', topColor);
     }
-    document.documentElement.style.backgroundColor = '#730217';
-    document.body.style.backgroundColor = '#0F172A';
+    document.documentElement.style.backgroundColor = topColor;
+    document.body.style.backgroundColor = topColor;
+  }, [
+    isBerandaRoot,
+    isNotificationsSubpage,
+    isWalletSubpage,
+    isTransferSubpage,
+    isScanReceiptSubpage
+  ]);
 
-    return () => {
-      if (metaTheme) {
-        metaTheme.setAttribute('content', '#FAFAFA');
-      }
-      document.documentElement.style.backgroundColor = '#FAFAFA';
-      document.body.style.backgroundColor = '#FAFAFA';
-    };
-  }, []);
-
-  const stopCameraStream = useCallback(() => {
-    streamRequestIdRef.current += 1;
-    if (focusTimerRef.current !== null) {
-      window.clearTimeout(focusTimerRef.current);
-      focusTimerRef.current = null;
-    }
-    if (continuousRestoreTimerRef.current !== null) {
-      window.clearTimeout(continuousRestoreTimerRef.current);
-      continuousRestoreTimerRef.current = null;
-    }
-    const stream = streamRef.current;
-    if (stream) {
-      stream.getTracks().forEach((track) => {
-        try {
-          track.stop();
-        } catch {
-          // Abaikan error saat menghentikan track
-        }
+  // Simpan notifikasi secara persisten & evaluasi aturan ambang anggaran (dengan deduplikasi)
+  useEffect(() => {
+    setNotifications((prev) => {
+      const evaluated = evaluateSystemNotifications({
+        existing: prev,
+        transactions,
+        monthlyBudget,
+        syncStatus: 'idle'
       });
-      streamRef.current = null;
-    }
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
-    setCameraReady(false);
-    setFlashOn(false);
-    setTorchSupported(false);
+      writeContextPreference('mykas_notifications_v1', evaluated);
+      return evaluated;
+    });
+  }, [transactions, monthlyBudget]);
+
+  const handleMarkNotificationAsRead = useCallback((notificationId: string) => {
+    setNotifications((prev) => {
+      const next = markNotificationAsRead(prev, notificationId);
+      writeContextPreference('mykas_notifications_v1', next);
+      return next;
+    });
   }, []);
 
-  const configureTrackCapabilities = useCallback(
-    async (stream: MediaStream) => {
-      const videoTrack = stream.getVideoTracks()[0];
-      if (!videoTrack || typeof videoTrack.getCapabilities !== 'function') {
-        setTorchSupported(false);
-        return;
-      }
+  const handleMarkAllNotificationsAsRead = useCallback(() => {
+    setNotifications((prev) => {
+      const next = markAllNotificationsAsRead(prev);
+      writeContextPreference('mykas_notifications_v1', next);
+      return next;
+    });
+  }, []);
 
-      try {
-        const caps =
-          videoTrack.getCapabilities() as ExtendedMediaTrackCapabilities;
-        setTorchSupported(Boolean(caps.torch));
+  const handleDeleteNotifications = useCallback(
+    (notificationIds: string[]): MyKasNotification[] => {
+      const idSet = new Set(notificationIds);
+      const removedItems = notifications.filter((item) => idSet.has(item.id));
+      if (removedItems.length === 0) return [];
 
-        if (
-          Array.isArray(caps.focusMode) &&
-          caps.focusMode.includes('continuous')
-        ) {
-          const continuousConstraint: ExtendedMediaTrackConstraintSet = {
-            focusMode: 'continuous'
-          };
-          await videoTrack
-            .applyConstraints({ advanced: [continuousConstraint] })
-            .catch(() => {});
-        }
-      } catch {
-        setTorchSupported(false);
-      }
+      setNotifications((prev) => {
+        const next = prev.filter((item) => !idSet.has(item.id));
+        writeContextPreference('mykas_notifications_v1', next);
+        return next;
+      });
+
+      return removedItems;
+    },
+    [notifications]
+  );
+
+  const handleRestoreNotifications = useCallback(
+    (restoredItems: MyKasNotification[]) => {
+      if (restoredItems.length === 0) return;
+
+      setNotifications((prev) => {
+        const existingIds = new Set(prev.map((item) => item.id));
+        const toAdd = restoredItems.filter((item) => !existingIds.has(item.id));
+        const next = [...toAdd, ...prev].sort((a, b) =>
+          b.createdAt.localeCompare(a.createdAt)
+        );
+        writeContextPreference('mykas_notifications_v1', next);
+        return next;
+      });
     },
     []
   );
 
-  const attachStreamAndPlay = useCallback(
-    async (stream: MediaStream): Promise<boolean> => {
-      const videoEl = videoRef.current;
-      if (!videoEl || !isStreamLive(stream)) {
-        return false;
-      }
-
-      if (videoEl.srcObject !== stream) {
-        videoEl.srcObject = stream;
-      }
-
-      try {
-        await videoEl.play();
-      } catch {
-        // Tetap lanjutkan pengecekan kesiapan video
-      }
-
-      if (!mountedRef.current) return false;
-      setCameraError(false);
-      setCameraReady(true);
-      return true;
-    },
-    []
-  );
-
-  const startCameraStream = useCallback(async () => {
-    if (
-      typeof navigator === 'undefined' ||
-      !navigator.mediaDevices ||
-      !navigator.mediaDevices.getUserMedia
-    ) {
-      if (mountedRef.current) {
-        setCameraError(true);
-        setCameraReady(false);
-      }
+  // 1. Langganan Status Autentikasi Firebase
+  useEffect(() => {
+    if (!isFirebaseConfigured) {
+      setAuthReady(true);
       return;
     }
 
-    stopCameraStream();
-    const currentReqId = streamRequestIdRef.current;
-    if (mountedRef.current) {
-      setCameraError(false);
-    }
-
-    try {
-      const preferredDeviceId = await selectPrimaryRearCameraId();
-      const videoConstraints: MediaTrackConstraints = preferredDeviceId
-        ? {
-            deviceId: { exact: preferredDeviceId },
-            width: { ideal: 3840, min: 1280 },
-            height: { ideal: 2160, min: 720 }
-          }
-        : {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 3840, min: 1280 },
-            height: { ideal: 2160, min: 720 }
-          };
-
-      let stream = await navigator.mediaDevices.getUserMedia({
-        video: videoConstraints,
-        audio: false
-      });
-
-      if (!mountedRef.current || currentReqId !== streamRequestIdRef.current) {
-        stream.getTracks().forEach((track) => {
-          try {
-            track.stop();
-          } catch {
-            // Abaikan
-          }
-        });
-        return;
+    const unsubscribe = subscribeAuthUser((user) => {
+      setFirebaseUser(user);
+      setAuthReady(true);
+      if (user) {
+        setOfflineDemoMode(false);
+        writeContextPreference('offline_demo_mode', false);
       }
+    });
 
-      if (!preferredDeviceId) {
-        const betterDeviceId = await selectPrimaryRearCameraId();
-        const activeDeviceId =
-          stream.getVideoTracks()[0]?.getSettings().deviceId;
-        if (betterDeviceId && betterDeviceId !== activeDeviceId) {
-          try {
-            const sharperStream = await navigator.mediaDevices.getUserMedia({
-              video: {
-                deviceId: { exact: betterDeviceId },
-                width: { ideal: 3840, min: 1280 },
-                height: { ideal: 2160, min: 720 }
-              },
-              audio: false
-            });
-            stream.getTracks().forEach((t) => {
-              try {
-                t.stop();
-              } catch {
-                // Abaikan
-              }
-            });
-            stream = sharperStream;
-          } catch {
-            // Tetap gunakan stream awal jika switch lensa gagal
-          }
-        }
-      }
-
-      if (!mountedRef.current || currentReqId !== streamRequestIdRef.current) {
-        stream.getTracks().forEach((track) => {
-          try {
-            track.stop();
-          } catch {
-            // Abaikan
-          }
-        });
-        return;
-      }
-
-      streamRef.current = stream;
-      await configureTrackCapabilities(stream);
-      await attachStreamAndPlay(stream);
-    } catch {
-      if (!mountedRef.current || currentReqId !== streamRequestIdRef.current) {
-        return;
-      }
-      setCameraError(true);
-      setCameraReady(false);
-    }
-  }, [attachStreamAndPlay, configureTrackCapabilities, stopCameraStream]);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    void startCameraStream();
-    return () => {
-      mountedRef.current = false;
-      stopCameraStream();
-    };
-  }, [startCameraStream, stopCameraStream]);
-
-  const ensureLiveCameraActive = useCallback(async () => {
-    const existingStream = streamRef.current;
-    if (isStreamLive(existingStream) && existingStream) {
-      const ok = await attachStreamAndPlay(existingStream);
-      if (ok) return;
-    }
-    await startCameraStream();
-  }, [attachStreamAndPlay, startCameraStream]);
-
-  // Pulihkan kamera otomatis jika PWA kembali aktif setelah membuka galeri/aplikasi lain
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const handleVisibilityChange = () => {
-      if (
-        document.visibilityState === 'visible' &&
-        !pendingPhoto &&
-        !scanResult &&
-        !isScanning
-      ) {
-        void ensureLiveCameraActive();
-      }
-    };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, [ensureLiveCameraActive, isScanning, pendingPhoto, scanResult]);
-
-  const showTemporaryHint = useCallback((msg: string) => {
-    setToastHint(msg);
-    window.setTimeout(() => {
-      setToastHint((prev) => (prev === msg ? '' : prev));
-    }, 2400);
+    return () => unsubscribe();
   }, []);
 
-  // Tap-to-Focus pada area kamera bawaan MyKas (atau tutup dropup Pilih Wallet jika terbuka)
-  const handleViewfinderTap = useCallback(
-    async (e: React.MouseEvent<HTMLDivElement>) => {
-      if (walletPickerOpen) {
-        triggerHaptic(6);
-        setWalletPickerOpen(false);
-        return;
-      }
-
-      if (
-        !cameraReady ||
-        pendingPhoto !== null ||
-        isScanning ||
-        scanResult ||
-        helpSheetOpen
-      ) {
-        return;
-      }
-
-      const container = viewfinderRef.current;
-      if (!container) return;
-
-      const rect = container.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-
-      const localX = Math.max(
-        24,
-        Math.min(rect.width - 24, e.clientX - rect.left)
-      );
-      const localY = Math.max(
-        24,
-        Math.min(rect.height - 24, e.clientY - rect.top)
-      );
-
-      const normX = Math.max(0.05, Math.min(0.95, localX / rect.width));
-      const normY = Math.max(0.05, Math.min(0.95, localY / rect.height));
-
-      triggerHaptic(8);
-      setFocusReticle({ id: Date.now(), x: localX, y: localY });
-
-      if (focusTimerRef.current !== null) {
-        window.clearTimeout(focusTimerRef.current);
-      }
-      focusTimerRef.current = window.setTimeout(() => {
-        setFocusReticle(null);
-        focusTimerRef.current = null;
-      }, 1150);
-
-      const videoTrack = streamRef.current?.getVideoTracks()[0];
-      if (!videoTrack || typeof videoTrack.applyConstraints !== 'function') {
-        return;
-      }
-
-      try {
-        const caps = (
-          typeof videoTrack.getCapabilities === 'function'
-            ? videoTrack.getCapabilities()
-            : {}
-        ) as ExtendedMediaTrackCapabilities;
-        const supportedModes = Array.isArray(caps.focusMode)
-          ? caps.focusMode
-          : [];
-
-        const constraint: ExtendedMediaTrackConstraintSet = {
-          pointsOfInterest: [{ x: normX, y: normY }]
-        };
-
-        if (supportedModes.includes('single-shot')) {
-          constraint.focusMode = 'single-shot';
-        } else if (supportedModes.includes('continuous')) {
-          constraint.focusMode = 'continuous';
-        }
-
-        await videoTrack.applyConstraints({ advanced: [constraint] });
-
-        if (
-          constraint.focusMode === 'single-shot' &&
-          supportedModes.includes('continuous')
-        ) {
-          if (continuousRestoreTimerRef.current !== null) {
-            window.clearTimeout(continuousRestoreTimerRef.current);
-          }
-          continuousRestoreTimerRef.current = window.setTimeout(() => {
-            const restoreConstraint: ExtendedMediaTrackConstraintSet = {
-              focusMode: 'continuous'
-            };
-            void videoTrack
-              .applyConstraints({ advanced: [restoreConstraint] })
-              .catch(() => {});
-            continuousRestoreTimerRef.current = null;
-          }, 1200);
-        }
-      } catch {
-        // Tetap tampilkan umpan balik cincin fokus
-      }
-    },
-    [
-      cameraReady,
-      helpSheetOpen,
-      isScanning,
-      pendingPhoto,
-      scanResult,
-      walletPickerOpen
-    ]
-  );
-
-  const handleToggleFlash = async () => {
-    triggerHaptic(10);
-    const stream = streamRef.current;
-    const videoTrack = stream?.getVideoTracks()[0];
-
-    if (!videoTrack || !torchSupported) {
-      showTemporaryHint(
-        language === 'id'
-          ? 'Flash tidak didukung pada kamera perangkat ini'
-          : 'Flash is not supported on this device camera'
-      );
-      return;
-    }
-
-    const nextFlash = !flashOn;
-    try {
-      const torchConstraint: ExtendedMediaTrackConstraintSet = {
-        torch: nextFlash
-      };
-      await videoTrack.applyConstraints({
-        advanced: [torchConstraint]
-      });
-      setFlashOn(nextFlash);
-    } catch {
-      showTemporaryHint(
-        language === 'id'
-          ? 'Gagal mengaktifkan lampu flash'
-          : 'Failed to toggle camera flash'
-      );
-    }
-  };
-
-  const resetToLiveCamera = useCallback(() => {
-    if (isScanning) return;
-    triggerHaptic(8);
-    setScanResult(null);
-    setPendingPhoto(null);
-    setWalletPickerOpen(false);
-    setScanError('');
-    setIsScanning(false);
-    void ensureLiveCameraActive();
-  }, [ensureLiveCameraActive, isScanning]);
-
-  // Prioritas 1 Back Handler: tutup dropup pemilih wallet dulu jika terbuka
-  useBackAction(
-    walletPickerOpen && pendingPhoto === null && !scanResult && !helpSheetOpen,
-    () => {
-      triggerHaptic(6);
-      setWalletPickerOpen(false);
-    }
-  );
-
-  // Prioritas 1 Back Handler: saat di Pratinjau Struk tanpa sheet terbuka, mundur 1 tahap ke kamera live dulu
-  useBackAction(
-    pendingPhoto !== null && !isScanning && !scanResult && !helpSheetOpen,
-    resetToLiveCamera
-  );
-
-  // Kompatibilitas opsional jika ada initialCapture dari parent
+  // 2. Langganan Data Firestore Real-Time saat User Login
   useEffect(() => {
-    if (!initialCapture) return;
-    if (consumedCaptureIdRef.current === initialCapture.id) return;
+    if (!firebaseUser) return;
 
-    consumedCaptureIdRef.current = initialCapture.id;
-    const captureFile = initialCapture.file;
-    onConsumeInitialCapture?.();
-
-    let cancelled = false;
-    void (async () => {
-      const previewUrl = await readBlobPreviewDataUrl(captureFile);
-      if (cancelled || !previewUrl) return;
-      setWalletPickerOpen(false);
-      setScanError('');
-      setScanResult(null);
-      setPendingPhoto({ source: captureFile, previewUrl });
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [initialCapture, onConsumeInitialCapture]);
-
-  // Langkah 1 Pemotretan: Tangkap foto lalu masuk ke layar "Pratinjau Struk"
-  const handleCaptureShutter = async () => {
-    if (isScanning) return;
-    triggerHaptic(14);
-    setWalletPickerOpen(false);
-
-    const videoTrack = streamRef.current?.getVideoTracks()[0];
-    const ImageCaptureCtor = (window as WindowWithImageCapture).ImageCapture;
-
-    if (
-      cameraReady &&
-      videoTrack &&
-      videoTrack.readyState === 'live' &&
-      typeof ImageCaptureCtor === 'function'
-    ) {
-      try {
-        const imageCapture = new ImageCaptureCtor(videoTrack);
-        const photoBlob = await imageCapture.takePhoto();
-        if (photoBlob && photoBlob.size > 0) {
-          const previewUrl = await readBlobPreviewDataUrl(photoBlob);
-          if (previewUrl) {
-            setScanError('');
-            setScanResult(null);
-            setPendingPhoto({ source: photoBlob, previewUrl });
-            return;
-          }
-        }
-      } catch {
-        // Lanjut ke tangkapan frame video resolusi penuh
+    const uid = firebaseUser.uid;
+    const unsubProfile = subscribeUserProfile(uid, (cloudProfile) => {
+      if (cloudProfile) {
+        setProfileData({
+          fullName:
+            cloudProfile.fullName ||
+            firebaseUser.displayName ||
+            'Pengguna MyKas',
+          username: cloudProfile.username || 'penggunamykas',
+          email: cloudProfile.email || firebaseUser.email || '',
+          memberId: cloudProfile.memberId || 'MK-2026',
+          avatarDataUrl: cloudProfile.avatarUrl ?? null
+        });
+      } else {
+        setProfileData({
+          fullName: firebaseUser.displayName || 'Pengguna MyKas',
+          username: (firebaseUser.email || 'user').split('@')[0],
+          email: firebaseUser.email || '',
+          memberId: `MK-${uid.slice(0, 6).toUpperCase()}`,
+          avatarDataUrl: firebaseUser.photoURL || null
+        });
       }
-    }
+    });
 
-    const videoEl = videoRef.current;
-    if (
-      cameraReady &&
-      videoEl &&
-      videoEl.videoWidth > 0 &&
-      videoEl.videoHeight > 0
-    ) {
-      const canvas = document.createElement('canvas');
-      canvas.width = videoEl.videoWidth;
-      canvas.height = videoEl.videoHeight;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-        const snapUrl = canvas.toDataURL('image/jpeg', 0.92);
-        setScanError('');
-        setScanResult(null);
-        setPendingPhoto({ source: canvas, previewUrl: snapUrl });
-        return;
+    const unsubWallets = subscribeUserWallets(uid, (cloudWallets) => {
+      if (cloudWallets.length > 0) {
+        setWallets(cloudWallets);
       }
-    }
+    });
 
-    showTemporaryHint(
-      language === 'id'
-        ? 'Kamera sedang disiapkan, silakan coba sesaat lagi'
-        : 'Camera is initializing, please try again in a moment'
+    const unsubTx = subscribeUserTransactions(uid, (cloudTx) => {
+      setTransactions(cloudTx);
+    });
+
+    const unsubBudget = subscribeMonthlyBudget(
+      uid,
+      currentPeriodKey,
+      (plan) => {
+        setMonthlyBudget(plan);
+      }
     );
-  };
 
-  // Pilih foto dari Galeri -> masuk ke layar "Pratinjau Struk"
-  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file || isScanning) return;
+    return () => {
+      unsubProfile();
+      unsubWallets();
+      unsubTx();
+      unsubBudget();
+    };
+  }, [firebaseUser, currentPeriodKey]);
 
-    triggerHaptic(12);
-    setWalletPickerOpen(false);
-    const previewUrl = await readBlobPreviewDataUrl(file);
-    if (!previewUrl) {
-      setScanError(
-        language === 'id'
-          ? 'Gagal membuka foto dari Galeri. Silakan pilih foto lain.'
-          : 'Failed to open photo from Gallery. Please choose another photo.'
+  // Handler Simpan Transaksi (tidak memicu notifikasi rutin agar tidak spam)
+  const handleCreateTransaction = useCallback(
+    async (input: NewTransactionInput) => {
+      if (firebaseUser) {
+        await createAtomicTransaction(firebaseUser.uid, input);
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      const newTx: MyKasTransaction = {
+        id: `tx-local-${Date.now()}`,
+        type: input.type,
+        amount: input.amount,
+        categoryKey: input.categoryKey,
+        categoryLabel: input.categoryLabel,
+        walletId: input.walletId,
+        walletName: input.walletName,
+        toWalletId: input.toWalletId,
+        toWalletName: input.toWalletName,
+        dateISO: input.dateISO,
+        periodKey: input.dateISO.slice(0, 7),
+        note: (input.note || '').trim(),
+        createdAt: nowIso,
+        updatedAt: nowIso
+      };
+
+      setTransactions((prev) => {
+        const next = [newTx, ...prev];
+        writeContextPreference('local_transactions_v1', next);
+        return next;
+      });
+
+      setWallets((prev) => {
+        const next = prev.map((w) => {
+          if (w.id === input.walletId) {
+            const delta =
+              input.type === 'income' ? input.amount : -input.amount;
+            return {
+              ...w,
+              balance: Math.max(0, w.balance + delta),
+              updatedAt: nowIso
+            };
+          }
+          if (input.type === 'transfer' && w.id === input.toWalletId) {
+            return {
+              ...w,
+              balance: w.balance + input.amount,
+              updatedAt: nowIso
+            };
+          }
+          return w;
+        });
+        writeContextPreference('local_wallets_v1', next);
+        return next;
+      });
+    },
+    [firebaseUser]
+  );
+
+  // Handler Hapus Transaksi (tidak memicu notifikasi rutin)
+  const handleDeleteTransaction = useCallback(
+    async (txId: string) => {
+      if (firebaseUser) {
+        await deleteAtomicTransaction(firebaseUser.uid, txId);
+        return;
+      }
+
+      const target = transactions.find((tItem) => tItem.id === txId);
+      if (!target) return;
+
+      setTransactions((prev) => {
+        const next = prev.filter((item) => item.id !== txId);
+        writeContextPreference('local_transactions_v1', next);
+        return next;
+      });
+
+      setWallets((prev) => {
+        const next = prev.map((w) => {
+          if (w.id === target.walletId) {
+            const restoreDelta =
+              target.type === 'income' ? -target.amount : target.amount;
+            return { ...w, balance: Math.max(0, w.balance + restoreDelta) };
+          }
+          if (target.type === 'transfer' && w.id === target.toWalletId) {
+            return { ...w, balance: Math.max(0, w.balance - target.amount) };
+          }
+          return w;
+        });
+        writeContextPreference('local_wallets_v1', next);
+        return next;
+      });
+    },
+    [firebaseUser, transactions]
+  );
+
+  // Handler Tambah / Edit Wallet (mendukung category, providerName, dan isPrimary)
+  const handleSaveWallet = useCallback(
+    async (params: {
+      id?: string;
+      name: string;
+      kind: WalletKind;
+      balance: number;
+      category?: WalletCategoryKey | string | null;
+      providerName?: string | null;
+      isPrimary?: boolean;
+    }) => {
+      const sortedCurrent = [...wallets].sort(
+        (a, b) => (a.order ?? 0) - (b.order ?? 0)
       );
+      const minOrder =
+        sortedCurrent.length > 0 ? (sortedCurrent[0].order ?? 0) : 1;
+      const maxOrder =
+        sortedCurrent.length > 0
+          ? (sortedCurrent[sortedCurrent.length - 1].order ??
+            sortedCurrent.length)
+          : 0;
+      const existingWallet = params.id
+        ? wallets.find((w) => w.id === params.id)
+        : undefined;
+      const wasPrimary =
+        Boolean(params.id) &&
+        sortedCurrent.length > 0 &&
+        sortedCurrent[0].id === params.id;
+
+      let targetOrder: number;
+      if (params.isPrimary) {
+        targetOrder = wasPrimary
+          ? (existingWallet?.order ?? minOrder)
+          : minOrder - 1;
+      } else if (existingWallet) {
+        targetOrder =
+          wasPrimary && params.isPrimary === false && wallets.length > 1
+            ? maxOrder + 1
+            : (existingWallet.order ?? maxOrder + 1);
+      } else {
+        targetOrder = maxOrder + 1;
+      }
+
+      const normalizedCategory = params.category || null;
+      const normalizedProviderName =
+        params.kind === 'cash' ? null : params.providerName?.trim() || null;
+
+      if (firebaseUser) {
+        await upsertUserWallet(firebaseUser.uid, {
+          id: params.id,
+          name: params.name,
+          kind: params.kind,
+          balance: params.balance,
+          category: normalizedCategory,
+          providerName: normalizedProviderName,
+          order: targetOrder
+        });
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      setWallets((prev) => {
+        let updated: MyKasWallet[];
+        if (params.id) {
+          updated = prev.map((w) =>
+            w.id === params.id
+              ? {
+                  ...w,
+                  name: params.name,
+                  kind: params.kind,
+                  iconKey: params.kind,
+                  balance: Math.max(0, Math.round(params.balance)),
+                  category: normalizedCategory,
+                  providerName: normalizedProviderName,
+                  order: targetOrder,
+                  updatedAt: nowIso
+                }
+              : w
+          );
+        } else {
+          const newWallet: MyKasWallet = {
+            id: `wallet-${Date.now()}`,
+            name: params.name,
+            kind: params.kind,
+            iconKey: params.kind,
+            balance: Math.max(0, Math.round(params.balance)),
+            category: normalizedCategory,
+            providerName: normalizedProviderName,
+            order: targetOrder,
+            createdAt: nowIso,
+            updatedAt: nowIso
+          };
+          updated = [...prev, newWallet];
+        }
+
+        const next = [...updated]
+          .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+          .map((w, idx) => ({ ...w, order: idx + 1 }));
+
+        writeContextPreference('local_wallets_v1', next);
+        return next;
+      });
+    },
+    [firebaseUser, wallets]
+  );
+
+  // Handler Hapus Wallet
+  const handleDeleteWallet = useCallback(
+    async (walletId: string) => {
+      if (wallets.length <= 1) return;
+
+      if (firebaseUser) {
+        await removeCustomWallet(firebaseUser.uid, walletId);
+        return;
+      }
+
+      setWallets((prev) => {
+        const next = prev.filter((w) => w.id !== walletId);
+        writeContextPreference('local_wallets_v1', next);
+        return next;
+      });
+    },
+    [firebaseUser, wallets.length]
+  );
+
+  // Handler Simpan Batas Anggaran Bulanan
+  const handleSaveBudgetLimit = useCallback(
+    async (periodKey: string, totalLimit: number) => {
+      const plan: MonthlyBudgetPlan = {
+        periodKey,
+        totalLimit,
+        categories: monthlyBudget?.categories || [],
+        updatedAt: new Date().toISOString()
+      };
+
+      if (firebaseUser) {
+        await saveMonthlyBudget(firebaseUser.uid, plan);
+      } else {
+        setMonthlyBudget(plan);
+      }
+    },
+    [firebaseUser, monthlyBudget?.categories]
+  );
+
+  // Handler Simpan Profil Pengguna
+  const handleSaveProfile = useCallback(
+    async (updates: {
+      fullName: string;
+      username: string;
+      avatarUrl?: string | null;
+    }) => {
+      if (firebaseUser) {
+        await updateUserProfileData(firebaseUser.uid, updates);
+      }
+      setProfileData((prev) => {
+        const next: UserProfileData = {
+          ...prev,
+          fullName: updates.fullName,
+          username: updates.username,
+          avatarDataUrl:
+            updates.avatarUrl !== undefined
+              ? updates.avatarUrl
+              : prev.avatarDataUrl
+        };
+        writeContextPreference('user_profile_data', next);
+        return next;
+      });
+    },
+    [firebaseUser]
+  );
+
+  // Mundur tepat 1 tingkat dari subpage aktif (transfer-dana -> wallets-all -> beranda)
+  const stepBackSubpage = useCallback(() => {
+    setSubpage((prev) => {
+      if (!prev) return null;
+      if (prev.id === 'transfer-dana' && prev.returnTo === 'wallets-all') {
+        return { id: 'wallets-all' };
+      }
+      return null;
+    });
+  }, []);
+
+  // Satu useScreenBack terpusat untuk semua subpage kecuali NotifikasiPage (agar tidak remount saat transfer -> rincian wallet)
+  const isAppManagedSubpage =
+    isAppShellReady && subpage !== null && !isNotificationsSubpage;
+
+  useScreenBack(isAppManagedSubpage, stepBackSubpage);
+
+  // Navigasi bertahap 1 tab sebelumnya saat berada di tab selain 'beranda' dan tanpa subpage
+  const canStepBackTab =
+    isAppShellReady &&
+    !isSubpageOpen &&
+    tabHistory.length > 1 &&
+    activeTab !== 'beranda';
+
+  const stepBackTab = useCallback(() => {
+    setTabHistory((prev) => {
+      if (prev.length <= 1) return prev;
+      const nextHistory = prev.slice(0, -1);
+      const prevTab = nextHistory[nextHistory.length - 1];
+      setActiveTab(prevTab);
+      return nextHistory;
+    });
+  }, []);
+
+  useScreenBack(canStepBackTab, stepBackTab);
+
+  // Tombol Back UI pada header/subpage: hormati aksi/overlay aktif terlebih dahulu
+  const handleHeaderBack = useCallback(() => {
+    if (hasActiveBackAction()) return;
+
+    if (subpage !== null) {
+      triggerHaptic(10);
+      stepBackSubpage();
       return;
     }
 
-    setScanError('');
-    setScanResult(null);
-    setPendingPhoto({ source: file, previewUrl });
-  };
+    if (tabHistory.length > 1) {
+      triggerHaptic(10);
+      stepBackTab();
+    }
+  }, [subpage, stepBackSubpage, tabHistory.length, stepBackTab]);
 
-  // Langkah 2: Pengguna menekan "Gunakan Foto" -> tampilkan panel loading charcoal & proses struk
-  const handleConfirmUsePhoto = async () => {
-    if (!pendingPhoto || isScanning) return;
-    triggerHaptic(14);
-    setScanError('');
-    setScanResult(null);
-    setIsScanning(true);
+  const handleSelectTab = useCallback(
+    (nextTab: MainTabKey) => {
+      if (subpage !== null) {
+        setSubpage(null);
+        if (nextTab === activeTab) return;
+        setActiveTab(nextTab);
+        setTabHistory((prev) => [...prev, nextTab]);
+        return;
+      }
 
-    try {
-      const result = await scanReceiptHybrid(pendingPhoto.source);
+      if (nextTab === activeTab) return;
+      setActiveTab(nextTab);
+      setTabHistory((prev) => [...prev, nextTab]);
+    },
+    [activeTab, subpage]
+  );
 
-      setPendingPhoto((prev) =>
-        prev ? { ...prev, previewUrl: result.previewDataUrl } : prev
-      );
-      setIsScanning(false);
-      setScanResult(result);
-      triggerHaptic([12, 28, 14]);
-    } catch {
-      setIsScanning(false);
-      triggerHaptic([28, 40, 28]);
-      setScanError(
-        language === 'id'
-          ? 'Foto struk gagal diproses. Coba ulangi foto atau pilih foto lain.'
-          : 'Failed to process receipt photo. Try retaking or pick another photo.'
-      );
+  // Dorong history guard secara sinkron tepat saat klik agar selalu non-skippable di Android PWA
+  const openSubpage = useCallback((route: Exclude<SubpageRoute, null>) => {
+    triggerHaptic(10);
+    pushBackGuardNow();
+    setSubpage(route);
+  }, []);
+
+  // Buka langsung layar kamera bawaan MyKas saat tombol Scan Struk diketuk
+  const handleOpenScanReceiptFlow = useCallback(
+    (returnTo: 'beranda' | 'catat') => {
+      triggerHaptic(12);
+      pushBackGuardNow();
+      setSubpage({ id: 'scan-receipt', returnTo });
+    },
+    []
+  );
+
+  /* Splash Loading Maskot MyKas (Menahan Tampilan hingga Auth & Seluruh Aset Gambar Inti Siap) */
+  if (!authReady || !assetsReady) {
+    return (
+      <div
+        onContextMenu={(e) => e.preventDefault()}
+        className="min-h-dvh w-full bg-[#FAFAFA] flex items-center justify-center px-[calc(24*var(--u))] select-none"
+      >
+        <div className="flex flex-col items-center gap-[calc(12*var(--u))]">
+          <div className="w-[calc(112*var(--u))] h-[calc(112*var(--u))] flex items-center justify-center">
+            {splashMascotReady && (
+              <img
+                src={SPLASH_MASCOT_URL}
+                alt="MyKas"
+                draggable={false}
+                className="w-full h-full object-contain pointer-events-none animate-mk-breathe"
+              />
+            )}
+          </div>
+
+          <div className="w-[calc(116*var(--u))] h-[calc(3.5*var(--u))] rounded-full bg-[#730217]/10 overflow-hidden">
+            <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-[#730217] to-[#F28C0F] animate-mk-indeterminate" />
+          </div>
+
+          <p className="text-[calc(12*var(--u))] font-medium text-[#64748B] tracking-[-0.01em]">
+            {language === 'id' ? 'Menyiapkan MyKas...' : 'Preparing MyKas...'}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (isFirebaseConfigured && !firebaseUser && !offlineDemoMode) {
+    return (
+      <LoginPage
+        onContinueOfflineDemo={() => {
+          setOfflineDemoMode(true);
+          writeContextPreference('offline_demo_mode', true);
+        }}
+      />
+    );
+  }
+
+  if (isLocked) {
+    return (
+      <LockScreen
+        onUnlock={() => {
+          setIsLocked(false);
+        }}
+      />
+    );
+  }
+
+  if (isScanReceiptSubpage) {
+    return (
+      <ScanStrukPage
+        wallets={wallets}
+        initialSelectedWalletId={scanSelectedWalletId}
+        onBack={stepBackSubpage}
+        onApplyReceipt={(result, selectedWalletId) => {
+          setScanSelectedWalletId(selectedWalletId ?? null);
+          setScannedReceiptPrefill(result);
+          setCatatInitialType('expense');
+          setSubpage(null);
+          setActiveTab('catat');
+          setTabHistory((prev) =>
+            prev[prev.length - 1] === 'catat' ? prev : [...prev, 'catat']
+          );
+        }}
+      />
+    );
+  }
+
+  if (isNotificationsSubpage) {
+    return (
+      <NotifikasiPage
+        notifications={notifications}
+        isDesktop={isDesktopViewport}
+        onBack={stepBackSubpage}
+        onMarkAsRead={handleMarkNotificationAsRead}
+        onMarkAllAsRead={handleMarkAllNotificationsAsRead}
+        onDeleteNotifications={handleDeleteNotifications}
+        onRestoreNotifications={handleRestoreNotifications}
+      />
+    );
+  }
+
+  if (isTransferSubpage && subpage?.id === 'transfer-dana') {
+    return (
+      <TransferDanaPage
+        wallets={wallets}
+        initialFromWalletId={subpage.fromWalletId ?? null}
+        onBack={stepBackSubpage}
+        onSubmitTransfer={handleCreateTransaction}
+      />
+    );
+  }
+
+  if (isWalletSubpage && subpage) {
+    return (
+      <RincianWalletPage
+        wallets={wallets}
+        highlightedWalletId={
+          subpage.id === 'wallet-detail' ? subpage.walletId : null
+        }
+        onBack={stepBackSubpage}
+        onSaveWallet={handleSaveWallet}
+        onDeleteWallet={handleDeleteWallet}
+        onTransferWallet={(walletId) => {
+          openSubpage({
+            id: 'transfer-dana',
+            fromWalletId: walletId,
+            returnTo: 'wallets-all'
+          });
+        }}
+      />
+    );
+  }
+
+  const getHeaderTitle = (): string => {
+    if (subpage && subpage.id === 'transaction-detail') {
+      return language === 'id' ? 'Detail Transaksi' : 'Transaction Detail';
+    }
+
+    switch (activeTab) {
+      case 'beranda':
+        return t.appName;
+      case 'catat':
+        return t.catat.title;
+      case 'analisis':
+        return language === 'id' ? 'Budget & Analisis' : 'Budget & Analytics';
+      case 'riwayat':
+        return t.riwayat.title;
+      case 'profil':
+        return t.profil.title;
     }
   };
-
-  const handleApplyAndContinue = () => {
-    if (!scanResult) return;
-    triggerHaptic([12, 26, 14]);
-    const applied = scanResult;
-    const chosenWalletId = selectedWallet?.id;
-    setScanResult(null);
-    stopCameraStream();
-    onApplyReceipt(applied, chosenWalletId);
-  };
-
-  const scanTipsList =
-    language === 'id'
-      ? [
-          'Pilih wallet pembayaran terlebih dahulu di bagian bawah layar kamera',
-          'Arahkan kamera agar seluruh bagian struk terlihat jelas tanpa terpotong',
-          'Ketuk layar kamera untuk fokus, atau pilih foto struk dari Galeri'
-        ]
-      : [
-          'Select your payment wallet first at the bottom of the camera screen',
-          'Point the camera so the entire receipt is clearly visible without cutoffs',
-          'Tap the camera screen to focus, or choose a receipt photo from Gallery'
-        ];
-
-  const isPreviewMode = pendingPhoto !== null;
 
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="relative min-h-dvh w-full bg-[#0F172A] text-white flex justify-center select-none overscroll-y-none overflow-hidden"
+      className="min-h-dvh w-full bg-[#FAFAFA] text-[#0F172A] flex justify-center overscroll-y-none"
     >
-      {/* Animasi Tap-to-Focus & Spinner 3 Titik Bergantian 60fps GPU-Only */}
-      <style>{`
-        @keyframes mykasFocusPulse {
-          0% {
-            transform: translate3d(-50%, -50%, 0) scale(1.32);
-            opacity: 0.2;
-          }
-          35% {
-            transform: translate3d(-50%, -50%, 0) scale(0.95);
-            opacity: 1;
-          }
-          65% {
-            transform: translate3d(-50%, -50%, 0) scale(1);
-            opacity: 0.95;
-          }
-          100% {
-            transform: translate3d(-50%, -50%, 0) scale(1);
-            opacity: 0;
-          }
-        }
-        @keyframes mykasDotWave {
-          0%, 80%, 100% {
-            transform: translate3d(0, 0, 0) scale(0.88);
-            opacity: 0.52;
-          }
-          40% {
-            transform: translate3d(0, -5px, 0) scale(1.15);
-            opacity: 1;
-          }
-        }
-        .mykas-focus-ring {
-          animation: mykasFocusPulse 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-        }
-        .mykas-dot-wave {
-          animation: mykasDotWave 1.15s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .mykas-focus-ring {
-            animation: none;
-            transform: translate3d(-50%, -50%, 0) scale(1);
-            opacity: 0.9;
-          }
-          .mykas-dot-wave {
-            animation: none;
-            transform: none;
-            opacity: 0.95;
-          }
-        }
-      `}</style>
-
-      {/* Top Bleed Maroon Solid Anti Garis Putih Status Bar */}
       <div
-        aria-hidden="true"
-        className="absolute inset-x-0 -top-[120px] h-[122px] bg-[#730217] pointer-events-none z-30"
-      />
+        style={{
+          paddingTop: isBerandaRoot
+            ? '0px'
+            : 'calc(16 * var(--u) + var(--sat))',
+          paddingBottom: isSubpageOpen
+            ? 'calc(24 * var(--u) + var(--sab))'
+            : 'calc(88 * var(--u) + var(--sab))'
+        }}
+        className={`w-full max-w-[680px] flex flex-col ${
+          isBerandaRoot ? '' : 'px-[calc(16*var(--u))]'
+        }`}
+      >
+        {!isBerandaRoot && (
+          <header className="flex items-center justify-between gap-[calc(12*var(--u))] pb-[calc(14*var(--u))]">
+            <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+              {isSubpageOpen ? (
+                <button
+                  type="button"
+                  onClick={handleHeaderBack}
+                  aria-label={language === 'id' ? 'Kembali' : 'Back'}
+                  className="w-[calc(35*var(--u))] h-[calc(35*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center justify-center text-[#0F172A] transition-transform duration-200 active:scale-90"
+                >
+                  <ArrowLeft className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
+                </button>
+              ) : (
+                <img
+                  src="/images/mykas/logo/logo_mykas.png"
+                  alt="MyKas"
+                  draggable={false}
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                  }}
+                  className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-[calc(8*var(--u))] object-contain shrink-0 pointer-events-none"
+                />
+              )}
 
-      <div className="relative w-full max-w-[680px] min-h-dvh flex flex-col bg-[#161210]">
-        {/* 1. Header Maroon Solid (#730217) — Judul Dinamis "Scan Struk" / "Pratinjau Struk" */}
-        <header
-          style={{ paddingTop: 'calc(11 * var(--u) + var(--sat) + 2px)' }}
-          className="relative z-30 bg-[#730217] text-white -mt-[2px] px-[calc(16*var(--u))] pb-[calc(11*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]"
-        >
-          <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+              <h1 className="text-[calc(17.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-tight truncate">
+                {getHeaderTitle()}
+              </h1>
+            </div>
+
             <button
               type="button"
-              disabled={isScanning}
               onClick={() => {
-                if (isPreviewMode) {
-                  resetToLiveCamera();
-                  return;
+                triggerHaptic(8);
+                setLanguageSheetOpen(true);
+              }}
+              className="h-[calc(33*var(--u))] px-[calc(10*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center gap-[calc(6*var(--u))] text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] transition-transform duration-200 active:scale-95"
+            >
+              <img
+                src={
+                  language === 'id'
+                    ? '/images/mykas/bahasa/bahasa-indonesia.png'
+                    : '/images/mykas/bahasa/bahasa-inggris.png'
                 }
-                triggerHaptic(10);
-                stopCameraStream();
-                onBack();
-              }}
-              aria-label={language === 'id' ? 'Kembali' : 'Back'}
-              className="p-[calc(3*var(--u))] -ml-[calc(3*var(--u))] text-white disabled:opacity-45 transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:opacity-75 shrink-0"
-            >
-              <ArrowLeft
-                className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
-                strokeWidth={2.2}
+                alt={language.toUpperCase()}
+                draggable={false}
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+                className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] rounded-full object-cover pointer-events-none"
               />
+              <span>{language.toUpperCase()}</span>
             </button>
+          </header>
+        )}
 
-            <h1 className="text-[calc(17*var(--u))] font-semibold tracking-[-0.015em] text-white truncate">
-              {isPreviewMode
-                ? language === 'id'
-                  ? 'Pratinjau Struk'
-                  : 'Receipt Preview'
-                : language === 'id'
-                  ? 'Scan Struk'
-                  : 'Scan Receipt'}
-            </h1>
-          </div>
-
-          <button
-            type="button"
-            disabled={isScanning}
-            onClick={() => {
-              triggerHaptic(8);
-              setHelpSheetOpen(true);
-            }}
-            aria-label={language === 'id' ? 'Tips Scan Struk' : 'Receipt Scan Tips'}
-            className="p-[calc(3*var(--u))] -mr-[calc(3*var(--u))] text-white disabled:opacity-45 transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:opacity-75 shrink-0"
-          >
-            <HelpCircle
-              className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
-              strokeWidth={2}
+        <main className="flex-1">
+          {isSubpageOpen ? (
+            <SubpageView
+              subpage={subpage}
+              transactions={transactions}
+              language={language}
+              onBack={handleHeaderBack}
             />
-          </button>
-        </header>
-
-        {/* 2. Area Utama: Kamera Langsung (Tanpa Bingkai) atau Pratinjau Struk */}
-        <div
-          ref={viewfinderRef}
-          onClick={(e) => void handleViewfinderTap(e)}
-          className="relative flex-1 w-full overflow-hidden flex flex-col justify-between"
-        >
-          {/* Elemen Video Langsung Aktif Saat Mode Kamera */}
-          <video
-            ref={videoRef}
-            playsInline
-            muted
-            autoPlay
-            className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 ${
-              cameraReady && !isPreviewMode ? 'opacity-100' : 'opacity-0'
-            }`}
-          />
-
-          {/* Layer Foto Hasil Jepretan / Galeri saat Mode Pratinjau Struk (Blur Ringan-Sedang saat Memproses) */}
-          {pendingPhoto && (
-            <img
-              src={pendingPhoto.previewUrl}
-              alt={language === 'id' ? 'Pratinjau Struk' : 'Receipt Preview'}
-              draggable={false}
-              className={`absolute inset-0 z-[1] w-full h-full object-cover pointer-events-none transition-[filter,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                isScanning ? 'blur-[3px] scale-[1.015]' : 'blur-0 scale-100'
-              }`}
-            />
-          )}
-
-          {/* Vignet Halus Atas & Bawah agar Elemen Putih Terbaca Jelas */}
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 z-[2] bg-gradient-to-b from-black/20 via-transparent to-black/50 pointer-events-none"
-          />
-
-          {/* Cincin Indikator Tap-to-Focus (Hanya saat Kamera Live) */}
-          {focusReticle && !isPreviewMode && (
-            <div
-              key={focusReticle.id}
-              aria-hidden="true"
-              style={{
-                left: `${focusReticle.x}px`,
-                top: `${focusReticle.y}px`
+          ) : activeTab === 'beranda' ? (
+            <BerandaPage
+              userName={profileData.fullName}
+              wallets={wallets}
+              transactions={transactions}
+              monthlyBudget={monthlyBudget}
+              unreadNotifications={unreadNotificationsCount}
+              onNavigateTab={(tab) => {
+                if (tab === 'catat') {
+                  setCatatInitialType('expense');
+                  setScannedReceiptPrefill(null);
+                  setScanSelectedWalletId(null);
+                }
+                handleSelectTab(tab);
               }}
-              className="mykas-focus-ring pointer-events-none absolute z-[15] w-[calc(62*var(--u))] h-[calc(62*var(--u))] rounded-full border-[calc(2*var(--u))] border-[#F28C0F] shadow-[0_0_14px_rgba(242,140,15,0.55)] will-change-[transform,opacity]"
-            >
-              <span className="absolute inset-0 m-auto w-[calc(6*var(--u))] h-[calc(6*var(--u))] rounded-full bg-[#F28C0F]" />
-            </div>
-          )}
-
-          {/* Bingkai 4 Siku Putih Tanpa Laser — Tampil di Pratinjau Struk Sebelum Memproses */}
-          {isPreviewMode && !isScanning && (
-            <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-[calc(26*var(--u))] pt-[calc(14*var(--u))] pb-[calc(8*var(--u))] pointer-events-none">
-              <div className="relative w-full max-w-[calc(332*var(--u))] aspect-[3/4.15] max-h-[60dvh]">
-                <span
-                  aria-hidden="true"
-                  className="absolute top-0 left-0 w-[calc(34*var(--u))] h-[calc(34*var(--u))] border-t-[calc(3.5*var(--u))] border-l-[calc(3.5*var(--u))] border-white rounded-tl-[calc(18*var(--u))]"
+              onTriggerQuickAction={(actionId) => {
+                if (actionId === 'record_income') {
+                  setCatatInitialType('income');
+                  setScannedReceiptPrefill(null);
+                  setScanSelectedWalletId(null);
+                  handleSelectTab('catat');
+                } else if (actionId === 'transfer_wallet') {
+                  openSubpage({
+                    id: 'transfer-dana',
+                    returnTo: 'beranda'
+                  });
+                } else if (actionId === 'scan_receipt') {
+                  handleOpenScanReceiptFlow('beranda');
+                } else if (
+                  actionId === 'record_transaction' ||
+                  actionId === 'record_expense' ||
+                  actionId === 'pay_bills' ||
+                  actionId === 'recurring_transaction'
+                ) {
+                  setCatatInitialType('expense');
+                  setScannedReceiptPrefill(null);
+                  setScanSelectedWalletId(null);
+                  handleSelectTab('catat');
+                } else if (actionId === 'manage_wallets') {
+                  openSubpage({ id: 'wallets-all' });
+                } else if (actionId === 'manage_categories') {
+                  handleSelectTab('profil');
+                } else if (
+                  actionId === 'financial_report' ||
+                  actionId === 'manage_budget'
+                ) {
+                  handleSelectTab('analisis');
+                }
+              }}
+              onOpenNotifications={() => openSubpage({ id: 'notifications' })}
+              onOpenWallets={() => openSubpage({ id: 'wallets-all' })}
+              onSelectWallet={(walletId) =>
+                openSubpage({ id: 'wallet-detail', walletId })
+              }
+              onSelectTransaction={(transactionId) =>
+                openSubpage({ id: 'transaction-detail', transactionId })
+              }
+            />
+          ) : activeTab === 'catat' ? (
+            <CatatPage
+              initialType={catatInitialType}
+              wallets={catatWallets}
+              prefillReceipt={scannedReceiptPrefill}
+              onClearPrefillReceipt={() => {
+                setScannedReceiptPrefill(null);
+                setScanSelectedWalletId(null);
+              }}
+              onOpenScanReceipt={() => handleOpenScanReceiptFlow('catat')}
+              onSubmitTransaction={handleCreateTransaction}
+              onDoneNavigate={() => handleSelectTab('beranda')}
+            />
+          ) : activeTab === 'analisis' ? (
+            <MkPullToRefresh>
+              {({ isRefreshing }) => (
+                <AnalisisPage
+                  transactions={transactions}
+                  monthlyBudget={monthlyBudget}
+                  isRefreshing={isRefreshing}
+                  onSaveBudgetLimit={handleSaveBudgetLimit}
                 />
-                <span
-                  aria-hidden="true"
-                  className="absolute top-0 right-0 w-[calc(34*var(--u))] h-[calc(34*var(--u))] border-t-[calc(3.5*var(--u))] border-r-[calc(3.5*var(--u))] border-white rounded-tr-[calc(18*var(--u))]"
+              )}
+            </MkPullToRefresh>
+          ) : activeTab === 'riwayat' ? (
+            <MkPullToRefresh>
+              {({ isRefreshing }) => (
+                <RiwayatPage
+                  transactions={transactions}
+                  isRefreshing={isRefreshing}
+                  onDeleteTransaction={handleDeleteTransaction}
+                  onSelectTransaction={(transactionId) =>
+                    openSubpage({ id: 'transaction-detail', transactionId })
+                  }
                 />
-                <span
-                  aria-hidden="true"
-                  className="absolute bottom-0 left-0 w-[calc(34*var(--u))] h-[calc(34*var(--u))] border-b-[calc(3.5*var(--u))] border-l-[calc(3.5*var(--u))] border-white rounded-bl-[calc(18*var(--u))]"
-                />
-                <span
-                  aria-hidden="true"
-                  className="absolute bottom-0 right-0 w-[calc(34*var(--u))] h-[calc(34*var(--u))] border-b-[calc(3.5*var(--u))] border-r-[calc(3.5*var(--u))] border-white rounded-br-[calc(18*var(--u))]"
-                />
-              </div>
-            </div>
+              )}
+            </MkPullToRefresh>
+          ) : (
+            <ProfilPage
+              profileData={profileData}
+              isCloudAuthenticated={Boolean(firebaseUser)}
+              onSaveProfile={handleSaveProfile}
+              onLockNow={() => {
+                setIsLocked(true);
+              }}
+              onLogout={async () => {
+                await logoutMyKas();
+                setOfflineDemoMode(false);
+                writeContextPreference('offline_demo_mode', false);
+              }}
+              onRequestLogin={() => {
+                setOfflineDemoMode(false);
+                writeContextPreference('offline_demo_mode', false);
+              }}
+            />
           )}
-
-          {/* Panel Loading Charcoal Transparan dengan Efek Blur & Spinner 3 Titik Bergantian */}
-          {isScanning && (
-            <div className="relative z-20 my-auto px-[calc(24*var(--u))] flex justify-center">
-              <div
-                role="status"
-                aria-live="polite"
-                className="w-full max-w-[calc(284*var(--u))] rounded-[calc(14*var(--u))] bg-[#18181B]/78 backdrop-blur-md px-[calc(22*var(--u))] py-[calc(20*var(--u))] flex flex-col items-center text-center shadow-[0_8px_28px_rgba(0,0,0,0.28)]"
-              >
-                {/* Spinner Tiga Titik Animasi Bergantian (2 Burgundy/Crimson + 1 Abu-abu) */}
-                <div
-                  aria-hidden="true"
-                  className="flex items-center justify-center gap-[calc(8*var(--u))] h-[calc(20*var(--u))] mb-[calc(12*var(--u))]"
-                >
-                  <span
-                    style={{ animationDelay: '0ms' }}
-                    className="mykas-dot-wave w-[calc(9.5*var(--u))] h-[calc(9.5*var(--u))] rounded-full bg-[#9B0D27] will-change-[transform,opacity]"
-                  />
-                  <span
-                    style={{ animationDelay: '180ms' }}
-                    className="mykas-dot-wave w-[calc(9.5*var(--u))] h-[calc(9.5*var(--u))] rounded-full bg-[#BF0B2C] will-change-[transform,opacity]"
-                  />
-                  <span
-                    style={{ animationDelay: '360ms' }}
-                    className="mykas-dot-wave w-[calc(9.5*var(--u))] h-[calc(9.5*var(--u))] rounded-full bg-[#94A3B8] will-change-[transform,opacity]"
-                  />
-                </div>
-
-                <p className="text-[calc(14.5*var(--u))] font-semibold text-white tracking-[-0.01em] leading-snug">
-                  {language === 'id'
-                    ? 'Memproses Data Struk...'
-                    : 'Processing Receipt Data...'}
-                </p>
-                <p className="text-[calc(12*var(--u))] font-normal text-white/75 leading-snug mt-[calc(4*var(--u))]">
-                  {language === 'id'
-                    ? 'Mohon tunggu sebentar.'
-                    : 'Please wait a moment.'}
-                </p>
-              </div>
-            </div>
-          )}
-
-          {/* Status jika Izin Kamera Ditolak / Tidak Tersedia */}
-          {cameraError && !isPreviewMode && (
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="relative z-10 my-auto mx-auto px-[calc(24*var(--u))] text-center max-w-[calc(310*var(--u))]"
-            >
-              <div className="w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full bg-white/12 text-white flex items-center justify-center mx-auto mb-[calc(10*var(--u))]">
-                <Camera
-                  className="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
-                  strokeWidth={2}
-                />
-              </div>
-              <p className="text-[calc(14*var(--u))] font-semibold text-white">
-                {language === 'id'
-                  ? 'Izin Kamera Belum Aktif'
-                  : 'Camera Access Required'}
-              </p>
-              <p className="text-[calc(11.5*var(--u))] text-white/75 mt-[calc(4*var(--u))] leading-relaxed">
-                {language === 'id'
-                  ? 'Izinkan akses kamera pada browser atau pilih foto struk dari Galeri di bawah.'
-                  : 'Allow camera access in your browser or choose a receipt photo from Gallery below.'}
-              </p>
-              <button
-                type="button"
-                onClick={() => void startCameraStream()}
-                className="mt-[calc(12*var(--u))] h-[calc(38*var(--u))] px-[calc(16*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold transition-transform duration-200 active:scale-95"
-              >
-                {language === 'id' ? 'Aktifkan Kamera' : 'Enable Camera'}
-              </button>
-            </div>
-          )}
-
-          {/* Notifikasi Singkat di Atas Dock (Info Flash atau Error Scan) */}
-          {(toastHint || scanError) && !isScanning && (
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="relative z-20 mt-auto px-[calc(20*var(--u))] mb-[calc(10*var(--u))] flex justify-center"
-            >
-              <div
-                className={`px-[calc(14*var(--u))] py-[calc(8*var(--u))] rounded-[calc(10*var(--u))] backdrop-blur-md text-[calc(11.5*var(--u))] font-medium flex items-center gap-[calc(7*var(--u))] ${
-                  scanError
-                    ? 'bg-[#BF0B2C]/90 text-white'
-                    : 'bg-black/65 text-white'
-                }`}
-              >
-                <AlertCircle className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))] shrink-0" />
-                <span>{scanError || toastHint}</span>
-                {scanError && isPreviewMode && (
-                  <button
-                    type="button"
-                    onClick={() => void handleConfirmUsePhoto()}
-                    className="ml-[calc(4*var(--u))] underline font-semibold shrink-0"
-                  >
-                    {language === 'id' ? 'Ulangi' : 'Retry'}
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* 3. Area Kontrol Bawah (Dinaikkan 5px dari batas bawah):
-              - Saat Pratinjau Struk: 2 Tombol Sejajar Borderless Tanpa Ikon ("Ulangi Foto" & "Gunakan Foto")
-              - Saat Kamera Live: Dock Frosted Charcoal dengan Dropup Wallet Seamless + Galeri + Pill "Ambil Foto" + Flash */}
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{ paddingBottom: 'calc(23 * var(--u) + var(--sab))' }}
-            className="relative z-20 mt-auto px-[calc(16*var(--u))] pt-[calc(4*var(--u))]"
-          >
-            {isPreviewMode ? (
-              <div className="mx-auto max-w-[calc(380*var(--u))] grid grid-cols-2 gap-[calc(10*var(--u))]">
-                {/* Tombol Kiri: Ulangi Foto (Tanpa Border Putih, Tanpa Ikon, Nonaktif saat Memproses) */}
-                <button
-                  type="button"
-                  disabled={isScanning}
-                  onClick={resetToLiveCamera}
-                  className="h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-black/50 active:bg-black/70 backdrop-blur-md text-white text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center disabled:opacity-40 disabled:pointer-events-none transition-[transform,background-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
-                >
-                  {language === 'id' ? 'Ulangi Foto' : 'Retake Photo'}
-                </button>
-
-                {/* Tombol Kanan: Gunakan Foto (Tanpa Border Putih, Tanpa Ikon, Nonaktif saat Memproses) */}
-                <button
-                  type="button"
-                  disabled={isScanning}
-                  onClick={() => void handleConfirmUsePhoto()}
-                  className="h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center disabled:opacity-45 disabled:pointer-events-none transition-[transform,background-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
-                >
-                  {language === 'id' ? 'Gunakan Foto' : 'Use Photo'}
-                </button>
-              </div>
-            ) : (
-              <div className="mx-auto max-w-[calc(420*var(--u))] rounded-[calc(20*var(--u))] bg-[#231915]/84 backdrop-blur-md px-[calc(16*var(--u))] pt-[calc(10*var(--u))] pb-[calc(14*var(--u))] shadow-[0_8px_28px_rgba(0,0,0,0.32)]">
-                {/* Dropup Seamless Pilih Wallet — Membuka ke Atas Tepat di Atas Tombol Wallet yang Tetap Diam */}
-                {sortedWallets.length > 0 && (
-                  <>
-                    <div
-                      aria-hidden={!walletPickerOpen}
-                      className={`grid transition-[grid-template-rows,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                        walletPickerOpen
-                          ? 'grid-rows-[1fr] opacity-100'
-                          : 'grid-rows-[0fr] opacity-0 pointer-events-none'
-                      }`}
-                    >
-                      <div className="overflow-hidden">
-                        <div className="pb-[calc(10*var(--u))] mb-[calc(8*var(--u))] border-b border-white/12">
-                          <p className="text-[calc(12*var(--u))] font-semibold text-white/70 tracking-[-0.01em] mb-[calc(6*var(--u))] px-[calc(4*var(--u))]">
-                            {language === 'id' ? 'Pilih Wallet' : 'Select Wallet'}
-                          </p>
-
-                          <div className="max-h-[calc(216*var(--u))] overflow-y-auto space-y-[calc(4*var(--u))]">
-                            {sortedWallets.map((w) => {
-                              const isSelected = w.id === selectedWallet?.id;
-                              return (
-                                <button
-                                  key={w.id}
-                                  type="button"
-                                  tabIndex={walletPickerOpen ? 0 : -1}
-                                  onClick={() => {
-                                    triggerHaptic(10);
-                                    setSelectedWalletId(w.id);
-                                    setWalletPickerOpen(false);
-                                  }}
-                                  className={`w-full rounded-[calc(10*var(--u))] px-[calc(10*var(--u))] py-[calc(8*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-200 ${
-                                    isSelected
-                                      ? 'bg-[#730217]'
-                                      : 'bg-transparent active:bg-white/[0.08]'
-                                  }`}
-                                >
-                                  <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
-                                    <WalletLogoAvatar
-                                      wallet={w}
-                                      sizeClass="w-[calc(32*var(--u))] h-[calc(32*var(--u))]"
-                                    />
-                                    <div className="min-w-0">
-                                      <p className="text-[calc(13*var(--u))] font-semibold text-white leading-tight truncate">
-                                        {w.name}
-                                      </p>
-                                      <p className="text-[calc(11.5*var(--u))] font-normal text-white/80 tabular-nums leading-tight mt-[calc(2*var(--u))]">
-                                        {formatIDR(w.balance)}
-                                      </p>
-                                    </div>
-                                  </div>
-
-                                  {isSelected && (
-                                    <Check
-                                      className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-white shrink-0"
-                                      strokeWidth={2.4}
-                                    />
-                                  )}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Tombol Pemicu Wallet — Tetap Diam di Posisi Bawah (Tidak Pindah ke Atas saat Dropup Dibuka) */}
-                    {selectedWallet && (
-                      <button
-                        type="button"
-                        aria-expanded={walletPickerOpen}
-                        onClick={() => {
-                          triggerHaptic(8);
-                          setWalletPickerOpen((prev) => !prev);
-                        }}
-                        className="w-full pb-[calc(12*var(--u))] pt-[calc(2*var(--u))] px-[calc(4*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left active:opacity-80 transition-opacity"
-                      >
-                        <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
-                          <WalletLogoAvatar
-                            wallet={selectedWallet}
-                            sizeClass="w-[calc(30*var(--u))] h-[calc(30*var(--u))]"
-                          />
-                          <p className="text-[calc(13.5*var(--u))] text-white truncate">
-                            <span className="font-semibold">
-                              {selectedWallet.name}
-                            </span>
-                            <span className="text-white/75 tabular-nums">
-                              {' '}
-                              · {formatIDR(selectedWallet.balance)}
-                            </span>
-                          </p>
-                        </div>
-
-                        <ChevronUp
-                          className={`w-[calc(19*var(--u))] h-[calc(19*var(--u))] text-white/85 shrink-0 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                            walletPickerOpen ? 'rotate-0' : 'rotate-180'
-                          }`}
-                          strokeWidth={2.2}
-                        />
-                      </button>
-                    )}
-                  </>
-                )}
-
-                {/* Baris Tombol Bawah Dock: Galeri | Pill Maroon "Ambil Foto" | Flash */}
-                <div className="flex items-center justify-between px-[calc(8*var(--u))]">
-                  {/* Kiri: Ikon Galeri */}
-                  <button
-                    type="button"
-                    disabled={isScanning}
-                    onClick={() => {
-                      triggerHaptic(10);
-                      if (galleryInputRef.current) {
-                        galleryInputRef.current.value = '';
-                        galleryInputRef.current.click();
-                      }
-                    }}
-                    aria-label={language === 'id' ? 'Galeri' : 'Gallery'}
-                    className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-full flex items-center justify-center text-white disabled:opacity-45 transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
-                  >
-                    <ImageIcon
-                      className="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
-                      strokeWidth={1.9}
-                    />
-                  </button>
-
-                  {/* Tengah: Tombol Pill Maroon (#730217) "Ambil Foto" */}
-                  <button
-                    type="button"
-                    disabled={isScanning}
-                    onClick={() => void handleCaptureShutter()}
-                    className="h-[calc(46*var(--u))] px-[calc(24*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14*var(--u))] font-semibold flex items-center justify-center gap-[calc(9*var(--u))] disabled:opacity-60 transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.95]"
-                  >
-                    <Camera
-                      className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] shrink-0"
-                      strokeWidth={2}
-                    />
-                    <span>
-                      {language === 'id' ? 'Ambil Foto' : 'Take Photo'}
-                    </span>
-                  </button>
-
-                  {/* Kanan: Ikon Flash */}
-                  <button
-                    type="button"
-                    disabled={isScanning}
-                    onClick={() => void handleToggleFlash()}
-                    aria-label="Flash"
-                    aria-pressed={flashOn}
-                    className={`w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-full flex items-center justify-center disabled:opacity-45 transition-[transform,color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 ${
-                      flashOn ? 'text-[#F28C0F]' : 'text-white'
-                    }`}
-                  >
-                    <Zap
-                      className="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
-                      strokeWidth={1.9}
-                      fill={flashOn ? 'currentColor' : 'none'}
-                    />
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
+        </main>
       </div>
 
-      {/* Input File Tersembunyi untuk Unggah dari Galeri */}
-      <input
-        ref={galleryInputRef}
-        type="file"
-        accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/*"
-        onChange={(e) => void handleFileSelected(e)}
-        className="hidden"
+      <MkBottomNavBar
+        activeTab={activeTab}
+        onSelectTab={(tab) => {
+          if (tab === 'catat') {
+            setCatatInitialType('expense');
+            setScannedReceiptPrefill(null);
+            setScanSelectedWalletId(null);
+          }
+          handleSelectTab(tab);
+        }}
+        hidden={isSubpageOpen}
       />
 
-      {/* BottomSheet Hasil Pembacaan Struk */}
       <BottomSheet
-        open={scanResult !== null}
-        onClose={() => setScanResult(null)}
-        title={
-          language === 'id' ? 'Hasil Scan Struk' : 'Receipt Scan Result'
-        }
-        subtitle={
-          scanResult?.engine === 'gemini'
-            ? language === 'id'
-              ? 'Dibaca otomatis dengan Gemini Vision AI'
-              : 'Extracted automatically with Gemini Vision AI'
-            : language === 'id'
-              ? 'Dibaca dengan OCR Offline di perangkat'
-              : 'Extracted with on-device Offline OCR'
-        }
+        open={languageSheetOpen}
+        onClose={() => setLanguageSheetOpen(false)}
+        title={t.profil.selectLanguage}
       >
-        {scanResult && (
-          <div className="space-y-[calc(14*var(--u))]">
-            {/* Kartu Ringkasan Hasil */}
-            <div className="p-[calc(13*var(--u))] rounded-[calc(10*var(--u))] bg-[#F1F5F9] flex items-center gap-[calc(12*var(--u))]">
-              <img
-                src={scanResult.previewDataUrl}
-                alt={scanResult.merchantName}
-                draggable={false}
-                className="w-[calc(54*var(--u))] h-[calc(68*var(--u))] rounded-[calc(8*var(--u))] object-cover bg-white shrink-0 pointer-events-none"
-              />
-
-              <div className="min-w-0 flex-1 space-y-[calc(4*var(--u))]">
-                <div className="flex items-center gap-[calc(6*var(--u))]">
-                  <span
-                    className={`inline-flex items-center gap-[calc(4*var(--u))] px-[calc(7*var(--u))] py-[calc(2*var(--u))] rounded-full text-[calc(10*var(--u))] font-semibold ${
-                      scanResult.engine === 'gemini'
-                        ? 'bg-white text-[#730217]'
-                        : 'bg-white text-[#475569]'
-                    }`}
-                  >
-                    {scanResult.engine === 'gemini' ? (
-                      <Sparkles className="w-[calc(11*var(--u))] h-[calc(11*var(--u))]" />
-                    ) : (
-                      <WifiOff className="w-[calc(11*var(--u))] h-[calc(11*var(--u))]" />
-                    )}
-                    <span>
-                      {scanResult.engine === 'gemini'
-                        ? 'AI Vision'
-                        : 'Offline OCR'}
-                    </span>
-                  </span>
+        <div className="space-y-[calc(8*var(--u))]">
+          {LANGUAGE_OPTIONS.map((opt) => {
+            const active = language === opt.code;
+            return (
+              <button
+                key={opt.code}
+                type="button"
+                onClick={() => {
+                  triggerHaptic(12);
+                  setLanguage(opt.code);
+                  setLanguageSheetOpen(false);
+                }}
+                className={`w-full p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-between transition-colors ${
+                  active ? 'bg-[#730217]/[0.07]' : 'bg-[#FAFAFA]'
+                }`}
+              >
+                <div className="flex items-center gap-[calc(12*var(--u))]">
+                  <img
+                    src={opt.flagSrc}
+                    alt={opt.label}
+                    draggable={false}
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                    }}
+                    className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-full object-cover pointer-events-none"
+                  />
+                  <div className="text-left">
+                    <p
+                      className={`text-[calc(13.5*var(--u))] font-semibold ${
+                        active ? 'text-[#730217]' : 'text-[#0F172A]'
+                      }`}
+                    >
+                      {opt.label}
+                    </p>
+                    <p className="text-[calc(11.5*var(--u))] text-[#64748B]">
+                      {opt.nativeLabel}
+                    </p>
+                  </div>
                 </div>
 
-                <p className="text-[calc(18*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] tabular-nums truncate">
-                  {scanResult.amount > 0
-                    ? formatIDR(scanResult.amount)
-                    : language === 'id'
-                      ? 'Nominal belum terbaca'
-                      : 'Amount not detected'}
-                </p>
-
-                <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] truncate">
-                  {scanResult.merchantName}
-                </p>
-              </div>
-            </div>
-
-            {/* Rincian Otomatis */}
-            <div className="p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] space-y-[calc(8*var(--u))] text-[calc(12.5*var(--u))]">
-              {selectedWallet && (
-                <div className="flex justify-between gap-[calc(10*var(--u))]">
-                  <span className="text-[#64748B]">Wallet</span>
-                  <span className="font-semibold text-[#0F172A] flex items-center gap-[calc(5*var(--u))]">
-                    <Wallet className="w-[calc(13*var(--u))] h-[calc(13*var(--u))] text-[#730217]" />
-                    <span>{selectedWallet.name}</span>
-                  </span>
-                </div>
-              )}
-              <div className="flex justify-between gap-[calc(10*var(--u))]">
-                <span className="text-[#64748B]">
-                  {language === 'id' ? 'Kategori Otomatis' : 'Auto Category'}
-                </span>
-                <span className="font-semibold text-[#0F172A]">
-                  {CATEGORY_LABELS[scanResult.categoryKey][language]}
-                </span>
-              </div>
-              <div className="flex justify-between gap-[calc(10*var(--u))]">
-                <span className="text-[#64748B]">
-                  {language === 'id' ? 'Tanggal Struk' : 'Receipt Date'}
-                </span>
-                <span className="font-semibold text-[#0F172A] tabular-nums">
-                  {scanResult.dateISO}
-                </span>
-              </div>
-              <div className="flex justify-between gap-[calc(10*var(--u))]">
-                <span className="text-[#64748B]">
-                  {language === 'id' ? 'Catatan' : 'Note'}
-                </span>
-                <span className="font-semibold text-[#0F172A] truncate max-w-[62%] text-right">
-                  {scanResult.note}
-                </span>
-              </div>
-            </div>
-
-            {scanResult.amount <= 0 && (
-              <p className="text-[calc(11.5*var(--u))] text-[#B45309] bg-[#F28C0F]/15 px-[calc(12*var(--u))] py-[calc(9*var(--u))] rounded-[calc(8*var(--u))]">
-                {language === 'id'
-                  ? 'Total nominal belum terbaca jelas. Tekan Scan Ulang untuk memotret ulang dengan fokus lebih jelas, atau isi nominal secara manual.'
-                  : 'Total amount was not detected clearly. Tap Scan Again to recapture with clearer focus, or enter it manually.'}
-              </p>
-            )}
-
-            {/* Tombol Sekunder Outline Maroon & Utama Solid Maroon */}
-            <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
-              <button
-                type="button"
-                onClick={resetToLiveCamera}
-                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
-              >
-                {language === 'id' ? 'Scan Ulang' : 'Scan Again'}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleApplyAndContinue}
-                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
-              >
-                <CheckCircle2 className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]" />
-                <span>
-                  {language === 'id' ? 'Gunakan Hasil' : 'Use Result'}
+                <span
+                  className={`w-[calc(19*var(--u))] h-[calc(19*var(--u))] rounded-full border-2 flex items-center justify-center ${
+                    active ? 'border-[#730217]' : 'border-[#CBD5E1]'
+                  }`}
+                >
+                  {active && (
+                    <span className="w-[calc(9.5*var(--u))] h-[calc(9.5*var(--u))] rounded-full bg-[#730217]" />
+                  )}
                 </span>
               </button>
-            </div>
-          </div>
-        )}
-      </BottomSheet>
-
-      {/* BottomSheet Panduan Scan Struk (?) — Header Maskot + Pemisah + Judul Sesuai Referensi */}
-      <BottomSheet
-        open={helpSheetOpen}
-        onClose={() => setHelpSheetOpen(false)}
-        ariaLabel={language === 'id' ? 'Tips Scan Struk' : 'Receipt Scan Tips'}
-        title={
-          <div className="flex items-center gap-[calc(12*var(--u))] min-w-0">
-            {tipsMascotReady && !tipsMascotError ? (
-              <img
-                src={TIPS_SCAN_MASCOT_URL}
-                alt=""
-                aria-hidden="true"
-                draggable={false}
-                decoding="async"
-                onError={() => setTipsMascotError(true)}
-                className="w-[calc(74*var(--u))] h-[calc(74*var(--u))] object-contain shrink-0 pointer-events-none select-none"
-              />
-            ) : (
-              <div className="w-[calc(46*var(--u))] h-[calc(46*var(--u))] rounded-[calc(10*var(--u))] bg-[#730217]/[0.08] text-[#730217] flex items-center justify-center shrink-0">
-                <ReceiptText
-                  className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
-                  strokeWidth={2}
-                />
-              </div>
-            )}
-
-            <span
-              aria-hidden="true"
-              className="w-[1.5px] h-[calc(30*var(--u))] bg-[#E2E8F0] shrink-0"
-            />
-
-            <h2 className="text-[calc(17*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] leading-tight truncate">
-              {language === 'id' ? 'Tips Scan Struk' : 'Receipt Scan Tips'}
-            </h2>
-          </div>
-        }
-      >
-        <div className="space-y-[calc(14*var(--u))] text-[#0F172A]">
-          {/* Kartu 3 Tips Bernomor 1–3 */}
-          <div className="rounded-[calc(10*var(--u))] bg-[#FAFAFA] p-[calc(14*var(--u))] space-y-[calc(12*var(--u))]">
-            {scanTipsList.map((tipText, idx) => (
-              <div
-                key={idx}
-                className="flex items-start gap-[calc(12*var(--u))]"
-              >
-                <span className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-full bg-[#730217]/[0.10] text-[#730217] text-[calc(12*var(--u))] font-bold tabular-nums flex items-center justify-center shrink-0 mt-[calc(1*var(--u))]">
-                  {idx + 1}
-                </span>
-                <p className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] leading-[1.4]">
-                  {tipText}
-                </p>
-              </div>
-            ))}
-          </div>
-
-          {/* Tombol Utama Mengerti */}
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(8);
-              setHelpSheetOpen(false);
-            }}
-            className="w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
-          >
-            {language === 'id' ? 'Mengerti' : 'Got It'}
-          </button>
+            );
+          })}
         </div>
       </BottomSheet>
     </div>
   );
-};
+}
 
-export default ScanStrukPage;
+interface SubpageViewProps {
+  subpage: Exclude<SubpageRoute, null>;
+  transactions: MyKasTransaction[];
+  language: 'id' | 'en';
+  onBack: () => void;
+}
+
+const SubpageView: React.FC<SubpageViewProps> = ({
+  subpage,
+  transactions,
+  language,
+  onBack
+}) => {
+  const formatIDR = (val: number) =>
+    'Rp ' +
+    new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(val);
+
+  if (subpage.id !== 'transaction-detail') {
+    return null;
+  }
+
+  const matchedTx = transactions.find(
+    (tItem) => tItem.id === subpage.transactionId
+  );
+
+  return (
+    <section className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(18*var(--u))] space-y-[calc(14*var(--u))]">
+      <div className="flex items-center gap-[calc(10*var(--u))] text-[#059669]">
+        <CheckCircle2 className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]" />
+        <span className="text-[calc(14.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A]">
+          {matchedTx
+            ? matchedTx.categoryLabel[language]
+            : language === 'id'
+              ? 'Detail Transaksi'
+              : 'Transaction Detail'}
+        </span>
+      </div>
+
+      {matchedTx ? (
+        <div className="p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] space-y-[calc(8*var(--u))] text-[calc(12.5*var(--u))]">
+          <div className="flex justify-between gap-[calc(10*var(--u))]">
+            <span className="text-[#64748B]">
+              {language === 'id' ? 'Nominal' : 'Amount'}
+            </span>
+            <span className="font-semibold text-[#0F172A] tabular-nums">
+              {formatIDR(matchedTx.amount)}
+            </span>
+          </div>
+          <div className="flex justify-between gap-[calc(10*var(--u))]">
+            <span className="text-[#64748B]">Wallet</span>
+            <span className="font-semibold text-[#0F172A]">
+              {matchedTx.type === 'transfer' && matchedTx.toWalletName
+                ? `${matchedTx.walletName} → ${matchedTx.toWalletName}`
+                : matchedTx.walletName}
+            </span>
+          </div>
+          <div className="flex justify-between gap-[calc(10*var(--u))]">
+            <span className="text-[#64748B]">
+              {language === 'id' ? 'Tanggal' : 'Date'}
+            </span>
+            <span className="font-semibold text-[#0F172A] tabular-nums">
+              {matchedTx.dateISO}
+            </span>
+          </div>
+          {matchedTx.note && (
+            <div className="flex justify-between gap-[calc(10*var(--u))]">
+              <span className="text-[#64748B]">
+                {language === 'id' ? 'Catatan' : 'Note'}
+              </span>
+              <span className="font-semibold text-[#0F172A] text-right">
+                {matchedTx.note}
+              </span>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] flex items-center justify-between text-[calc(12.5*var(--u))]">
+          <span className="text-[#64748B] flex items-center gap-[calc(6*var(--u))]">
+            <ReceiptText className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]" />
+            <span>ID</span>
+          </span>
+          <span className="font-semibold text-[#0F172A]">
+            {subpage.transactionId}
+          </span>
+        </div>
+      )}
+
+      <button
+        type="button"
+        onClick={onBack}
+        className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold active:scale-[0.98] transition-transform"
+      >
+        {language === 'id' ? 'Kembali' : 'Back'}
+      </button>
+    </section>
+  );
+};
