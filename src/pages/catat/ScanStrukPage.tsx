@@ -14,8 +14,8 @@ import {
   Image as ImageIcon,
   Landmark,
   ReceiptText,
-  RotateCw,
   RotateCcw,
+  RotateCw,
   Search,
   SlidersHorizontal,
   Smartphone,
@@ -61,7 +61,7 @@ export interface ScanStrukPageProps {
 }
 
 interface PendingReceiptPhoto {
-  source: File | Blob | HTMLCanvasElement;
+  source: File | Blob | HTMLCanvasElement | string;
   previewUrl: string;
 }
 
@@ -255,14 +255,12 @@ function createSampleReceiptDataUrl(opts: {
   const ctx = canvas.getContext('2d');
   if (!ctx) return '';
 
-  // Latar kayu hangat ala meja foto struk
   const bgGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
   bgGrad.addColorStop(0, '#B97843');
   bgGrad.addColorStop(1, '#9E6130');
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Kertas struk putih di tengah
   const px = 48;
   const py = 36;
   const pw = canvas.width - px * 2;
@@ -556,7 +554,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const dropupPanelRef = useRef<HTMLDivElement | null>(null);
   const [dropupHeightPx, setDropupHeightPx] = useState(0);
 
-  // Ukur tinggi alami panel dropup secara presisi agar gerakan meluncur mulus 60fps
   useEffect(() => {
     const el = dropupPanelRef.current;
     if (!el || sortedWallets.length === 0) {
@@ -599,7 +596,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     y: number;
   } | null>(null);
 
-  // Tahap Pratinjau Foto setelah kamera atau galeri
   const [pendingPhoto, setPendingPhoto] = useState<PendingReceiptPhoto | null>(
     null
   );
@@ -610,7 +606,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const [appliedAdjustments, setAppliedAdjustments] =
     useState<PhotoAdjustmentValues>(DEFAULT_ADJUSTMENTS);
 
-  // Mode Sesuaikan Foto (Split Before/After + Chip + Slider)
   const [adjustModeOpen, setAdjustModeOpen] = useState(false);
   const [activeAdjustMetric, setActiveAdjustMetric] =
     useState<AdjustMetricKey>('brightness');
@@ -621,7 +616,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const draggingSplitRef = useRef<boolean>(false);
 
-  // Sheet Pilih Foto Galeri
   const [gallerySheetOpen, setGallerySheetOpen] = useState(false);
   const [galleryQuery, setGalleryQuery] = useState('');
   const [galleryCategory, setGalleryCategory] =
@@ -637,7 +631,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const [scanError, setScanError] = useState<string>('');
   const [toastHint, setToastHint] = useState<string>('');
 
-  // BottomSheet bantuan & hasil scan
   const [helpSheetOpen, setHelpSheetOpen] = useState(false);
   const [tipsMascotReady, setTipsMascotReady] = useState<boolean>(() =>
     isImagePredecoded(TIPS_SCAN_MASCOT_URL)
@@ -647,7 +640,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     null
   );
 
-  // Pre-decode ilustrasi maskot Tips Scan Struk agar tampil instan tanpa garis tepi <img>
   useEffect(() => {
     if (tipsMascotReady) return;
     let active = true;
@@ -659,7 +651,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     };
   }, [tipsMascotReady]);
 
-  // Sinkronkan status bar & warna dasar ke #730217 saat layar Scan Struk aktif
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const metaTheme = document.querySelector('meta[name="theme-color"]');
@@ -891,7 +882,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     await startCameraStream();
   }, [attachStreamAndPlay, startCameraStream]);
 
-  // Pulihkan kamera otomatis jika PWA kembali aktif
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const handleVisibilityChange = () => {
@@ -924,7 +914,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     }, 2400);
   }, []);
 
-  // Tap-to-Focus pada area kamera bawaan MyKas (atau tutup dropup Pilih Wallet jika terbuka)
   const handleViewfinderTap = useCallback(
     async (e: React.MouseEvent<HTMLDivElement>) => {
       if (walletPickerOpen) {
@@ -1076,7 +1065,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     void ensureLiveCameraActive();
   }, [ensureLiveCameraActive, isScanning, resetPhotoEditState]);
 
-  // Back handler bertahap per lapisan aktif
   useBackAction(
     walletPickerOpen && pendingPhoto === null && !scanResult && !helpSheetOpen,
     () => {
@@ -1102,7 +1090,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     resetToLiveCamera
   );
 
-  // Kompatibilitas opsional jika ada initialCapture dari parent
   useEffect(() => {
     if (!initialCapture) return;
     if (consumedCaptureIdRef.current === initialCapture.id) return;
@@ -1128,7 +1115,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     };
   }, [initialCapture, onConsumeInitialCapture, resetPhotoEditState]);
 
-  // Langkah 1 Pemotretan: Tangkap foto lalu masuk ke layar "Pratinjau Foto"
   const handleCaptureShutter = async () => {
     if (isScanning) return;
     triggerHaptic(14);
@@ -1190,7 +1176,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     );
   };
 
-  // Buka Sheet Pilih Foto Galeri
   const handleOpenGallerySheet = () => {
     if (isScanning) return;
     triggerHaptic(10);
@@ -1200,7 +1185,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     setGallerySheetOpen(true);
   };
 
-  // Unggah file asli dari perangkat (saat tombol "Dari Perangkat" di Sheet Pilih Foto ditekan)
   const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -1255,7 +1239,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     });
   };
 
-  // Aksi Edit pada Pratinjau Foto: Potong, Putar, Sesuaikan, Hapus
   const handleCycleCrop = () => {
     if (isScanning) return;
     triggerHaptic(8);
@@ -1288,7 +1271,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     setSplitPercent(Math.max(8, Math.min(92, Math.round(pct))));
   }, []);
 
-  // Render foto akhir dengan rotasi, crop, dan penyesuaian kecerahan/kontras/saturasi/ketajaman
   const renderFinalProcessedImage = useCallback(
     async (photo: PendingReceiptPhoto): Promise<string> => {
       if (typeof document === 'undefined') return photo.previewUrl;
@@ -1300,7 +1282,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           const natW = img.naturalWidth || 800;
           const natH = img.naturalHeight || 1060;
 
-          // Crop rasio
           let cropW = natW;
           let cropH = natH;
           if (croppedRatio === '3:4') {
@@ -1340,7 +1321,17 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
           const drawW = isQuarterTurn ? canvas.height : canvas.width;
           const drawH = isQuarterTurn ? canvas.width : canvas.height;
-          ctx.drawImage(img, sx, sy, cropW, cropH, -drawW / 2, -drawH / 2, drawW, drawH);
+          ctx.drawImage(
+            img,
+            sx,
+            sy,
+            cropW,
+            cropH,
+            -drawW / 2,
+            -drawH / 2,
+            drawW,
+            drawH
+          );
           ctx.restore();
 
           resolve(canvas.toDataURL('image/jpeg', 0.92));
@@ -1352,7 +1343,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     [appliedAdjustments, croppedRatio, rotationDeg]
   );
 
-  // Jalankan "Proses Scan" pada layar Pratinjau Foto
   const handleStartProcessScan = async () => {
     if (!pendingPhoto || isScanning) return;
     triggerHaptic(14);
@@ -1418,7 +1408,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       onContextMenu={(e) => e.preventDefault()}
       className="relative min-h-dvh w-full bg-[#0F172A] text-white flex justify-center select-none overscroll-y-none overflow-hidden"
     >
-      {/* Animasi Tap-to-Focus & Spinner 3 Titik Bergantian 60fps GPU-Only */}
       <style>{`
         @keyframes mykasFocusPulse {
           0% {
@@ -1476,10 +1465,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
       <div
         className={`relative w-full max-w-[680px] min-h-dvh flex flex-col ${
-          isPreviewMode ? 'bg-[#FAFAFA] text-[#0F172A]' : 'bg-[#161210] text-white'
+          isPreviewMode
+            ? 'bg-[#FAFAFA] text-[#0F172A]'
+            : 'bg-[#161210] text-white'
         }`}
       >
-        {/* 1. Header Maroon Solid (#730217) — Dinamis "Scan Struk" / "Pratinjau Foto" / "Sesuaikan Foto" */}
+        {/* 1. Header Maroon Solid (#730217) */}
         <header
           style={{ paddingTop: 'calc(11 * var(--u) + var(--sat) + 2px)' }}
           className="relative z-30 bg-[#730217] text-white -mt-[2px] px-[calc(16*var(--u))] pb-[calc(11*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]"
@@ -1563,13 +1554,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           )}
         </header>
 
-        {/* 2. Mode Sesuaikan Foto (Split Before/After + Chip + Slider + Batal/Terapkan) */}
+        {/* 2. Mode Sesuaikan Foto */}
         {adjustModeOpen && pendingPhoto ? (
           <div
             style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
             className="flex-1 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(14*var(--u))] gap-[calc(12*var(--u))]"
           >
-            {/* Area Split Before / After */}
             <div
               ref={splitContainerRef}
               onPointerDown={(e) => {
@@ -1597,7 +1587,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               }}
               className="relative flex-1 min-h-[calc(240*var(--u))] max-h-[46dvh] w-full rounded-[calc(14*var(--u))] overflow-hidden bg-white shadow-[0_1px_4px_rgba(15,23,42,0.06)] touch-none"
             >
-              {/* Sisi Kanan: Sesudah (Dengan Penyesuaian Draft) */}
               <img
                 src={pendingPhoto.previewUrl}
                 alt={language === 'id' ? 'Sesudah' : 'After'}
@@ -1609,7 +1598,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 className="absolute inset-0 w-full h-full object-cover pointer-events-none"
               />
 
-              {/* Sisi Kiri: Sebelum (Foto Asli Sebelum Penyesuaian Draft) */}
               <div
                 style={{
                   clipPath: `inset(0 ${100 - splitPercent}% 0 0)`
@@ -1628,7 +1616,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 />
               </div>
 
-              {/* Badge Sebelum & Sesudah */}
               <span className="absolute top-[calc(12*var(--u))] left-[calc(12*var(--u))] z-10 px-[calc(11*var(--u))] py-[calc(4*var(--u))] rounded-full bg-black/55 text-white text-[calc(11*var(--u))] font-semibold pointer-events-none">
                 {language === 'id' ? 'Sebelum' : 'Before'}
               </span>
@@ -1636,19 +1623,17 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 {language === 'id' ? 'Sesudah' : 'After'}
               </span>
 
-              {/* Garis Pemisah Vertikal + Handle < > */}
               <div
                 style={{ left: `${splitPercent}%` }}
                 className="absolute inset-y-0 z-20 -translate-x-1/2 flex items-center justify-center pointer-events-none"
               >
                 <div className="w-[2px] h-full bg-white/90" />
-                <div className="absolute w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-white text-[#475569] shadow-[0_2px_8px_rgba(15,23,42,0.16)] flex items-center justify-center text-[calc(11*var(--u))] font-bold tracking-tighter">
-                  <>
+                <div className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-white text-[#475569] shadow-[0_2px_8px_rgba(15,23,42,0.16)] flex items-center justify-center text-[calc(10.5*var(--u))] font-bold tracking-tighter">
+                  {'< >'}
                 </div>
               </div>
             </div>
 
-            {/* 4 Chip Penyesuaian: Kecerahan, Kontras, Saturasi, Ketajaman */}
             <div className="grid grid-cols-4 gap-[calc(8*var(--u))]">
               {ADJUST_METRICS.map((m) => {
                 const active = activeAdjustMetric === m.key;
@@ -1686,7 +1671,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               })}
             </div>
 
-            {/* Label Nilai + Slider */}
             <div className="bg-white rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] py-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] space-y-[calc(8*var(--u))]">
               <div className="flex items-center justify-between text-[calc(12.5*var(--u))] font-semibold">
                 <span className="text-[#0F172A]">
@@ -1715,7 +1699,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               />
             </div>
 
-            {/* Tombol Batal (Outline Maroon) & Terapkan (Solid Maroon) */}
             <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
               <button
                 type="button"
@@ -1742,12 +1725,11 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </div>
           </div>
         ) : isPreviewMode && pendingPhoto ? (
-          /* 3. Mode Pratinjau Foto: Bingkai Foto + 4 Tombol (Potong, Putar, Sesuaikan, Hapus) + Tombol "Proses Scan" + Loading 3 Titik */
+          /* 3. Mode Pratinjau Foto */
           <div
             style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
             className="relative flex-1 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(14*var(--u))] gap-[calc(12*var(--u))]"
           >
-            {/* Wadah Foto Pratinjau */}
             <div className="relative flex-1 min-h-[calc(240*var(--u))] max-h-[54dvh] w-full rounded-[calc(14*var(--u))] overflow-hidden bg-[#F1F5F9] shadow-[0_1px_4px_rgba(15,23,42,0.04)] flex items-center justify-center">
               <div
                 className={`relative w-full h-full flex items-center justify-center overflow-hidden ${
@@ -1772,7 +1754,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 />
               </div>
 
-              {/* Panel Loading Charcoal Transparan dengan Efek Blur & Spinner 3 Titik Bergantian */}
               {isScanning && (
                 <div className="absolute inset-0 z-20 flex items-center justify-center px-[calc(24*var(--u))]">
                   <div
@@ -1829,7 +1810,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               </div>
             )}
 
-            {/* 4 Tombol Edit: Potong, Putar, Sesuaikan, Hapus */}
             <div className="grid grid-cols-4 gap-[calc(8*var(--u))]">
               <button
                 type="button"
@@ -1892,7 +1872,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               </button>
             </div>
 
-            {/* Tombol Utama "Proses Scan" */}
             <button
               type="button"
               disabled={isScanning}
@@ -1915,7 +1894,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             onClick={(e) => void handleViewfinderTap(e)}
             className="relative flex-1 w-full overflow-hidden flex flex-col justify-between"
           >
-            {/* Elemen Video Langsung Aktif Saat Mode Kamera */}
             <video
               ref={videoRef}
               playsInline
@@ -1926,13 +1904,11 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               }`}
             />
 
-            {/* Vignet Halus Atas & Bawah agar Elemen Putih Terbaca Jelas */}
             <div
               aria-hidden="true"
               className="absolute inset-0 z-[2] bg-gradient-to-b from-black/20 via-transparent to-black/50 pointer-events-none"
             />
 
-            {/* Cincin Indikator Tap-to-Focus */}
             {focusReticle && (
               <div
                 key={focusReticle.id}
@@ -1947,7 +1923,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               </div>
             )}
 
-            {/* Status jika Izin Kamera Ditolak / Tidak Tersedia */}
             {cameraError && (
               <div
                 onClick={(e) => e.stopPropagation()}
@@ -1979,7 +1954,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               </div>
             )}
 
-            {/* Notifikasi Singkat di Atas Dock */}
             {(toastHint || scanError) && !isScanning && (
               <div
                 onClick={(e) => e.stopPropagation()}
@@ -1998,7 +1972,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               </div>
             )}
 
-            {/* Area Kontrol Bawah (Dinaikkan 5px dari batas bawah) */}
             <div
               onClick={(e) => e.stopPropagation()}
               style={{ paddingBottom: 'calc(23 * var(--u) + var(--sab))' }}
@@ -2083,7 +2056,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                       </div>
                     </div>
 
-                    {/* Tombol Wallet Terpilih — Tanpa Kotak Persegi Panjang saat Pull Up */}
                     {selectedWallet && (
                       <div className="px-[calc(16*var(--u))] pt-[calc(10*var(--u))]">
                         <div className="border-b border-white/14 pb-[calc(10*var(--u))] mb-[calc(12*var(--u))]">
@@ -2125,13 +2097,11 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   </>
                 )}
 
-                {/* Baris Tombol Bawah Dock: Wadah Lingkaran Galeri | Pill Maroon "Ambil Foto" | Wadah Lingkaran Flash */}
                 <div
                   className={`flex items-center justify-between px-[calc(22*var(--u))] ${
                     sortedWallets.length === 0 ? 'pt-[calc(14*var(--u))]' : ''
                   }`}
                 >
-                  {/* Kiri: Ikon Galeri dalam Wadah Lingkaran */}
                   <button
                     type="button"
                     disabled={isScanning}
@@ -2145,7 +2115,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     />
                   </button>
 
-                  {/* Tengah: Tombol Pill Maroon (#730217) "Ambil Foto" */}
                   <button
                     type="button"
                     disabled={isScanning}
@@ -2161,7 +2130,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     </span>
                   </button>
 
-                  {/* Kanan: Ikon Flash dalam Wadah Lingkaran */}
                   <button
                     type="button"
                     disabled={isScanning}
@@ -2205,7 +2173,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         title={language === 'id' ? 'Pilih Foto' : 'Select Photo'}
       >
         <div className="space-y-[calc(12*var(--u))]">
-          {/* Kolom Pencarian + Tombol Buka File Perangkat */}
           <div className="flex items-center gap-[calc(8*var(--u))]">
             <div className="flex-1 h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] bg-[#F1F5F9] px-[calc(11*var(--u))] flex items-center gap-[calc(8*var(--u))]">
               <Search className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#64748B] shrink-0" />
@@ -2245,7 +2212,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </button>
           </div>
 
-          {/* Chip Kategori Galeri: Semua, Kamera, Screenshot, Unduhan */}
           <div className="flex items-center gap-[calc(7*var(--u))] overflow-x-auto pb-[calc(2*var(--u))]">
             {(
               [
@@ -2276,7 +2242,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             })}
           </div>
 
-          {/* Grid Foto */}
           {filteredGallerySamples.length > 0 ? (
             <div className="grid grid-cols-3 gap-[calc(8*var(--u))] max-h-[calc(248*var(--u))] overflow-y-auto">
               {filteredGallerySamples.map((item) => {
@@ -2319,7 +2284,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </div>
           )}
 
-          {/* Bar Bawah: Thumbnail Terpilih + "1 foto dipilih" + Tombol "✓ Gunakan Foto" */}
           <div className="pt-[calc(4*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
             <div className="flex items-center gap-[calc(9*var(--u))] min-w-0">
               {selectedGalleryItem && (
@@ -2378,7 +2342,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       >
         {scanResult && (
           <div className="space-y-[calc(14*var(--u))]">
-            {/* Kartu Ringkasan Hasil */}
             <div className="p-[calc(13*var(--u))] rounded-[calc(10*var(--u))] bg-[#F1F5F9] flex items-center gap-[calc(12*var(--u))]">
               <img
                 src={scanResult.previewDataUrl}
@@ -2423,7 +2386,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               </div>
             </div>
 
-            {/* Rincian Otomatis */}
             <div className="p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] space-y-[calc(8*var(--u))] text-[calc(12.5*var(--u))]">
               {selectedWallet && (
                 <div className="flex justify-between gap-[calc(10*var(--u))]">
@@ -2468,7 +2430,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               </p>
             )}
 
-            {/* Tombol Sekunder Outline Maroon & Utama Solid Maroon */}
             <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
               <button
                 type="button"
