@@ -8,6 +8,7 @@ import {
   Image as ImageIcon,
   ReceiptText,
   RefreshCw,
+  Smartphone,
   Sparkles,
   WifiOff,
   Zap
@@ -36,12 +37,22 @@ export interface ScanStrukPageProps {
 interface ExtendedMediaTrackCapabilities extends MediaTrackCapabilities {
   torch?: boolean;
   focusMode?: string[];
+  zoom?: { min: number; max: number; step?: number };
 }
 
 interface ExtendedMediaTrackConstraintSet extends MediaTrackConstraintSet {
   torch?: boolean;
   focusMode?: string;
+  zoom?: number;
   pointsOfInterest?: Array<{ x: number; y: number }>;
+}
+
+interface ImageCaptureLike {
+  takePhoto: () => Promise<Blob>;
+}
+
+interface WindowWithImageCapture extends Window {
+  ImageCapture?: new (track: MediaStreamTrack) => ImageCaptureLike;
 }
 
 const TIPS_SCAN_MASCOT_URL = '/images/mykas/Scan/tips-scan.png';
@@ -70,15 +81,34 @@ function isStreamLive(stream: MediaStream | null): boolean {
   return tracks.length > 0 && tracks.some((track) => track.readyState === 'live');
 }
 
-function readFilePreviewDataUrl(file: File): Promise<string | null> {
+function readBlobPreviewDataUrl(blob: Blob): Promise<string | null> {
   return new Promise((resolve) => {
     const reader = new FileReader();
     reader.onload = () => {
       resolve(typeof reader.result === 'string' ? reader.result : null);
     };
     reader.onerror = () => resolve(null);
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(blob);
   });
+}
+
+function cropCanvasCenter(
+  sourceCanvas: HTMLCanvasElement,
+  zoomFactor: number
+): HTMLCanvasElement {
+  if (zoomFactor <= 1.05) return sourceCanvas;
+  const sw = Math.round(sourceCanvas.width / zoomFactor);
+  const sh = Math.round(sourceCanvas.height / zoomFactor);
+  const sx = Math.max(0, Math.round((sourceCanvas.width - sw) / 2));
+  const sy = Math.max(0, Math.round((sourceCanvas.height - sh) / 2));
+
+  const cropped = document.createElement('canvas');
+  cropped.width = sw;
+  cropped.height = sh;
+  const ctx = cropped.getContext('2d');
+  if (!ctx) return sourceCanvas;
+  ctx.drawImage(sourceCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+  return cropped;
 }
 
 export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
@@ -102,8 +132,11 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const [torchSupported, setTorchSupported] = useState(false);
   const [flashOn, setFlashOn] = useState(false);
 
+  const [zoomLevel, setZoomLevel] = useState<1 | 2>(1);
+  const [hardwareZoomMax, setHardwareZoomMax] = useState<number>(1);
+
   const [framingStatus, setFramingStatus] =
-    useState<ReceiptFramingStatus>('not_aligned');
+    useState<ReceiptFramingStatus>('not_detected');
   const [focusReticle, setFocusReticle] = useState<{
     id: number;
     x: number;
@@ -188,6 +221,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     setCameraReady(false);
     setFlashOn(false);
     setTorchSupported(false);
+    setHardwareZoomMax(1);
   }, []);
 
   const attachStreamAndPlay = useCallback(
@@ -238,8 +272,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: 'environment' },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 }
+          width: { ideal: 2560, min: 1280 },
+          height: { ideal: 1440, min: 720 }
         },
         audio: false
       });
@@ -263,6 +297,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           const caps =
             videoTrack.getCapabilities() as ExtendedMediaTrackCapabilities;
           setTorchSupported(Boolean(caps.torch));
+
+          if (caps.zoom && typeof caps.zoom.max === 'number') {
+            setHardwareZoomMax(caps.zoom.max);
+          }
 
           if (
             Array.isArray(caps.focusMode) &&
@@ -308,7 +346,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     await startCameraStream();
   }, [attachStreamAndPlay, startCameraStream]);
 
-  // Pulihkan kamera otomatis jika PWA kembali aktif setelah membuka galeri/aplikasi lain
+  // Pulihkan kamera otomatis jika PWA kembali aktif setelah membuka galeri/kamera HP
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const handleVisibilityChange = () => {
@@ -361,6 +399,28 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       setToastHint((prev) => (prev === msg ? '' : prev));
     }, 2400);
   }, []);
+
+  const handleToggleZoom = async () => {
+    triggerHaptic(10);
+    const nextZoom: 1 | 2 = zoomLevel === 1 ? 2 : 1;
+    setZoomLevel(nextZoom);
+
+    const videoTrack = streamRef.current?.getVideoTracks()[0];
+    if (
+      videoTrack &&
+      hardwareZoomMax >= 1.5 &&
+      typeof videoTrack.applyConstraints === 'function'
+    ) {
+      const targetHardwareZoom =
+        nextZoom === 2 ? Math.min(2, hardwareZoomMax) : 1;
+      const zoomConstraint: ExtendedMediaTrackConstraintSet = {
+        zoom: targetHardwareZoom
+      };
+      await videoTrack
+        .applyConstraints({ advanced: [zoomConstraint] })
+        .catch(() => {});
+    }
+  };
 
   // Tap-to-Focus pada area kamera
   const handleViewfinderTap = useCallback(
@@ -449,7 +509,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           }, 1200);
         }
       } catch {
-        // Tetap tampilkan umpan balik visual cincin fokus pada browser yang membatasi pointsOfInterest
+        // Tetap tampilkan umpan balik visual cincin fokus
       }
     },
     [cameraReady, capturedPreviewUrl, helpSheetOpen, isScanning, scanResult]
@@ -463,8 +523,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     if (!videoTrack || !torchSupported) {
       showTemporaryHint(
         language === 'id'
-          ? 'Flash tidak didukung pada kamera perangkat ini'
-          : 'Flash is not supported on this device camera'
+          ? 'Flash tidak didukung pada kamera web ini, coba tombol Kamera HP'
+          : 'Flash is not supported in this web camera, try Phone Cam'
       );
       return;
     }
@@ -496,14 +556,17 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     void ensureLiveCameraActive();
   }, [ensureLiveCameraActive]);
 
-  // Prioritas 1 Back Handler: jika sedang menampilkan pratinjau hasil/error tanpa sheet terbuka, reset ke kamera live dulu
+  // Prioritas 1 Back Handler: reset ke kamera live dulu jika sedang pratinjau error tanpa sheet terbuka
   useBackAction(
     capturedPreviewUrl !== null && !isScanning && !scanResult && !helpSheetOpen,
     resetToLiveCamera
   );
 
   const processReceiptSource = useCallback(
-    async (source: File | HTMLCanvasElement, immediatePreviewUrl?: string) => {
+    async (
+      source: File | Blob | HTMLCanvasElement,
+      immediatePreviewUrl?: string
+    ) => {
       setScanError('');
       setScanResult(null);
       setIsScanning(true);
@@ -541,6 +604,30 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     if (isScanning) return;
     triggerHaptic(14);
 
+    const videoTrack = streamRef.current?.getVideoTracks()[0];
+    const ImageCaptureCtor = (window as WindowWithImageCapture).ImageCapture;
+
+    // Prioritas 1: Ambil still photo resolusi penuh sensor lewat ImageCapture API (jauh lebih tajam)
+    if (
+      cameraReady &&
+      videoTrack &&
+      videoTrack.readyState === 'live' &&
+      typeof ImageCaptureCtor === 'function'
+    ) {
+      try {
+        const imageCapture = new ImageCaptureCtor(videoTrack);
+        const photoBlob = await imageCapture.takePhoto();
+        if (photoBlob && photoBlob.size > 0) {
+          const previewDataUrl = await readBlobPreviewDataUrl(photoBlob);
+          await processReceiptSource(photoBlob, previewDataUrl || undefined);
+          return;
+        }
+      } catch {
+        // Lanjut ke tangkapan frame video resolusi tinggi
+      }
+    }
+
+    // Prioritas 2: Tangkap frame video dengan penyesuaian crop zoom digital bila hardware zoom tidak aktif
     const videoEl = videoRef.current;
     if (
       cameraReady &&
@@ -548,20 +635,36 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       videoEl.videoWidth > 0 &&
       videoEl.videoHeight > 0
     ) {
-      const canvas = document.createElement('canvas');
-      canvas.width = videoEl.videoWidth;
-      canvas.height = videoEl.videoHeight;
-      const ctx = canvas.getContext('2d');
+      const rawCanvas = document.createElement('canvas');
+      rawCanvas.width = videoEl.videoWidth;
+      rawCanvas.height = videoEl.videoHeight;
+      const ctx = rawCanvas.getContext('2d');
       if (ctx) {
-        ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-        const snapUrl = canvas.toDataURL('image/jpeg', 0.85);
-        await processReceiptSource(canvas, snapUrl);
+        ctx.drawImage(videoEl, 0, 0, rawCanvas.width, rawCanvas.height);
+        const needsDigitalCrop = zoomLevel === 2 && hardwareZoomMax < 1.5;
+        const finalCanvas = needsDigitalCrop
+          ? cropCanvasCenter(rawCanvas, 1.85)
+          : rawCanvas;
+        const snapUrl = finalCanvas.toDataURL('image/jpeg', 0.9);
+        await processReceiptSource(finalCanvas, snapUrl);
         return;
       }
     }
 
-    // Fallback: buka kamera native sistem jika live stream diblokir browser
-    nativeCameraInputRef.current?.click();
+    // Fallback: buka kamera bawaan HP
+    if (nativeCameraInputRef.current) {
+      nativeCameraInputRef.current.value = '';
+      nativeCameraInputRef.current.click();
+    }
+  };
+
+  const handleOpenNativePhoneCamera = () => {
+    if (isScanning) return;
+    triggerHaptic(10);
+    if (nativeCameraInputRef.current) {
+      nativeCameraInputRef.current.value = '';
+      nativeCameraInputRef.current.click();
+    }
   };
 
   const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -570,8 +673,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     if (!file || isScanning) return;
 
     triggerHaptic(12);
-    // Baca DataURL via FileReader agar kompatibel penuh dengan Android Photo Picker (content://)
-    const previewDataUrl = await readFilePreviewDataUrl(file);
+    const previewDataUrl = await readBlobPreviewDataUrl(file);
     await processReceiptSource(file, previewDataUrl || undefined);
   };
 
@@ -592,8 +694,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     }
     if (scanStage === 'offline_ocr') {
       return language === 'id'
-        ? 'Membaca teks struk (Mode Offline)...'
-        : 'Reading receipt text (Offline Mode)...';
+        ? 'Membaca total struk (Mode Offline)...'
+        : 'Reading receipt total (Offline Mode)...';
     }
     return language === 'id'
       ? 'Menyiapkan gambar struk...'
@@ -654,16 +756,30 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       };
     }
 
+    if (framingStatus === 'not_aligned') {
+      return {
+        title:
+          language === 'id'
+            ? 'Struk belum sejajar di tengah'
+            : 'Receipt is off-center',
+        subtitle:
+          language === 'id'
+            ? 'Geser struk ke tengah 4 garis siku putih.'
+            : 'Center the receipt inside the 4 white brackets.',
+        isReady: false
+      };
+    }
+
     if (framingStatus === 'too_far') {
       return {
         title:
           language === 'id'
-            ? 'Struk terlalu jauh'
-            : 'Receipt is too far',
+            ? 'Struk terlalu jauh atau kecil'
+            : 'Receipt is too far or small',
         subtitle:
           language === 'id'
-            ? 'Dekatkan kamera atau tap layar agar fokus.'
-            : 'Move camera closer or tap screen to focus.',
+            ? 'Gunakan Zoom 2x atau Kamera HP agar tulisan tajam.'
+            : 'Use 2x Zoom or Phone Cam for sharper text.',
         isReady: false
       };
     }
@@ -684,20 +800,22 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const scanTipsList =
     language === 'id'
       ? [
-          'Posisikan struk di dalam 4 garis siku',
-          'Pastikan bagian Total & Tanggal tidak terpotong',
-          'Tap layar kamera untuk fokus, atau pilih foto dari Galeri'
+          'Posisikan struk di tengah 4 garis siku dari atas hingga bagian Total',
+          'Gunakan Zoom 2x atau tombol Kamera HP jika kamera buram pada tulisan kecil',
+          'Nyalakan Flash saat cahaya redup atau unggah foto dari Galeri'
         ]
       : [
-          'Position the receipt inside the 4 corner brackets',
-          'Make sure the Total & Date sections are not cut off',
-          'Tap the camera screen to focus, or pick a photo from Gallery'
+          'Center the receipt inside the 4 brackets from top through the Total line',
+          'Use 2x Zoom or the Phone Cam button if close-up text looks blurry',
+          'Turn on Flash in dim light or upload a receipt photo from Gallery'
         ];
 
   const cornerBorderColorClass =
     cameraReady && !capturedPreviewUrl && framingStatus === 'ready'
       ? 'border-[#34D399]'
       : 'border-white';
+
+  const useCssDigitalZoom = zoomLevel === 2 && hardwareZoomMax < 1.5;
 
   return (
     <div
@@ -823,7 +941,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             playsInline
             muted
             autoPlay
-            className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 ${
+            style={{
+              transform: useCssDigitalZoom
+                ? 'scale3d(1.85, 1.85, 1)'
+                : 'scale3d(1, 1, 1)'
+            }}
+            className={`absolute inset-0 w-full h-full object-cover transition-[opacity,transform] duration-200 will-change-transform ${
               cameraReady ? 'opacity-100' : 'opacity-0'
             }`}
           />
@@ -843,6 +966,40 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             aria-hidden="true"
             className="absolute inset-0 z-[2] bg-gradient-to-b from-black/25 via-transparent to-black/45 pointer-events-none"
           />
+
+          {/* Bar Alat Cepat Atas: Zoom 1x/2x & Kamera Bawaan HP */}
+          {!capturedPreviewUrl && !isScanning && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative z-20 pt-[calc(10*var(--u))] px-[calc(16*var(--u))] flex items-center justify-between gap-[calc(8*var(--u))]"
+            >
+              {cameraReady ? (
+                <button
+                  type="button"
+                  onClick={() => void handleToggleZoom()}
+                  className="h-[calc(32*var(--u))] px-[calc(11*var(--u))] rounded-full bg-black/50 backdrop-blur-md text-white text-[calc(11.5*var(--u))] font-semibold tabular-nums flex items-center gap-[calc(4*var(--u))] transition-transform duration-[240ms] active:scale-95"
+                >
+                  <span>Zoom {zoomLevel}x</span>
+                </button>
+              ) : (
+                <span />
+              )}
+
+              <button
+                type="button"
+                onClick={handleOpenNativePhoneCamera}
+                className="h-[calc(32*var(--u))] px-[calc(12*var(--u))] rounded-full bg-black/50 backdrop-blur-md text-white text-[calc(11.5*var(--u))] font-semibold flex items-center gap-[calc(5.5*var(--u))] transition-transform duration-[240ms] active:scale-95"
+              >
+                <Smartphone
+                  className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] text-[#F28C0F]"
+                  strokeWidth={2.1}
+                />
+                <span>
+                  {language === 'id' ? 'Kamera HP' : 'Phone Cam'}
+                </span>
+              </button>
+            </div>
+          )}
 
           {/* Cincin Indikator Tap-to-Focus */}
           {focusReticle && (
@@ -875,16 +1032,16 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               </p>
               <p className="text-[calc(11.5*var(--u))] text-white/75 mt-[calc(4*var(--u))] leading-relaxed">
                 {language === 'id'
-                  ? 'Tekan tombol kamera di bawah untuk memotret struk atau pilih foto dari Galeri.'
-                  : 'Tap the camera button below to capture a receipt or choose from Gallery.'}
+                  ? 'Tekan tombol Kamera HP di atas atau tombol kamera di bawah untuk memotret struk.'
+                  : 'Tap Phone Cam above or the shutter button below to capture a receipt.'}
               </p>
             </div>
           )}
 
           {/* Bingkai 4 Siku Putih + Sinar Laser Pemindai (Sesuai Referensi Gambar) */}
           {(!cameraUnavailable || capturedPreviewUrl) && (
-            <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-[calc(26*var(--u))] pt-[calc(14*var(--u))] pb-[calc(8*var(--u))]">
-              <div className="relative w-full max-w-[calc(332*var(--u))] aspect-[3/4.15] max-h-[56dvh]">
+            <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-[calc(26*var(--u))] pt-[calc(8*var(--u))] pb-[calc(6*var(--u))]">
+              <div className="relative w-full max-w-[calc(332*var(--u))] aspect-[3/4.15] max-h-[54dvh]">
                 {/* Siku Kiri Atas */}
                 <span
                   aria-hidden="true"
@@ -921,7 +1078,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               </div>
 
               {/* Pill Instruksi & Status Posisi Struk */}
-              <div className="mt-[calc(16*var(--u))] px-[calc(16*var(--u))] py-[calc(9*var(--u))] rounded-[calc(16*var(--u))] bg-black/50 backdrop-blur-md flex items-center gap-[calc(11*var(--u))] max-w-[calc(324*var(--u))]">
+              <div className="mt-[calc(14*var(--u))] px-[calc(16*var(--u))] py-[calc(9*var(--u))] rounded-[calc(16*var(--u))] bg-black/50 backdrop-blur-md flex items-center gap-[calc(11*var(--u))] max-w-[calc(328*var(--u))]">
                 {framingGuidance.isReady ? (
                   <CheckCircle2
                     className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] text-[#34D399] shrink-0"
@@ -1053,7 +1210,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         </div>
       </div>
 
-      {/* Input File Tersembunyi untuk Galeri & Fallback Kamera Native */}
+      {/* Input File Tersembunyi untuk Galeri & Kamera Bawaan HP */}
       <input
         ref={galleryInputRef}
         type="file"
@@ -1165,8 +1322,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             {scanResult.amount <= 0 && (
               <p className="text-[calc(11.5*var(--u))] text-[#B45309] bg-[#F28C0F]/15 px-[calc(12*var(--u))] py-[calc(9*var(--u))] rounded-[calc(8*var(--u))]">
                 {language === 'id'
-                  ? 'Total nominal belum terbaca otomatis. Pastikan bagian Total pada struk tidak terpotong atau isi nominal secara manual.'
-                  : 'Total amount was not detected automatically. Make sure the Total section is visible or enter it manually.'}
+                  ? 'Total nominal belum terbaca jelas. Coba potret ulang dengan Kamera HP atau Zoom 2x, atau isi nominal secara manual.'
+                  : 'Total amount was not detected clearly. Try Phone Cam or 2x Zoom, or enter it manually.'}
               </p>
             )}
 
