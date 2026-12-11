@@ -1245,7 +1245,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
           {/* 3. Area Kontrol Bawah (Dinaikkan 5px dari batas bawah):
               - Saat Pratinjau Struk: 2 Tombol Sejajar Borderless Tanpa Ikon ("Ulangi Foto" & "Gunakan Foto")
-              - Saat Kamera Live: Dock Frosted Charcoal dengan Animasi Border Atas Meluncur 60fps via clip-path + translate3d */}
+              - Saat Kamera Live: Dock Frosted Charcoal dengan Transisi Smooth 60fps & Mikro-Interaksi Tanpa Persegi Panjang */}
           <div
             onClick={(e) => e.stopPropagation()}
             style={{ paddingBottom: 'calc(23 * var(--u) + var(--sab))' }}
@@ -1283,12 +1283,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     walletPickerOpen ? 0 : closedTopClipPx
                   }px 0px 0px 0px round calc(20 * var(--u)))`,
                   transition: walletPickerOpen
-                    ? 'clip-path 340ms cubic-bezier(0.22, 1, 0.36, 1), -webkit-clip-path 340ms cubic-bezier(0.22, 1, 0.36, 1)'
-                    : 'clip-path 300ms cubic-bezier(0.32, 0.72, 0, 1), -webkit-clip-path 300ms cubic-bezier(0.32, 0.72, 0, 1)'
+                    ? 'clip-path 280ms cubic-bezier(0.22, 1, 0.36, 1), -webkit-clip-path 280ms cubic-bezier(0.22, 1, 0.36, 1)'
+                    : 'clip-path 260ms cubic-bezier(0.32, 0.72, 0, 1), -webkit-clip-path 260ms cubic-bezier(0.32, 0.72, 0, 1)'
                 }}
                 className="mx-auto max-w-[calc(420*var(--u))] bg-[#231915]/84 backdrop-blur-md pb-[calc(14*var(--u))] shadow-[0_8px_28px_rgba(0,0,0,0.32)] will-change-[clip-path]"
               >
-                {/* Dropup Pilih Wallet Edge-to-Edge — Meluncur Langsung Bersama Border Atas Kontainer */}
+                {/* Dropup Pilih Wallet Edge-to-Edge — Meluncur Smooth Bersama Border Atas Kontainer */}
                 {sortedWallets.length > 0 && (
                   <>
                     <div
@@ -1297,11 +1297,11 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                       style={{
                         transform: walletPickerOpen
                           ? 'translate3d(0, 0, 0)'
-                          : `translate3d(0, ${Math.min(28, Math.round(closedTopClipPx * 0.16))}px, 0)`,
+                          : `translate3d(0, ${Math.min(20, Math.round(closedTopClipPx * 0.12))}px, 0)`,
                         opacity: walletPickerOpen ? 1 : 0,
                         transition: walletPickerOpen
-                          ? 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease'
-                          : 'transform 300ms cubic-bezier(0.32, 0.72, 0, 1), opacity 220ms ease'
+                          ? 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms cubic-bezier(0.22, 1, 0.36, 1)'
+                          : 'transform 260ms cubic-bezier(0.32, 0.72, 0, 1), opacity 190ms cubic-bezier(0.32, 0.72, 0, 1)'
                       }}
                       className={`w-full bg-black/28 px-[calc(16*var(--u))] pt-[calc(12*var(--u))] pb-[calc(10*var(--u))] will-change-[transform,opacity] ${
                         walletPickerOpen
@@ -1359,7 +1359,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                       </div>
                     </div>
 
-                    {/* Tombol Sumber Wallet dengan Satu Garis Divider Tipis di Atas Tombol Kamera */}
+                    {/* Tombol Wallet Terpilih — Tanpa Kotak Persegi Panjang saat Pull Up, Hanya Mikro-Interaksi Scale & Panah */}
                     {selectedWallet && (
                       <div className="px-[calc(16*var(--u))] pt-[calc(10*var(--u))]">
                         <div className="border-b border-white/14 pb-[calc(10*var(--u))] mb-[calc(12*var(--u))]">
@@ -1370,7 +1370,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                               triggerHaptic(8);
                               setWalletPickerOpen((prev) => !prev);
                             }}
-                            className="group w-full py-[calc(4*var(--u))] px-[calc(4*var(--u))] rounded-[calc(10*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left active:bg-white/[0.06] transition-[transform,background-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
+                            className="group w-full py-[calc(4*var(--u))] px-[calc(4*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
                           >
                             <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
                               <WalletLogoAvatar
@@ -1389,7 +1389,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                             </div>
 
                             <ChevronUp
-                              className={`w-[calc(19*var(--u))] h-[calc(19*var(--u))] text-white/85 shrink-0 transition-transform duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                              className={`w-[calc(19*var(--u))] h-[calc(19*var(--u))] text-white/85 shrink-0 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
                                 walletPickerOpen ? 'rotate-0' : 'rotate-180'
                               }`}
                               strokeWidth={2.2}
