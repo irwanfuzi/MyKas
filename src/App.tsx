@@ -186,6 +186,9 @@ export default function App() {
     useState<TransactionTypeKey>('expense');
   const [scannedReceiptPrefill, setScannedReceiptPrefill] =
     useState<ScannedReceiptResult | null>(null);
+  const [scanSelectedWalletId, setScanSelectedWalletId] = useState<
+    string | null
+  >(null);
 
   // State Lock Screen
   const [isLocked, setIsLocked] = useState<boolean>(() =>
@@ -216,6 +219,21 @@ export default function App() {
     () => countUnreadNotifications(notifications),
     [notifications]
   );
+
+  // Sinkronkan urutan wallet untuk form Catat saat hasil Scan Struk diterapkan
+  const catatWallets = useMemo(() => {
+    if (!scannedReceiptPrefill || !scanSelectedWalletId) {
+      return wallets;
+    }
+    const pickedWallet = wallets.find((w) => w.id === scanSelectedWalletId);
+    if (!pickedWallet) {
+      return wallets;
+    }
+    return [
+      pickedWallet,
+      ...wallets.filter((w) => w.id !== scanSelectedWalletId)
+    ];
+  }, [wallets, scannedReceiptPrefill, scanSelectedWalletId]);
 
   const isNotificationsSubpage = subpage?.id === 'notifications';
   const isWalletSubpage =
@@ -800,8 +818,11 @@ export default function App() {
   if (isScanReceiptSubpage) {
     return (
       <ScanStrukPage
+        wallets={wallets}
+        initialSelectedWalletId={scanSelectedWalletId}
         onBack={stepBackSubpage}
-        onApplyReceipt={(result) => {
+        onApplyReceipt={(result, selectedWalletId) => {
+          setScanSelectedWalletId(selectedWalletId ?? null);
           setScannedReceiptPrefill(result);
           setCatatInitialType('expense');
           setSubpage(null);
@@ -971,6 +992,7 @@ export default function App() {
                 if (tab === 'catat') {
                   setCatatInitialType('expense');
                   setScannedReceiptPrefill(null);
+                  setScanSelectedWalletId(null);
                 }
                 handleSelectTab(tab);
               }}
@@ -978,6 +1000,7 @@ export default function App() {
                 if (actionId === 'record_income') {
                   setCatatInitialType('income');
                   setScannedReceiptPrefill(null);
+                  setScanSelectedWalletId(null);
                   handleSelectTab('catat');
                 } else if (actionId === 'transfer_wallet') {
                   openSubpage({
@@ -994,6 +1017,7 @@ export default function App() {
                 ) {
                   setCatatInitialType('expense');
                   setScannedReceiptPrefill(null);
+                  setScanSelectedWalletId(null);
                   handleSelectTab('catat');
                 } else if (actionId === 'manage_wallets') {
                   openSubpage({ id: 'wallets-all' });
@@ -1018,9 +1042,12 @@ export default function App() {
           ) : activeTab === 'catat' ? (
             <CatatPage
               initialType={catatInitialType}
-              wallets={wallets}
+              wallets={catatWallets}
               prefillReceipt={scannedReceiptPrefill}
-              onClearPrefillReceipt={() => setScannedReceiptPrefill(null)}
+              onClearPrefillReceipt={() => {
+                setScannedReceiptPrefill(null);
+                setScanSelectedWalletId(null);
+              }}
               onOpenScanReceipt={() => handleOpenScanReceiptFlow('catat')}
               onSubmitTransaction={handleCreateTransaction}
               onDoneNavigate={() => handleSelectTab('beranda')}
@@ -1077,6 +1104,7 @@ export default function App() {
           if (tab === 'catat') {
             setCatatInitialType('expense');
             setScannedReceiptPrefill(null);
+            setScanSelectedWalletId(null);
           }
           handleSelectTab(tab);
         }}
