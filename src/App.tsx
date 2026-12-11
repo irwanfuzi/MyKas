@@ -14,7 +14,7 @@ import NotifikasiPage from './pages/notifikasi/NotifikasiPage';
 import RincianWalletPage from './pages/wallet/RincianWalletPage';
 import TransferDanaPage from './pages/wallet/TransferDanaPage';
 import LockScreen from './pages/auth/LockScreen';
-import LoginPage from './pages/auth/LoginPage';
+import LoginPage from './pages/auth/LoginPage'; 
 import {
   hasActiveBackAction,
   pushBackGuardNow,
