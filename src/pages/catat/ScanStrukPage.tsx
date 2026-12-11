@@ -4,12 +4,13 @@ import {
   ArrowLeft,
   Camera,
   CheckCircle2,
-  HelpCircle, 
+  HelpCircle,
   Image as ImageIcon,
   ReceiptText,
   RefreshCw,
   Sparkles,
-  WifiOff
+  WifiOff,
+  Zap
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
 import { useBackAction } from '../../lib/back';
@@ -37,6 +38,25 @@ export interface ScanStrukPageProps {
   onApplyReceipt: (result: ScannedReceiptResult) => void;
 }
 
+interface ExtendedMediaTrackCapabilities extends MediaTrackCapabilities {
+  torch?: boolean;
+  focusMode?: string[];
+}
+
+interface ExtendedMediaTrackConstraintSet extends MediaTrackConstraintSet {
+  torch?: boolean;
+  focusMode?: string;
+  pointsOfInterest?: Array<{ x: number; y: number }>;
+}
+
+interface ImageCaptureLike {
+  takePhoto: () => Promise<Blob>;
+}
+
+interface WindowWithImageCapture extends Window {
+  ImageCapture?: new (track: MediaStreamTrack) => ImageCaptureLike;
+}
+
 const TIPS_SCAN_MASCOT_URL = '/images/mykas/Scan/tips-scan.png';
 
 const CATEGORY_LABELS: Record<
@@ -57,6 +77,12 @@ function formatIDR(amount: number): string {
   );
 }
 
+function isStreamLive(stream: MediaStream | null): boolean {
+  if (!stream || !stream.active) return false;
+  const tracks = stream.getVideoTracks();
+  return tracks.length > 0 && tracks.some((track) => track.readyState === 'live');
+}
+
 function readBlobPreviewDataUrl(blob: Blob): Promise<string | null> {
   return new Promise((resolve) => {
     const reader = new FileReader();
@@ -68,6 +94,43 @@ function readBlobPreviewDataUrl(blob: Blob): Promise<string | null> {
   });
 }
 
+async function selectPrimaryRearCameraId(): Promise<string | undefined> {
+  if (
+    typeof navigator === 'undefined' ||
+    !navigator.mediaDevices ||
+    typeof navigator.mediaDevices.enumerateDevices !== 'function'
+  ) {
+    return undefined;
+  }
+
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const videoInputs = devices.filter((d) => d.kind === 'videoinput');
+    if (videoInputs.length <= 1) return undefined;
+
+    const rearCameras = videoInputs.filter((d) =>
+      /(back|rear|environment)/i.test(d.label)
+    );
+    if (rearCameras.length === 0) return undefined;
+
+    // Prioritaskan lensa utama belakang (camera 0) dan hindari lensa ultra-wide/makro fixed-focus
+    const primaryLens =
+      rearCameras.find(
+        (d) =>
+          /camera2?\s*0\b/i.test(d.label) &&
+          !/(wide|ultra|macro|tele|depth)/i.test(d.label)
+      ) ||
+      rearCameras.find(
+        (d) => !/(wide|ultra|macro|tele|depth)/i.test(d.label)
+      ) ||
+      rearCameras[0];
+
+    return primaryLens?.deviceId || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   initialCapture = null,
   onConsumeInitialCapture,
@@ -76,9 +139,26 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 }) => {
   const { language } = useAppLanguage();
 
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const viewfinderRef = useRef<HTMLDivElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
-  const nativeCameraInputRef = useRef<HTMLInputElement | null>(null);
+  const mountedRef = useRef(true);
+  const streamRequestIdRef = useRef(0);
+  const focusTimerRef = useRef<number | null>(null);
+  const continuousRestoreTimerRef = useRef<number | null>(null);
   const consumedCaptureIdRef = useRef<number | null>(null);
+
+  const [cameraReady, setCameraReady] = useState(false);
+  const [cameraError, setCameraError] = useState(false);
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [flashOn, setFlashOn] = useState(false);
+
+  const [focusReticle, setFocusReticle] = useState<{
+    id: number;
+    x: number;
+    y: number;
+  } | null>(null);
 
   const [capturedPreviewUrl, setCapturedPreviewUrl] = useState<string | null>(
     null
@@ -88,6 +168,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     'preparing' | 'ai' | 'offline_ocr'
   >('preparing');
   const [scanError, setScanError] = useState<string>('');
+  const [toastHint, setToastHint] = useState<string>('');
 
   // BottomSheet bantuan & hasil scan (ditangani otomatis oleh Global Back Handler)
   const [helpSheetOpen, setHelpSheetOpen] = useState(false);
@@ -119,7 +200,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       metaTheme.setAttribute('content', '#730217');
     }
     document.documentElement.style.backgroundColor = '#730217';
-    document.body.style.backgroundColor = '#161210';
+    document.body.style.backgroundColor = '#0F172A';
 
     return () => {
       if (metaTheme) {
@@ -130,40 +211,381 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     };
   }, []);
 
-  const resetPreviewState = useCallback(() => {
+  const stopCameraStream = useCallback(() => {
+    streamRequestIdRef.current += 1;
+    if (focusTimerRef.current !== null) {
+      window.clearTimeout(focusTimerRef.current);
+      focusTimerRef.current = null;
+    }
+    if (continuousRestoreTimerRef.current !== null) {
+      window.clearTimeout(continuousRestoreTimerRef.current);
+      continuousRestoreTimerRef.current = null;
+    }
+    const stream = streamRef.current;
+    if (stream) {
+      stream.getTracks().forEach((track) => {
+        try {
+          track.stop();
+        } catch {
+          // Abaikan error saat menghentikan track
+        }
+      });
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraReady(false);
+    setFlashOn(false);
+    setTorchSupported(false);
+  }, []);
+
+  const configureTrackCapabilities = useCallback(
+    async (stream: MediaStream) => {
+      const videoTrack = stream.getVideoTracks()[0];
+      if (!videoTrack || typeof videoTrack.getCapabilities !== 'function') {
+        setTorchSupported(false);
+        return;
+      }
+
+      try {
+        const caps =
+          videoTrack.getCapabilities() as ExtendedMediaTrackCapabilities;
+        setTorchSupported(Boolean(caps.torch));
+
+        if (
+          Array.isArray(caps.focusMode) &&
+          caps.focusMode.includes('continuous')
+        ) {
+          const continuousConstraint: ExtendedMediaTrackConstraintSet = {
+            focusMode: 'continuous'
+          };
+          await videoTrack
+            .applyConstraints({ advanced: [continuousConstraint] })
+            .catch(() => {});
+        }
+      } catch {
+        setTorchSupported(false);
+      }
+    },
+    []
+  );
+
+  const attachStreamAndPlay = useCallback(
+    async (stream: MediaStream): Promise<boolean> => {
+      const videoEl = videoRef.current;
+      if (!videoEl || !isStreamLive(stream)) {
+        return false;
+      }
+
+      if (videoEl.srcObject !== stream) {
+        videoEl.srcObject = stream;
+      }
+
+      try {
+        await videoEl.play();
+      } catch {
+        // Tetap lanjutkan pengecekan kesiapan video
+      }
+
+      if (!mountedRef.current) return false;
+      setCameraError(false);
+      setCameraReady(true);
+      return true;
+    },
+    []
+  );
+
+  const startCameraStream = useCallback(async () => {
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices ||
+      !navigator.mediaDevices.getUserMedia
+    ) {
+      if (mountedRef.current) {
+        setCameraError(true);
+        setCameraReady(false);
+      }
+      return;
+    }
+
+    stopCameraStream();
+    const currentReqId = streamRequestIdRef.current;
+    if (mountedRef.current) {
+      setCameraError(false);
+    }
+
+    try {
+      const preferredDeviceId = await selectPrimaryRearCameraId();
+      const videoConstraints: MediaTrackConstraints = preferredDeviceId
+        ? {
+            deviceId: { exact: preferredDeviceId },
+            width: { ideal: 3840, min: 1280 },
+            height: { ideal: 2160, min: 720 }
+          }
+        : {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 3840, min: 1280 },
+            height: { ideal: 2160, min: 720 }
+          };
+
+      let stream = await navigator.mediaDevices.getUserMedia({
+        video: videoConstraints,
+        audio: false
+      });
+
+      if (!mountedRef.current || currentReqId !== streamRequestIdRef.current) {
+        stream.getTracks().forEach((track) => {
+          try {
+            track.stop();
+          } catch {
+            // Abaikan
+          }
+        });
+        return;
+      }
+
+      // Jika izin kamera baru diberikan dan tersedia lensa utama belakang yang lebih tajam, beralih otomatis
+      if (!preferredDeviceId) {
+        const betterDeviceId = await selectPrimaryRearCameraId();
+        const activeDeviceId =
+          stream.getVideoTracks()[0]?.getSettings().deviceId;
+        if (betterDeviceId && betterDeviceId !== activeDeviceId) {
+          try {
+            const sharperStream = await navigator.mediaDevices.getUserMedia({
+              video: {
+                deviceId: { exact: betterDeviceId },
+                width: { ideal: 3840, min: 1280 },
+                height: { ideal: 2160, min: 720 }
+              },
+              audio: false
+            });
+            stream.getTracks().forEach((t) => {
+              try {
+                t.stop();
+              } catch {
+                // Abaikan
+              }
+            });
+            stream = sharperStream;
+          } catch {
+            // Tetap gunakan stream awal jika switch lensa gagal
+          }
+        }
+      }
+
+      if (!mountedRef.current || currentReqId !== streamRequestIdRef.current) {
+        stream.getTracks().forEach((track) => {
+          try {
+            track.stop();
+          } catch {
+            // Abaikan
+          }
+        });
+        return;
+      }
+
+      streamRef.current = stream;
+      await configureTrackCapabilities(stream);
+      await attachStreamAndPlay(stream);
+    } catch {
+      if (!mountedRef.current || currentReqId !== streamRequestIdRef.current) {
+        return;
+      }
+      setCameraError(true);
+      setCameraReady(false);
+    }
+  }, [attachStreamAndPlay, configureTrackCapabilities, stopCameraStream]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    void startCameraStream();
+    return () => {
+      mountedRef.current = false;
+      stopCameraStream();
+    };
+  }, [startCameraStream, stopCameraStream]);
+
+  const ensureLiveCameraActive = useCallback(async () => {
+    const existingStream = streamRef.current;
+    if (isStreamLive(existingStream) && existingStream) {
+      const ok = await attachStreamAndPlay(existingStream);
+      if (ok) return;
+    }
+    await startCameraStream();
+  }, [attachStreamAndPlay, startCameraStream]);
+
+  // Pulihkan kamera otomatis jika PWA kembali aktif setelah membuka galeri/aplikasi lain
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const handleVisibilityChange = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        !capturedPreviewUrl &&
+        !scanResult &&
+        !isScanning
+      ) {
+        void ensureLiveCameraActive();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [capturedPreviewUrl, ensureLiveCameraActive, isScanning, scanResult]);
+
+  const showTemporaryHint = useCallback((msg: string) => {
+    setToastHint(msg);
+    window.setTimeout(() => {
+      setToastHint((prev) => (prev === msg ? '' : prev));
+    }, 2400);
+  }, []);
+
+  // Tap-to-Focus pada area kamera bawaan MyKas
+  const handleViewfinderTap = useCallback(
+    async (e: React.MouseEvent<HTMLDivElement>) => {
+      if (
+        !cameraReady ||
+        capturedPreviewUrl ||
+        isScanning ||
+        scanResult ||
+        helpSheetOpen
+      ) {
+        return;
+      }
+
+      const container = viewfinderRef.current;
+      if (!container) return;
+
+      const rect = container.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const localX = Math.max(
+        24,
+        Math.min(rect.width - 24, e.clientX - rect.left)
+      );
+      const localY = Math.max(
+        24,
+        Math.min(rect.height - 24, e.clientY - rect.top)
+      );
+
+      const normX = Math.max(0.05, Math.min(0.95, localX / rect.width));
+      const normY = Math.max(0.05, Math.min(0.95, localY / rect.height));
+
+      triggerHaptic(8);
+      setFocusReticle({ id: Date.now(), x: localX, y: localY });
+
+      if (focusTimerRef.current !== null) {
+        window.clearTimeout(focusTimerRef.current);
+      }
+      focusTimerRef.current = window.setTimeout(() => {
+        setFocusReticle(null);
+        focusTimerRef.current = null;
+      }, 1150);
+
+      const videoTrack = streamRef.current?.getVideoTracks()[0];
+      if (!videoTrack || typeof videoTrack.applyConstraints !== 'function') {
+        return;
+      }
+
+      try {
+        const caps = (
+          typeof videoTrack.getCapabilities === 'function'
+            ? videoTrack.getCapabilities()
+            : {}
+        ) as ExtendedMediaTrackCapabilities;
+        const supportedModes = Array.isArray(caps.focusMode)
+          ? caps.focusMode
+          : [];
+
+        const constraint: ExtendedMediaTrackConstraintSet = {
+          pointsOfInterest: [{ x: normX, y: normY }]
+        };
+
+        if (supportedModes.includes('single-shot')) {
+          constraint.focusMode = 'single-shot';
+        } else if (supportedModes.includes('continuous')) {
+          constraint.focusMode = 'continuous';
+        }
+
+        await videoTrack.applyConstraints({ advanced: [constraint] });
+
+        if (
+          constraint.focusMode === 'single-shot' &&
+          supportedModes.includes('continuous')
+        ) {
+          if (continuousRestoreTimerRef.current !== null) {
+            window.clearTimeout(continuousRestoreTimerRef.current);
+          }
+          continuousRestoreTimerRef.current = window.setTimeout(() => {
+            const restoreConstraint: ExtendedMediaTrackConstraintSet = {
+              focusMode: 'continuous'
+            };
+            void videoTrack
+              .applyConstraints({ advanced: [restoreConstraint] })
+              .catch(() => {});
+            continuousRestoreTimerRef.current = null;
+          }, 1200);
+        }
+      } catch {
+        // Tetap tampilkan umpan balik cincin fokus
+      }
+    },
+    [cameraReady, capturedPreviewUrl, helpSheetOpen, isScanning, scanResult]
+  );
+
+  const handleToggleFlash = async () => {
+    triggerHaptic(10);
+    const stream = streamRef.current;
+    const videoTrack = stream?.getVideoTracks()[0];
+
+    if (!videoTrack || !torchSupported) {
+      showTemporaryHint(
+        language === 'id'
+          ? 'Flash tidak didukung pada kamera perangkat ini'
+          : 'Flash is not supported on this device camera'
+      );
+      return;
+    }
+
+    const nextFlash = !flashOn;
+    try {
+      const torchConstraint: ExtendedMediaTrackConstraintSet = {
+        torch: nextFlash
+      };
+      await videoTrack.applyConstraints({
+        advanced: [torchConstraint]
+      });
+      setFlashOn(nextFlash);
+    } catch {
+      showTemporaryHint(
+        language === 'id'
+          ? 'Gagal mengaktifkan lampu flash'
+          : 'Failed to toggle camera flash'
+      );
+    }
+  };
+
+  const resetToLiveCamera = useCallback(() => {
     triggerHaptic(8);
     setScanResult(null);
     setCapturedPreviewUrl(null);
     setScanError('');
     setIsScanning(false);
-  }, []);
+    void ensureLiveCameraActive();
+  }, [ensureLiveCameraActive]);
 
-  // Prioritas 1 Back Handler: hapus pratinjau foto dulu jika tidak ada sheet yang terbuka
+  // Prioritas 1 Back Handler: reset ke kamera live dulu jika sedang pratinjau error tanpa sheet terbuka
   useBackAction(
     capturedPreviewUrl !== null && !isScanning && !scanResult && !helpSheetOpen,
-    resetPreviewState
+    resetToLiveCamera
   );
 
-  const openNativePhoneCamera = useCallback(() => {
-    if (isScanning) return;
-    triggerHaptic(12);
-    if (nativeCameraInputRef.current) {
-      nativeCameraInputRef.current.value = '';
-      nativeCameraInputRef.current.click();
-    }
-  }, [isScanning]);
-
-  const openGalleryPicker = useCallback(() => {
-    if (isScanning) return;
-    triggerHaptic(10);
-    if (galleryInputRef.current) {
-      galleryInputRef.current.value = '';
-      galleryInputRef.current.click();
-    }
-  }, [isScanning]);
-
   const processReceiptSource = useCallback(
-    async (source: File | Blob, immediatePreviewUrl?: string) => {
+    async (
+      source: File | Blob | HTMLCanvasElement,
+      immediatePreviewUrl?: string
+    ) => {
       setScanError('');
       setScanResult(null);
       setIsScanning(true);
@@ -197,7 +619,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     [language]
   );
 
-  // Otomatis proses foto yang ditangkap langsung saat tombol Scan Struk diketuk
+  // Kompatibilitas opsional jika ada initialCapture dari parent
   useEffect(() => {
     if (!initialCapture) return;
     if (consumedCaptureIdRef.current === initialCapture.id) return;
@@ -218,6 +640,60 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     };
   }, [initialCapture, onConsumeInitialCapture, processReceiptSource]);
 
+  const handleCaptureShutter = async () => {
+    if (isScanning) return;
+    triggerHaptic(14);
+
+    const videoTrack = streamRef.current?.getVideoTracks()[0];
+    const ImageCaptureCtor = (window as WindowWithImageCapture).ImageCapture;
+
+    // Prioritas 1: Ambil still photo resolusi sensor asli via ImageCapture API
+    if (
+      cameraReady &&
+      videoTrack &&
+      videoTrack.readyState === 'live' &&
+      typeof ImageCaptureCtor === 'function'
+    ) {
+      try {
+        const imageCapture = new ImageCaptureCtor(videoTrack);
+        const photoBlob = await imageCapture.takePhoto();
+        if (photoBlob && photoBlob.size > 0) {
+          const previewDataUrl = await readBlobPreviewDataUrl(photoBlob);
+          await processReceiptSource(photoBlob, previewDataUrl || undefined);
+          return;
+        }
+      } catch {
+        // Lanjut ke tangkapan frame video resolusi penuh
+      }
+    }
+
+    // Prioritas 2: Tangkap frame video resolusi penuh
+    const videoEl = videoRef.current;
+    if (
+      cameraReady &&
+      videoEl &&
+      videoEl.videoWidth > 0 &&
+      videoEl.videoHeight > 0
+    ) {
+      const canvas = document.createElement('canvas');
+      canvas.width = videoEl.videoWidth;
+      canvas.height = videoEl.videoHeight;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+        const snapUrl = canvas.toDataURL('image/jpeg', 0.92);
+        await processReceiptSource(canvas, snapUrl);
+        return;
+      }
+    }
+
+    showTemporaryHint(
+      language === 'id'
+        ? 'Kamera sedang disiapkan, silakan coba sesaat lagi'
+        : 'Camera is initializing, please try again in a moment'
+    );
+  };
+
   const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -233,6 +709,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     triggerHaptic([12, 26, 14]);
     const applied = scanResult;
     setScanResult(null);
+    stopCameraStream();
     onApplyReceipt(applied);
   };
 
@@ -255,21 +732,53 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const scanTipsList =
     language === 'id'
       ? [
-          'Pastikan seluruh bagian struk masuk ke dalam foto tanpa terpotong',
-          'Pastikan bagian Total & Tanggal terlihat tajam dan tidak buram',
-          'Nyalakan flash di kamera HP saat cahaya redup atau pilih dari Galeri'
+          'Arahkan kamera agar seluruh bagian struk masuk ke layar',
+          'Pastikan bagian Total & Tanggal terlihat tajam dan tidak terpotong',
+          'Ketuk layar kamera untuk fokus, atau pilih foto dari Galeri'
         ]
       : [
-          'Make sure the entire receipt fits in the photo without being cut off',
-          'Ensure the Total & Date sections look sharp and clear',
-          'Turn on flash in your phone camera in dim light or pick from Gallery'
+          'Point the camera so the entire receipt fits on screen',
+          'Ensure the Total & Date sections look sharp and are not cut off',
+          'Tap the camera screen to focus, or pick a photo from Gallery'
         ];
 
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="relative min-h-dvh w-full bg-[#161210] text-white flex justify-center select-none overscroll-y-none overflow-hidden"
+      className="relative min-h-dvh w-full bg-[#0F172A] text-white flex justify-center select-none overscroll-y-none overflow-hidden"
     >
+      {/* Animasi Cincin Tap-to-Focus 60fps GPU-Only */}
+      <style>{`
+        @keyframes mykasFocusPulse {
+          0% {
+            transform: translate3d(-50%, -50%, 0) scale(1.32);
+            opacity: 0.2;
+          }
+          35% {
+            transform: translate3d(-50%, -50%, 0) scale(0.95);
+            opacity: 1;
+          }
+          65% {
+            transform: translate3d(-50%, -50%, 0) scale(1);
+            opacity: 0.95;
+          }
+          100% {
+            transform: translate3d(-50%, -50%, 0) scale(1);
+            opacity: 0;
+          }
+        }
+        .mykas-focus-ring {
+          animation: mykasFocusPulse 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .mykas-focus-ring {
+            animation: none;
+            transform: translate3d(-50%, -50%, 0) scale(1);
+            opacity: 0.9;
+          }
+        }
+      `}</style>
+
       {/* Top Bleed Maroon Solid Anti Garis Putih Status Bar */}
       <div
         aria-hidden="true"
@@ -287,6 +796,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               type="button"
               onClick={() => {
                 triggerHaptic(10);
+                stopCameraStream();
                 onBack();
               }}
               aria-label={language === 'id' ? 'Kembali' : 'Back'}
@@ -319,120 +829,169 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           </button>
         </header>
 
-        {/* 2. Area Utama Pemindai — Bersih Tanpa Bingkai & Tanpa Laser */}
-        <div className="relative flex-1 w-full overflow-hidden flex flex-col justify-between">
-          {/* Layer Pratinjau Foto Struk setelah Diambil dari Kamera HP / Galeri */}
+        {/* 2. Viewfinder Kamera Langsung Bawaan MyKas — Bersih Tanpa Bingkai & Tanpa Laser */}
+        <div
+          ref={viewfinderRef}
+          onClick={(e) => void handleViewfinderTap(e)}
+          className="relative flex-1 w-full overflow-hidden flex flex-col justify-between"
+        >
+          {/* Elemen Video Langsung Aktif Saat Halaman Dibuka */}
+          <video
+            ref={videoRef}
+            playsInline
+            muted
+            autoPlay
+            className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 ${
+              cameraReady ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
+
+          {/* Layer Pratinjau Foto Terambil di Atas Live Video */}
           {capturedPreviewUrl && (
             <img
               src={capturedPreviewUrl}
               alt="Preview Struk"
               draggable={false}
-              className="absolute inset-0 z-[1] w-full h-full object-contain bg-[#161210] pointer-events-none"
+              className="absolute inset-0 z-[1] w-full h-full object-cover pointer-events-none"
             />
           )}
 
-          {/* Vignet Halus Atas & Bawah agar Elemen Kontrol Terbaca Jelas */}
+          {/* Vignet Halus Atas & Bawah agar Elemen Putih Terbaca Jelas */}
           <div
             aria-hidden="true"
-            className="absolute inset-0 z-[2] bg-gradient-to-b from-black/25 via-transparent to-black/50 pointer-events-none"
+            className="absolute inset-0 z-[2] bg-gradient-to-b from-black/20 via-transparent to-black/45 pointer-events-none"
           />
 
-          {/* Konten Tengah */}
-          <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-[calc(24*var(--u))] py-[calc(16*var(--u))]">
-            {!capturedPreviewUrl ? (
+          {/* Cincin Indikator Tap-to-Focus */}
+          {focusReticle && (
+            <div
+              key={focusReticle.id}
+              aria-hidden="true"
+              style={{
+                left: `${focusReticle.x}px`,
+                top: `${focusReticle.y}px`
+              }}
+              className="mykas-focus-ring pointer-events-none absolute z-[15] w-[calc(62*var(--u))] h-[calc(62*var(--u))] rounded-full border-[calc(2*var(--u))] border-[#F28C0F] shadow-[0_0_14px_rgba(242,140,15,0.55)] will-change-[transform,opacity]"
+            >
+              <span className="absolute inset-0 m-auto w-[calc(6*var(--u))] h-[calc(6*var(--u))] rounded-full bg-[#F28C0F]" />
+            </div>
+          )}
+
+          {/* Status jika Izin Kamera Ditolak / Tidak Tersedia */}
+          {cameraError && !capturedPreviewUrl && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative z-10 my-auto mx-auto px-[calc(24*var(--u))] text-center max-w-[calc(310*var(--u))]"
+            >
+              <div className="w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full bg-white/12 text-white flex items-center justify-center mx-auto mb-[calc(10*var(--u))]">
+                <Camera
+                  className="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
+                  strokeWidth={2}
+                />
+              </div>
+              <p className="text-[calc(14*var(--u))] font-semibold text-white">
+                {language === 'id'
+                  ? 'Izin Kamera Belum Aktif'
+                  : 'Camera Access Required'}
+              </p>
+              <p className="text-[calc(11.5*var(--u))] text-white/75 mt-[calc(4*var(--u))] leading-relaxed">
+                {language === 'id'
+                  ? 'Izinkan akses kamera pada browser atau pilih foto struk dari Galeri di bawah.'
+                  : 'Allow camera access in your browser or choose a receipt photo from Gallery below.'}
+              </p>
               <button
                 type="button"
-                disabled={isScanning}
-                onClick={openNativePhoneCamera}
-                className="w-full max-w-[calc(310*var(--u))] rounded-[calc(16*var(--u))] bg-white/[0.06] active:bg-white/[0.11] px-[calc(22*var(--u))] py-[calc(28*var(--u))] flex flex-col items-center text-center transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
+                onClick={() => void startCameraStream()}
+                className="mt-[calc(12*var(--u))] h-[calc(38*var(--u))] px-[calc(16*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold transition-transform duration-200 active:scale-95"
               >
-                <div className="w-[calc(64*var(--u))] h-[calc(64*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center mb-[calc(14*var(--u))] shadow-[0_8px_24px_rgba(115,2,23,0.45)]">
-                  <Camera
-                    className="w-[calc(28*var(--u))] h-[calc(28*var(--u))]"
+                {language === 'id' ? 'Aktifkan Kamera' : 'Enable Camera'}
+              </button>
+            </div>
+          )}
+
+          {/* Pill Panduan di Atas Dock */}
+          {(!cameraError || capturedPreviewUrl) && (
+            <div className="relative z-10 mt-auto mb-[calc(10*var(--u))] px-[calc(20*var(--u))] flex justify-center">
+              <div className="px-[calc(16*var(--u))] py-[calc(9*var(--u))] rounded-[calc(16*var(--u))] bg-black/50 backdrop-blur-md flex items-center gap-[calc(11*var(--u))] max-w-[calc(324*var(--u))]">
+                {isScanning ? (
+                  <RefreshCw
+                    className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] text-[#F28C0F] animate-spin shrink-0"
                     strokeWidth={2.1}
                   />
+                ) : (
+                  <ReceiptText
+                    className="w-[calc(21*var(--u))] h-[calc(21*var(--u))] text-white shrink-0"
+                    strokeWidth={1.9}
+                  />
+                )}
+                <div className="text-left min-w-0">
+                  <p className="text-[calc(12.5*var(--u))] font-semibold text-white leading-tight">
+                    {isScanning
+                      ? scanningStatusText
+                      : language === 'id'
+                        ? 'Arahkan kamera ke struk'
+                        : 'Point camera at receipt'}
+                  </p>
+                  <p className="text-[calc(11*var(--u))] font-normal text-white/80 leading-snug mt-[calc(2*var(--u))]">
+                    {isScanning
+                      ? language === 'id'
+                        ? 'Mohon tunggu sebentar...'
+                        : 'Please wait a moment...'
+                      : language === 'id'
+                        ? 'Ketuk layar untuk fokus, pastikan total terlihat jelas.'
+                        : 'Tap screen to focus, ensure total is clearly visible.'}
+                  </p>
                 </div>
-
-                <p className="text-[calc(15*var(--u))] font-semibold text-white tracking-[-0.01em]">
-                  {language === 'id'
-                    ? 'Foto Struk dengan Kamera HP'
-                    : 'Capture with Phone Camera'}
-                </p>
-
-                <p className="text-[calc(12*var(--u))] text-white/75 leading-relaxed mt-[calc(5*var(--u))]">
-                  {language === 'id'
-                    ? 'Ketuk di sini atau tombol kamera di bawah untuk memotret struk dengan fokus tajam.'
-                    : 'Tap here or the camera button below to capture a sharp receipt photo.'}
-                </p>
-              </button>
-            ) : null}
-
-            {/* Pill Status Pemrosesan / Panduan */}
-            <div
-              className={`${
-                capturedPreviewUrl ? 'mt-auto mb-[calc(8*var(--u))]' : 'mt-[calc(18*var(--u))]'
-              } px-[calc(16*var(--u))] py-[calc(9*var(--u))] rounded-[calc(16*var(--u))] bg-black/55 backdrop-blur-md flex items-center gap-[calc(11*var(--u))] max-w-[calc(324*var(--u))]`}
-            >
-              {isScanning ? (
-                <RefreshCw
-                  className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] text-[#F28C0F] animate-spin shrink-0"
-                  strokeWidth={2.1}
-                />
-              ) : (
-                <ReceiptText
-                  className="w-[calc(21*var(--u))] h-[calc(21*var(--u))] text-white shrink-0"
-                  strokeWidth={1.9}
-                />
-              )}
-              <div className="text-left min-w-0">
-                <p className="text-[calc(12.5*var(--u))] font-semibold text-white leading-tight">
-                  {isScanning
-                    ? scanningStatusText
-                    : language === 'id'
-                      ? 'Pastikan tulisan struk terlihat jelas'
-                      : 'Ensure receipt text is clearly visible'}
-                </p>
-                <p className="text-[calc(11*var(--u))] font-normal text-white/80 leading-snug mt-[calc(2*var(--u))]">
-                  {isScanning
-                    ? language === 'id'
-                      ? 'Mohon tunggu sebentar...'
-                      : 'Please wait a moment...'
-                    : language === 'id'
-                      ? 'Bagian nama toko, tanggal, dan total tidak terpotong.'
-                      : 'Merchant name, date, and total are not cut off.'}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Notifikasi Error Scan di Atas Dock */}
-          {scanError && (
-            <div className="relative z-20 px-[calc(20*var(--u))] mb-[calc(8*var(--u))] flex justify-center">
-              <div className="px-[calc(14*var(--u))] py-[calc(8*var(--u))] rounded-[calc(10*var(--u))] backdrop-blur-md bg-[#BF0B2C]/90 text-white text-[calc(11.5*var(--u))] font-medium flex items-center gap-[calc(7*var(--u))]">
-                <AlertCircle className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))] shrink-0" />
-                <span>{scanError}</span>
-                <button
-                  type="button"
-                  onClick={openNativePhoneCamera}
-                  className="ml-[calc(4*var(--u))] underline font-semibold shrink-0"
-                >
-                  {language === 'id' ? 'Ulangi' : 'Retry'}
-                </button>
               </div>
             </div>
           )}
 
-          {/* 3. Dock Kontrol Bawah: Galeri | Tombol Kamera HP Maroon | Tips */}
+          {/* Notifikasi Singkat di Atas Dock (Info Flash atau Error Scan) */}
+          {(toastHint || scanError) && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative z-20 px-[calc(20*var(--u))] mb-[calc(8*var(--u))] flex justify-center"
+            >
+              <div
+                className={`px-[calc(14*var(--u))] py-[calc(8*var(--u))] rounded-[calc(10*var(--u))] backdrop-blur-md text-[calc(11.5*var(--u))] font-medium flex items-center gap-[calc(7*var(--u))] ${
+                  scanError
+                    ? 'bg-[#BF0B2C]/90 text-white'
+                    : 'bg-black/65 text-white'
+                }`}
+              >
+                <AlertCircle className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))] shrink-0" />
+                <span>{scanError || toastHint}</span>
+                {scanError && (
+                  <button
+                    type="button"
+                    onClick={resetToLiveCamera}
+                    className="ml-[calc(4*var(--u))] underline font-semibold shrink-0"
+                  >
+                    {language === 'id' ? 'Ulangi' : 'Retry'}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 3. Dock Kontrol Bawah Bawaan MyKas: Galeri | Tombol Shutter Maroon | Flash */}
           <div
+            onClick={(e) => e.stopPropagation()}
             style={{ paddingBottom: 'calc(18 * var(--u) + var(--sab))' }}
-            className="relative z-20 px-[calc(20*var(--u))] pt-[calc(8*var(--u))]"
+            className="relative z-20 px-[calc(20*var(--u))] pt-[calc(6*var(--u))]"
           >
-            <div className="relative mx-auto max-w-[calc(356*var(--u))] h-[calc(58*var(--u))] rounded-[calc(20*var(--u))] bg-black/55 backdrop-blur-md px-[calc(20*var(--u))] flex items-center justify-between">
+            <div className="relative mx-auto max-w-[calc(356*var(--u))] h-[calc(58*var(--u))] rounded-[calc(20*var(--u))] bg-black/50 backdrop-blur-md px-[calc(20*var(--u))] flex items-center justify-between">
               {/* Kiri: Galeri */}
               <button
                 type="button"
                 disabled={isScanning}
-                onClick={openGalleryPicker}
+                onClick={() => {
+                  triggerHaptic(10);
+                  if (galleryInputRef.current) {
+                    galleryInputRef.current.value = '';
+                    galleryInputRef.current.click();
+                  }
+                }}
                 className="flex items-center gap-[calc(8*var(--u))] text-white disabled:opacity-45 transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
               >
                 <ImageIcon
@@ -444,15 +1003,13 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 </span>
               </button>
 
-              {/* Tengah: Tombol Shutter Kamera HP Maroon (#730217) dengan Ring Putih */}
+              {/* Tengah: Tombol Shutter Maroon (#730217) dengan Ring Putih */}
               <button
                 type="button"
                 disabled={isScanning}
-                onClick={openNativePhoneCamera}
+                onClick={() => void handleCaptureShutter()}
                 aria-label={
-                  language === 'id'
-                    ? 'Buka Kamera HP'
-                    : 'Open Phone Camera'
+                  language === 'id' ? 'Ambil Foto Struk' : 'Capture Receipt'
                 }
                 className="w-[calc(68*var(--u))] h-[calc(68*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] border-[calc(3*var(--u))] border-white text-white flex items-center justify-center shadow-[0_6px_20px_rgba(0,0,0,0.35)] disabled:opacity-60 transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
               >
@@ -469,22 +1026,23 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 )}
               </button>
 
-              {/* Kanan: Tips */}
+              {/* Kanan: Flash */}
               <button
                 type="button"
                 disabled={isScanning}
-                onClick={() => {
-                  triggerHaptic(8);
-                  setHelpSheetOpen(true);
-                }}
-                className="flex items-center gap-[calc(7*var(--u))] text-white disabled:opacity-45 transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
+                onClick={() => void handleToggleFlash()}
+                aria-pressed={flashOn}
+                className={`flex items-center gap-[calc(7*var(--u))] disabled:opacity-45 transition-[transform,color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
+                  flashOn ? 'text-[#F28C0F]' : 'text-white'
+                }`}
               >
-                <HelpCircle
+                <Zap
                   className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
                   strokeWidth={2}
+                  fill={flashOn ? 'currentColor' : 'none'}
                 />
                 <span className="text-[calc(13*var(--u))] font-semibold">
-                  Tips
+                  Flash
                 </span>
               </button>
             </div>
@@ -492,7 +1050,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         </div>
       </div>
 
-      {/* Input File Tersembunyi untuk Galeri & Kamera Bawaan HP */}
+      {/* Input File Tersembunyi untuk Unggah dari Galeri */}
       <input
         ref={galleryInputRef}
         type="file"
@@ -500,19 +1058,11 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         onChange={(e) => void handleFileSelected(e)}
         className="hidden"
       />
-      <input
-        ref={nativeCameraInputRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        onChange={(e) => void handleFileSelected(e)}
-        className="hidden"
-      />
 
       {/* BottomSheet Hasil Pembacaan Struk */}
       <BottomSheet
         open={scanResult !== null}
-        onClose={resetPreviewState}
+        onClose={resetToLiveCamera}
         title={
           language === 'id' ? 'Hasil Scan Struk' : 'Receipt Scan Result'
         }
@@ -604,8 +1154,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             {scanResult.amount <= 0 && (
               <p className="text-[calc(11.5*var(--u))] text-[#B45309] bg-[#F28C0F]/15 px-[calc(12*var(--u))] py-[calc(9*var(--u))] rounded-[calc(8*var(--u))]">
                 {language === 'id'
-                  ? 'Total nominal belum terbaca jelas. Coba potret ulang dengan fokus lebih jelas atau isi nominal secara manual.'
-                  : 'Total amount was not detected clearly. Try capturing again with clearer focus or enter it manually.'}
+                  ? 'Total nominal belum terbaca jelas. Ketuk layar kamera untuk fokus ulang lalu Scan Ulang, atau isi nominal secara manual.'
+                  : 'Total amount was not detected clearly. Tap the camera screen to refocus and Scan Again, or enter it manually.'}
               </p>
             )}
 
@@ -613,7 +1163,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
               <button
                 type="button"
-                onClick={openNativePhoneCamera}
+                onClick={resetToLiveCamera}
                 className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
               >
                 {language === 'id' ? 'Scan Ulang' : 'Scan Again'}
