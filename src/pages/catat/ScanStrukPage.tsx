@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Media } from '@capacitor-community/media';
 import {
   AlertCircle,
   ArrowLeft,
@@ -65,7 +67,6 @@ interface PendingReceiptPhoto {
   previewUrl: string;
 }
 
-type GalleryFilterKey = 'all' | 'photo' | 'other';
 type AdjustMetricKey = 'brightness' | 'contrast' | 'saturation' | 'sharpness';
 
 interface PhotoAdjustmentValues {
@@ -78,10 +79,14 @@ interface PhotoAdjustmentValues {
 interface DeviceGalleryItem {
   id: string;
   fileName: string;
-  mimeType: string;
-  kind: Exclude<GalleryFilterKey, 'all'>;
+  albumId: string;
   dataUrl: string;
   pickedAt: number;
+}
+
+interface GalleryAlbumChip {
+  id: string;
+  label: string;
 }
 
 interface ExtendedMediaTrackCapabilities extends MediaTrackCapabilities {
@@ -241,6 +246,13 @@ function buildPhotoCssFilter(adj: PhotoAdjustmentValues): string {
   const contrastPct = Math.max(0.5, 1 + adj.contrast * 0.01);
   const saturatePct = Math.max(0, 1 + adj.saturation * 0.012);
   return `brightness(${brightnessPct.toFixed(3)}) contrast(${contrastPct.toFixed(3)}) saturate(${saturatePct.toFixed(3)})`;
+}
+
+function normalizeBase64Image(raw: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('data:image/')) return trimmed;
+  return `data:image/jpeg;base64,${trimmed}`;
 }
 
 function readStoredDeviceGallery(): DeviceGalleryItem[] {
@@ -429,6 +441,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   onApplyReceipt
 }) => {
   const { language } = useAppLanguage();
+  const isNativeApp = Capacitor.isNativePlatform();
 
   const sortedWallets = useMemo(
     () => [...wallets].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
@@ -510,30 +523,33 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     null
   );
   const [rotationDeg, setRotationDeg] = useState<number>(0);
-  const [croppedRatio, setCroppedRatio] = useState<
-    'full' | '3:4' | '1:1'
-  >('full');
+  const [croppedRatio, setCroppedRatio] = useState<'full' | '3:4' | '1:1'>(
+    'full'
+  );
   const [appliedAdjustments, setAppliedAdjustments] =
     useState<PhotoAdjustmentValues>(DEFAULT_ADJUSTMENTS);
 
   const [adjustModeOpen, setAdjustModeOpen] = useState(false);
   const [activeAdjustMetric, setActiveAdjustMetric] =
     useState<AdjustMetricKey>('brightness');
-  const [draftAdjustments, setDraftAdjustments] = useState<PhotoAdjustmentValues>(
-    DEFAULT_ADJUSTMENTS
-  );
+  const [draftAdjustments, setDraftAdjustments] =
+    useState<PhotoAdjustmentValues>(DEFAULT_ADJUSTMENTS);
   const [splitPercent, setSplitPercent] = useState<number>(50);
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const draggingSplitRef = useRef<boolean>(false);
 
+  // Sheet Galeri Native (Capacitor) & Fallback PWA
   const [gallerySheetOpen, setGallerySheetOpen] = useState(false);
+  const [galleryLoading, setGalleryLoading] = useState(false);
+  const [galleryPermissionDenied, setGalleryPermissionDenied] = useState(false);
   const [galleryQuery, setGalleryQuery] = useState('');
-  const [galleryFilter, setGalleryFilter] = useState<GalleryFilterKey>('all');
+  const [albumChips, setAlbumChips] = useState<GalleryAlbumChip[]>([]);
+  const [activeAlbumId, setActiveAlbumId] = useState<string>('all');
   const [deviceGalleryItems, setDeviceGalleryItems] = useState<
     DeviceGalleryItem[]
-  >(() => readStoredDeviceGallery());
+  >(() => (isNativeApp ? [] : readStoredDeviceGallery()));
   const [selectedGalleryId, setSelectedGalleryId] = useState<string | null>(
-    () => readStoredDeviceGallery()[0]?.id || null
+    null
   );
 
   const [isScanning, setIsScanning] = useState(false);
@@ -823,6 +839,81 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     }, 2400);
   }, []);
 
+  // Muat foto asli dari galeri HP saat berjalan di aplikasi native Capacitor (Android / iOS)
+  const loadNativeGalleryPhotos = useCallback(
+    async (albumIdentifier?: string) => {
+      if (!isNativeApp) return;
+      setGalleryLoading(true);
+      setGalleryPermissionDenied(false);
+
+      try {
+        if (!albumIdentifier || albumIdentifier === 'all') {
+          try {
+            const albumsRes = await Media.getAlbums();
+            const rawAlbums = Array.isArray(albumsRes?.albums)
+              ? albumsRes.albums
+              : [];
+            const mappedAlbums: GalleryAlbumChip[] = rawAlbums
+              .filter((a) => Boolean(a?.identifier && a?.name))
+              .slice(0, 6)
+              .map((a) => ({
+                id: String(a.identifier),
+                label: String(a.name)
+              }));
+            if (mountedRef.current) {
+              setAlbumChips(mappedAlbums);
+            }
+          } catch {
+            // Abaikan jika daftar album gagal dimuat, tetap muat foto utama
+          }
+        }
+
+        const mediaRes = await Media.getMedias({
+          quantity: 36,
+          types: 'photos',
+          thumbnailWidth: 360,
+          thumbnailHeight: 480,
+          thumbnailQuality: 82,
+          ...(albumIdentifier && albumIdentifier !== 'all'
+            ? { albumIdentifier }
+            : {})
+        });
+
+        const rawMedias = Array.isArray(mediaRes?.medias)
+          ? mediaRes.medias
+          : [];
+        const items: DeviceGalleryItem[] = rawMedias
+          .map((m, idx) => {
+            const dataUrl = normalizeBase64Image(m.data || '');
+            if (!dataUrl) return null;
+            return {
+              id: m.identifier || `native-photo-${idx}`,
+              fileName: m.identifier || `Foto_${idx + 1}.jpg`,
+              albumId: albumIdentifier || 'all',
+              dataUrl,
+              pickedAt: Date.now() - idx
+            };
+          })
+          .filter((it): it is DeviceGalleryItem => it !== null);
+
+        if (mountedRef.current) {
+          setDeviceGalleryItems(items);
+          setSelectedGalleryId(null);
+        }
+      } catch {
+        if (mountedRef.current) {
+          setGalleryPermissionDenied(true);
+          setDeviceGalleryItems([]);
+        }
+      } finally {
+        if (mountedRef.current) {
+          setGalleryLoading(false);
+        }
+      }
+    },
+    [isNativeApp]
+  );
+
   const handleViewfinderTap = useCallback(
     async (e: React.MouseEvent<HTMLDivElement>) => {
       if (walletPickerOpen) {
@@ -1085,17 +1176,31 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     );
   };
 
+  // Buka Sheet Galeri: di Capacitor langsung muat foto asli HP, di Web/PWA gunakan fallback input file
   const handleOpenGallerySheet = () => {
     if (isScanning) return;
     triggerHaptic(10);
     setWalletPickerOpen(false);
     setGalleryQuery('');
-    setGalleryFilter('all');
+    setActiveAlbumId('all');
     setGallerySheetOpen(true);
+
+    if (isNativeApp) {
+      void loadNativeGalleryPhotos('all');
+      return;
+    }
 
     if (deviceGalleryItems.length === 0 && galleryInputRef.current) {
       galleryInputRef.current.value = '';
       galleryInputRef.current.click();
+    }
+  };
+
+  const handleSelectAlbumChip = (albumId: string) => {
+    triggerHaptic(6);
+    setActiveAlbumId(albumId);
+    if (isNativeApp) {
+      void loadNativeGalleryPhotos(albumId);
     }
   };
 
@@ -1112,14 +1217,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       const file = files[idx];
       const dataUrl = await compressFileToDataUrl(file);
       if (!dataUrl) continue;
-      const isNonPhoto = /pdf|document|doc|sheet|xls/i.test(
-        `${file.type} ${file.name}`
-      );
       addedItems.push({
         id: `dev-img-${now}-${idx}`,
         fileName: file.name || `Foto_${idx + 1}.jpg`,
-        mimeType: file.type || 'image/jpeg',
-        kind: isNonPhoto ? 'other' : 'photo',
+        albumId: 'all',
         dataUrl,
         pickedAt: now - idx
       });
@@ -1146,12 +1247,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const filteredGalleryItems = useMemo(() => {
     const q = galleryQuery.trim().toLowerCase();
     return deviceGalleryItems.filter((item) => {
-      const matchFilter =
-        galleryFilter === 'all' || item.kind === galleryFilter;
       const matchQuery = !q || item.fileName.toLowerCase().includes(q);
-      return matchFilter && matchQuery;
+      return matchQuery;
     });
-  }, [deviceGalleryItems, galleryFilter, galleryQuery]);
+  }, [deviceGalleryItems, galleryQuery]);
 
   const selectedGalleryItem = useMemo(
     () =>
@@ -1159,17 +1258,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     [deviceGalleryItems, selectedGalleryId]
   );
 
-  // Tap foto yang sudah terpilih akan membatalkan pilihannya
+  // Tap foto yang sudah terpilih untuk batal pilih (tanpa double tombol)
   const handleToggleGalleryItem = (itemId: string) => {
     triggerHaptic(8);
     setSelectedGalleryId((prev) => (prev === itemId ? null : itemId));
-  };
-
-  // Batal pilih lewat tombol di bar bawah sheet
-  const handleDeselectGalleryItem = () => {
-    if (!selectedGalleryId) return;
-    triggerHaptic(6);
-    setSelectedGalleryId(null);
   };
 
   const handleConfirmGalleryPhoto = () => {
@@ -1348,6 +1440,13 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     ADJUST_METRICS.find((m) => m.key === activeAdjustMetric) ||
     ADJUST_METRICS[0];
   const activeDraftVal = draftAdjustments[activeAdjustMetric];
+
+  const renderedAlbumChips: GalleryAlbumChip[] = useMemo(() => {
+    const base: GalleryAlbumChip[] = [
+      { id: 'all', label: language === 'id' ? 'Semua' : 'All' }
+    ];
+    return [...base, ...albumChips];
+  }, [albumChips, language]);
 
   return (
     <div
@@ -1887,8 +1986,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 </p>
                 <p className="text-[calc(11.5*var(--u))] text-white/75 mt-[calc(4*var(--u))] leading-relaxed">
                   {language === 'id'
-                    ? 'Izinkan akses kamera pada browser atau pilih foto struk dari Galeri di bawah.'
-                    : 'Allow camera access in your browser or choose a receipt photo from Gallery below.'}
+                    ? 'Izinkan akses kamera pada perangkat atau pilih foto struk dari Galeri di bawah.'
+                    : 'Allow camera access on your device or choose a receipt photo from Gallery below.'}
                 </p>
                 <button
                   type="button"
@@ -2103,7 +2202,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         )}
       </div>
 
-      {/* Input File Asli HP */}
+      {/* Fallback Input File untuk Browser / PWA */}
       <input
         ref={galleryInputRef}
         type="file"
@@ -2113,13 +2212,14 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         className="hidden"
       />
 
-      {/* BottomSheet Pilih Foto Galeri */}
+      {/* BottomSheet Pilih Foto Galeri (Foto Asli HP via Capacitor / Fallback PWA) */}
       <BottomSheet
         open={gallerySheetOpen}
         onClose={() => setGallerySheetOpen(false)}
         title={language === 'id' ? 'Pilih Foto' : 'Select Photo'}
       >
         <div className="space-y-[calc(12*var(--u))]">
+          {/* Kolom Pencarian */}
           <div className="h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] bg-[#F1F5F9] px-[calc(11*var(--u))] flex items-center gap-[calc(8*var(--u))]">
             <Search className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#64748B] shrink-0" />
             <input
@@ -2143,36 +2243,58 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             )}
           </div>
 
+          {/* Chip Album Asli Perangkat */}
           <div className="flex items-center gap-[calc(7*var(--u))] overflow-x-auto pb-[calc(2*var(--u))]">
-            {(
-              [
-                { key: 'all', id: 'Semua', en: 'All' },
-                { key: 'photo', id: 'Foto', en: 'Photos' },
-                { key: 'other', id: 'Lainnya', en: 'Other' }
-              ] as Array<{ key: GalleryFilterKey; id: string; en: string }>
-            ).map((chip) => {
-              const active = galleryFilter === chip.key;
+            {renderedAlbumChips.map((chip) => {
+              const active = activeAlbumId === chip.id;
               return (
                 <button
-                  key={chip.key}
+                  key={chip.id}
                   type="button"
-                  onClick={() => {
-                    triggerHaptic(6);
-                    setGalleryFilter(chip.key);
-                  }}
+                  onClick={() => handleSelectAlbumChip(chip.id)}
                   className={`h-[calc(32*var(--u))] px-[calc(14*var(--u))] rounded-full text-[calc(12*var(--u))] font-semibold shrink-0 transition-colors ${
                     active
                       ? 'bg-[#730217] text-white'
                       : 'bg-[#FAFAFA] text-[#475569] active:bg-[#F1F5F9]'
                   }`}
                 >
-                  {language === 'id' ? chip.id : chip.en}
+                  {chip.label}
                 </button>
               );
             })}
           </div>
 
-          {filteredGalleryItems.length > 0 ? (
+          {/* Grid Foto Asli Galeri Perangkat */}
+          {galleryLoading ? (
+            <div className="grid grid-cols-3 gap-[calc(8*var(--u))]">
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="aspect-[3/4] rounded-[calc(8*var(--u))] bg-[#F1F5F9] animate-pulse"
+                />
+              ))}
+            </div>
+          ) : galleryPermissionDenied ? (
+            <div className="py-[calc(22*var(--u))] px-[calc(14*var(--u))] rounded-[calc(10*var(--u))] bg-[#FAFAFA] text-center space-y-[calc(8*var(--u))]">
+              <p className="text-[calc(12.5*var(--u))] font-semibold text-[#0F172A]">
+                {language === 'id'
+                  ? 'Izin Galeri Diperlukan'
+                  : 'Gallery Permission Required'}
+              </p>
+              <p className="text-[calc(11.5*var(--u))] text-[#64748B] leading-relaxed">
+                {language === 'id'
+                  ? 'Aktifkan izin Foto/Media di pengaturan perangkat agar foto galeri tampil di sini.'
+                  : 'Enable Photos/Media permission in device settings to display gallery photos here.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => void loadNativeGalleryPhotos(activeAlbumId)}
+                className="h-[calc(36*var(--u))] px-[calc(14*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12*var(--u))] font-semibold transition-transform duration-200 active:scale-95"
+              >
+                {language === 'id' ? 'Coba Lagi' : 'Try Again'}
+              </button>
+            </div>
+          ) : filteredGalleryItems.length > 0 ? (
             <div className="grid grid-cols-3 gap-[calc(8*var(--u))] max-h-[calc(248*var(--u))] overflow-y-auto">
               {filteredGalleryItems.map((item) => {
                 const isPicked = item.id === selectedGalleryItem?.id;
@@ -2207,13 +2329,14 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           ) : (
             <div className="py-[calc(28*var(--u))] text-center text-[calc(12.5*var(--u))] text-[#64748B]">
               {language === 'id'
-                ? 'Belum ada foto yang dipilih dari perangkat.'
-                : 'No photos selected from device yet.'}
+                ? 'Belum ada foto ditemukan di galeri.'
+                : 'No photos found in gallery.'}
             </div>
           )}
 
-          <div className="pt-[calc(4*var(--u))] flex items-center justify-between gap-[calc(8*var(--u))]">
-            <div className="flex items-center gap-[calc(8*var(--u))] min-w-0">
+          {/* Bar Bawah: Thumbnail + Status + 1 Tombol Gunakan Foto */}
+          <div className="pt-[calc(4*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+            <div className="flex items-center gap-[calc(9*var(--u))] min-w-0">
               {selectedGalleryItem && (
                 <img
                   src={selectedGalleryItem.dataUrl}
@@ -2233,32 +2356,20 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               </span>
             </div>
 
-            <div className="flex items-center gap-[calc(6*var(--u))] shrink-0">
-              {selectedGalleryItem && (
-                <button
-                  type="button"
-                  onClick={handleDeselectGalleryItem}
-                  className="h-[calc(40*var(--u))] px-[calc(12*var(--u))] rounded-full border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(12*var(--u))] font-semibold transition-[transform,background-color] duration-200 active:scale-[0.96]"
-                >
-                  {language === 'id' ? 'Batal Pilih' : 'Deselect'}
-                </button>
-              )}
-
-              <button
-                type="button"
-                disabled={!selectedGalleryItem}
-                onClick={handleConfirmGalleryPhoto}
-                className="h-[calc(40*var(--u))] px-[calc(16*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold flex items-center gap-[calc(6*var(--u))] disabled:opacity-40 transition-[transform,background-color] duration-200 active:scale-[0.96]"
-              >
-                <Check
-                  className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
-                  strokeWidth={2.4}
-                />
-                <span>
-                  {language === 'id' ? 'Gunakan Foto' : 'Use Photo'}
-                </span>
-              </button>
-            </div>
+            <button
+              type="button"
+              disabled={!selectedGalleryItem}
+              onClick={handleConfirmGalleryPhoto}
+              className="h-[calc(40*var(--u))] px-[calc(16*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold flex items-center gap-[calc(6*var(--u))] disabled:opacity-40 shrink-0 transition-[transform,background-color] duration-200 active:scale-[0.96]"
+            >
+              <Check
+                className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
+                strokeWidth={2.4}
+              />
+              <span>
+                {language === 'id' ? 'Gunakan Foto' : 'Use Photo'}
+              </span>
+            </button>
           </div>
         </div>
       </BottomSheet>
