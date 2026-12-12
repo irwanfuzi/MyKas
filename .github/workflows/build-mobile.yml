@@ -64,6 +64,13 @@ jobs:
       - name: Add Android platform
         run: npx cap add android
 
+      - name: Prepare & Generate App Icon Only (Android)
+        run: |
+          mkdir -p assets
+          cp public/images/mykas/logo/logo-baru-mykas.png assets/icon-only.png
+          rm -f assets/splash.png assets/splash-dark.png
+          npx -y @capacitor/assets generate --android --iconBackgroundColor '#730217'
+
       - name: Inject Camera & Gallery Permissions (AndroidManifest.xml)
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
@@ -114,6 +121,13 @@ jobs:
 
       - name: Add iOS platform
         run: npx cap add ios
+
+      - name: Prepare & Generate App Icon Only (iOS)
+        run: |
+          mkdir -p assets
+          cp public/images/mykas/logo/logo-baru-mykas.png assets/icon-only.png
+          rm -f assets/splash.png assets/splash-dark.png
+          npx -y @capacitor/assets generate --ios --iconBackgroundColor '#730217'
 
       - name: Inject Camera & Photo Library Permissions (Info.plist)
         run: |
