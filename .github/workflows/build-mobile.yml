@@ -65,6 +65,17 @@ jobs:
           rm -f assets/splash.png assets/splash-dark.png
           npx -y @capacitor/assets generate --android --iconBackgroundColor '#730217' --iconBackgroundColorDark '#730217'
 
+          for dir in android/app/src/main/res/mipmap-*; do
+            [ -d "$dir" ] || continue
+            if [ -f "$dir/ic_launcher_foreground.png" ]; then
+              cp "$dir/ic_launcher_foreground.png" "$dir/ic_launcher.png"
+              cp "$dir/ic_launcher_foreground.png" "$dir/ic_launcher_round.png"
+            elif [ -f "$dir/ic_launcher.png" ]; then
+              cp "$dir/ic_launcher.png" "$dir/ic_launcher_round.png"
+              cp "$dir/ic_launcher.png" "$dir/ic_launcher_foreground.png"
+            fi
+          done
+
       - name: Configure Status Bar Color & Android Permissions
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
