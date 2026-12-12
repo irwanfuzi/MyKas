@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Media } from '@capacitor-community/media';
 import {
   AlertCircle,
@@ -83,12 +83,34 @@ interface DeviceGalleryItem {
   albumId: string;
   dataUrl: string;
   pickedAt: number;
+  isNativeAndroid?: boolean;
 }
 
 interface GalleryAlbumChip {
   id: string;
   label: string;
 }
+
+interface MyKasGalleryPlugin {
+  getAlbums: () => Promise<{
+    albums: Array<{ identifier: string; name: string }>;
+  }>;
+  getPhotos: (options: {
+    albumId?: string;
+    limit?: number;
+    maxSize?: number;
+  }) => Promise<{
+    photos: Array<{
+      id: string;
+      fileName: string;
+      albumId: string;
+      dataUrl: string;
+    }>;
+  }>;
+  getFullPhoto: (options: { id: string }) => Promise<{ dataUrl: string }>;
+}
+
+const MyKasGallery = registerPlugin<MyKasGalleryPlugin>('MyKasGallery');
 
 interface ExtendedMediaTrackCapabilities extends MediaTrackCapabilities {
   torch?: boolean;
@@ -452,10 +474,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   onApplyReceipt
 }) => {
   const { language } = useAppLanguage();
-  // @capacitor-community/media getMedias() hanya tersedia di iOS;
-  // di Android & Web/PWA gunakan pemilih galeri sistem perangkat (<input type="file" />)
-  const supportsNativeMediaGrid =
-    Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios';
+  const platform = Capacitor.getPlatform();
+  const isNativeAndroid = Capacitor.isNativePlatform() && platform === 'android';
+  const isNativeIOS = Capacitor.isNativePlatform() && platform === 'ios';
+  const supportsNativeMediaGrid = isNativeAndroid || isNativeIOS;
 
   const sortedWallets = useMemo(
     () => [...wallets].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
@@ -552,9 +574,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const draggingSplitRef = useRef<boolean>(false);
 
-  // Sheet Galeri (iOS Media Grid / Android & PWA System Photo Picker + Riwayat Pilihan)
+  // Sheet Galeri (Android MyKasGallery / iOS Media / Web PWA fallback)
   const [gallerySheetOpen, setGallerySheetOpen] = useState(false);
   const [galleryLoading, setGalleryLoading] = useState(false);
+  const [confirmingGalleryPhoto, setConfirmingGalleryPhoto] = useState(false);
   const [galleryPermissionDenied, setGalleryPermissionDenied] = useState(false);
   const [galleryQuery, setGalleryQuery] = useState('');
   const [albumChips, setAlbumChips] = useState<GalleryAlbumChip[]>([]);
@@ -859,7 +882,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     galleryInputRef.current.click();
   }, []);
 
-  // Muat foto langsung dari galeri perangkat pada iOS (di Android fallback otomatis ke System Photo Picker)
+  // Muat foto & album asli langsung dari galeri perangkat (Android MyKasGallery / iOS Media)
   const loadNativeGalleryPhotos = useCallback(
     async (albumIdentifier?: string) => {
       if (!supportsNativeMediaGrid) return;
@@ -867,6 +890,60 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       setGalleryPermissionDenied(false);
 
       try {
+        if (isNativeAndroid) {
+          if (!albumIdentifier || albumIdentifier === 'all') {
+            try {
+              const albumsRes = await MyKasGallery.getAlbums();
+              const rawAlbums = Array.isArray(albumsRes?.albums)
+                ? albumsRes.albums
+                : [];
+              const mappedAlbums: GalleryAlbumChip[] = rawAlbums
+                .filter((a) => Boolean(a?.identifier && a?.name))
+                .slice(0, 8)
+                .map((a) => ({
+                  id: String(a.identifier),
+                  label: String(a.name)
+                }));
+              if (mountedRef.current) {
+                setAlbumChips(mappedAlbums);
+              }
+            } catch {
+              // Tetap lanjutkan memuat daftar foto utama
+            }
+          }
+
+          const photosRes = await MyKasGallery.getPhotos({
+            albumId: albumIdentifier || 'all',
+            limit: 42,
+            maxSize: 320
+          });
+
+          const rawPhotos = Array.isArray(photosRes?.photos)
+            ? photosRes.photos
+            : [];
+          const items: DeviceGalleryItem[] = rawPhotos
+            .map((p, idx) => {
+              const dataUrl = normalizeBase64Image(p.dataUrl || '');
+              if (!dataUrl) return null;
+              return {
+                id: String(p.id || `android-photo-${idx}`),
+                fileName: p.fileName || `Foto_${idx + 1}.jpg`,
+                albumId: p.albumId || albumIdentifier || 'all',
+                dataUrl,
+                pickedAt: Date.now() - idx,
+                isNativeAndroid: true
+              };
+            })
+            .filter((it): it is DeviceGalleryItem => it !== null);
+
+          if (mountedRef.current) {
+            setDeviceGalleryItems(items);
+            setSelectedGalleryId(null);
+          }
+          return;
+        }
+
+        // Jalur iOS via @capacitor-community/media
         if (!albumIdentifier || albumIdentifier === 'all') {
           try {
             const albumsRes = await Media.getAlbums();
@@ -875,7 +952,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               : [];
             const mappedAlbums: GalleryAlbumChip[] = rawAlbums
               .filter((a) => Boolean(a?.identifier && a?.name))
-              .slice(0, 6)
+              .slice(0, 8)
               .map((a) => ({
                 id: String(a.identifier),
                 label: String(a.name)
@@ -889,7 +966,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         }
 
         const mediaRes = await Media.getMedias({
-          quantity: 36,
+          quantity: 42,
           types: 'photos',
           thumbnailWidth: 360,
           thumbnailHeight: 480,
@@ -907,7 +984,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             const dataUrl = normalizeBase64Image(m.data || '');
             if (!dataUrl) return null;
             return {
-              id: m.identifier || `native-photo-${idx}`,
+              id: m.identifier || `ios-photo-${idx}`,
               fileName: m.identifier || `Foto_${idx + 1}.jpg`,
               albumId: albumIdentifier || 'all',
               dataUrl,
@@ -936,7 +1013,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         }
       }
     },
-    [supportsNativeMediaGrid, triggerSystemPhotoPicker]
+    [isNativeAndroid, supportsNativeMediaGrid, triggerSystemPhotoPicker]
   );
 
   const handleViewfinderTap = useCallback(
@@ -1207,7 +1284,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     );
   };
 
-  // Buka Galeri: iOS memakai Media grid native; Android & PWA langsung buka System Photo Picker jika belum ada riwayat foto
+  // Buka Sheet Galeri: di Android & iOS langsung muat seluruh foto HP; di Web/PWA pakai fallback input file
   const handleOpenGallerySheet = () => {
     if (isScanning) return;
     triggerHaptic(10);
@@ -1276,7 +1353,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       return merged.slice(0, 18);
     });
 
-    // Jika memilih 1 foto langsung dari Galeri HP saat sheet tertutup, langsung tampilkan Pratinjau Foto
     if (!wasSheetOpen && addedItems.length === 1) {
       setGallerySheetOpen(false);
       setScanError('');
@@ -1314,16 +1390,35 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     setSelectedGalleryId((prev) => (prev === itemId ? null : itemId));
   };
 
-  const handleConfirmGalleryPhoto = () => {
-    if (!selectedGalleryItem || isScanning) return;
+  const handleConfirmGalleryPhoto = async () => {
+    if (!selectedGalleryItem || isScanning || confirmingGalleryPhoto) return;
     triggerHaptic(12);
+    setConfirmingGalleryPhoto(true);
+
+    let finalDataUrl = selectedGalleryItem.dataUrl;
+    if (isNativeAndroid && selectedGalleryItem.isNativeAndroid) {
+      try {
+        const fullRes = await MyKasGallery.getFullPhoto({
+          id: selectedGalleryItem.id
+        });
+        const normalized = normalizeBase64Image(fullRes?.dataUrl || '');
+        if (normalized) {
+          finalDataUrl = normalized;
+        }
+      } catch {
+        // Fallback aman ke thumbnail jika gagal memuat resolusi penuh
+      }
+    }
+
+    if (!mountedRef.current) return;
+    setConfirmingGalleryPhoto(false);
     setGallerySheetOpen(false);
     setScanError('');
     setScanResult(null);
     resetPhotoEditState();
     setPendingPhoto({
-      source: selectedGalleryItem.dataUrl,
-      previewUrl: selectedGalleryItem.dataUrl
+      source: finalDataUrl,
+      previewUrl: finalDataUrl
     });
   };
 
@@ -2252,7 +2347,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         )}
       </div>
 
-      {/* Pemilih Foto Sistem Perangkat (Android Native Photo Picker & Browser/PWA) */}
+      {/* Fallback Input File untuk Browser / PWA */}
       <input
         ref={galleryInputRef}
         type="file"
@@ -2293,7 +2388,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             )}
           </div>
 
-          {/* Chip Album & Tombol Buka Galeri HP */}
+          {/* Chip Album Asli Perangkat */}
           <div className="flex items-center gap-[calc(7*var(--u))] overflow-x-auto pb-[calc(2*var(--u))] shrink-0">
             {!supportsNativeMediaGrid && (
               <button
@@ -2353,16 +2448,16 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 </p>
                 <p className="text-[calc(11.5*var(--u))] text-[#64748B] leading-relaxed">
                   {language === 'id'
-                    ? 'Aktifkan izin Foto/Media di pengaturan perangkat atau buka pemilih galeri sistem di bawah.'
-                    : 'Enable Photos/Media permission in device settings or open the system gallery picker below.'}
+                    ? 'Izinkan akses Foto/Media agar seluruh foto galeri HP langsung tampil di sini.'
+                    : 'Allow Photos/Media access so your device gallery photos appear directly here.'}
                 </p>
                 <div className="flex items-center justify-center gap-[calc(8*var(--u))] pt-[calc(2*var(--u))]">
                   <button
                     type="button"
                     onClick={() => void loadNativeGalleryPhotos(activeAlbumId)}
-                    className="h-[calc(36*var(--u))] px-[calc(14*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(12*var(--u))] font-semibold transition-transform duration-200 active:scale-95"
+                    className="h-[calc(36*var(--u))] px-[calc(14*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12*var(--u))] font-semibold transition-transform duration-200 active:scale-95"
                   >
-                    {language === 'id' ? 'Coba Lagi' : 'Try Again'}
+                    {language === 'id' ? 'Izinkan Galeri' : 'Allow Gallery'}
                   </button>
                   <button
                     type="button"
@@ -2370,9 +2465,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                       triggerHaptic(8);
                       triggerSystemPhotoPicker();
                     }}
-                    className="h-[calc(36*var(--u))] px-[calc(14*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12*var(--u))] font-semibold transition-transform duration-200 active:scale-95"
+                    className="h-[calc(36*var(--u))] px-[calc(14*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(12*var(--u))] font-semibold transition-transform duration-200 active:scale-95"
                   >
-                    {language === 'id' ? 'Buka Galeri HP' : 'Open Gallery'}
+                    {language === 'id' ? 'Pilih Manual' : 'Pick Manually'}
                   </button>
                 </div>
               </div>
@@ -2416,8 +2511,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                       ? 'Foto yang dicari tidak ditemukan.'
                       : 'No matching photos found.'
                     : language === 'id'
-                      ? 'Belum ada foto dipilih dari galeri.'
-                      : 'No photos selected from gallery yet.'}
+                      ? 'Belum ada foto ditemukan di galeri.'
+                      : 'No photos found in gallery.'}
                 </p>
                 {!supportsNativeMediaGrid && !galleryQuery.trim() && (
                   <button
@@ -2467,8 +2562,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
             <button
               type="button"
-              disabled={!selectedGalleryItem}
-              onClick={handleConfirmGalleryPhoto}
+              disabled={!selectedGalleryItem || confirmingGalleryPhoto}
+              onClick={() => void handleConfirmGalleryPhoto()}
               className="h-[calc(40*var(--u))] px-[calc(16*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold flex items-center gap-[calc(6*var(--u))] disabled:opacity-40 shrink-0 transition-[transform,background-color] duration-200 active:scale-[0.96]"
             >
               <Check
