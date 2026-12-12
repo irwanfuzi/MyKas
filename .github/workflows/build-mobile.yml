@@ -195,7 +195,6 @@ jobs:
                               String bucketName = cursor.getString(nameIdx);
                               if (bucketId != null && bucketName != null && !albums.containsKey(bucketId)) {{
                                   albums.put(bucketId, bucketName);
-                                  if (albums.size() >= 10) break;
                               }}
                           }}
                       }}
