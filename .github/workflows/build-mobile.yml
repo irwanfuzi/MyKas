@@ -91,6 +91,304 @@ jobs:
           '
           fi
 
+      - name: Inject Native MyKasGallery Plugin (Android MediaStore)
+        run: |
+          python3 - << 'PYEOF'
+          from pathlib import Path
+          import re
+
+          java_root = Path("android/app/src/main/java")
+          main_activities = list(java_root.rglob("MainActivity.java"))
+          if not main_activities:
+              raise FileNotFoundError("MainActivity.java tidak ditemukan")
+
+          main_activity = main_activities[0]
+          pkg_dir = main_activity.parent
+          content = main_activity.read_text(encoding="utf-8")
+          m = re.search(r"^\s*package\s+([\w\.]+)\s*;", content, re.M)
+          if not m:
+              raise RuntimeError("Package name tidak ditemukan di MainActivity.java")
+          pkg = m.group(1)
+
+          plugin_code = f'''package {pkg};
+
+          import android.content.ContentResolver;
+          import android.content.ContentUris;
+          import android.database.Cursor;
+          import android.graphics.Bitmap;
+          import android.graphics.BitmapFactory;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.provider.MediaStore;
+          import android.util.Base64;
+
+          import com.getcapacitor.JSArray;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.PermissionState;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import com.getcapacitor.annotation.Permission;
+          import com.getcapacitor.annotation.PermissionCallback;
+
+          import java.io.ByteArrayOutputStream;
+          import java.io.InputStream;
+          import java.util.LinkedHashMap;
+          import java.util.Map;
+
+          @CapacitorPlugin(
+              name = "MyKasGallery",
+              permissions = {{
+                  @Permission(alias = "photos", strings = {{ "android.permission.READ_MEDIA_IMAGES" }}),
+                  @Permission(alias = "storage", strings = {{ "android.permission.READ_EXTERNAL_STORAGE" }})
+              }}
+          )
+          public class MyKasGalleryPlugin extends Plugin {{
+
+              private String activePermissionAlias() {{
+                  return Build.VERSION.SDK_INT >= 33 ? "photos" : "storage";
+              }}
+
+              private boolean hasGalleryPermission() {{
+                  return getPermissionState(activePermissionAlias()) == PermissionState.GRANTED;
+              }}
+
+              @PluginMethod
+              public void getAlbums(PluginCall call) {{
+                  if (!hasGalleryPermission()) {{
+                      requestPermissionForAlias(activePermissionAlias(), call, "albumsPermCallback");
+                      return;
+                  }}
+                  queryAlbums(call);
+              }}
+
+              @PermissionCallback
+              private void albumsPermCallback(PluginCall call) {{
+                  if (hasGalleryPermission()) {{
+                      queryAlbums(call);
+                  }} else {{
+                      call.reject("PERMISSION_DENIED");
+                  }}
+              }}
+
+              private void queryAlbums(PluginCall call) {{
+                  Map<String, String> albums = new LinkedHashMap<>();
+                  String[] projection = new String[] {{
+                      MediaStore.Images.Media.BUCKET_ID,
+                      MediaStore.Images.Media.BUCKET_DISPLAY_NAME
+                  }};
+                  ContentResolver resolver = getContext().getContentResolver();
+                  try (Cursor cursor = resolver.query(
+                      MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                      projection,
+                      null,
+                      null,
+                      MediaStore.Images.Media.DATE_ADDED + " DESC"
+                  )) {{
+                      if (cursor != null) {{
+                          int idIdx = cursor.getColumnIndex(MediaStore.Images.Media.BUCKET_ID);
+                          int nameIdx = cursor.getColumnIndex(MediaStore.Images.Media.BUCKET_DISPLAY_NAME);
+                          while (cursor.moveToNext()) {{
+                              if (idIdx < 0 || nameIdx < 0) continue;
+                              String bucketId = cursor.getString(idIdx);
+                              String bucketName = cursor.getString(nameIdx);
+                              if (bucketId != null && bucketName != null && !albums.containsKey(bucketId)) {{
+                                  albums.put(bucketId, bucketName);
+                                  if (albums.size() >= 10) break;
+                              }}
+                          }}
+                      }}
+                  }} catch (Exception e) {{
+                      call.reject("QUERY_ALBUMS_ERROR: " + e.getMessage());
+                      return;
+                  }}
+
+                  JSArray arr = new JSArray();
+                  for (Map.Entry<String, String> entry : albums.entrySet()) {{
+                      JSObject obj = new JSObject();
+                      obj.put("identifier", entry.getKey());
+                      obj.put("name", entry.getValue());
+                      arr.put(obj);
+                  }}
+                  JSObject res = new JSObject();
+                  res.put("albums", arr);
+                  call.resolve(res);
+              }}
+
+              @PluginMethod
+              public void getPhotos(PluginCall call) {{
+                  if (!hasGalleryPermission()) {{
+                      requestPermissionForAlias(activePermissionAlias(), call, "photosPermCallback");
+                      return;
+                  }}
+                  queryPhotos(call);
+              }}
+
+              @PermissionCallback
+              private void photosPermCallback(PluginCall call) {{
+                  if (hasGalleryPermission()) {{
+                      queryPhotos(call);
+                  }} else {{
+                      call.reject("PERMISSION_DENIED");
+                  }}
+              }}
+
+              private void queryPhotos(PluginCall call) {{
+                  String albumId = call.getString("albumId", "all");
+                  int limit = call.getInt("limit", 42);
+                  int thumbMax = call.getInt("maxSize", 320);
+
+                  String[] projection = new String[] {{
+                      MediaStore.Images.Media._ID,
+                      MediaStore.Images.Media.DISPLAY_NAME,
+                      MediaStore.Images.Media.BUCKET_ID
+                  }};
+
+                  String selection = null;
+                  String[] selectionArgs = null;
+                  if (albumId != null && !albumId.isEmpty() && !"all".equals(albumId)) {{
+                      selection = MediaStore.Images.Media.BUCKET_ID + " = ?";
+                      selectionArgs = new String[] {{ albumId }};
+                  }}
+
+                  JSArray arr = new JSArray();
+                  ContentResolver resolver = getContext().getContentResolver();
+                  try (Cursor cursor = resolver.query(
+                      MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                      projection,
+                      selection,
+                      selectionArgs,
+                      MediaStore.Images.Media.DATE_ADDED + " DESC"
+                  )) {{
+                      if (cursor != null) {{
+                          int idIdx = cursor.getColumnIndex(MediaStore.Images.Media._ID);
+                          int nameIdx = cursor.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME);
+                          int bucketIdx = cursor.getColumnIndex(MediaStore.Images.Media.BUCKET_ID);
+                          int count = 0;
+                          while (cursor.moveToNext() && count < limit) {{
+                              if (idIdx < 0) continue;
+                              long id = cursor.getLong(idIdx);
+                              String fileName = nameIdx >= 0 ? cursor.getString(nameIdx) : ("Foto_" + id + ".jpg");
+                              String bucket = bucketIdx >= 0 ? cursor.getString(bucketIdx) : "all";
+                              Uri contentUri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id);
+                              String dataUrl = decodeUriToDataUrl(resolver, contentUri, thumbMax, 76);
+                              if (dataUrl == null) continue;
+                              JSObject item = new JSObject();
+                              item.put("id", String.valueOf(id));
+                              item.put("fileName", fileName != null ? fileName : ("Foto_" + id + ".jpg"));
+                              item.put("albumId", bucket != null ? bucket : "all");
+                              item.put("dataUrl", dataUrl);
+                              arr.put(item);
+                              count++;
+                          }}
+                      }}
+                  }} catch (Exception e) {{
+                      call.reject("QUERY_PHOTOS_ERROR: " + e.getMessage());
+                      return;
+                  }}
+
+                  JSObject res = new JSObject();
+                  res.put("photos", arr);
+                  call.resolve(res);
+              }}
+
+              @PluginMethod
+              public void getFullPhoto(PluginCall call) {{
+                  String idStr = call.getString("id", "");
+                  if (idStr == null || idStr.isEmpty()) {{
+                      call.reject("INVALID_ID");
+                      return;
+                  }}
+                  try {{
+                      long id = Long.parseLong(idStr);
+                      Uri contentUri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id);
+                      String dataUrl = decodeUriToDataUrl(getContext().getContentResolver(), contentUri, 1600, 90);
+                      if (dataUrl == null) {{
+                          call.reject("DECODE_FAILED");
+                          return;
+                      }}
+                      JSObject res = new JSObject();
+                      res.put("dataUrl", dataUrl);
+                      call.resolve(res);
+                  }} catch (Exception e) {{
+                      call.reject("FULL_PHOTO_ERROR: " + e.getMessage());
+                  }}
+              }}
+
+              private String decodeUriToDataUrl(ContentResolver resolver, Uri uri, int maxDim, int quality) {{
+                  try {{
+                      BitmapFactory.Options bounds = new BitmapFactory.Options();
+                      bounds.inJustDecodeBounds = true;
+                      try (InputStream is = resolver.openInputStream(uri)) {{
+                          if (is == null) return null;
+                          BitmapFactory.decodeStream(is, null, bounds);
+                      }}
+                      if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+
+                      int sampleSize = 1;
+                      int longest = Math.max(bounds.outWidth, bounds.outHeight);
+                      while ((longest / sampleSize) > maxDim * 2) {{
+                          sampleSize *= 2;
+                      }}
+
+                      BitmapFactory.Options opts = new BitmapFactory.Options();
+                      opts.inSampleSize = sampleSize;
+                      Bitmap bitmap;
+                      try (InputStream is2 = resolver.openInputStream(uri)) {{
+                          if (is2 == null) return null;
+                          bitmap = BitmapFactory.decodeStream(is2, null, opts);
+                      }}
+                      if (bitmap == null) return null;
+
+                      int w = bitmap.getWidth();
+                      int h = bitmap.getHeight();
+                      if (Math.max(w, h) > maxDim) {{
+                          float scale = (float) maxDim / (float) Math.max(w, h);
+                          Bitmap scaled = Bitmap.createScaledBitmap(
+                              bitmap,
+                              Math.max(1, Math.round(w * scale)),
+                              Math.max(1, Math.round(h * scale)),
+                              true
+                          );
+                          if (scaled != bitmap) {{
+                              bitmap.recycle();
+                              bitmap = scaled;
+                          }}
+                      }}
+
+                      ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                      bitmap.compress(Bitmap.CompressFormat.JPEG, quality, baos);
+                      bitmap.recycle();
+                      String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+                      return "data:image/jpeg;base64," + b64;
+                  }} catch (Exception ignored) {{
+                      return null;
+                  }}
+              }}
+          }}
+          '''
+
+          (pkg_dir / "MyKasGalleryPlugin.java").write_text(plugin_code, encoding="utf-8")
+
+          main_code = f'''package {pkg};
+
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {{
+              @Override
+              public void onCreate(Bundle savedInstanceState) {{
+                  registerPlugin(MyKasGalleryPlugin.class);
+                  super.onCreate(savedInstanceState);
+              }}
+          }}
+          '''
+
+          main_activity.write_text(main_code, encoding="utf-8")
+          print(f"Berhasil menyuntikkan MyKasGalleryPlugin ke package {pkg}")
+          PYEOF
+
       - name: Enable R8 Minify, Resource Shrinking & Release Signing
         run: |
           GRADLE_FILE="android/app/build.gradle"
@@ -98,6 +396,7 @@ jobs:
           cat << 'EOF' >> android/app/proguard-rules.pro
           -keep class com.getcapacitor.** { *; }
           -keep class com.getcapacitor.community.media.** { *; }
+          -keep class **MyKasGalleryPlugin { *; }
           EOF
 
       - name: Sync Capacitor Android
@@ -138,7 +437,6 @@ jobs:
               out_dir = res_root / folder
               out_dir.mkdir(parents=True, exist_ok=True)
 
-              # 1. Legacy ic_launcher.png & ic_launcher_round.png
               legacy = Image.new("RGBA", (legacy_size, legacy_size), bg_color)
               logo_legacy = fit_logo(src, int(legacy_size * 0.78))
               offset = ((legacy_size - logo_legacy.width) // 2, (legacy_size - logo_legacy.height) // 2)
@@ -146,14 +444,12 @@ jobs:
               legacy.save(out_dir / "ic_launcher.png")
               legacy.save(out_dir / "ic_launcher_round.png")
 
-              # 2. Adaptive ic_launcher_foreground.png (62% safe zone)
               fg = Image.new("RGBA", (fg_size, fg_size), (0, 0, 0, 0))
               logo_fg = fit_logo(src, int(fg_size * 0.62))
               offset_fg = ((fg_size - logo_fg.width) // 2, (fg_size - logo_fg.height) // 2)
               fg.alpha_composite(logo_fg, offset_fg)
               fg.save(out_dir / "ic_launcher_foreground.png")
 
-          # 3. Adaptive icon background color & XML
           values_dir = res_root / "values"
           values_dir.mkdir(parents=True, exist_ok=True)
           (values_dir / "ic_launcher_background.xml").write_text(
