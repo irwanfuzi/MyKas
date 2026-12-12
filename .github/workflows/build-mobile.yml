@@ -48,9 +48,10 @@ jobs:
           }
           EOF
 
-      - name: Install dependencies & Create Minimal dist
+      - name: Install dependencies & Ensure Capacitor Media Plugin
         run: |
           npm install
+          npm install --no-save @capacitor-community/media
           mkdir -p dist
           printf '<!doctype html><html><head><meta charset="utf-8"><title>MyKas</title></head><body style="margin:0;background:#730217;"></body></html>' > dist/index.html
 
@@ -62,12 +63,40 @@ jobs:
           mkdir -p assets
           cp public/images/mykas/logo/logo-baru-mykas.png assets/icon-only.png
           rm -f assets/splash.png assets/splash-dark.png
-          npx -y @capacitor/assets generate --android --iconBackgroundColor '#730217'
+          npx -y @capacitor/assets generate --android --iconBackgroundColor '#730217' --iconBackgroundColorDark '#730217'
 
-      - name: Inject Camera & Gallery Permissions (AndroidManifest.xml)
+      - name: Configure Status Bar Color & Android Permissions
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           sed -i '/<manifest/a \    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />' "$MANIFEST"
+
+          mkdir -p android/app/src/main/res/values
+          cat << 'EOF' > android/app/src/main/res/values/mykas_status_bar.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="mykas_maroon">#730217</color>
+              <color name="mykas_canvas">#FAFAFA</color>
+          </resources>
+          EOF
+
+          STYLES_FILE="android/app/src/main/res/values/styles.xml"
+          if [ -f "$STYLES_FILE" ]; then
+            python3 -c '
+          import pathlib, re
+          p = pathlib.Path("android/app/src/main/res/values/styles.xml")
+          txt = p.read_text(encoding="utf-8")
+          for tag in ["AppTheme.NoActionBar", "AppTheme"]:
+              pattern = rf"(<style\s+name=\"{re.escape(tag)}\"[^>]*>)(.*?)(</style>)"
+              def repl(m):
+                  body = m.group(2)
+                  body = re.sub(r"<item\s+name=\"android:statusBarColor\"[^>]*>.*?</item>\s*", "", body, flags=re.S)
+                  body = re.sub(r"<item\s+name=\"android:windowLightStatusBar\"[^>]*>.*?</item>\s*", "", body, flags=re.S)
+                  extra = "\n        <item name=\"android:statusBarColor\">@color/mykas_maroon</item>\n        <item name=\"android:windowLightStatusBar\">false</item>\n"
+                  return m.group(1) + extra + body + m.group(3)
+              txt = re.sub(pattern, repl, txt, flags=re.S)
+          p.write_text(txt, encoding="utf-8")
+          '
+          fi
 
       - name: Enable R8 Minify, Resource Shrinking & Release Signing
         run: |
@@ -108,9 +137,10 @@ jobs:
         with:
           node-version: 20
 
-      - name: Install dependencies & Create Minimal dist
+      - name: Install dependencies & Ensure Capacitor Media Plugin
         run: |
           npm install
+          npm install --no-save @capacitor-community/media
           mkdir -p dist
           printf '<!doctype html><html><head><meta charset="utf-8"><title>MyKas</title></head><body style="margin:0;background:#730217;"></body></html>' > dist/index.html
 
@@ -122,7 +152,7 @@ jobs:
           mkdir -p assets
           cp public/images/mykas/logo/logo-baru-mykas.png assets/icon-only.png
           rm -f assets/splash.png assets/splash-dark.png
-          npx -y @capacitor/assets generate --ios --iconBackgroundColor '#730217'
+          npx -y @capacitor/assets generate --ios --iconBackgroundColor '#730217' --iconBackgroundColorDark '#730217'
 
       - name: Inject Camera & Photo Library Permissions (Info.plist)
         run: |
