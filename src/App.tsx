@@ -4,6 +4,7 @@ import { ArrowLeft, CheckCircle2, ReceiptText } from 'lucide-react';
 import MkBottomNavBar, { MainTabKey } from './components/MkBottomNavBar';
 import MkPullToRefresh from './components/MkPullToRefresh';
 import BottomSheet from './components/BottomSheet';
+import UpdateSnackbar from './components/UpdateSnackbar';
 import BerandaPage from './pages/beranda/BerandaPage';
 import CatatPage, { TransactionTypeKey } from './pages/catat/CatatPage';
 import ScanStrukPage from './pages/catat/ScanStrukPage';
@@ -1110,6 +1111,8 @@ export default function App() {
         }}
         hidden={isSubpageOpen}
       />
+
+      <UpdateSnackbar hasBottomNav={!isSubpageOpen} />
 
       <BottomSheet
         open={languageSheetOpen}
