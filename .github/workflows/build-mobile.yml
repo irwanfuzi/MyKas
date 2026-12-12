@@ -78,11 +78,14 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
+      - name: Rename Android APK to mykas-mobile.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk mykas-mobile.apk
+
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: mykas-android-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: mykas-mobile-apk
+          path: mykas-mobile.apk
 
   build-ios:
     name: Build iOS (Unsigned IPA)
@@ -133,14 +136,14 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             build
 
-      - name: Package Unsigned IPA
+      - name: Package Unsigned IPA as mykas-mobile.ipa
         run: |
           mkdir -p Payload
           cp -r ios/App/build/Build/Products/Release-iphoneos/App.app Payload/
-          zip -r mykas-ios-unsigned.ipa Payload
+          zip -r mykas-mobile.ipa Payload
 
       - name: Upload iOS IPA
         uses: actions/upload-artifact@v4
         with:
-          name: mykas-ios-unsigned-ipa
-          path: mykas-ios-unsigned.ipa
+          name: mykas-mobile-ipa
+          path: mykas-mobile.ipa
