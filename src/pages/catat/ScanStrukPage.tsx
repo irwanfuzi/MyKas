@@ -113,11 +113,17 @@ const MyKasGallery = registerPlugin<MyKasGalleryPlugin>('MyKasGallery');
 interface ExtendedMediaTrackCapabilities extends MediaTrackCapabilities {
   torch?: boolean;
   focusMode?: string[];
+  zoom?: {
+    min: number;
+    max: number;
+    step?: number;
+  };
 }
 
 interface ExtendedMediaTrackConstraintSet extends MediaTrackConstraintSet {
   torch?: boolean;
   focusMode?: string;
+  zoom?: number;
   pointsOfInterest?: Array<{ x: number; y: number }>;
 }
 
@@ -376,6 +382,9 @@ function readBlobPreviewDataUrl(blob: Blob): Promise<string | null> {
   });
 }
 
+const NON_PRIMARY_LENS_PATTERN =
+  /(ultra|0\.5|0\.6|super\s*wide|macro|tele|depth|bokeh|mono|aux|ir\b)/i;
+
 async function selectPrimaryRearCameraId(): Promise<string | undefined> {
   if (
     typeof navigator === 'undefined' ||
@@ -399,11 +408,13 @@ async function selectPrimaryRearCameraId(): Promise<string | undefined> {
       rearCameras.find(
         (d) =>
           /camera2?\s*0\b/i.test(d.label) &&
-          !/(wide|ultra|macro|tele|depth)/i.test(d.label)
+          !NON_PRIMARY_LENS_PATTERN.test(d.label)
       ) ||
       rearCameras.find(
-        (d) => !/(wide|ultra|macro|tele|depth)/i.test(d.label)
+        (d) =>
+          /\b0\b/.test(d.label) && !NON_PRIMARY_LENS_PATTERN.test(d.label)
       ) ||
+      rearCameras.find((d) => !NON_PRIMARY_LENS_PATTERN.test(d.label)) ||
       rearCameras[0];
 
     return primaryLens?.deviceId || undefined;
@@ -683,15 +694,29 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           videoTrack.getCapabilities() as ExtendedMediaTrackCapabilities;
         setTorchSupported(Boolean(caps.torch));
 
+        const advancedConstraints: ExtendedMediaTrackConstraintSet[] = [];
+
+        // Kunci zoom ke 1x (lensa normal) agar logical multi-camera tidak membuka di 0.5x
+        if (
+          caps.zoom &&
+          typeof caps.zoom.min === 'number' &&
+          typeof caps.zoom.max === 'number' &&
+          caps.zoom.min < 1 &&
+          caps.zoom.max >= 1
+        ) {
+          advancedConstraints.push({ zoom: 1 });
+        }
+
         if (
           Array.isArray(caps.focusMode) &&
           caps.focusMode.includes('continuous')
         ) {
-          const continuousConstraint: ExtendedMediaTrackConstraintSet = {
-            focusMode: 'continuous'
-          };
+          advancedConstraints.push({ focusMode: 'continuous' });
+        }
+
+        if (advancedConstraints.length > 0) {
           await videoTrack
-            .applyConstraints({ advanced: [continuousConstraint] })
+            .applyConstraints({ advanced: advancedConstraints })
             .catch(() => {});
         }
       } catch {
@@ -750,13 +775,13 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       const videoConstraints: MediaTrackConstraints = preferredDeviceId
         ? {
             deviceId: { exact: preferredDeviceId },
-            width: { ideal: 3840, min: 1280 },
-            height: { ideal: 2160, min: 720 }
+            width: { ideal: 1920, min: 1280 },
+            height: { ideal: 1080, min: 720 }
           }
         : {
             facingMode: { ideal: 'environment' },
-            width: { ideal: 3840, min: 1280 },
-            height: { ideal: 2160, min: 720 }
+            width: { ideal: 1920, min: 1280 },
+            height: { ideal: 1080, min: 720 }
           };
 
       let stream = await navigator.mediaDevices.getUserMedia({
@@ -784,8 +809,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             const sharperStream = await navigator.mediaDevices.getUserMedia({
               video: {
                 deviceId: { exact: betterDeviceId },
-                width: { ideal: 3840, min: 1280 },
-                height: { ideal: 2160, min: 720 }
+                width: { ideal: 1920, min: 1280 },
+                height: { ideal: 1080, min: 720 }
               },
               audio: false
             });
