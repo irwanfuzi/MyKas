@@ -14,6 +14,7 @@ import {
   Droplets,
   HelpCircle,
   Image as ImageIcon,
+  ImagePlus,
   Landmark,
   ReceiptText,
   RotateCcw,
@@ -255,6 +256,16 @@ function normalizeBase64Image(raw: string): string {
   return `data:image/jpeg;base64,${trimmed}`;
 }
 
+function isUnimplementedMediaError(err: unknown): boolean {
+  const message =
+    err instanceof Error
+      ? err.message
+      : typeof err === 'object' && err !== null && 'message' in err
+        ? String((err as { message?: unknown }).message ?? '')
+        : String(err ?? '');
+  return /unimplemented|not implemented/i.test(message);
+}
+
 function readStoredDeviceGallery(): DeviceGalleryItem[] {
   if (typeof window === 'undefined') return [];
   try {
@@ -441,7 +452,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   onApplyReceipt
 }) => {
   const { language } = useAppLanguage();
-  const isNativeApp = Capacitor.isNativePlatform();
+  // @capacitor-community/media getMedias() hanya tersedia di iOS;
+  // di Android & Web/PWA gunakan pemilih galeri sistem perangkat (<input type="file" />)
+  const supportsNativeMediaGrid =
+    Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios';
 
   const sortedWallets = useMemo(
     () => [...wallets].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
@@ -538,7 +552,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const draggingSplitRef = useRef<boolean>(false);
 
-  // Sheet Galeri Native (Capacitor) & Fallback PWA
+  // Sheet Galeri (iOS Media Grid / Android & PWA System Photo Picker + Riwayat Pilihan)
   const [gallerySheetOpen, setGallerySheetOpen] = useState(false);
   const [galleryLoading, setGalleryLoading] = useState(false);
   const [galleryPermissionDenied, setGalleryPermissionDenied] = useState(false);
@@ -547,7 +561,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const [activeAlbumId, setActiveAlbumId] = useState<string>('all');
   const [deviceGalleryItems, setDeviceGalleryItems] = useState<
     DeviceGalleryItem[]
-  >(() => (isNativeApp ? [] : readStoredDeviceGallery()));
+  >(() => (supportsNativeMediaGrid ? [] : readStoredDeviceGallery()));
   const [selectedGalleryId, setSelectedGalleryId] = useState<string | null>(
     null
   );
@@ -839,10 +853,16 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     }, 2400);
   }, []);
 
-  // Muat foto asli dari galeri HP saat berjalan di aplikasi native Capacitor (Android / iOS)
+  const triggerSystemPhotoPicker = useCallback(() => {
+    if (!galleryInputRef.current) return;
+    galleryInputRef.current.value = '';
+    galleryInputRef.current.click();
+  }, []);
+
+  // Muat foto langsung dari galeri perangkat pada iOS (di Android fallback otomatis ke System Photo Picker)
   const loadNativeGalleryPhotos = useCallback(
     async (albumIdentifier?: string) => {
-      if (!isNativeApp) return;
+      if (!supportsNativeMediaGrid) return;
       setGalleryLoading(true);
       setGalleryPermissionDenied(false);
 
@@ -900,18 +920,23 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           setDeviceGalleryItems(items);
           setSelectedGalleryId(null);
         }
-      } catch {
-        if (mountedRef.current) {
-          setGalleryPermissionDenied(true);
-          setDeviceGalleryItems([]);
+      } catch (err) {
+        if (!mountedRef.current) return;
+        if (isUnimplementedMediaError(err)) {
+          setGalleryPermissionDenied(false);
+          setDeviceGalleryItems(readStoredDeviceGallery());
+          triggerSystemPhotoPicker();
+          return;
         }
+        setGalleryPermissionDenied(true);
+        setDeviceGalleryItems([]);
       } finally {
         if (mountedRef.current) {
           setGalleryLoading(false);
         }
       }
     },
-    [isNativeApp]
+    [supportsNativeMediaGrid, triggerSystemPhotoPicker]
   );
 
   const handleViewfinderTap = useCallback(
@@ -1065,6 +1090,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     void ensureLiveCameraActive();
   }, [ensureLiveCameraActive, isScanning, resetPhotoEditState]);
 
+  // Prioritas 1: bersihkan pencarian aktif di sheet Pilih Foto sebelum menutup sheet
+  useBackAction(gallerySheetOpen && galleryQuery.trim().length > 0, () => {
+    triggerHaptic(6);
+    setGalleryQuery('');
+  });
+
   useBackAction(
     walletPickerOpen && pendingPhoto === null && !scanResult && !helpSheetOpen,
     () => {
@@ -1176,30 +1207,33 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     );
   };
 
-  // Buka Sheet Galeri: di Capacitor langsung muat foto asli HP, di Web/PWA gunakan fallback input file
+  // Buka Galeri: iOS memakai Media grid native; Android & PWA langsung buka System Photo Picker jika belum ada riwayat foto
   const handleOpenGallerySheet = () => {
     if (isScanning) return;
     triggerHaptic(10);
     setWalletPickerOpen(false);
     setGalleryQuery('');
     setActiveAlbumId('all');
-    setGallerySheetOpen(true);
+    setGalleryPermissionDenied(false);
 
-    if (isNativeApp) {
+    if (supportsNativeMediaGrid) {
+      setGallerySheetOpen(true);
       void loadNativeGalleryPhotos('all');
       return;
     }
 
-    if (deviceGalleryItems.length === 0 && galleryInputRef.current) {
-      galleryInputRef.current.value = '';
-      galleryInputRef.current.click();
+    if (deviceGalleryItems.length === 0) {
+      triggerSystemPhotoPicker();
+      return;
     }
+
+    setGallerySheetOpen(true);
   };
 
   const handleSelectAlbumChip = (albumId: string) => {
     triggerHaptic(6);
     setActiveAlbumId(albumId);
-    if (isNativeApp) {
+    if (supportsNativeMediaGrid) {
       void loadNativeGalleryPhotos(albumId);
     }
   };
@@ -1210,6 +1244,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     if (files.length === 0 || isScanning) return;
 
     triggerHaptic(12);
+    const wasSheetOpen = gallerySheetOpen;
     const now = Date.now();
     const addedItems: DeviceGalleryItem[] = [];
 
@@ -1240,7 +1275,22 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       persistDeviceGallery(merged);
       return merged.slice(0, 18);
     });
+
+    // Jika memilih 1 foto langsung dari Galeri HP saat sheet tertutup, langsung tampilkan Pratinjau Foto
+    if (!wasSheetOpen && addedItems.length === 1) {
+      setGallerySheetOpen(false);
+      setScanError('');
+      setScanResult(null);
+      resetPhotoEditState();
+      setPendingPhoto({
+        source: addedItems[0].dataUrl,
+        previewUrl: addedItems[0].dataUrl
+      });
+      return;
+    }
+
     setSelectedGalleryId(addedItems[0].id);
+    setGalleryPermissionDenied(false);
     setGallerySheetOpen(true);
   };
 
@@ -2202,7 +2252,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         )}
       </div>
 
-      {/* Fallback Input File untuk Browser / PWA */}
+      {/* Pemilih Foto Sistem Perangkat (Android Native Photo Picker & Browser/PWA) */}
       <input
         ref={galleryInputRef}
         type="file"
@@ -2212,15 +2262,15 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         className="hidden"
       />
 
-      {/* BottomSheet Pilih Foto Galeri (Foto Asli HP via Capacitor / Fallback PWA) */}
+      {/* BottomSheet Pilih Foto Galeri (Fixed Height saat Pencarian) */}
       <BottomSheet
         open={gallerySheetOpen}
         onClose={() => setGallerySheetOpen(false)}
         title={language === 'id' ? 'Pilih Foto' : 'Select Photo'}
       >
-        <div className="space-y-[calc(12*var(--u))]">
+        <div className="h-[calc(404*var(--u))] flex flex-col gap-[calc(12*var(--u))]">
           {/* Kolom Pencarian */}
-          <div className="h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] bg-[#F1F5F9] px-[calc(11*var(--u))] flex items-center gap-[calc(8*var(--u))]">
+          <div className="h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] bg-[#F1F5F9] px-[calc(11*var(--u))] flex items-center gap-[calc(8*var(--u))] shrink-0">
             <Search className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#64748B] shrink-0" />
             <input
               type="text"
@@ -2243,8 +2293,27 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             )}
           </div>
 
-          {/* Chip Album Asli Perangkat */}
-          <div className="flex items-center gap-[calc(7*var(--u))] overflow-x-auto pb-[calc(2*var(--u))]">
+          {/* Chip Album & Tombol Buka Galeri HP */}
+          <div className="flex items-center gap-[calc(7*var(--u))] overflow-x-auto pb-[calc(2*var(--u))] shrink-0">
+            {!supportsNativeMediaGrid && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  triggerSystemPhotoPicker();
+                }}
+                className="h-[calc(32*var(--u))] px-[calc(12*var(--u))] rounded-full bg-[#730217]/[0.10] text-[#730217] active:bg-[#730217]/[0.16] text-[calc(12*var(--u))] font-semibold shrink-0 flex items-center gap-[calc(5*var(--u))] transition-[transform,background-color] duration-200 active:scale-95"
+              >
+                <ImagePlus
+                  className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]"
+                  strokeWidth={2.2}
+                />
+                <span>
+                  {language === 'id' ? 'Galeri HP' : 'Device Gallery'}
+                </span>
+              </button>
+            )}
+
             {renderedAlbumChips.map((chip) => {
               const active = activeAlbumId === chip.id;
               return (
@@ -2264,78 +2333,118 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             })}
           </div>
 
-          {/* Grid Foto Asli Galeri Perangkat */}
-          {galleryLoading ? (
-            <div className="grid grid-cols-3 gap-[calc(8*var(--u))]">
-              {Array.from({ length: 6 }).map((_, idx) => (
-                <div
-                  key={idx}
-                  className="aspect-[3/4] rounded-[calc(8*var(--u))] bg-[#F1F5F9] animate-pulse"
-                />
-              ))}
-            </div>
-          ) : galleryPermissionDenied ? (
-            <div className="py-[calc(22*var(--u))] px-[calc(14*var(--u))] rounded-[calc(10*var(--u))] bg-[#FAFAFA] text-center space-y-[calc(8*var(--u))]">
-              <p className="text-[calc(12.5*var(--u))] font-semibold text-[#0F172A]">
-                {language === 'id'
-                  ? 'Izin Galeri Diperlukan'
-                  : 'Gallery Permission Required'}
-              </p>
-              <p className="text-[calc(11.5*var(--u))] text-[#64748B] leading-relaxed">
-                {language === 'id'
-                  ? 'Aktifkan izin Foto/Media di pengaturan perangkat agar foto galeri tampil di sini.'
-                  : 'Enable Photos/Media permission in device settings to display gallery photos here.'}
-              </p>
-              <button
-                type="button"
-                onClick={() => void loadNativeGalleryPhotos(activeAlbumId)}
-                className="h-[calc(36*var(--u))] px-[calc(14*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12*var(--u))] font-semibold transition-transform duration-200 active:scale-95"
-              >
-                {language === 'id' ? 'Coba Lagi' : 'Try Again'}
-              </button>
-            </div>
-          ) : filteredGalleryItems.length > 0 ? (
-            <div className="grid grid-cols-3 gap-[calc(8*var(--u))] max-h-[calc(248*var(--u))] overflow-y-auto">
-              {filteredGalleryItems.map((item) => {
-                const isPicked = item.id === selectedGalleryItem?.id;
-                return (
+          {/* Area Daftar Foto Fleksibel (Tinggi Sheet Terkunci) */}
+          <div className="flex-1 min-h-0 overflow-y-auto">
+            {galleryLoading ? (
+              <div className="grid grid-cols-3 gap-[calc(8*var(--u))]">
+                {Array.from({ length: 6 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="aspect-[3/4] rounded-[calc(8*var(--u))] bg-[#F1F5F9] animate-pulse"
+                  />
+                ))}
+              </div>
+            ) : galleryPermissionDenied ? (
+              <div className="py-[calc(22*var(--u))] px-[calc(14*var(--u))] rounded-[calc(10*var(--u))] bg-[#FAFAFA] text-center space-y-[calc(8*var(--u))]">
+                <p className="text-[calc(12.5*var(--u))] font-semibold text-[#0F172A]">
+                  {language === 'id'
+                    ? 'Izin Galeri Diperlukan'
+                    : 'Gallery Permission Required'}
+                </p>
+                <p className="text-[calc(11.5*var(--u))] text-[#64748B] leading-relaxed">
+                  {language === 'id'
+                    ? 'Aktifkan izin Foto/Media di pengaturan perangkat atau buka pemilih galeri sistem di bawah.'
+                    : 'Enable Photos/Media permission in device settings or open the system gallery picker below.'}
+                </p>
+                <div className="flex items-center justify-center gap-[calc(8*var(--u))] pt-[calc(2*var(--u))]">
                   <button
-                    key={item.id}
                     type="button"
-                    onClick={() => handleToggleGalleryItem(item.id)}
-                    aria-pressed={isPicked}
-                    className={`relative aspect-[3/4] rounded-[calc(8*var(--u))] overflow-hidden bg-[#F1F5F9] transition-transform duration-200 active:scale-[0.97] ${
-                      isPicked ? 'ring-2 ring-[#BF0B2C]' : ''
-                    }`}
+                    onClick={() => void loadNativeGalleryPhotos(activeAlbumId)}
+                    className="h-[calc(36*var(--u))] px-[calc(14*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(12*var(--u))] font-semibold transition-transform duration-200 active:scale-95"
                   >
-                    <img
-                      src={item.dataUrl}
-                      alt={item.fileName}
-                      draggable={false}
-                      className="w-full h-full object-cover pointer-events-none"
-                    />
-                    {isPicked && (
-                      <span className="absolute top-[calc(6*var(--u))] right-[calc(6*var(--u))] w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#BF0B2C] text-white flex items-center justify-center shadow-sm">
-                        <Check
-                          className="w-[calc(12*var(--u))] h-[calc(12*var(--u))]"
-                          strokeWidth={2.6}
-                        />
-                      </span>
-                    )}
+                    {language === 'id' ? 'Coba Lagi' : 'Try Again'}
                   </button>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="py-[calc(28*var(--u))] text-center text-[calc(12.5*var(--u))] text-[#64748B]">
-              {language === 'id'
-                ? 'Belum ada foto ditemukan di galeri.'
-                : 'No photos found in gallery.'}
-            </div>
-          )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      triggerSystemPhotoPicker();
+                    }}
+                    className="h-[calc(36*var(--u))] px-[calc(14*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12*var(--u))] font-semibold transition-transform duration-200 active:scale-95"
+                  >
+                    {language === 'id' ? 'Buka Galeri HP' : 'Open Gallery'}
+                  </button>
+                </div>
+              </div>
+            ) : filteredGalleryItems.length > 0 ? (
+              <div className="grid grid-cols-3 gap-[calc(8*var(--u))]">
+                {filteredGalleryItems.map((item) => {
+                  const isPicked = item.id === selectedGalleryItem?.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleToggleGalleryItem(item.id)}
+                      aria-pressed={isPicked}
+                      className={`relative aspect-[3/4] rounded-[calc(8*var(--u))] overflow-hidden bg-[#F1F5F9] transition-transform duration-200 active:scale-[0.97] ${
+                        isPicked ? 'ring-2 ring-[#BF0B2C]' : ''
+                      }`}
+                    >
+                      <img
+                        src={item.dataUrl}
+                        alt={item.fileName}
+                        draggable={false}
+                        className="w-full h-full object-cover pointer-events-none"
+                      />
+                      {isPicked && (
+                        <span className="absolute top-[calc(6*var(--u))] right-[calc(6*var(--u))] w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#BF0B2C] text-white flex items-center justify-center shadow-sm">
+                          <Check
+                            className="w-[calc(12*var(--u))] h-[calc(12*var(--u))]"
+                            strokeWidth={2.6}
+                          />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="py-[calc(28*var(--u))] px-[calc(14*var(--u))] text-center space-y-[calc(10*var(--u))]">
+                <p className="text-[calc(12.5*var(--u))] text-[#64748B]">
+                  {galleryQuery.trim()
+                    ? language === 'id'
+                      ? 'Foto yang dicari tidak ditemukan.'
+                      : 'No matching photos found.'
+                    : language === 'id'
+                      ? 'Belum ada foto dipilih dari galeri.'
+                      : 'No photos selected from gallery yet.'}
+                </p>
+                {!supportsNativeMediaGrid && !galleryQuery.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      triggerSystemPhotoPicker();
+                    }}
+                    className="h-[calc(38*var(--u))] px-[calc(16*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold inline-flex items-center gap-[calc(6*var(--u))] transition-transform duration-200 active:scale-95"
+                  >
+                    <ImagePlus
+                      className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
+                      strokeWidth={2}
+                    />
+                    <span>
+                      {language === 'id'
+                        ? 'Pilih dari Galeri HP'
+                        : 'Pick from Device Gallery'}
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
 
           {/* Bar Bawah: Thumbnail + Status + 1 Tombol Gunakan Foto */}
-          <div className="pt-[calc(4*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+          <div className="pt-[calc(4*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] shrink-0">
             <div className="flex items-center gap-[calc(9*var(--u))] min-w-0">
               {selectedGalleryItem && (
                 <img
