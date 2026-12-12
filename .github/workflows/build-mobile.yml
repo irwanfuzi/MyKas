@@ -8,7 +8,7 @@ on:
 
 jobs:
   build-android:
-    name: Build Android APK
+    name: Build Android APK (Optimized Release)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -48,18 +48,11 @@ jobs:
           }
           EOF
 
-      - name: Install dependencies & Build Web
-        env:
-          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
-          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
-          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
-          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
-          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
-          VITE_GEMINI_API_KEY: ${{ secrets.VITE_GEMINI_API_KEY }}
+      - name: Install dependencies & Create Minimal dist
         run: |
           npm install
-          npm run build
+          mkdir -p dist
+          printf '<!doctype html><html><head><meta charset="utf-8"><title>MyKas</title></head><body style="margin:0;background:#730217;"></body></html>' > dist/index.html
 
       - name: Add Android platform
         run: npx cap add android
@@ -76,17 +69,26 @@ jobs:
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           sed -i '/<manifest/a \    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />' "$MANIFEST"
 
+      - name: Enable R8 Minify, Resource Shrinking & Release Signing
+        run: |
+          GRADLE_FILE="android/app/build.gradle"
+          sed -i 's/minifyEnabled false/minifyEnabled true\n            shrinkResources true\n            signingConfig signingConfigs.debug/' "$GRADLE_FILE"
+          cat << 'EOF' >> android/app/proguard-rules.pro
+          -keep class com.getcapacitor.** { *; }
+          -keep class com.getcapacitor.community.media.** { *; }
+          EOF
+
       - name: Sync Capacitor Android
         run: npx cap sync android
 
-      - name: Build Debug APK
+      - name: Build Optimized Release APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleRelease --no-daemon
 
       - name: Rename Android APK to mykas-mobile.apk
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk mykas-mobile.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk mykas-mobile.apk
 
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
@@ -106,18 +108,11 @@ jobs:
         with:
           node-version: 20
 
-      - name: Install dependencies & Build Web
-        env:
-          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
-          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
-          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
-          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
-          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
-          VITE_GEMINI_API_KEY: ${{ secrets.VITE_GEMINI_API_KEY }}
+      - name: Install dependencies & Create Minimal dist
         run: |
           npm install
-          npm run build
+          mkdir -p dist
+          printf '<!doctype html><html><head><meta charset="utf-8"><title>MyKas</title></head><body style="margin:0;background:#730217;"></body></html>' > dist/index.html
 
       - name: Add iOS platform
         run: npx cap add ios
