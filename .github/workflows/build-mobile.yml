@@ -58,24 +58,6 @@ jobs:
       - name: Add Android platform
         run: npx cap add android
 
-      - name: Prepare & Generate App Icon Only (Android)
-        run: |
-          mkdir -p assets
-          cp public/images/mykas/logo/logo-baru-mykas.png assets/icon-only.png
-          rm -f assets/splash.png assets/splash-dark.png
-          npx -y @capacitor/assets generate --android --iconBackgroundColor '#730217' --iconBackgroundColorDark '#730217'
-
-          for dir in android/app/src/main/res/mipmap-*; do
-            [ -d "$dir" ] || continue
-            if [ -f "$dir/ic_launcher_foreground.png" ]; then
-              cp "$dir/ic_launcher_foreground.png" "$dir/ic_launcher.png"
-              cp "$dir/ic_launcher_foreground.png" "$dir/ic_launcher_round.png"
-            elif [ -f "$dir/ic_launcher.png" ]; then
-              cp "$dir/ic_launcher.png" "$dir/ic_launcher_round.png"
-              cp "$dir/ic_launcher.png" "$dir/ic_launcher_foreground.png"
-            fi
-          done
-
       - name: Configure Status Bar Color & Android Permissions
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
@@ -121,6 +103,81 @@ jobs:
       - name: Sync Capacitor Android
         run: npx cap sync android
 
+      - name: Generate & Enforce App Icon Directly (Android)
+        run: |
+          python3 -c "import PIL" 2>/dev/null || pip3 install --break-system-packages --quiet pillow
+          rm -f android/app/src/main/res/drawable/ic_launcher_foreground.xml
+          rm -f android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml
+
+          python3 - << 'PYEOF'
+          from pathlib import Path
+          from PIL import Image
+
+          src_path = Path("public/images/mykas/logo/logo-baru-mykas.png")
+          if not src_path.exists():
+              raise FileNotFoundError(f"Logo tidak ditemukan: {src_path}")
+
+          src = Image.open(src_path).convert("RGBA")
+          bg_color = (115, 2, 23, 255)  # #730217
+          res_root = Path("android/app/src/main/res")
+
+          densities = {
+              "mipmap-mdpi": (48, 108),
+              "mipmap-hdpi": (72, 162),
+              "mipmap-xhdpi": (96, 216),
+              "mipmap-xxhdpi": (144, 324),
+              "mipmap-xxxhdpi": (192, 432),
+          }
+
+          def fit_logo(img, box_size):
+              copy = img.copy()
+              copy.thumbnail((box_size, box_size), Image.Resampling.LANCZOS)
+              return copy
+
+          for folder, (legacy_size, fg_size) in densities.items():
+              out_dir = res_root / folder
+              out_dir.mkdir(parents=True, exist_ok=True)
+
+              # 1. Legacy ic_launcher.png & ic_launcher_round.png
+              legacy = Image.new("RGBA", (legacy_size, legacy_size), bg_color)
+              logo_legacy = fit_logo(src, int(legacy_size * 0.78))
+              offset = ((legacy_size - logo_legacy.width) // 2, (legacy_size - logo_legacy.height) // 2)
+              legacy.alpha_composite(logo_legacy, offset)
+              legacy.save(out_dir / "ic_launcher.png")
+              legacy.save(out_dir / "ic_launcher_round.png")
+
+              # 2. Adaptive ic_launcher_foreground.png (62% safe zone)
+              fg = Image.new("RGBA", (fg_size, fg_size), (0, 0, 0, 0))
+              logo_fg = fit_logo(src, int(fg_size * 0.62))
+              offset_fg = ((fg_size - logo_fg.width) // 2, (fg_size - logo_fg.height) // 2)
+              fg.alpha_composite(logo_fg, offset_fg)
+              fg.save(out_dir / "ic_launcher_foreground.png")
+
+          # 3. Adaptive icon background color & XML
+          values_dir = res_root / "values"
+          values_dir.mkdir(parents=True, exist_ok=True)
+          (values_dir / "ic_launcher_background.xml").write_text(
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<resources>\n'
+              '    <color name="ic_launcher_background">#730217</color>\n'
+              '</resources>\n',
+              encoding="utf-8"
+          )
+
+          anydpi_dir = res_root / "mipmap-anydpi-v26"
+          anydpi_dir.mkdir(parents=True, exist_ok=True)
+          adaptive_xml = (
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+              '    <background android:drawable="@color/ic_launcher_background"/>\n'
+              '    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n'
+              '</adaptive-icon>\n'
+          )
+          (anydpi_dir / "ic_launcher.xml").write_text(adaptive_xml, encoding="utf-8")
+          (anydpi_dir / "ic_launcher_round.xml").write_text(adaptive_xml, encoding="utf-8")
+          print("Berhasil menimpa seluruh ikon Android MyKas.")
+          PYEOF
+
       - name: Build Optimized Release APK
         run: |
           cd android
@@ -158,13 +215,6 @@ jobs:
       - name: Add iOS platform
         run: npx cap add ios
 
-      - name: Prepare & Generate App Icon Only (iOS)
-        run: |
-          mkdir -p assets
-          cp public/images/mykas/logo/logo-baru-mykas.png assets/icon-only.png
-          rm -f assets/splash.png assets/splash-dark.png
-          npx -y @capacitor/assets generate --ios --iconBackgroundColor '#730217' --iconBackgroundColorDark '#730217'
-
       - name: Inject Camera & Photo Library Permissions (Info.plist)
         run: |
           PLIST="ios/App/App/Info.plist"
@@ -173,6 +223,13 @@ jobs:
 
       - name: Sync Capacitor iOS
         run: npx cap sync ios
+
+      - name: Generate App Icon Only (iOS)
+        run: |
+          mkdir -p assets
+          cp public/images/mykas/logo/logo-baru-mykas.png assets/icon-only.png
+          rm -f assets/splash.png assets/splash-dark.png
+          npx -y @capacitor/assets generate --ios --assetPath assets --iconBackgroundColor '#730217' --iconBackgroundColorDark '#730217'
 
       - name: Build Unsigned iOS App
         run: |
