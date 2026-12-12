@@ -6,6 +6,7 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   bundledWebRuntime: false,
   server: {
+    url: 'https://mykas.pages.dev',
     androidScheme: 'https',
     cleartext: false
   },
