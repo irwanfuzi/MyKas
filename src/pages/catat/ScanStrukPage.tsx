@@ -922,7 +922,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             ? photosRes.photos
             : [];
           const items: DeviceGalleryItem[] = rawPhotos
-            .map((p, idx) => {
+            .map((p, idx): DeviceGalleryItem | null => {
               const dataUrl = normalizeBase64Image(p.dataUrl || '');
               if (!dataUrl) return null;
               return {
@@ -980,7 +980,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           ? mediaRes.medias
           : [];
         const items: DeviceGalleryItem[] = rawMedias
-          .map((m, idx) => {
+          .map((m, idx): DeviceGalleryItem | null => {
             const dataUrl = normalizeBase64Image(m.data || '');
             if (!dataUrl) return null;
             return {
