@@ -371,6 +371,17 @@ function isStreamLive(stream: MediaStream | null): boolean {
   return tracks.length > 0 && tracks.some((track) => track.readyState === 'live');
 }
 
+function stopMediaStreamTracks(stream: MediaStream | null): void {
+  if (!stream) return;
+  stream.getTracks().forEach((track) => {
+    try {
+      track.stop();
+    } catch {
+      // Abaikan
+    }
+  });
+}
+
 function readBlobPreviewDataUrl(blob: Blob): Promise<string | null> {
   return new Promise((resolve) => {
     const reader = new FileReader();
@@ -385,41 +396,68 @@ function readBlobPreviewDataUrl(blob: Blob): Promise<string | null> {
 const NON_PRIMARY_LENS_PATTERN =
   /(ultra|0\.5|0\.6|super\s*wide|macro|tele|depth|bokeh|mono|aux|ir\b)/i;
 
-async function selectPrimaryRearCameraId(): Promise<string | undefined> {
+function scoreTrackAsPrimaryLens(track: MediaStreamTrack): number {
+  let score = 0;
+  const label = track.label || '';
+  if (NON_PRIMARY_LENS_PATTERN.test(label)) {
+    score -= 10;
+  }
+  if (/camera2?\s*0\b/i.test(label)) {
+    score += 2;
+  }
+
+  if (typeof track.getCapabilities === 'function') {
+    try {
+      const caps = track.getCapabilities() as ExtendedMediaTrackCapabilities;
+      if (caps.torch) {
+        score += 4;
+      }
+      if (
+        Array.isArray(caps.focusMode) &&
+        (caps.focusMode.includes('continuous') ||
+          caps.focusMode.includes('single-shot'))
+      ) {
+        score += 4;
+      }
+    } catch {
+      // Abaikan jika getCapabilities tidak didukung
+    }
+  }
+  return score;
+}
+
+async function listOrderedRearCameraIds(): Promise<string[]> {
   if (
     typeof navigator === 'undefined' ||
     !navigator.mediaDevices ||
     typeof navigator.mediaDevices.enumerateDevices !== 'function'
   ) {
-    return undefined;
+    return [];
   }
 
   try {
     const devices = await navigator.mediaDevices.enumerateDevices();
     const videoInputs = devices.filter((d) => d.kind === 'videoinput');
-    if (videoInputs.length <= 1) return undefined;
+    if (videoInputs.length <= 1) return [];
 
     const rearCameras = videoInputs.filter((d) =>
       /(back|rear|environment)/i.test(d.label)
     );
-    if (rearCameras.length === 0) return undefined;
+    if (rearCameras.length === 0) return [];
 
-    const primaryLens =
-      rearCameras.find(
-        (d) =>
-          /camera2?\s*0\b/i.test(d.label) &&
-          !NON_PRIMARY_LENS_PATTERN.test(d.label)
-      ) ||
-      rearCameras.find(
-        (d) =>
-          /\b0\b/.test(d.label) && !NON_PRIMARY_LENS_PATTERN.test(d.label)
-      ) ||
-      rearCameras.find((d) => !NON_PRIMARY_LENS_PATTERN.test(d.label)) ||
-      rearCameras[0];
+    const prioritized = [...rearCameras].sort((a, b) => {
+      const aBad = NON_PRIMARY_LENS_PATTERN.test(a.label) ? 1 : 0;
+      const bBad = NON_PRIMARY_LENS_PATTERN.test(b.label) ? 1 : 0;
+      if (aBad !== bBad) return aBad - bBad;
 
-    return primaryLens?.deviceId || undefined;
+      const aZero = /camera2?\s*0\b/i.test(a.label) ? 0 : 1;
+      const bZero = /camera2?\s*0\b/i.test(b.label) ? 0 : 1;
+      return aZero - bZero;
+    });
+
+    return prioritized.map((d) => d.deviceId).filter(Boolean);
   } catch {
-    return undefined;
+    return [];
   }
 }
 
@@ -662,17 +700,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       window.clearTimeout(continuousRestoreTimerRef.current);
       continuousRestoreTimerRef.current = null;
     }
-    const stream = streamRef.current;
-    if (stream) {
-      stream.getTracks().forEach((track) => {
-        try {
-          track.stop();
-        } catch {
-          // Abaikan error saat menghentikan track
-        }
-      });
-      streamRef.current = null;
-    }
+    stopMediaStreamTracks(streamRef.current);
+    streamRef.current = null;
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
@@ -771,10 +800,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     }
 
     try {
-      const preferredDeviceId = await selectPrimaryRearCameraId();
-      const videoConstraints: MediaTrackConstraints = preferredDeviceId
+      const initialCandidates = await listOrderedRearCameraIds();
+      const firstCandidateId = initialCandidates[0];
+
+      const videoConstraints: MediaTrackConstraints = firstCandidateId
         ? {
-            deviceId: { exact: preferredDeviceId },
+            deviceId: { exact: firstCandidateId },
             width: { ideal: 1920, min: 1280 },
             height: { ideal: 1080, min: 720 }
           }
@@ -784,64 +815,121 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             height: { ideal: 1080, min: 720 }
           };
 
-      let stream = await navigator.mediaDevices.getUserMedia({
+      let bestStream = await navigator.mediaDevices.getUserMedia({
         video: videoConstraints,
         audio: false
       });
 
       if (!mountedRef.current || currentReqId !== streamRequestIdRef.current) {
-        stream.getTracks().forEach((track) => {
-          try {
-            track.stop();
-          } catch {
-            // Abaikan
-          }
-        });
+        stopMediaStreamTracks(bestStream);
         return;
       }
 
-      if (!preferredDeviceId) {
-        const betterDeviceId = await selectPrimaryRearCameraId();
-        const activeDeviceId =
-          stream.getVideoTracks()[0]?.getSettings().deviceId;
-        if (betterDeviceId && betterDeviceId !== activeDeviceId) {
+      let bestTrack = bestStream.getVideoTracks()[0];
+      let activeDeviceId = bestTrack?.getSettings().deviceId;
+
+      // Pada bukaan pertama, label kamera baru terisi setelah getUserMedia pertama berhasil.
+      // Segera pindah ke lensa utama 1x (camera2 0) jika kamera default yang terbuka bukan lensa utama.
+      const postGrantCandidates = await listOrderedRearCameraIds();
+      const preferredPrimaryId = postGrantCandidates[0];
+
+      if (
+        !firstCandidateId &&
+        preferredPrimaryId &&
+        preferredPrimaryId !== activeDeviceId
+      ) {
+        try {
+          const primaryStream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              deviceId: { exact: preferredPrimaryId },
+              width: { ideal: 1920, min: 1280 },
+              height: { ideal: 1080, min: 720 }
+            },
+            audio: false
+          });
+
+          if (
+            !mountedRef.current ||
+            currentReqId !== streamRequestIdRef.current
+          ) {
+            stopMediaStreamTracks(primaryStream);
+            stopMediaStreamTracks(bestStream);
+            return;
+          }
+
+          stopMediaStreamTracks(bestStream);
+          bestStream = primaryStream;
+          bestTrack = bestStream.getVideoTracks()[0];
+          activeDeviceId = bestTrack?.getSettings().deviceId;
+        } catch {
+          // Lanjut ke evaluasi kandidat jika switch langsung gagal
+        }
+      }
+
+      // Evaluasi tambahan jika lensa aktif belum memenuhi ciri lensa utama 1x (autofokus + torch)
+      let bestScore = bestTrack ? scoreTrackAsPrimaryLens(bestTrack) : 0;
+
+      if (bestScore < 8) {
+        const rearCandidateIds = postGrantCandidates.filter(
+          (id) => id !== activeDeviceId
+        );
+
+        for (const candidateId of rearCandidateIds.slice(0, 3)) {
+          if (
+            !mountedRef.current ||
+            currentReqId !== streamRequestIdRef.current
+          ) {
+            stopMediaStreamTracks(bestStream);
+            return;
+          }
+
           try {
-            const sharperStream = await navigator.mediaDevices.getUserMedia({
+            const candidateStream = await navigator.mediaDevices.getUserMedia({
               video: {
-                deviceId: { exact: betterDeviceId },
+                deviceId: { exact: candidateId },
                 width: { ideal: 1920, min: 1280 },
                 height: { ideal: 1080, min: 720 }
               },
               audio: false
             });
-            stream.getTracks().forEach((t) => {
-              try {
-                t.stop();
-              } catch {
-                // Abaikan
-              }
-            });
-            stream = sharperStream;
+
+            if (
+              !mountedRef.current ||
+              currentReqId !== streamRequestIdRef.current
+            ) {
+              stopMediaStreamTracks(candidateStream);
+              stopMediaStreamTracks(bestStream);
+              return;
+            }
+
+            const candidateTrack = candidateStream.getVideoTracks()[0];
+            const candidateScore = candidateTrack
+              ? scoreTrackAsPrimaryLens(candidateTrack)
+              : 0;
+
+            if (candidateScore > bestScore) {
+              stopMediaStreamTracks(bestStream);
+              bestStream = candidateStream;
+              bestTrack = candidateTrack;
+              bestScore = candidateScore;
+              if (bestScore >= 8) break;
+            } else {
+              stopMediaStreamTracks(candidateStream);
+            }
           } catch {
-            // Tetap gunakan stream awal jika switch lensa gagal
+            // Lanjut ke kandidat kamera belakang berikutnya
           }
         }
       }
 
       if (!mountedRef.current || currentReqId !== streamRequestIdRef.current) {
-        stream.getTracks().forEach((track) => {
-          try {
-            track.stop();
-          } catch {
-            // Abaikan
-          }
-        });
+        stopMediaStreamTracks(bestStream);
         return;
       }
 
-      streamRef.current = stream;
-      await configureTrackCapabilities(stream);
-      await attachStreamAndPlay(stream);
+      streamRef.current = bestStream;
+      await configureTrackCapabilities(bestStream);
+      await attachStreamAndPlay(bestStream);
     } catch {
       if (!mountedRef.current || currentReqId !== streamRequestIdRef.current) {
         return;
