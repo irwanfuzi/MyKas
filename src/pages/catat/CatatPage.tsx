@@ -4,19 +4,28 @@ import {
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
+  Briefcase,
   Calendar,
   Check,
   CheckCircle2,
   ChevronRight,
   CreditCard,
   FileText,
+  Film,
   Fuel,
+  Gift,
+  GraduationCap,
+  Heart,
   HeartPulse,
   Home,
   Landmark,
+  MoreHorizontal,
+  Plane,
+  Receipt,
   ScanLine,
   Search,
   ShoppingBag,
+  ShoppingCart,
   Smartphone,
   Sparkles,
   TrendingUp,
@@ -28,6 +37,7 @@ import {
 import BottomSheet from '../../components/BottomSheet';
 import { useBackAction } from '../../lib/back';
 import {
+  MYKAS_TRANSACTION_CATEGORY_ASSETS,
   isImagePredecoded,
   preloadAndDecodeImage
 } from '../../lib/imagePreload';
@@ -50,6 +60,7 @@ export interface CategoryOption {
   key: string;
   type: 'expense' | 'income';
   label: Record<AppLanguage, string>;
+  imageSrc: string;
   iconBg: string;
   iconText: string;
   Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
@@ -110,50 +121,122 @@ const WALLET_LOGO_MATCHERS: Array<{ keywords: string[]; file: string }> = [
 ];
 
 export const SYSTEM_CATEGORIES: ReadonlyArray<CategoryOption> = [
+  // Pengeluaran (12 Kategori)
   {
     key: 'food_drink',
     type: 'expense',
-    label: { id: 'Makanan & Minuman', en: 'Food & Beverages' },
+    label: { id: 'Konsumsi', en: 'Food' },
+    imageSrc: '/images/mykas/transaksi/pengeluaran-konsumsi.png',
     iconBg: 'bg-[#059669]/10',
     iconText: 'text-[#059669]',
     Icon: Utensils
   },
   {
-    key: 'transport',
+    key: 'household',
     type: 'expense',
-    label: { id: 'Transportasi & BBM', en: 'Transport & Fuel' },
-    iconBg: 'bg-[#730217]/10',
-    iconText: 'text-[#730217]',
-    Icon: Fuel
+    label: { id: 'Rumah Tangga', en: 'Household' },
+    imageSrc: '/images/mykas/transaksi/pengeluaran-rumah-tangga.png',
+    iconBg: 'bg-[#0284C7]/10',
+    iconText: 'text-[#0284C7]',
+    Icon: ShoppingCart
   },
   {
     key: 'shopping',
     type: 'expense',
-    label: { id: 'Belanja Harian', en: 'Daily Shopping' },
+    label: { id: 'Belanja', en: 'Shopping' },
+    imageSrc: '/images/mykas/transaksi/pengeluaran-belanja.png',
     iconBg: 'bg-[#BF0B2C]/10',
     iconText: 'text-[#BF0B2C]',
     Icon: ShoppingBag
   },
   {
+    key: 'transport',
+    type: 'expense',
+    label: { id: 'Transportasi', en: 'Transport' },
+    imageSrc: '/images/mykas/transaksi/pengeluaran-transportasi.png',
+    iconBg: 'bg-[#730217]/10',
+    iconText: 'text-[#730217]',
+    Icon: Fuel
+  },
+  {
     key: 'bills',
     type: 'expense',
-    label: { id: 'Tagihan & Listrik', en: 'Bills & Utilities' },
+    label: { id: 'Tagihan', en: 'Bills' },
+    imageSrc: '/images/mykas/transaksi/pengeluaran-tagihan.png',
     iconBg: 'bg-[#F28C0F]/15',
     iconText: 'text-[#D97706]',
+    Icon: Receipt
+  },
+  {
+    key: 'housing',
+    type: 'expense',
+    label: { id: 'Hunian', en: 'Housing' },
+    imageSrc: '/images/mykas/transaksi/pengeluaran-hunian.png',
+    iconBg: 'bg-[#730217]/10',
+    iconText: 'text-[#730217]',
     Icon: Home
   },
   {
     key: 'health',
     type: 'expense',
     label: { id: 'Kesehatan', en: 'Healthcare' },
+    imageSrc: '/images/mykas/transaksi/pengeluaran-kesehatan.png',
     iconBg: 'bg-[#059669]/10',
     iconText: 'text-[#059669]',
     Icon: HeartPulse
   },
   {
+    key: 'entertainment',
+    type: 'expense',
+    label: { id: 'Hiburan', en: 'Entertainment' },
+    imageSrc: '/images/mykas/transaksi/pengeluaran-hiburan.png',
+    iconBg: 'bg-[#9333EA]/10',
+    iconText: 'text-[#9333EA]',
+    Icon: Film
+  },
+  {
+    key: 'travel',
+    type: 'expense',
+    label: { id: 'Travel', en: 'Travel' },
+    imageSrc: '/images/mykas/transaksi/pengeluaran-travel.png',
+    iconBg: 'bg-[#0284C7]/10',
+    iconText: 'text-[#0284C7]',
+    Icon: Plane
+  },
+  {
+    key: 'education',
+    type: 'expense',
+    label: { id: 'Pendidikan', en: 'Education' },
+    imageSrc: '/images/mykas/transaksi/pengeluaran-pendidikan.png',
+    iconBg: 'bg-[#F28C0F]/15',
+    iconText: 'text-[#D97706]',
+    Icon: GraduationCap
+  },
+  {
+    key: 'social',
+    type: 'expense',
+    label: { id: 'Sosial', en: 'Social' },
+    imageSrc: '/images/mykas/transaksi/pengeluaran-sosial.png',
+    iconBg: 'bg-[#BF0B2C]/10',
+    iconText: 'text-[#BF0B2C]',
+    Icon: Heart
+  },
+  {
+    key: 'other_expense',
+    type: 'expense',
+    label: { id: 'Lainnya', en: 'Others' },
+    imageSrc: '/images/mykas/transaksi/pengeluaran-lainnya.png',
+    iconBg: 'bg-[#64748B]/10',
+    iconText: 'text-[#64748B]',
+    Icon: MoreHorizontal
+  },
+
+  // Pemasukan (6 Kategori)
+  {
     key: 'salary',
     type: 'income',
-    label: { id: 'Gaji & Tunjangan', en: 'Salary & Allowance' },
+    label: { id: 'Gaji', en: 'Salary' },
+    imageSrc: '/images/mykas/transaksi/pemasukan-gaji.png',
     iconBg: 'bg-[#059669]/10',
     iconText: 'text-[#059669]',
     Icon: CreditCard
@@ -161,10 +244,47 @@ export const SYSTEM_CATEGORIES: ReadonlyArray<CategoryOption> = [
   {
     key: 'bonus',
     type: 'income',
-    label: { id: 'Bonus & Freelance', en: 'Bonus & Freelance' },
+    label: { id: 'Bonus', en: 'Bonus' },
+    imageSrc: '/images/mykas/transaksi/pemasukan-bonus.png',
     iconBg: 'bg-[#F28C0F]/15',
     iconText: 'text-[#D97706]',
     Icon: Sparkles
+  },
+  {
+    key: 'business',
+    type: 'income',
+    label: { id: 'Usaha', en: 'Business' },
+    imageSrc: '/images/mykas/transaksi/pemasukan-usaha.png',
+    iconBg: 'bg-[#730217]/10',
+    iconText: 'text-[#730217]',
+    Icon: Briefcase
+  },
+  {
+    key: 'investment_return',
+    type: 'income',
+    label: { id: 'Investasi', en: 'Investment' },
+    imageSrc: '/images/mykas/transaksi/pemasukan-investasi.png',
+    iconBg: 'bg-[#059669]/10',
+    iconText: 'text-[#059669]',
+    Icon: TrendingUp
+  },
+  {
+    key: 'gift',
+    type: 'income',
+    label: { id: 'Hadiah', en: 'Gift' },
+    imageSrc: '/images/mykas/transaksi/pemasukan-hadiah.png',
+    iconBg: 'bg-[#BF0B2C]/10',
+    iconText: 'text-[#BF0B2C]',
+    Icon: Gift
+  },
+  {
+    key: 'other_income',
+    type: 'income',
+    label: { id: 'Lainnya', en: 'Others' },
+    imageSrc: '/images/mykas/transaksi/pemasukan-lainnya.png',
+    iconBg: 'bg-[#64748B]/10',
+    iconText: 'text-[#64748B]',
+    Icon: MoreHorizontal
   }
 ] as const;
 
@@ -326,7 +446,10 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   const [isFieldFocused, setIsFieldFocused] = useState(false);
 
   const [brokenLogos, setBrokenLogos] = useState<Record<string, boolean>>({});
-  const [, setLogoDecodeTick] = useState(0);
+  const [brokenCategoryIcons, setBrokenCategoryIcons] = useState<
+    Record<string, boolean>
+  >({});
+  const [, setAssetDecodeTick] = useState(0);
 
   // Bottom Sheets state (back handling otomatis via BottomSheet -> useBackAction)
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
@@ -344,14 +467,21 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   const formRef = useRef<HTMLFormElement | null>(null);
   const categorySearchInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Pre-decode logo wallet sekunder jika belum tersedia di cache sesi
+  // Pre-decode logo wallet & seluruh ikon kategori transaksi jika belum tersedia di cache sesi
   useEffect(() => {
     let active = true;
     sortedWallets.forEach((w) => {
       const src = resolveWalletLogoSrc(w.name);
       if (src && !isImagePredecoded(src)) {
         void preloadAndDecodeImage(src).then(() => {
-          if (active) setLogoDecodeTick((n) => n + 1);
+          if (active) setAssetDecodeTick((n) => n + 1);
+        });
+      }
+    });
+    MYKAS_TRANSACTION_CATEGORY_ASSETS.forEach((src) => {
+      if (!isImagePredecoded(src)) {
+        void preloadAndDecodeImage(src).then(() => {
+          if (active) setAssetDecodeTick((n) => n + 1);
         });
       }
     });
@@ -564,6 +694,46 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     }
   };
 
+  const renderCategoryIcon = (
+    cat: CategoryOption,
+    sizeClass: string = 'w-[calc(36*var(--u))] h-[calc(36*var(--u))]',
+    bgClass: string = 'bg-[#FAFAFA]'
+  ) => {
+    const showImage =
+      !brokenCategoryIcons[cat.key] && isImagePredecoded(cat.imageSrc);
+    const IconComp = cat.Icon;
+
+    if (showImage) {
+      return (
+        <span
+          className={`${sizeClass} rounded-[calc(8*var(--u))] ${bgClass} p-[calc(4*var(--u))] flex items-center justify-center shrink-0 overflow-hidden`}
+        >
+          <img
+            src={cat.imageSrc}
+            alt={cat.label[language]}
+            draggable={false}
+            decoding="sync"
+            onError={() =>
+              setBrokenCategoryIcons((prev) => ({
+                ...prev,
+                [cat.key]: true
+              }))
+            }
+            className="w-full h-full object-contain pointer-events-none select-none"
+          />
+        </span>
+      );
+    }
+
+    return (
+      <span
+        className={`${sizeClass} rounded-[calc(8*var(--u))] ${cat.iconBg} ${cat.iconText} flex items-center justify-center shrink-0`}
+      >
+        <IconComp className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
+      </span>
+    );
+  };
+
   const renderWalletIcon = (
     wallet: MyKasWallet,
     logoBgClass: string = 'bg-[#FAFAFA]'
@@ -583,7 +753,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
             src={logoSrc}
             alt={wallet.name}
             draggable={false}
-            decoding="async"
+            decoding="sync"
             onError={() =>
               setBrokenLogos((prev) => ({
                 ...prev,
@@ -689,8 +859,6 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     );
   }
 
-  const ActiveCatIcon = activeCategory.Icon;
-
   const datePresets = [
     { iso: getTodayISO(), label: language === 'id' ? 'Hari Ini' : 'Today' },
     {
@@ -733,6 +901,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
               src={prefillReceipt.previewDataUrl}
               alt={prefillReceipt.merchantName}
               draggable={false}
+              decoding="sync"
               className="w-[calc(40*var(--u))] h-[calc(48*var(--u))] rounded-[calc(6*var(--u))] object-cover bg-[#FAFAFA] shrink-0 pointer-events-none"
             />
             <div className="min-w-0 flex-1">
@@ -949,11 +1118,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
             className="w-full py-[calc(11.5*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
           >
             <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
-              <span
-                className={`w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] ${activeCategory.iconBg} ${activeCategory.iconText} flex items-center justify-center shrink-0`}
-              >
-                <ActiveCatIcon className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
-              </span>
+              {renderCategoryIcon(activeCategory)}
               <div className="min-w-0">
                 <p className="text-[calc(11*var(--u))] font-medium text-[#64748B]">
                   {t.catat.category}
@@ -1096,7 +1261,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
               className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-white active:bg-[#F1F5F9] text-[#64748B] flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
             >
               <X
-                className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]"
+                className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
                 strokeWidth={2.4}
               />
             </button>
@@ -1153,7 +1318,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
                   className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-white active:bg-[#F1F5F9] text-[#64748B] flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
                 >
                   <X
-                    className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]"
+                    className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
                     strokeWidth={2.4}
                   />
                 </button>
@@ -1181,7 +1346,6 @@ export const CatatPage: React.FC<CatatPageProps> = ({
           <div className="pb-[calc(4*var(--u))]">
             <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60">
               {filteredCategories.map((cat) => {
-                const IconComp = cat.Icon;
                 const selected = cat.key === activeCategory.key;
                 return (
                   <button
@@ -1197,11 +1361,11 @@ export const CatatPage: React.FC<CatatPageProps> = ({
                     }`}
                   >
                     <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
-                      <span
-                        className={`w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-[calc(8*var(--u))] ${cat.iconBg} ${cat.iconText} flex items-center justify-center shrink-0`}
-                      >
-                        <IconComp className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))]" />
-                      </span>
+                      {renderCategoryIcon(
+                        cat,
+                        'w-[calc(34*var(--u))] h-[calc(34*var(--u))]',
+                        'bg-white'
+                      )}
                       <span
                         className={`text-[calc(13.5*var(--u))] font-semibold leading-snug truncate ${
                           selected ? 'text-[#730217]' : 'text-[#0F172A]'
