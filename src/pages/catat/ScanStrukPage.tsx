@@ -393,43 +393,6 @@ function readBlobPreviewDataUrl(blob: Blob): Promise<string | null> {
   });
 }
 
-const NON_PRIMARY_LENS_PATTERN =
-  /(ultra|0\.5|0\.6|\bwide\b|macro|tele|depth|bokeh|mono|aux|ir\b)/i;
-
-async function findNormalRearCameraId(): Promise<string | undefined> {
-  if (
-    typeof navigator === 'undefined' ||
-    !navigator.mediaDevices ||
-    typeof navigator.mediaDevices.enumerateDevices !== 'function'
-  ) {
-    return undefined;
-  }
-
-  try {
-    const devices = await navigator.mediaDevices.enumerateDevices();
-    const videoInputs = devices.filter((d) => d.kind === 'videoinput');
-    if (videoInputs.length <= 1) return undefined;
-
-    const rearCameras = videoInputs.filter((d) =>
-      /(back|rear|environment)/i.test(d.label)
-    );
-    if (rearCameras.length === 0) return undefined;
-
-    const normalLens =
-      rearCameras.find(
-        (d) =>
-          /camera2?\s*0\b/i.test(d.label) &&
-          !NON_PRIMARY_LENS_PATTERN.test(d.label)
-      ) ||
-      rearCameras.find((d) => !NON_PRIMARY_LENS_PATTERN.test(d.label)) ||
-      rearCameras.find((d) => /camera2?\s*0\b/i.test(d.label));
-
-    return normalLens?.deviceId || undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 interface WalletLogoAvatarProps {
   wallet: MyKasWallet;
   sizeClass?: string;
@@ -769,68 +732,15 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     }
 
     try {
-      // Pada PWA/Web, gunakan facingMode: environment langsung (sudah normal 1x)
-      // Pada APK Android, pilih lensa utama normal (camera2 0 / non-wide)
-      const preSelectedDeviceId = isNativeAndroid
-        ? await findNormalRearCameraId()
-        : undefined;
-
-      const videoConstraints: MediaTrackConstraints = preSelectedDeviceId
-        ? {
-            deviceId: { exact: preSelectedDeviceId },
-            width: { ideal: 1920, min: 1280 },
-            height: { ideal: 1080, min: 720 }
-          }
-        : {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 1920, min: 1280 },
-            height: { ideal: 1080, min: 720 }
-          };
-
-      let stream = await navigator.mediaDevices.getUserMedia({
-        video: videoConstraints,
+      // Gunakan facingMode: environment langsung (sama seperti PWA agar langsung lensa normal 1x)
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1920, min: 1280 },
+          height: { ideal: 1080, min: 720 }
+        },
         audio: false
       });
-
-      if (!mountedRef.current || currentReqId !== streamRequestIdRef.current) {
-        stopMediaStreamTracks(stream);
-        return;
-      }
-
-      // Khusus APK Android: jika bukaan pertama label belum terbaca lalu terbuka lensa wide/non-utama,
-      // segera pindahkan ke lensa normal 1x (camera2 0)
-      if (isNativeAndroid && !preSelectedDeviceId) {
-        const activeTrack = stream.getVideoTracks()[0];
-        const activeDeviceId = activeTrack?.getSettings().deviceId;
-        const normalDeviceId = await findNormalRearCameraId();
-
-        if (normalDeviceId && normalDeviceId !== activeDeviceId) {
-          try {
-            const normalStream = await navigator.mediaDevices.getUserMedia({
-              video: {
-                deviceId: { exact: normalDeviceId },
-                width: { ideal: 1920, min: 1280 },
-                height: { ideal: 1080, min: 720 }
-              },
-              audio: false
-            });
-
-            if (
-              !mountedRef.current ||
-              currentReqId !== streamRequestIdRef.current
-            ) {
-              stopMediaStreamTracks(normalStream);
-              stopMediaStreamTracks(stream);
-              return;
-            }
-
-            stopMediaStreamTracks(stream);
-            stream = normalStream;
-          } catch {
-            // Tetap gunakan stream awal jika switch lensa gagal
-          }
-        }
-      }
 
       if (!mountedRef.current || currentReqId !== streamRequestIdRef.current) {
         stopMediaStreamTracks(stream);
@@ -847,12 +757,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       setCameraError(true);
       setCameraReady(false);
     }
-  }, [
-    attachStreamAndPlay,
-    configureTrackCapabilities,
-    isNativeAndroid,
-    stopCameraStream
-  ]);
+  }, [attachStreamAndPlay, configureTrackCapabilities, stopCameraStream]);
 
   useEffect(() => {
     mountedRef.current = true;
