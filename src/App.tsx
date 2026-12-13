@@ -305,6 +305,21 @@ export default function App() {
     });
   }, []);
 
+  const handleMarkNotificationsAsUnread = useCallback(
+    (notificationIds: string[]) => {
+      if (notificationIds.length === 0) return;
+      const idSet = new Set(notificationIds);
+      setNotifications((prev) => {
+        const next = prev.map((item) =>
+          idSet.has(item.id) ? { ...item, isRead: false } : item
+        );
+        writeContextPreference('mykas_notifications_v1', next);
+        return next;
+      });
+    },
+    []
+  );
+
   const handleDeleteNotifications = useCallback(
     (notificationIds: string[]): MyKasNotification[] => {
       const idSet = new Set(notificationIds);
@@ -844,6 +859,7 @@ export default function App() {
         onBack={stepBackSubpage}
         onMarkAsRead={handleMarkNotificationAsRead}
         onMarkAllAsRead={handleMarkAllNotificationsAsRead}
+        onMarkAsUnread={handleMarkNotificationsAsUnread}
         onDeleteNotifications={handleDeleteNotifications}
         onRestoreNotifications={handleRestoreNotifications}
       />
