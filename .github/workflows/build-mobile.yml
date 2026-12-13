@@ -91,7 +91,7 @@ jobs:
           '
           fi
 
-      - name: Inject Native MyKasGallery Plugin & Back Handler (Android)
+      - name: Inject Native MyKasGallery Plugin, Back Handler & Hide WebView Scrollbars (Android)
         run: |
           python3 - << 'PYEOF'
           from pathlib import Path
@@ -373,6 +373,7 @@ jobs:
           main_code = f'''package {pkg};
 
           import android.os.Bundle;
+          import android.view.View;
           import android.webkit.WebView;
           import androidx.activity.OnBackPressedCallback;
           import com.getcapacitor.BridgeActivity;
@@ -382,6 +383,13 @@ jobs:
               public void onCreate(Bundle savedInstanceState) {{
                   registerPlugin(MyKasGalleryPlugin.class);
                   super.onCreate(savedInstanceState);
+
+                  WebView initialWebView = getBridge() != null ? getBridge().getWebView() : null;
+                  if (initialWebView != null) {{
+                      initialWebView.setVerticalScrollBarEnabled(false);
+                      initialWebView.setHorizontalScrollBarEnabled(false);
+                      initialWebView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+                  }}
 
                   getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {{
                       @Override
@@ -414,7 +422,7 @@ jobs:
           '''
 
           main_activity.write_text(main_code, encoding="utf-8")
-          print(f"Berhasil menyuntikkan MyKasGalleryPlugin & Native Back Handler ke package {pkg}")
+          print(f"Berhasil menyuntikkan MyKasGalleryPlugin, Back Handler & Hide Scrollbars ke package {pkg}")
           PYEOF
 
       - name: Enable R8 Minify, Resource Shrinking & Release Signing
@@ -542,8 +550,8 @@ jobs:
       - name: Inject Camera & Photo Library Permissions (Info.plist)
         run: |
           PLIST="ios/App/App/Info.plist"
-          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'MyKas membutuhkan akses kamera untuk memindai struk transaksi.'" "$PLIST" || /usr/libexec/PlistBuddy -c "Set :NSCameraUsageDescription 'MyKas membutuhkan akses kamera untuk memindai struk transaksi.'" "$PLIST"
-          /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'MyKas membutuhkan akses galeri untuk memilih foto struk transaksi.'" "$PLIST" || /usr/libexec/PlistBuddy -c "Set :NSPhotoLibraryUsageDescription 'MyKas membutuhkan akses galeri untuk memilih foto struk transaksi.'" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'MyKas membutuhkan akses kamera untuk memindai struk transaksi.'" "$PLIST" || /usr/libexec/PlistBuddy -c "Set :NSCameraUsageDescription string 'MyKas membutuhkan akses kamera untuk memindai struk transaksi.'" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'MyKas membutuhkan akses galeri untuk memilih foto struk transaksi.'" "$PLIST" || /usr/libexec/PlistBuddy -c "Set :NSPhotoLibraryUsageDescription string 'MyKas membutuhkan akses galeri untuk memilih foto struk transaksi.'" "$PLIST"
 
       - name: Sync Capacitor iOS
         run: npx cap sync ios
