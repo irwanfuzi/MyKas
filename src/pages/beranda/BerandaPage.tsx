@@ -635,7 +635,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchEnd}
       onContextMenu={(e) => e.preventDefault()}
-      className="relative pb-[calc(16*var(--u))] select-none"
+      className="relative pb-[calc(16*var(--u))] select-none overflow-x-clip"
     >
       {/* Top Bleed Maroon Solid Anti Garis Putih Status Bar */}
       <div
