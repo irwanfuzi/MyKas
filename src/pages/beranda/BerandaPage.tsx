@@ -655,7 +655,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 src="/images/mykas/logo/logo-putih-tulisan.svg"
                 alt={t.appName}
                 draggable={false}
-                decoding="async"
+                decoding="sync"
                 onError={() => setLogoError(true)}
                 className="h-[calc(32*var(--u))] w-auto object-contain object-left block pointer-events-none"
               />
@@ -916,7 +916,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                                   src={iconSrc}
                                   alt={wallet.name}
                                   draggable={false}
-                                  decoding="async"
+                                  decoding="sync"
                                   onError={() =>
                                     setFailedWalletIcons((prev) => ({
                                       ...prev,
@@ -1045,7 +1045,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                             src={meta.imageSrc}
                             alt={meta.label[language]}
                             draggable={false}
-                            decoding="async"
+                            decoding="sync"
                             onError={() =>
                               setFailedQuickActionImages((prev) => ({
                                 ...prev,
@@ -1169,7 +1169,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   alt=""
                   aria-hidden="true"
                   draggable={false}
-                  decoding="async"
+                  decoding="sync"
                   onError={() => setBudgetIllustrationError(true)}
                   className="h-[calc(114*var(--u))] w-auto max-w-none absolute -right-[calc(32*var(--u))] top-[calc(50%+3px)] -translate-y-[42%] object-contain block pointer-events-none select-none z-0"
                 />
@@ -1217,7 +1217,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                       alt=""
                       aria-hidden="true"
                       draggable={false}
-                      decoding="async"
+                      decoding="sync"
                       onError={() => setEmptyTxIllustrationError(true)}
                       className="w-[calc(168*var(--u))] h-[calc(132*var(--u))] p-0 -mb-[calc(14*var(--u))] object-contain block pointer-events-none"
                     />
@@ -1350,7 +1350,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             src="/images/mykas/mascot/mascot-head.png"
             alt=""
             draggable={false}
-            decoding="async"
+            decoding="sync"
             className={`w-[calc(25*var(--u))] h-[calc(25*var(--u))] object-contain pointer-events-none ${
               isRefreshing ? 'animate-mk-breathe' : ''
             }`}
