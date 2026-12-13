@@ -42,6 +42,7 @@ export interface NotifikasiPageProps {
   onBack: () => void;
   onMarkAsRead: (notificationId: string) => void;
   onMarkAllAsRead: () => void;
+  onMarkAsUnread?: (notificationIds: string[]) => void;
   onDeleteNotifications?: (notificationIds: string[]) => MyKasNotification[];
   onRestoreNotifications?: (restored: MyKasNotification[]) => void;
 }
@@ -309,6 +310,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   onBack,
   onMarkAsRead,
   onMarkAllAsRead,
+  onMarkAsUnread,
   onDeleteNotifications,
   onRestoreNotifications
 }) => {
@@ -335,6 +337,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
     id: number;
     message: string;
     deleted: MyKasNotification[];
+    markedReadIds: string[];
   } | null>(null);
   const [isSnackbarEntered, setIsSnackbarEntered] = useState(false);
   const [isSnackbarClosing, setIsSnackbarClosing] = useState(false);
@@ -446,12 +449,16 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   }, []);
 
   const showSnackbar = useCallback(
-    (message: string, deleted: MyKasNotification[]) => {
+    (
+      message: string,
+      deleted: MyKasNotification[] = [],
+      markedReadIds: string[] = []
+    ) => {
       clearSnackbarTimers();
       setIsSnackbarClosing(false);
       setIsSnackbarEntered(false);
       setCountdownActive(false);
-      setSnackbar({ id: Date.now(), message, deleted });
+      setSnackbar({ id: Date.now(), message, deleted, markedReadIds });
 
       snackbarRafRef.current = window.requestAnimationFrame(() => {
         snackbarRafRef.current = window.requestAnimationFrame(() => {
@@ -571,7 +578,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
       language === 'id'
         ? '1 notifikasi ditandai sudah dibaca'
         : '1 notification marked as read',
-      []
+      [],
+      [id]
     );
 
     setMarkingReadIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
@@ -587,15 +595,17 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
     const unreadTargets = notifications.filter((item) => !item.isRead);
     if (unreadTargets.length === 0) return;
 
+    const targetIds = unreadTargets.map((item) => item.id);
     triggerHaptic(12);
     showSnackbar(
       language === 'id'
         ? `${unreadTargets.length} notifikasi ditandai sudah dibaca`
         : `${unreadTargets.length} notifications marked as read`,
-      []
+      [],
+      targetIds
     );
 
-    setMarkingReadIds(unreadTargets.map((item) => item.id));
+    setMarkingReadIds(targetIds);
     onMarkAllAsRead();
 
     scheduleTimer(() => {
@@ -613,15 +623,17 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
       return;
     }
 
+    const targetIds = targets.map((item) => item.id);
     triggerHaptic(10);
     showSnackbar(
       language === 'id'
         ? `${targets.length} notifikasi ditandai sudah dibaca`
         : `${targets.length} notifications marked as read`,
-      []
+      [],
+      targetIds
     );
 
-    setMarkingReadIds(targets.map((item) => item.id));
+    setMarkingReadIds(targetIds);
     clearSelection();
 
     targets.forEach((item) => {
@@ -838,28 +850,41 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   };
 
   const handleUndo = () => {
-    if (!snackbar || snackbar.deleted.length === 0 || !onRestoreNotifications) {
+    if (!snackbar) {
       dismissSnackbar();
       return;
     }
 
-    const restoredItems = snackbar.deleted;
-    const idsToRestore = restoredItems.map((item) => item.id);
+    if (snackbar.deleted.length > 0 && onRestoreNotifications) {
+      const restoredItems = snackbar.deleted;
+      const idsToRestore = restoredItems.map((item) => item.id);
 
-    triggerHaptic(10);
-    setRestoringIds((prev) => [...new Set([...prev, ...idsToRestore])]);
-    onRestoreNotifications(restoredItems);
+      triggerHaptic(10);
+      setRestoringIds((prev) => [...new Set([...prev, ...idsToRestore])]);
+      onRestoreNotifications(restoredItems);
 
-    if (restoreRafRef.current !== null) {
-      window.cancelAnimationFrame(restoreRafRef.current);
-    }
-    restoreRafRef.current = window.requestAnimationFrame(() => {
+      if (restoreRafRef.current !== null) {
+        window.cancelAnimationFrame(restoreRafRef.current);
+      }
       restoreRafRef.current = window.requestAnimationFrame(() => {
-        setRestoringIds((prev) =>
-          prev.filter((itemId) => !idsToRestore.includes(itemId))
-        );
+        restoreRafRef.current = window.requestAnimationFrame(() => {
+          setRestoringIds((prev) =>
+            prev.filter((itemId) => !idsToRestore.includes(itemId))
+          );
+        });
       });
-    });
+
+      dismissSnackbar();
+      return;
+    }
+
+    if (!isDesktop && snackbar.markedReadIds.length > 0 && onMarkAsUnread) {
+      const idsToUnread = snackbar.markedReadIds;
+      triggerHaptic(10);
+      onMarkAsUnread(idsToUnread);
+      dismissSnackbar();
+      return;
+    }
 
     dismissSnackbar();
   };
@@ -885,6 +910,12 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   const showReadAllButton = !isSelectionMode && unreadCount > 0;
   const showEmptyIllustration =
     !emptyIllustrationError && isImagePredecoded(EMPTY_NOTIF_ILLUSTRATION_URL);
+
+  const canUndoSnackbar = Boolean(
+    snackbar &&
+      ((onRestoreNotifications && snackbar.deleted.length > 0) ||
+        (!isDesktop && onMarkAsUnread && snackbar.markedReadIds.length > 0))
+  );
 
   return (
     <div
@@ -1548,7 +1579,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
             >
               {snackbar.message}
             </span>
-            {onRestoreNotifications && snackbar.deleted.length > 0 && (
+            {canUndoSnackbar && (
               <button
                 type="button"
                 onClick={handleUndo}
