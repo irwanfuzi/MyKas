@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -6,7 +6,21 @@ import path from 'path';
 
 const BUILD_ID =
   process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) ||
+  process.env.CF_PAGES_COMMIT_SHA?.slice(0, 12) ||
   `build-${Date.now()}`;
+
+function emitVersionJsonPlugin(buildId: string): Plugin {
+  return {
+    name: 'mykas-emit-version-json',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify({ buildId })
+      });
+    }
+  };
+}
 
 export default defineConfig({
   define: {
@@ -15,6 +29,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    emitVersionJsonPlugin(BUILD_ID),
     VitePWA({
       registerType: 'prompt',
       includeAssets: [
@@ -57,6 +72,7 @@ export default defineConfig({
         clientsClaim: false,
         skipWaiting: false,
         globPatterns: ['**/*.{js,css,html,ico,svg,woff2}'],
+        globIgnores: ['**/version.json'],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.pathname.startsWith('/images/mykas/'),
