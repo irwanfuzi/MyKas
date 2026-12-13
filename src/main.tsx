@@ -12,24 +12,23 @@ const PRESERVED_CACHE_PREFIXES = [
   'mykas-google-fonts-'
 ];
 
-async function enforceBuildCacheBuster(): Promise<void> {
+async function syncBuildCacheMetadata(): Promise<void> {
   if (typeof window === 'undefined') return;
 
   const currentBuildId =
     typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : 'dev';
   const storedBuildId = window.localStorage.getItem(BUILD_VERSION_KEY);
 
-  // Simpan build ID pertama kali tanpa reload
   if (!storedBuildId) {
     window.localStorage.setItem(BUILD_VERSION_KEY, currentBuildId);
     return;
   }
 
-  // Jika ada deployment/commit baru di Vercel
+  // Jika build baru sudah aktif (setelah user menekan tombol Perbarui di UpdateSnackbar),
+  // bersihkan HANYA cache bundle/kode lama tanpa reload otomatis & tanpa menghapus aset gambar/font.
   if (storedBuildId !== currentBuildId) {
     window.localStorage.setItem(BUILD_VERSION_KEY, currentBuildId);
 
-    // Bersihkan HANYA cache bundle/kode lama, pertahankan cache aset gambar & font
     if ('caches' in window) {
       try {
         const cacheNames = await window.caches.keys();
@@ -47,40 +46,10 @@ async function enforceBuildCacheBuster(): Promise<void> {
         // Abaikan jika browser membatasi Cache API
       }
     }
-
-    // Paksa Service Worker memeriksa & mengaktifkan versi baru
-    if ('serviceWorker' in navigator) {
-      try {
-        const registrations = await navigator.serviceWorker.getRegistrations();
-        await Promise.all(registrations.map((reg) => reg.update()));
-      } catch {
-        // Abaikan error SW
-      }
-    }
-
-    window.location.reload();
   }
 }
 
-// Cek pembaruan saat startup maupun saat pengguna kembali membuka tab/PWA (resume)
-void enforceBuildCacheBuster();
-
-if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      void enforceBuildCacheBuster();
-    }
-  });
-}
-
-if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-  let refreshing = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (refreshing) return;
-    refreshing = true;
-    window.location.reload();
-  });
-}
+void syncBuildCacheMetadata();
 
 preloadMyKasImages([
   '/images/mykas/logo/logo_mykas.png',
