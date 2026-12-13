@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Media } from '@capacitor-community/media';
-import { 
+import {
   AlertCircle,
   ArrowLeft,
   Banknote,
@@ -393,6 +393,39 @@ function readBlobPreviewDataUrl(blob: Blob): Promise<string | null> {
   });
 }
 
+const NON_PRIMARY_LENS_PATTERN =
+  /(ultra|0\.5|0\.6|\bwide\b|macro|tele|depth|bokeh|mono|aux|ir\b)/i;
+
+async function findPrimaryAndroidRearCameraId(): Promise<string | undefined> {
+  if (
+    typeof navigator === 'undefined' ||
+    !navigator.mediaDevices ||
+    typeof navigator.mediaDevices.enumerateDevices !== 'function'
+  ) {
+    return undefined;
+  }
+
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const videoInputs = devices.filter((d) => d.kind === 'videoinput');
+    if (videoInputs.length <= 1) return undefined;
+
+    const rearCameras = videoInputs.filter((d) =>
+      /(back|rear|environment)/i.test(d.label)
+    );
+    if (rearCameras.length === 0) return undefined;
+
+    const primary =
+      rearCameras.find((d) => /camera2?\s*0\b/i.test(d.label)) ||
+      rearCameras.find((d) => !NON_PRIMARY_LENS_PATTERN.test(d.label)) ||
+      rearCameras[0];
+
+    return primary?.deviceId || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 interface WalletLogoAvatarProps {
   wallet: MyKasWallet;
   sizeClass?: string;
@@ -732,15 +765,66 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     }
 
     try {
-      // Gunakan facingMode: environment langsung (sama seperti PWA agar langsung lensa normal 1x)
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: 'environment' },
-          width: { ideal: 1920, min: 1280 },
-          height: { ideal: 1080, min: 720 }
-        },
+      // Khusus APK Android: utamakan sensor utama camera2 0 (1x) tanpa batasan min width/height portrait
+      const preSelectedId = isNativeAndroid
+        ? await findPrimaryAndroidRearCameraId()
+        : undefined;
+
+      const videoConstraints: MediaTrackConstraints = preSelectedId
+        ? {
+            deviceId: { exact: preSelectedId },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          }
+        : {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          };
+
+      let stream = await navigator.mediaDevices.getUserMedia({
+        video: videoConstraints,
         audio: false
       });
+
+      if (!mountedRef.current || currentReqId !== streamRequestIdRef.current) {
+        stopMediaStreamTracks(stream);
+        return;
+      }
+
+      // Pada bukaan pertama di APK Android, label kamera baru muncul setelah izin aktif:
+      // jika yang terbuka bukan camera2 0 (misal 0.5x ultrawide), langsung pindah ke camera2 0
+      if (isNativeAndroid && !preSelectedId) {
+        const activeDeviceId =
+          stream.getVideoTracks()[0]?.getSettings().deviceId;
+        const primaryId = await findPrimaryAndroidRearCameraId();
+        if (primaryId && primaryId !== activeDeviceId) {
+          try {
+            const primaryStream = await navigator.mediaDevices.getUserMedia({
+              video: {
+                deviceId: { exact: primaryId },
+                width: { ideal: 1920 },
+                height: { ideal: 1080 }
+              },
+              audio: false
+            });
+
+            if (
+              !mountedRef.current ||
+              currentReqId !== streamRequestIdRef.current
+            ) {
+              stopMediaStreamTracks(primaryStream);
+              stopMediaStreamTracks(stream);
+              return;
+            }
+
+            stopMediaStreamTracks(stream);
+            stream = primaryStream;
+          } catch {
+            // Tetap gunakan stream awal jika switch gagal
+          }
+        }
+      }
 
       if (!mountedRef.current || currentReqId !== streamRequestIdRef.current) {
         stopMediaStreamTracks(stream);
@@ -757,7 +841,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       setCameraError(true);
       setCameraReady(false);
     }
-  }, [attachStreamAndPlay, configureTrackCapabilities, stopCameraStream]);
+  }, [
+    attachStreamAndPlay,
+    configureTrackCapabilities,
+    isNativeAndroid,
+    stopCameraStream
+  ]);
 
   useEffect(() => {
     mountedRef.current = true;
