@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Media } from '@capacitor-community/media';
-import {
+import { 
   AlertCircle,
   ArrowLeft,
   Banknote,
