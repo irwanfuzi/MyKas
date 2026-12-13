@@ -27,6 +27,7 @@ interface WindowWithCapacitor extends Window {
       App?: CapacitorAppPluginLike;
     };
   };
+  __mykasHandleNativeBack?: () => boolean;
 }
 
 const BACK_COOLDOWN_MS = 280;
@@ -260,16 +261,20 @@ function handleGlobalTouchCancel() {
   edgeSwipeStart = null;
 }
 
-function attachNativeCapacitorBackListener() {
-  if (
-    typeof window === 'undefined' ||
-    isNativeBackAttached ||
-    !Capacitor.isNativePlatform()
-  ) {
+function attachNativeBackBridge() {
+  if (typeof window === 'undefined') return;
+
+  const win = window as WindowWithCapacitor;
+  win.__mykasHandleNativeBack = () => {
+    if (!hasAnyBackLayer()) return false;
+    return executeSingleStepBack(true);
+  };
+
+  if (isNativeBackAttached || !Capacitor.isNativePlatform()) {
     return;
   }
 
-  const appPlugin = (window as WindowWithCapacitor).Capacitor?.Plugins?.App;
+  const appPlugin = win.Capacitor?.Plugins?.App;
   if (!appPlugin || typeof appPlugin.addListener !== 'function') {
     return;
   }
@@ -306,8 +311,11 @@ function ensureGlobalListeners() {
     isGlobalListenerAttached = true;
   }
 
-  attachNativeCapacitorBackListener();
+  attachNativeBackBridge();
 }
+
+// Daftarkan bridge native segera saat modul dimuat
+attachNativeBackBridge();
 
 function removeEntry(stack: BackEntry[], id: symbol) {
   const idx = stack.findIndex((entry) => entry.id === id);
