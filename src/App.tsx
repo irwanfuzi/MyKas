@@ -769,7 +769,7 @@ export default function App() {
     return (
       <div
         onContextMenu={(e) => e.preventDefault()}
-        className="min-h-dvh w-full bg-[#FAFAFA] flex items-center justify-center px-[calc(24*var(--u))] select-none"
+        className="min-h-dvh w-full bg-[#FAFAFA] flex items-center justify-center px-[calc(24*var(--u))] select-none overflow-x-clip"
       >
         <div className="flex flex-col items-center gap-[calc(12*var(--u))]">
           <div className="w-[calc(112*var(--u))] h-[calc(112*var(--u))] flex items-center justify-center">
@@ -904,7 +904,7 @@ export default function App() {
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="min-h-dvh w-full bg-[#FAFAFA] text-[#0F172A] flex justify-center overscroll-y-none"
+      className="min-h-dvh w-full bg-[#FAFAFA] text-[#0F172A] flex justify-center overscroll-y-none overflow-x-clip"
     >
       <div
         style={{
