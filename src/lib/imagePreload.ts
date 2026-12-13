@@ -68,9 +68,36 @@ export const MYKAS_SECONDARY_WALLET_LOGOS: ReadonlyArray<string> = [
   '/images/mykas/wallets/doku.svg'
 ];
 
+export const MYKAS_NOTIFICATION_ASSETS: ReadonlyArray<string> = [
+  '/images/mykas/notifikasi/empty-state-notifikasi.png',
+  '/images/mykas/notifikasi/anggaran-hampir-habis.png',
+  '/images/mykas/notifikasi/anggaran-kritis.png',
+  '/images/mykas/notifikasi/anggaran-telah-habis.png',
+  '/images/mykas/notifikasi/anggaran-terlampaui.png',
+  '/images/mykas/notifikasi/belum-mencatat-pengeluaran.png',
+  '/images/mykas/notifikasi/jangan-lupa-sisihkan-dana.png',
+  '/images/mykas/notifikasi/laporan-bulanan-tersedia.png',
+  '/images/mykas/notifikasi/login-dari-perangkat-baru.png',
+  '/images/mykas/notifikasi/pengeluaran-bulan-ini-meningkat.png',
+  '/images/mykas/notifikasi/pengingat-evaluasi-anggaran-bulanan.png',
+  '/images/mykas/notifikasi/pengingat-pencatatan-pengeluaran.png',
+  '/images/mykas/notifikasi/pengingat-transaksi-berulang.png',
+  '/images/mykas/notifikasi/peringatan-keamanan-akun.png',
+  '/images/mykas/notifikasi/sinkronisasi-berhasil.png',
+  '/images/mykas/notifikasi/sinkronisasi-gagal.png',
+  '/images/mykas/notifikasi/tagihan-segera-jatuh-tempo.png',
+  '/images/mykas/notifikasi/target-berpotensi-terlambat.png',
+  '/images/mykas/notifikasi/target-hampir-tercapai.png',
+  '/images/mykas/notifikasi/target-keuangan-mendekati.png',
+  '/images/mykas/notifikasi/target-keuangan-tercapai.png',
+  '/images/mykas/notifikasi/transaksi-berulang-gagal.png'
+];
+
 const decodedImageSet = new Set<string>();
 const failedImageSet = new Set<string>();
 const inFlightImageMap = new Map<string, Promise<void>>();
+// Simpan referensi kuat HTMLImageElement agar bitmap tetap hangat di memori (anti GC & anti render ulang)
+const retainedImageMap = new Map<string, HTMLImageElement>();
 
 export function isImagePredecoded(url: string): boolean {
   return decodedImageSet.has(url) || failedImageSet.has(url);
@@ -92,9 +119,10 @@ export function preloadAndDecodeImage(url: string): Promise<void> {
 
   const task = new Promise<void>((resolve) => {
     const img = new Image();
-    img.decoding = 'async';
+    img.decoding = 'sync';
 
     const finishSuccess = () => {
+      retainedImageMap.set(url, img);
       decodedImageSet.add(url);
       inFlightImageMap.delete(url);
       resolve();
@@ -134,6 +162,9 @@ export function preloadAndDecodeImage(url: string): Promise<void> {
 export function warmSecondaryMyKasAssets(): void {
   if (typeof window === 'undefined') return;
   MYKAS_SECONDARY_WALLET_LOGOS.forEach((url) => {
+    void preloadAndDecodeImage(url);
+  });
+  MYKAS_NOTIFICATION_ASSETS.forEach((url) => {
     void preloadAndDecodeImage(url);
   });
 }
