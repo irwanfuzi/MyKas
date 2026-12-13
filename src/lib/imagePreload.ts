@@ -93,6 +93,30 @@ export const MYKAS_NOTIFICATION_ASSETS: ReadonlyArray<string> = [
   '/images/mykas/notifikasi/transaksi-berulang-gagal.png'
 ];
 
+export const MYKAS_TRANSACTION_CATEGORY_ASSETS: ReadonlyArray<string> = [
+  // Pengeluaran (12 Kategori)
+  '/images/mykas/transaksi/pengeluaran-konsumsi.png',
+  '/images/mykas/transaksi/pengeluaran-rumah-tangga.png',
+  '/images/mykas/transaksi/pengeluaran-belanja.png',
+  '/images/mykas/transaksi/pengeluaran-transportasi.png',
+  '/images/mykas/transaksi/pengeluaran-tagihan.png',
+  '/images/mykas/transaksi/pengeluaran-hunian.png',
+  '/images/mykas/transaksi/pengeluaran-kesehatan.png',
+  '/images/mykas/transaksi/pengeluaran-hiburan.png',
+  '/images/mykas/transaksi/pengeluaran-travel.png',
+  '/images/mykas/transaksi/pengeluaran-pendidikan.png',
+  '/images/mykas/transaksi/pengeluaran-sosial.png',
+  '/images/mykas/transaksi/pengeluaran-lainnya.png',
+
+  // Pemasukan (6 Kategori)
+  '/images/mykas/transaksi/pemasukan-gaji.png',
+  '/images/mykas/transaksi/pemasukan-bonus.png',
+  '/images/mykas/transaksi/pemasukan-usaha.png',
+  '/images/mykas/transaksi/pemasukan-investasi.png',
+  '/images/mykas/transaksi/pemasukan-hadiah.png',
+  '/images/mykas/transaksi/pemasukan-lainnya.png'
+];
+
 const decodedImageSet = new Set<string>();
 const failedImageSet = new Set<string>();
 const inFlightImageMap = new Map<string, Promise<void>>();
@@ -165,6 +189,9 @@ export function warmSecondaryMyKasAssets(): void {
     void preloadAndDecodeImage(url);
   });
   MYKAS_NOTIFICATION_ASSETS.forEach((url) => {
+    void preloadAndDecodeImage(url);
+  });
+  MYKAS_TRANSACTION_CATEGORY_ASSETS.forEach((url) => {
     void preloadAndDecodeImage(url);
   });
 }
