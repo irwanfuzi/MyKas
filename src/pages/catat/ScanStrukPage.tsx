@@ -394,70 +394,39 @@ function readBlobPreviewDataUrl(blob: Blob): Promise<string | null> {
 }
 
 const NON_PRIMARY_LENS_PATTERN =
-  /(ultra|0\.5|0\.6|super\s*wide|macro|tele|depth|bokeh|mono|aux|ir\b)/i;
+  /(ultra|0\.5|0\.6|\bwide\b|macro|tele|depth|bokeh|mono|aux|ir\b)/i;
 
-function scoreTrackAsPrimaryLens(track: MediaStreamTrack): number {
-  let score = 0;
-  const label = track.label || '';
-  if (NON_PRIMARY_LENS_PATTERN.test(label)) {
-    score -= 10;
-  }
-  if (/camera2?\s*0\b/i.test(label)) {
-    score += 2;
-  }
-
-  if (typeof track.getCapabilities === 'function') {
-    try {
-      const caps = track.getCapabilities() as ExtendedMediaTrackCapabilities;
-      if (caps.torch) {
-        score += 4;
-      }
-      if (
-        Array.isArray(caps.focusMode) &&
-        (caps.focusMode.includes('continuous') ||
-          caps.focusMode.includes('single-shot'))
-      ) {
-        score += 4;
-      }
-    } catch {
-      // Abaikan jika getCapabilities tidak didukung
-    }
-  }
-  return score;
-}
-
-async function listOrderedRearCameraIds(): Promise<string[]> {
+async function findNormalRearCameraId(): Promise<string | undefined> {
   if (
     typeof navigator === 'undefined' ||
     !navigator.mediaDevices ||
     typeof navigator.mediaDevices.enumerateDevices !== 'function'
   ) {
-    return [];
+    return undefined;
   }
 
   try {
     const devices = await navigator.mediaDevices.enumerateDevices();
     const videoInputs = devices.filter((d) => d.kind === 'videoinput');
-    if (videoInputs.length <= 1) return [];
+    if (videoInputs.length <= 1) return undefined;
 
     const rearCameras = videoInputs.filter((d) =>
       /(back|rear|environment)/i.test(d.label)
     );
-    if (rearCameras.length === 0) return [];
+    if (rearCameras.length === 0) return undefined;
 
-    const prioritized = [...rearCameras].sort((a, b) => {
-      const aBad = NON_PRIMARY_LENS_PATTERN.test(a.label) ? 1 : 0;
-      const bBad = NON_PRIMARY_LENS_PATTERN.test(b.label) ? 1 : 0;
-      if (aBad !== bBad) return aBad - bBad;
+    const normalLens =
+      rearCameras.find(
+        (d) =>
+          /camera2?\s*0\b/i.test(d.label) &&
+          !NON_PRIMARY_LENS_PATTERN.test(d.label)
+      ) ||
+      rearCameras.find((d) => !NON_PRIMARY_LENS_PATTERN.test(d.label)) ||
+      rearCameras.find((d) => /camera2?\s*0\b/i.test(d.label));
 
-      const aZero = /camera2?\s*0\b/i.test(a.label) ? 0 : 1;
-      const bZero = /camera2?\s*0\b/i.test(b.label) ? 0 : 1;
-      return aZero - bZero;
-    });
-
-    return prioritized.map((d) => d.deviceId).filter(Boolean);
+    return normalLens?.deviceId || undefined;
   } catch {
-    return [];
+    return undefined;
   }
 }
 
@@ -800,12 +769,15 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     }
 
     try {
-      const initialCandidates = await listOrderedRearCameraIds();
-      const firstCandidateId = initialCandidates[0];
+      // Pada PWA/Web, gunakan facingMode: environment langsung (sudah normal 1x)
+      // Pada APK Android, pilih lensa utama normal (camera2 0 / non-wide)
+      const preSelectedDeviceId = isNativeAndroid
+        ? await findNormalRearCameraId()
+        : undefined;
 
-      const videoConstraints: MediaTrackConstraints = firstCandidateId
+      const videoConstraints: MediaTrackConstraints = preSelectedDeviceId
         ? {
-            deviceId: { exact: firstCandidateId },
+            deviceId: { exact: preSelectedDeviceId },
             width: { ideal: 1920, min: 1280 },
             height: { ideal: 1080, min: 720 }
           }
@@ -815,78 +787,28 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             height: { ideal: 1080, min: 720 }
           };
 
-      let bestStream = await navigator.mediaDevices.getUserMedia({
+      let stream = await navigator.mediaDevices.getUserMedia({
         video: videoConstraints,
         audio: false
       });
 
       if (!mountedRef.current || currentReqId !== streamRequestIdRef.current) {
-        stopMediaStreamTracks(bestStream);
+        stopMediaStreamTracks(stream);
         return;
       }
 
-      let bestTrack = bestStream.getVideoTracks()[0];
-      let activeDeviceId = bestTrack?.getSettings().deviceId;
+      // Khusus APK Android: jika bukaan pertama label belum terbaca lalu terbuka lensa wide/non-utama,
+      // segera pindahkan ke lensa normal 1x (camera2 0)
+      if (isNativeAndroid && !preSelectedDeviceId) {
+        const activeTrack = stream.getVideoTracks()[0];
+        const activeDeviceId = activeTrack?.getSettings().deviceId;
+        const normalDeviceId = await findNormalRearCameraId();
 
-      // Pada bukaan pertama, label kamera baru terisi setelah getUserMedia pertama berhasil.
-      // Segera pindah ke lensa utama 1x (camera2 0) jika kamera default yang terbuka bukan lensa utama.
-      const postGrantCandidates = await listOrderedRearCameraIds();
-      const preferredPrimaryId = postGrantCandidates[0];
-
-      if (
-        !firstCandidateId &&
-        preferredPrimaryId &&
-        preferredPrimaryId !== activeDeviceId
-      ) {
-        try {
-          const primaryStream = await navigator.mediaDevices.getUserMedia({
-            video: {
-              deviceId: { exact: preferredPrimaryId },
-              width: { ideal: 1920, min: 1280 },
-              height: { ideal: 1080, min: 720 }
-            },
-            audio: false
-          });
-
-          if (
-            !mountedRef.current ||
-            currentReqId !== streamRequestIdRef.current
-          ) {
-            stopMediaStreamTracks(primaryStream);
-            stopMediaStreamTracks(bestStream);
-            return;
-          }
-
-          stopMediaStreamTracks(bestStream);
-          bestStream = primaryStream;
-          bestTrack = bestStream.getVideoTracks()[0];
-          activeDeviceId = bestTrack?.getSettings().deviceId;
-        } catch {
-          // Lanjut ke evaluasi kandidat jika switch langsung gagal
-        }
-      }
-
-      // Evaluasi tambahan jika lensa aktif belum memenuhi ciri lensa utama 1x (autofokus + torch)
-      let bestScore = bestTrack ? scoreTrackAsPrimaryLens(bestTrack) : 0;
-
-      if (bestScore < 8) {
-        const rearCandidateIds = postGrantCandidates.filter(
-          (id) => id !== activeDeviceId
-        );
-
-        for (const candidateId of rearCandidateIds.slice(0, 3)) {
-          if (
-            !mountedRef.current ||
-            currentReqId !== streamRequestIdRef.current
-          ) {
-            stopMediaStreamTracks(bestStream);
-            return;
-          }
-
+        if (normalDeviceId && normalDeviceId !== activeDeviceId) {
           try {
-            const candidateStream = await navigator.mediaDevices.getUserMedia({
+            const normalStream = await navigator.mediaDevices.getUserMedia({
               video: {
-                deviceId: { exact: candidateId },
+                deviceId: { exact: normalDeviceId },
                 width: { ideal: 1920, min: 1280 },
                 height: { ideal: 1080, min: 720 }
               },
@@ -897,39 +819,27 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               !mountedRef.current ||
               currentReqId !== streamRequestIdRef.current
             ) {
-              stopMediaStreamTracks(candidateStream);
-              stopMediaStreamTracks(bestStream);
+              stopMediaStreamTracks(normalStream);
+              stopMediaStreamTracks(stream);
               return;
             }
 
-            const candidateTrack = candidateStream.getVideoTracks()[0];
-            const candidateScore = candidateTrack
-              ? scoreTrackAsPrimaryLens(candidateTrack)
-              : 0;
-
-            if (candidateScore > bestScore) {
-              stopMediaStreamTracks(bestStream);
-              bestStream = candidateStream;
-              bestTrack = candidateTrack;
-              bestScore = candidateScore;
-              if (bestScore >= 8) break;
-            } else {
-              stopMediaStreamTracks(candidateStream);
-            }
+            stopMediaStreamTracks(stream);
+            stream = normalStream;
           } catch {
-            // Lanjut ke kandidat kamera belakang berikutnya
+            // Tetap gunakan stream awal jika switch lensa gagal
           }
         }
       }
 
       if (!mountedRef.current || currentReqId !== streamRequestIdRef.current) {
-        stopMediaStreamTracks(bestStream);
+        stopMediaStreamTracks(stream);
         return;
       }
 
-      streamRef.current = bestStream;
-      await configureTrackCapabilities(bestStream);
-      await attachStreamAndPlay(bestStream);
+      streamRef.current = stream;
+      await configureTrackCapabilities(stream);
+      await attachStreamAndPlay(stream);
     } catch {
       if (!mountedRef.current || currentReqId !== streamRequestIdRef.current) {
         return;
@@ -937,7 +847,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       setCameraError(true);
       setCameraReady(false);
     }
-  }, [attachStreamAndPlay, configureTrackCapabilities, stopCameraStream]);
+  }, [
+    attachStreamAndPlay,
+    configureTrackCapabilities,
+    isNativeAndroid,
+    stopCameraStream
+  ]);
 
   useEffect(() => {
     mountedRef.current = true;
