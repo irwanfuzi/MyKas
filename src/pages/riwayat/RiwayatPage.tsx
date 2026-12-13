@@ -1,16 +1,25 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeftRight,
+  Briefcase,
+  Film,
   Fuel,
+  Gift,
+  GraduationCap,
+  Heart,
   HeartPulse,
   Home,
+  MoreHorizontal,
+  Plane,
   Receipt,
   ReceiptText,
   Search,
+  ShoppingBag,
   ShoppingCart,
   Sparkles,
   Trash2,
+  TrendingUp,
   Utensils,
   X
 } from 'lucide-react';
@@ -21,6 +30,11 @@ import {
   SkeletonTitle
 } from '../../components/skeleton';
 import { useBackAction } from '../../lib/back';
+import {
+  MYKAS_TRANSACTION_CATEGORY_ASSETS,
+  isImagePredecoded,
+  preloadAndDecodeImage
+} from '../../lib/imagePreload';
 import { useAppLanguage } from '../../lib/language';
 import { triggerHaptic } from '../../lib/context';
 import { MyKasTransaction } from '../../types/finance';
@@ -51,56 +65,148 @@ function formatIDR(val: number): string {
 function getCategoryVisual(categoryKey: string, type: MyKasTransaction['type']) {
   if (type === 'transfer') {
     return {
+      imageSrc: null as string | null,
       iconBg: 'bg-[#730217]/[0.08]',
       iconText: 'text-[#730217]',
       Icon: ArrowLeftRight
     };
   }
   switch (categoryKey) {
+    // Pengeluaran (12 Kategori)
     case 'food_drink':
       return {
+        imageSrc: '/images/mykas/transaksi/pengeluaran-konsumsi.png',
         iconBg: 'bg-[#059669]/[0.09]',
         iconText: 'text-[#059669]',
         Icon: Utensils
       };
+    case 'household':
+      return {
+        imageSrc: '/images/mykas/transaksi/pengeluaran-rumah-tangga.png',
+        iconBg: 'bg-[#0284C7]/[0.09]',
+        iconText: 'text-[#0284C7]',
+        Icon: ShoppingCart
+      };
     case 'shopping':
       return {
+        imageSrc: '/images/mykas/transaksi/pengeluaran-belanja.png',
         iconBg: 'bg-[#BF0B2C]/[0.08]',
         iconText: 'text-[#BF0B2C]',
-        Icon: ShoppingCart
+        Icon: ShoppingBag
       };
     case 'transport':
       return {
+        imageSrc: '/images/mykas/transaksi/pengeluaran-transportasi.png',
         iconBg: 'bg-[#730217]/[0.08]',
         iconText: 'text-[#730217]',
         Icon: Fuel
       };
     case 'bills':
       return {
+        imageSrc: '/images/mykas/transaksi/pengeluaran-tagihan.png',
         iconBg: 'bg-[#F28C0F]/[0.12]',
         iconText: 'text-[#D97706]',
+        Icon: Receipt
+      };
+    case 'housing':
+      return {
+        imageSrc: '/images/mykas/transaksi/pengeluaran-hunian.png',
+        iconBg: 'bg-[#730217]/[0.08]',
+        iconText: 'text-[#730217]',
         Icon: Home
       };
     case 'health':
       return {
+        imageSrc: '/images/mykas/transaksi/pengeluaran-kesehatan.png',
         iconBg: 'bg-[#059669]/[0.09]',
         iconText: 'text-[#059669]',
         Icon: HeartPulse
       };
+    case 'entertainment':
+      return {
+        imageSrc: '/images/mykas/transaksi/pengeluaran-hiburan.png',
+        iconBg: 'bg-[#9333EA]/[0.09]',
+        iconText: 'text-[#9333EA]',
+        Icon: Film
+      };
+    case 'travel':
+      return {
+        imageSrc: '/images/mykas/transaksi/pengeluaran-travel.png',
+        iconBg: 'bg-[#0284C7]/[0.09]',
+        iconText: 'text-[#0284C7]',
+        Icon: Plane
+      };
+    case 'education':
+      return {
+        imageSrc: '/images/mykas/transaksi/pengeluaran-pendidikan.png',
+        iconBg: 'bg-[#F28C0F]/[0.12]',
+        iconText: 'text-[#D97706]',
+        Icon: GraduationCap
+      };
+    case 'social':
+      return {
+        imageSrc: '/images/mykas/transaksi/pengeluaran-sosial.png',
+        iconBg: 'bg-[#BF0B2C]/[0.08]',
+        iconText: 'text-[#BF0B2C]',
+        Icon: Heart
+      };
+    case 'other_expense':
+      return {
+        imageSrc: '/images/mykas/transaksi/pengeluaran-lainnya.png',
+        iconBg: 'bg-[#64748B]/[0.09]',
+        iconText: 'text-[#64748B]',
+        Icon: MoreHorizontal
+      };
+
+    // Pemasukan (6 Kategori)
     case 'salary':
       return {
+        imageSrc: '/images/mykas/transaksi/pemasukan-gaji.png',
         iconBg: 'bg-[#059669]/[0.09]',
         iconText: 'text-[#059669]',
         Icon: ArrowDown
       };
     case 'bonus':
       return {
+        imageSrc: '/images/mykas/transaksi/pemasukan-bonus.png',
         iconBg: 'bg-[#F28C0F]/[0.12]',
         iconText: 'text-[#D97706]',
         Icon: Sparkles
       };
+    case 'business':
+      return {
+        imageSrc: '/images/mykas/transaksi/pemasukan-usaha.png',
+        iconBg: 'bg-[#730217]/[0.08]',
+        iconText: 'text-[#730217]',
+        Icon: Briefcase
+      };
+    case 'investment_return':
+      return {
+        imageSrc: '/images/mykas/transaksi/pemasukan-investasi.png',
+        iconBg: 'bg-[#059669]/[0.09]',
+        iconText: 'text-[#059669]',
+        Icon: TrendingUp
+      };
+    case 'gift':
+      return {
+        imageSrc: '/images/mykas/transaksi/pemasukan-hadiah.png',
+        iconBg: 'bg-[#BF0B2C]/[0.08]',
+        iconText: 'text-[#BF0B2C]',
+        Icon: Gift
+      };
+    case 'other_income':
+      return {
+        imageSrc: '/images/mykas/transaksi/pemasukan-lainnya.png',
+        iconBg: 'bg-[#64748B]/[0.09]',
+        iconText: 'text-[#64748B]',
+        Icon: MoreHorizontal
+      };
     default:
       return {
+        imageSrc:
+          type === 'income'
+            ? '/images/mykas/transaksi/pemasukan-lainnya.png'
+            : '/images/mykas/transaksi/pengeluaran-lainnya.png',
         iconBg: 'bg-[#730217]/[0.08]',
         iconText: 'text-[#730217]',
         Icon: Receipt
@@ -145,8 +251,27 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
   const [pendingDeleteItem, setPendingDeleteItem] =
     useState<MyKasTransaction | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [failedCategoryImages, setFailedCategoryImages] = useState<
+    Record<string, boolean>
+  >({});
+  const [, setCategoryAssetTick] = useState(0);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Pastikan seluruh ikon PNG kategori transaksi sudah ter-decode di cache sesi
+  useEffect(() => {
+    let active = true;
+    MYKAS_TRANSACTION_CATEGORY_ASSETS.forEach((src) => {
+      if (!isImagePredecoded(src)) {
+        void preloadAndDecodeImage(src).then(() => {
+          if (active) setCategoryAssetTick((n) => n + 1);
+        });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const blurSearchInput = useCallback(() => {
     triggerHaptic(8);
@@ -377,10 +502,19 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
 
                 <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(14*var(--u))] py-[calc(6*var(--u))] space-y-[calc(4*var(--u))]">
                   {group.items.map((item) => {
-                    const { iconBg, iconText, Icon: IconComp } =
-                      getCategoryVisual(item.categoryKey, item.type);
+                    const {
+                      imageSrc,
+                      iconBg,
+                      iconText,
+                      Icon: IconComp
+                    } = getCategoryVisual(item.categoryKey, item.type);
                     const isIncome = item.type === 'income';
                     const isTransfer = item.type === 'transfer';
+                    const showCatImage = Boolean(
+                      imageSrc &&
+                        !failedCategoryImages[imageSrc] &&
+                        isImagePredecoded(imageSrc)
+                    );
 
                     const walletLabel =
                       isTransfer && item.toWalletName
@@ -401,14 +535,32 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                           }}
                           className="flex-1 flex items-center gap-[calc(11*var(--u))] min-w-0 text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
                         >
-                          <span
-                            className={`w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] ${iconBg} ${iconText} flex items-center justify-center shrink-0`}
-                          >
-                            <IconComp
-                              className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
-                              strokeWidth={2.1}
-                            />
-                          </span>
+                          {showCatImage && imageSrc ? (
+                            <span className="w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] p-[calc(4*var(--u))] flex items-center justify-center shrink-0 overflow-hidden">
+                              <img
+                                src={imageSrc}
+                                alt={item.categoryLabel[language]}
+                                draggable={false}
+                                decoding="sync"
+                                onError={() =>
+                                  setFailedCategoryImages((prev) => ({
+                                    ...prev,
+                                    [imageSrc]: true
+                                  }))
+                                }
+                                className="w-full h-full object-contain pointer-events-none select-none"
+                              />
+                            </span>
+                          ) : (
+                            <span
+                              className={`w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] ${iconBg} ${iconText} flex items-center justify-center shrink-0`}
+                            >
+                              <IconComp
+                                className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
+                                strokeWidth={2.1}
+                              />
+                            </span>
+                          )}
 
                           <div className="min-w-0 flex-1">
                             <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] truncate">
