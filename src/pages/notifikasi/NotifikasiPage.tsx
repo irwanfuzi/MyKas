@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useBackAction, useScreenBack } from '../../lib/back';
 import {
+  MYKAS_NOTIFICATION_ASSETS,
   isImagePredecoded,
   preloadAndDecodeImage
 } from '../../lib/imagePreload';
@@ -54,31 +55,6 @@ const SNACKBAR_ENTER_MS = 320;
 const SNACKBAR_EXIT_MS = 300;
 const EMPTY_NOTIF_ILLUSTRATION_URL =
   '/images/mykas/notifikasi/empty-state-notifikasi.png';
-
-const NOTIFICATION_ASSET_PATHS: string[] = [
-  EMPTY_NOTIF_ILLUSTRATION_URL,
-  '/images/mykas/notifikasi/anggaran-hampir-habis.png',
-  '/images/mykas/notifikasi/anggaran-kritis.png',
-  '/images/mykas/notifikasi/anggaran-telah-habis.png',
-  '/images/mykas/notifikasi/anggaran-terlampaui.png',
-  '/images/mykas/notifikasi/belum-mencatat-pengeluaran.png',
-  '/images/mykas/notifikasi/jangan-lupa-sisihkan-dana.png',
-  '/images/mykas/notifikasi/laporan-bulanan-tersedia.png',
-  '/images/mykas/notifikasi/login-dari-perangkat-baru.png',
-  '/images/mykas/notifikasi/pengeluaran-bulan-ini-meningkat.png',
-  '/images/mykas/notifikasi/pengingat-evaluasi-anggaran-bulanan.png',
-  '/images/mykas/notifikasi/pengingat-pencatatan-pengeluaran.png',
-  '/images/mykas/notifikasi/pengingat-transaksi-berulang.png',
-  '/images/mykas/notifikasi/peringatan-keamanan-akun.png',
-  '/images/mykas/notifikasi/sinkronisasi-berhasil.png',
-  '/images/mykas/notifikasi/sinkronisasi-gagal.png',
-  '/images/mykas/notifikasi/tagihan-segera-jatuh-tempo.png',
-  '/images/mykas/notifikasi/target-berpotensi-terlambat.png',
-  '/images/mykas/notifikasi/target-hampir-tercapai.png',
-  '/images/mykas/notifikasi/target-keuangan-mendekati.png',
-  '/images/mykas/notifikasi/target-keuangan-tercapai.png',
-  '/images/mykas/notifikasi/transaksi-berulang-gagal.png'
-];
 
 function AnimatedTrashHinged({
   active,
@@ -390,7 +366,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   // Pre-decode aset ilustrasi notifikasi via cache sesi agar bebas garis tepi <img>
   useEffect(() => {
     let active = true;
-    NOTIFICATION_ASSET_PATHS.forEach((src) => {
+    MYKAS_NOTIFICATION_ASSETS.forEach((src) => {
       if (!isImagePredecoded(src)) {
         void preloadAndDecodeImage(src).then(() => {
           if (active) setAssetDecodeTick((n) => n + 1);
@@ -1080,7 +1056,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                   alt=""
                   aria-hidden="true"
                   draggable={false}
-                  decoding="async"
+                  decoding="sync"
                   onError={() => setEmptyIllustrationError(true)}
                   className="w-[calc(178*var(--u))] h-auto p-0 object-contain pointer-events-none select-none"
                 />
@@ -1287,7 +1263,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                                           src={imageSrc}
                                           alt={item.title[language]}
                                           draggable={false}
-                                          decoding="async"
+                                          decoding="sync"
                                           onError={() =>
                                             setBrokenImages((prev) => ({
                                               ...prev,
