@@ -91,7 +91,7 @@ jobs:
           '
           fi
 
-      - name: Inject Native MyKasGallery Plugin (Android MediaStore)
+      - name: Inject Native MyKasGallery Plugin & Back Handler (Android)
         run: |
           python3 - << 'PYEOF'
           from pathlib import Path
@@ -373,6 +373,8 @@ jobs:
           main_code = f'''package {pkg};
 
           import android.os.Bundle;
+          import android.webkit.WebView;
+          import androidx.activity.OnBackPressedCallback;
           import com.getcapacitor.BridgeActivity;
 
           public class MainActivity extends BridgeActivity {{
@@ -380,12 +382,39 @@ jobs:
               public void onCreate(Bundle savedInstanceState) {{
                   registerPlugin(MyKasGalleryPlugin.class);
                   super.onCreate(savedInstanceState);
+
+                  getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {{
+                      @Override
+                      public void handleOnBackPressed() {{
+                          WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                          if (webView == null) {{
+                              setEnabled(false);
+                              getOnBackPressedDispatcher().onBackPressed();
+                              setEnabled(true);
+                              return;
+                          }}
+
+                          webView.evaluateJavascript(
+                              "(function(){{ try {{ return typeof window.__mykasHandleNativeBack === 'function' ? Boolean(window.__mykasHandleNativeBack()) : false; }} catch (e) {{ return false; }} }})()",
+                              value -> {{
+                                  boolean handled = "true".equals(value);
+                                  if (!handled) {{
+                                      runOnUiThread(() -> {{
+                                          setEnabled(false);
+                                          getOnBackPressedDispatcher().onBackPressed();
+                                          setEnabled(true);
+                                      }});
+                                  }}
+                              }}
+                          );
+                      }}
+                  }});
               }}
           }}
           '''
 
           main_activity.write_text(main_code, encoding="utf-8")
-          print(f"Berhasil menyuntikkan MyKasGalleryPlugin ke package {pkg}")
+          print(f"Berhasil menyuntikkan MyKasGalleryPlugin & Native Back Handler ke package {pkg}")
           PYEOF
 
       - name: Enable R8 Minify, Resource Shrinking & Release Signing
