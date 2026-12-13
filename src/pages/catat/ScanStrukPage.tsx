@@ -67,7 +67,7 @@ interface PendingReceiptPhoto {
 }
 
 type AdjustMetricKey = 'brightness' | 'contrast' | 'saturation' | 'sharpness';
-type ZoomPreset = 0.5 | 1 | 2;
+type ZoomPreset = 0.5 | 1 | 1.5 | 2;
 
 interface PhotoAdjustmentValues {
   brightness: number;
@@ -139,9 +139,15 @@ interface WindowWithImageCapture extends Window {
 const TIPS_SCAN_MASCOT_URL = '/images/mykas/Scan/tips-scan.png';
 const DEVICE_GALLERY_STORAGE_KEY = 'mykas_device_gallery_items_v1';
 
-const ZOOM_PRESETS: Array<{ value: ZoomPreset; label: string }> = [
+const WIDE_ZOOM_PRESETS: Array<{ value: ZoomPreset; label: string }> = [
   { value: 0.5, label: '0.5x' },
   { value: 1, label: '1x' },
+  { value: 2, label: '2x' }
+];
+
+const STANDARD_ZOOM_PRESETS: Array<{ value: ZoomPreset; label: string }> = [
+  { value: 1, label: '1x' },
+  { value: 1.5, label: '1.5x' },
   { value: 2, label: '2x' }
 ];
 
@@ -409,8 +415,6 @@ function readBlobPreviewDataUrl(blob: Blob): Promise<string | null> {
 const NON_PRIMARY_LENS_PATTERN =
   /(ultra|0\.5|0\.6|\bwide\b|macro|tele|depth|bokeh|mono|aux|ir\b)/i;
 
-const ULTRAWIDE_LENS_PATTERN = /(ultra|0\.5|0\.6|\bwide\b)/i;
-
 async function findPrimaryAndroidRearCameraId(): Promise<string | undefined> {
   if (
     typeof navigator === 'undefined' ||
@@ -436,38 +440,6 @@ async function findPrimaryAndroidRearCameraId(): Promise<string | undefined> {
       rearCameras[0];
 
     return primary?.deviceId || undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-async function findUltrawideRearCameraId(
-  excludeDeviceId?: string
-): Promise<string | undefined> {
-  if (
-    typeof navigator === 'undefined' ||
-    !navigator.mediaDevices ||
-    typeof navigator.mediaDevices.enumerateDevices !== 'function'
-  ) {
-    return undefined;
-  }
-
-  try {
-    const devices = await navigator.mediaDevices.enumerateDevices();
-    const rearCameras = devices.filter(
-      (d) =>
-        d.kind === 'videoinput' &&
-        /(back|rear|environment)/i.test(d.label) &&
-        d.deviceId !== excludeDeviceId
-    );
-    if (rearCameras.length === 0) return undefined;
-
-    const ultra =
-      rearCameras.find((d) => ULTRAWIDE_LENS_PATTERN.test(d.label)) ||
-      rearCameras.find((d) => !/camera2?\s*0\b/i.test(d.label)) ||
-      rearCameras[0];
-
-    return ultra?.deviceId || undefined;
   } catch {
     return undefined;
   }
@@ -602,15 +574,21 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const focusTimerRef = useRef<number | null>(null);
   const continuousRestoreTimerRef = useRef<number | null>(null);
   const consumedCaptureIdRef = useRef<number | null>(null);
-  const usingUltrawideLensRef = useRef(false);
 
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState(false);
   const [torchSupported, setTorchSupported] = useState(false);
   const [flashOn, setFlashOn] = useState(false);
+  const [supportsHardwareWideZoom, setSupportsHardwareWideZoom] =
+    useState(false);
   const [activeZoomPreset, setActiveZoomPreset] = useState<ZoomPreset>(1);
   const [digitalZoomScale, setDigitalZoomScale] = useState<number>(1);
-  const [switchingZoom, setSwitchingZoom] = useState(false);
+
+  const zoomPresets = useMemo(
+    () =>
+      supportsHardwareWideZoom ? WIDE_ZOOM_PRESETS : STANDARD_ZOOM_PRESETS,
+    [supportsHardwareWideZoom]
+  );
 
   const [focusReticle, setFocusReticle] = useState<{
     id: number;
@@ -718,13 +696,13 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     }
     stopMediaStreamTracks(streamRef.current);
     streamRef.current = null;
-    usingUltrawideLensRef.current = false;
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
     setCameraReady(false);
     setFlashOn(false);
     setTorchSupported(false);
+    setSupportsHardwareWideZoom(false);
   }, []);
 
   const configureTrackCapabilities = useCallback(
@@ -732,6 +710,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       const videoTrack = stream.getVideoTracks()[0];
       if (!videoTrack || typeof videoTrack.getCapabilities !== 'function') {
         setTorchSupported(false);
+        setSupportsHardwareWideZoom(false);
         return false;
       }
 
@@ -740,6 +719,15 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         const caps =
           videoTrack.getCapabilities() as ExtendedMediaTrackCapabilities;
         setTorchSupported(Boolean(caps.torch));
+
+        const hasHardwareWide = Boolean(
+          caps.zoom &&
+            typeof caps.zoom.min === 'number' &&
+            typeof caps.zoom.max === 'number' &&
+            caps.zoom.min <= 0.6 &&
+            caps.zoom.max >= 1
+        );
+        setSupportsHardwareWideZoom(hasHardwareWide);
 
         const advancedConstraints: ExtendedMediaTrackConstraintSet[] = [];
 
@@ -770,6 +758,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         }
       } catch {
         setTorchSupported(false);
+        setSupportsHardwareWideZoom(false);
         appliedHardwareZoom = false;
       }
       return appliedHardwareZoom;
@@ -862,7 +851,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
         if (!alreadyPrimary && primaryId && primaryId !== activeDeviceId) {
           stopMediaStreamTracks(stream);
-          await waitMs(120);
+          await waitMs(80);
 
           if (
             !mountedRef.current ||
@@ -899,7 +888,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       }
 
       streamRef.current = stream;
-      usingUltrawideLensRef.current = false;
       await configureTrackCapabilities(stream, 1);
       const played = await attachStreamAndPlay(stream);
       if (played && currentReqId === streamRequestIdRef.current) {
@@ -971,137 +959,47 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   const handleSelectZoomPreset = useCallback(
     async (preset: ZoomPreset) => {
-      if (switchingZoom || isScanning || !cameraReady) return;
+      if (isScanning || !cameraReady || preset === activeZoomPreset) {
+        return;
+      }
       triggerHaptic(8);
       setWalletPickerOpen(false);
 
-      const currentStream = streamRef.current;
-      const videoTrack = currentStream?.getVideoTracks()[0];
-      if (!currentStream || !videoTrack) return;
+      const videoTrack = streamRef.current?.getVideoTracks()[0];
+      if (!videoTrack) return;
 
-      setSwitchingZoom(true);
-      try {
-        // 1. Jika sedang memakai lensa ultrawide terpisah dan user pilih 1x / 2x, kembali ke lensa utama
-        if (usingUltrawideLensRef.current && preset >= 1) {
-          const primaryId = await findPrimaryAndroidRearCameraId();
-          stopMediaStreamTracks(currentStream);
-          await waitMs(100);
+      const caps = (
+        typeof videoTrack.getCapabilities === 'function'
+          ? videoTrack.getCapabilities()
+          : {}
+      ) as ExtendedMediaTrackCapabilities;
 
-          const nextStream = await navigator.mediaDevices.getUserMedia({
-            video: primaryId
-              ? {
-                  deviceId: { exact: primaryId },
-                  width: { ideal: 1920 },
-                  height: { ideal: 1080 }
-                }
-              : {
-                  facingMode: { ideal: 'environment' },
-                  width: { ideal: 1920 },
-                  height: { ideal: 1080 }
-                },
-            audio: false
-          });
-
-          if (!mountedRef.current) {
-            stopMediaStreamTracks(nextStream);
-            return;
-          }
-
-          streamRef.current = nextStream;
-          usingUltrawideLensRef.current = false;
-          const hwApplied = await configureTrackCapabilities(nextStream, preset);
-          await attachStreamAndPlay(nextStream);
+      // 1. Prioritaskan hardware zoom pada sensor aktif (instan tanpa pindah lensa)
+      if (
+        caps.zoom &&
+        typeof caps.zoom.min === 'number' &&
+        typeof caps.zoom.max === 'number' &&
+        preset >= caps.zoom.min &&
+        preset <= caps.zoom.max
+      ) {
+        try {
+          const zoomConstraint: ExtendedMediaTrackConstraintSet = {
+            zoom: preset
+          };
+          await videoTrack.applyConstraints({ advanced: [zoomConstraint] });
           setActiveZoomPreset(preset);
-          setDigitalZoomScale(hwApplied || preset <= 1 ? 1 : preset);
+          setDigitalZoomScale(1);
           return;
-        }
-
-        // 2. Coba hardware zoom langsung pada track aktif
-        const caps = (
-          typeof videoTrack.getCapabilities === 'function'
-            ? videoTrack.getCapabilities()
-            : {}
-        ) as ExtendedMediaTrackCapabilities;
-
-        if (
-          caps.zoom &&
-          typeof caps.zoom.min === 'number' &&
-          typeof caps.zoom.max === 'number' &&
-          preset >= caps.zoom.min &&
-          preset <= caps.zoom.max
-        ) {
-          try {
-            const zoomConstraint: ExtendedMediaTrackConstraintSet = {
-              zoom: preset
-            };
-            await videoTrack.applyConstraints({ advanced: [zoomConstraint] });
-            setActiveZoomPreset(preset);
-            setDigitalZoomScale(1);
-            return;
-          } catch {
-            // Lanjut ke fallback lensa / digital zoom
-          }
-        }
-
-        // 3. Jika user memilih 0.5x dan hardware zoom tidak sampai 0.5, coba pindah ke lensa ultrawide
-        if (preset === 0.5) {
-          const activeDeviceId = videoTrack.getSettings().deviceId;
-          const ultraId = await findUltrawideRearCameraId(activeDeviceId);
-          if (ultraId) {
-            stopMediaStreamTracks(currentStream);
-            await waitMs(100);
-            try {
-              const ultraStream = await navigator.mediaDevices.getUserMedia({
-                video: {
-                  deviceId: { exact: ultraId },
-                  width: { ideal: 1920 },
-                  height: { ideal: 1080 }
-                },
-                audio: false
-              });
-              if (!mountedRef.current) {
-                stopMediaStreamTracks(ultraStream);
-                return;
-              }
-              streamRef.current = ultraStream;
-              usingUltrawideLensRef.current = true;
-              await configureTrackCapabilities(ultraStream, 1);
-              await attachStreamAndPlay(ultraStream);
-              setActiveZoomPreset(0.5);
-              setDigitalZoomScale(1);
-              return;
-            } catch {
-              await startCameraStream();
-            }
-          }
-
-          showTemporaryHint(
-            language === 'id'
-              ? 'Lensa 0.5x tidak tersedia pada perangkat ini'
-              : '0.5x lens is not available on this device'
-          );
-          return;
-        }
-
-        // 4. Fallback digital zoom halus (untuk 1x / 2x bila hardware zoom tidak tersedia)
-        setActiveZoomPreset(preset);
-        setDigitalZoomScale(preset > 1 ? preset : 1);
-      } finally {
-        if (mountedRef.current) {
-          setSwitchingZoom(false);
+        } catch {
+          // Lanjut ke fallback digital zoom
         }
       }
+
+      // 2. Fallback digital zoom instan pada sensor utama (1x / 1.5x / 2x)
+      setActiveZoomPreset(preset);
+      setDigitalZoomScale(preset > 1 ? preset : 1);
     },
-    [
-      attachStreamAndPlay,
-      cameraReady,
-      configureTrackCapabilities,
-      isScanning,
-      language,
-      showTemporaryHint,
-      startCameraStream,
-      switchingZoom
-    ]
+    [activeZoomPreset, cameraReady, isScanning]
   );
 
   const triggerSystemPhotoPicker = useCallback(() => {
@@ -2361,7 +2259,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     ? `scale(${digitalZoomScale})`
                     : 'scale(1)'
               }}
-              className={`absolute inset-0 w-full h-full object-cover transition-[opacity,transform] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] ${
+              className={`absolute inset-0 w-full h-full object-cover transition-[opacity,transform] duration-[200ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] ${
                 cameraReady ? 'opacity-100' : 'opacity-0'
               }`}
             />
@@ -2436,7 +2334,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 </div>
               )}
 
-              {/* Kontrol Zoom Kamera (0.5x · 1x · 2x) */}
+              {/* Kontrol Zoom Kamera (Instan di Sensor Utama) */}
               {cameraReady && !cameraError && (
                 <div
                   aria-hidden={walletPickerOpen}
@@ -2457,13 +2355,13 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     }
                     className="inline-flex items-center gap-[calc(4*var(--u))] p-[calc(4*var(--u))] rounded-full bg-[#231915]/78 backdrop-blur-md shadow-[0_4px_16px_rgba(0,0,0,0.26)]"
                   >
-                    {ZOOM_PRESETS.map((preset) => {
+                    {zoomPresets.map((preset) => {
                       const isActive = activeZoomPreset === preset.value;
                       return (
                         <button
                           key={preset.value}
                           type="button"
-                          disabled={switchingZoom || isScanning}
+                          disabled={isScanning}
                           aria-pressed={isActive}
                           onClick={() =>
                             void handleSelectZoomPreset(preset.value)
