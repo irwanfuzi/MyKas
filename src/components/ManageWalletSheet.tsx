@@ -25,6 +25,10 @@ import BottomSheet from './BottomSheet';
 import { useBackAction } from '../lib/back';
 import { useAppLanguage } from '../lib/language';
 import { triggerHaptic } from '../lib/context';
+import {
+  isImagePredecoded,
+  preloadAndDecodeImage
+} from '../lib/imagePreload';
 import { MyKasWallet, WalletKind } from '../types/finance';
 
 export type WalletCategoryKey =
@@ -73,6 +77,8 @@ interface ProviderPreset {
 
 type ProviderFilterKey = 'all' | 'bank' | 'ewallet' | 'cash';
 
+const CASH_WALLET_LOGO_SRC = '/images/mykas/wallets/wallet-tunai.png';
+
 const PROVIDER_FILTER_CHIPS: ReadonlyArray<{
   key: ProviderFilterKey;
   label: { id: string; en: string };
@@ -93,7 +99,7 @@ const PROVIDER_PRESETS: ReadonlyArray<ProviderPreset> = [
   { id: 'ovo', name: 'OVO', kind: 'ewallet', logoFile: 'ovo.svg', keywords: ['ovo'] },
   { id: 'dana', name: 'DANA', kind: 'ewallet', logoFile: 'dana.svg', keywords: ['dana'] },
   { id: 'shopeepay', name: 'ShopeePay', kind: 'ewallet', logoFile: 'shopee-pay.svg', keywords: ['shopeepay', 'shopee pay', 'spay'] },
-  { id: 'cash', name: 'Tunai', kind: 'cash', logoFile: null, keywords: ['tunai', 'cash', 'dompet'] },
+  { id: 'cash', name: 'Tunai', kind: 'cash', logoFile: 'wallet-tunai.png', keywords: ['tunai', 'cash', 'dompet'] },
   { id: 'seabank', name: 'SeaBank', kind: 'bank', logoFile: 'seabank.svg', keywords: ['seabank', 'sea bank'] },
   { id: 'jago', name: 'Bank Jago', kind: 'bank', logoFile: 'jago.svg', keywords: ['jago', 'bank jago'] },
   { id: 'blu', name: 'blu by BCA Digital', kind: 'bank', logoFile: 'blu.svg', keywords: ['blu', 'bca digital'] },
@@ -208,16 +214,26 @@ const WALLET_CATEGORY_OPTIONS: ReadonlyArray<{
   }
 ];
 
-function resolveLogoByProviderName(name: string): string | null {
+function resolveLogoByProviderName(
+  name: string,
+  itemKind?: WalletKind
+): string | null {
   const normalized = name
     .toLowerCase()
     .replace(/[-_]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 
+  if (
+    itemKind === 'cash' ||
+    normalized.includes('tunai') ||
+    normalized.includes('cash')
+  ) {
+    return CASH_WALLET_LOGO_SRC;
+  }
+
   if (!normalized) return null;
 
-  // Prioritaskan nama spesifik/syariah lebih dulu agar tidak tertukar
   const ordered = [
     ...PROVIDER_PRESETS.filter((p) => p.id.includes('syariah') || p.keywords.some((k) => k.includes(' '))),
     ...PROVIDER_PRESETS.filter((p) => !p.id.includes('syariah') && !p.keywords.some((k) => k.includes(' ')))
@@ -308,6 +324,12 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
   const providerSearchRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    if (open && !isImagePredecoded(CASH_WALLET_LOGO_SRC)) {
+      void preloadAndDecodeImage(CASH_WALLET_LOGO_SRC);
+    }
+  }, [open]);
+
+  useEffect(() => {
     if (!open) {
       setProviderSheetOpen(false);
       setCategorySheetOpen(false);
@@ -352,13 +374,11 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
     providerSearchRef.current?.blur();
   }, []);
 
-  // Prioritas 1: Lepas fokus input saldo saat swipe-back sebelum menutup BottomSheet
   useBackAction(
     open && isBalanceFocused && !providerSheetOpen && !categorySheetOpen,
     blurBalanceInput
   );
 
-  // Prioritas 1: Bersihkan pencarian wallet dulu saat swipe-back sebelum menutup sheet pemilih
   useBackAction(
     providerSheetOpen && providerSearch.trim().length > 0,
     clearProviderSearch
@@ -399,7 +419,7 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
       : providerName.trim() || name.trim();
 
   const selectedProviderLogo = useMemo(
-    () => (kind === 'cash' ? null : resolveLogoByProviderName(selectedProviderLabel)),
+    () => resolveLogoByProviderName(selectedProviderLabel, kind),
     [kind, selectedProviderLabel]
   );
 
@@ -459,7 +479,7 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
     if (showLogo && logoSrc) {
       return (
         <span
-          className={`w-[calc(32*var(--u))] h-[calc(32*var(--u))] rounded-full ${bgClass} p-[calc(5*var(--u))] flex items-center justify-center shrink-0 overflow-hidden`}
+          className={`w-[calc(32*var(--u))] h-[calc(32*var(--u))] rounded-full ${bgClass} p-[calc(4*var(--u))] flex items-center justify-center shrink-0 overflow-hidden`}
         >
           <img
             src={logoSrc}
@@ -728,7 +748,7 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
         </form>
       </BottomSheet>
 
-      {/* Bottom Sheet Pemilih Wallet — Fixed Height + Suggestion Search + Filter Chip + Inset Grouped */}
+      {/* Bottom Sheet Pemilih Wallet */}
       <BottomSheet
         open={providerSheetOpen}
         onClose={() => {
@@ -739,7 +759,6 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
         title={language === 'id' ? 'Pilih Wallet' : 'Select Wallet'}
       >
         <div className="h-[62dvh] flex flex-col space-y-[calc(10*var(--u))] select-none">
-          {/* Kolom Suggestion Search */}
           <div className="px-[calc(12*var(--u))] h-[calc(42*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus-within:border-[#730217] focus-within:bg-white flex items-center gap-[calc(8*var(--u))] shrink-0 transition-colors duration-[240ms]">
             <Search
               className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] shrink-0"
@@ -769,7 +788,6 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
             )}
           </div>
 
-          {/* Chip Filter Jenis Wallet (Semua, Bank, E-Wallet, Tunai) */}
           <div className="flex items-center gap-[calc(6*var(--u))] overflow-x-auto no-scrollbar shrink-0">
             {PROVIDER_FILTER_CHIPS.map((chip) => {
               const active = providerFilter === chip.key;
@@ -801,7 +819,6 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
             </p>
           )}
 
-          {/* Daftar Wallet Scrollable (Inset Grouped) */}
           <div className="flex-1 overflow-y-auto no-scrollbar pb-[calc(6*var(--u))]">
             {filteredProviders.length > 0 ? (
               <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60">
@@ -870,7 +887,7 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
         </div>
       </BottomSheet>
 
-      {/* Bottom Sheet Pemilih 13 Kategori Wallet (Inset Grouped) */}
+      {/* Bottom Sheet Pemilih 13 Kategori Wallet */}
       <BottomSheet
         open={categorySheetOpen}
         onClose={() => setCategorySheetOpen(false)}
