@@ -208,11 +208,18 @@ const CATEGORY_OPTIONS: ReadonlyArray<{
   key: ReceiptCategoryKey;
   label: Record<AppLanguage, string>;
 }> = [
-  { key: 'shopping', label: { id: 'Belanja', en: 'Shopping' } },
   { key: 'food_drink', label: { id: 'Konsumsi', en: 'Food' } },
+  { key: 'household', label: { id: 'Rumah Tangga', en: 'Household' } },
+  { key: 'shopping', label: { id: 'Belanja', en: 'Shopping' } },
   { key: 'transport', label: { id: 'Transportasi', en: 'Transport' } },
   { key: 'bills', label: { id: 'Tagihan', en: 'Bills' } },
-  { key: 'health', label: { id: 'Kesehatan', en: 'Healthcare' } }
+  { key: 'housing', label: { id: 'Hunian', en: 'Housing' } },
+  { key: 'health', label: { id: 'Kesehatan', en: 'Healthcare' } },
+  { key: 'entertainment', label: { id: 'Hiburan', en: 'Entertainment' } },
+  { key: 'travel', label: { id: 'Travel', en: 'Travel' } },
+  { key: 'education', label: { id: 'Pendidikan', en: 'Education' } },
+  { key: 'social', label: { id: 'Sosial', en: 'Social' } },
+  { key: 'other_expense', label: { id: 'Lainnya', en: 'Others' } }
 ];
 
 const CATEGORY_LABELS: Record<
@@ -220,10 +227,17 @@ const CATEGORY_LABELS: Record<
   { id: string; en: string }
 > = {
   food_drink: { id: 'Konsumsi', en: 'Food' },
-  transport: { id: 'Transportasi', en: 'Transport' },
+  household: { id: 'Rumah Tangga', en: 'Household' },
   shopping: { id: 'Belanja', en: 'Shopping' },
+  transport: { id: 'Transportasi', en: 'Transport' },
   bills: { id: 'Tagihan', en: 'Bills' },
-  health: { id: 'Kesehatan', en: 'Healthcare' }
+  housing: { id: 'Hunian', en: 'Housing' },
+  health: { id: 'Kesehatan', en: 'Healthcare' },
+  entertainment: { id: 'Hiburan', en: 'Entertainment' },
+  travel: { id: 'Travel', en: 'Travel' },
+  education: { id: 'Pendidikan', en: 'Education' },
+  social: { id: 'Sosial', en: 'Social' },
+  other_expense: { id: 'Lainnya', en: 'Others' }
 };
 
 const WALLET_LOGO_MATCHERS: Array<{ keywords: string[]; file: string }> = [
@@ -382,16 +396,23 @@ function persistDeviceGallery(items: DeviceGalleryItem[]): void {
   try {
     window.localStorage.setItem(
       DEVICE_GALLERY_STORAGE_KEY,
-      JSON.stringify(items.slice(0, 18))
+      JSON.stringify(items.slice(0, 12))
     );
   } catch {
     try {
       window.localStorage.setItem(
         DEVICE_GALLERY_STORAGE_KEY,
-        JSON.stringify(items.slice(0, 6))
+        JSON.stringify(items.slice(0, 5))
       );
     } catch {
-      // Abaikan jika gagal menyimpan
+      try {
+        window.localStorage.setItem(
+          DEVICE_GALLERY_STORAGE_KEY,
+          JSON.stringify(items.slice(0, 2))
+        );
+      } catch {
+        // Abaikan jika penyimpanan browser penuh
+      }
     }
   }
 }
@@ -408,7 +429,7 @@ function compressFileToDataUrl(file: File): Promise<string | null> {
 
       const img = new Image();
       img.onload = () => {
-        const maxSide = 1280;
+        const maxSide = 1440;
         const w = img.naturalWidth || 800;
         const h = img.naturalHeight || 1060;
         const scale = Math.min(1, maxSide / Math.max(w, h));
@@ -421,7 +442,7 @@ function compressFileToDataUrl(file: File): Promise<string | null> {
           return;
         }
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/jpeg', 0.85));
+        resolve(canvas.toDataURL('image/jpeg', 0.86));
       };
       img.onerror = () => resolve(rawUrl);
       img.src = rawUrl;
@@ -1077,26 +1098,34 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     galleryInputRef.current.click();
   }, []);
 
-  const savePhotoToHistory = useCallback((item: DeviceGalleryItem) => {
-    const historyEntry: DeviceGalleryItem = {
-      id: `hist-${item.id}`,
-      fileName: item.fileName,
-      albumId: 'history',
-      dataUrl: item.dataUrl,
-      pickedAt: Date.now(),
-      isNativeAndroid: false
-    };
-    setHistoryGalleryItems((prev) => {
-      const deduped = prev.filter(
-        (existing) =>
-          existing.id !== historyEntry.id &&
-          existing.dataUrl !== historyEntry.dataUrl
-      );
-      const next = [historyEntry, ...deduped].slice(0, 18);
-      persistDeviceGallery(next);
-      return next;
-    });
-  }, []);
+  // Simpan foto beresolusi penuh ke Riwayat agar tidak pernah buram saat dipakai ulang
+  const savePhotoToHistory = useCallback(
+    (item: DeviceGalleryItem, highResDataUrl: string) => {
+      const sharpUrl = highResDataUrl || item.dataUrl;
+      if (!sharpUrl) return;
+
+      const historyEntry: DeviceGalleryItem = {
+        id: item.id.startsWith('hist-') ? item.id : `hist-${item.id}`,
+        fileName: item.fileName,
+        albumId: 'history',
+        dataUrl: sharpUrl,
+        pickedAt: Date.now(),
+        isNativeAndroid: false
+      };
+
+      setHistoryGalleryItems((prev) => {
+        const deduped = prev.filter(
+          (existing) =>
+            existing.id !== historyEntry.id &&
+            existing.dataUrl !== historyEntry.dataUrl
+        );
+        const next = [historyEntry, ...deduped].slice(0, 12);
+        persistDeviceGallery(next);
+        return next;
+      });
+    },
+    []
+  );
 
   const loadNativeGalleryPhotos = useCallback(
     async (albumIdentifier?: string) => {
@@ -1589,11 +1618,11 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     }
 
     setHistoryGalleryItems((prev) => {
-      const merged = [...addedItems, ...prev].slice(0, 18);
+      const merged = [...addedItems, ...prev].slice(0, 12);
       persistDeviceGallery(merged);
       return merged;
     });
-    setDeviceGalleryItems((prev) => [...addedItems, ...prev].slice(0, 18));
+    setDeviceGalleryItems((prev) => [...addedItems, ...prev].slice(0, 12));
 
     if (!wasSheetOpen && addedItems.length === 1) {
       setGallerySheetOpen(false);
@@ -1650,7 +1679,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       }
     }
 
-    savePhotoToHistory(selectedGalleryItem);
+    // Simpan foto beresolusi penuh ke Riwayat agar tidak buram saat dipakai lagi
+    savePhotoToHistory(selectedGalleryItem, finalDataUrl);
 
     if (!mountedRef.current) return;
     setConfirmingGalleryPhoto(false);
@@ -1788,11 +1818,11 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       setResultAmount(Math.max(0, Math.round(result.amount || 0)));
       setResultCategoryKey(result.categoryKey || 'shopping');
       setResultDateISO(result.dateISO || getTodayISO());
-      setResultNote(
+      const cleanMerchant =
+        result.merchantName ||
         result.note ||
-          result.merchantName ||
-          (language === 'id' ? 'Struk Belanja' : 'Shopping Receipt')
-      );
+        (language === 'id' ? 'Struk Belanja' : 'Shopping Receipt');
+      setResultNote(cleanMerchant);
       setPhotoViewerOpen(false);
       setPhotoViewerZoomed(false);
       setResultEditSheet(null);
@@ -1816,12 +1846,14 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       return;
     }
     triggerHaptic([12, 26, 14]);
+    const cleanMerchant = resultNote.trim() || scanResult.merchantName;
     const finalResult: ScannedReceiptResult = {
       ...scanResult,
       amount: resultAmount,
       categoryKey: resultCategoryKey,
       dateISO: resultDateISO,
-      note: resultNote.trim() || scanResult.note
+      merchantName: cleanMerchant,
+      note: cleanMerchant
     };
     const chosenWalletId = selectedWallet?.id;
     setPhotoViewerOpen(false);
@@ -2335,9 +2367,13 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                           ? language === 'id'
                             ? 'Dibaca otomatis dengan Gemini Vision AI'
                             : 'Extracted automatically with Gemini Vision AI'
-                          : language === 'id'
-                            ? 'Dibaca dengan OCR Offline di perangkat'
-                            : 'Extracted with on-device Offline OCR'}
+                          : scanResult.engine === 'mlkit'
+                            ? language === 'id'
+                              ? 'Dibaca langsung di perangkat (ML Kit)'
+                              : 'Extracted on-device with ML Kit OCR'
+                            : language === 'id'
+                              ? 'Dibaca dengan OCR Offline di perangkat'
+                              : 'Extracted with on-device Offline OCR'}
                       </p>
                     </div>
 
@@ -3528,7 +3564,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         )}
 
         {resultEditSheet === 'category' && (
-          <div className="pb-[calc(4*var(--u))]">
+          <div className="max-h-[58dvh] overflow-y-auto no-scrollbar pb-[calc(4*var(--u))]">
             <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60">
               {CATEGORY_OPTIONS.map((cat) => {
                 const isSelected = cat.key === resultCategoryKey;
@@ -3619,8 +3655,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 onChange={(e) => setDraftNoteText(e.target.value)}
                 placeholder={
                   language === 'id'
-                    ? 'Contoh: Struk Belanja'
-                    : 'e.g. Shopping Receipt'
+                    ? 'Contoh: Alfamidi'
+                    : 'e.g. Alfamidi'
                 }
                 className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
               />
