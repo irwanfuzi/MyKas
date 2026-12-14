@@ -40,7 +40,9 @@ import {
   requestLocalNotificationPermission,
   scheduleDailyExpenseReminder
 } from './lib/localNotifications';
+import { initNativePushNotifications } from './lib/pushNotifications';
 import {
+  appendUniqueNotification,
   buildInitialMyKasNotifications,
   countUnreadNotifications,
   evaluateSystemNotifications,
@@ -306,6 +308,33 @@ export default function App() {
       setSubpage({ id: 'notifications' });
     });
   }, [isAppShellReady]);
+
+  // Inisialisasi Push Notifications (FCM) untuk Native Android/iOS
+  useEffect(() => {
+    if (!isAppShellReady) return;
+
+    return initNativePushNotifications({
+      onForegroundNotification: (incoming) => {
+        let newlyAdded: MyKasNotification[] = [];
+        setNotifications((prev) => {
+          const next = appendUniqueNotification(prev, incoming);
+          newlyAdded = findNewlyAddedNotifications(prev, next);
+          writeContextPreference('mykas_notifications_v1', next);
+          return next;
+        });
+
+        newlyAdded.forEach((item) => {
+          if (dispatchedDedupeKeysRef.current.has(item.dedupeKey)) return;
+          dispatchedDedupeKeysRef.current.add(item.dedupeKey);
+          void dispatchLocalNotification(item, language);
+        });
+      },
+      onNotificationTap: () => {
+        pushBackGuardNow();
+        setSubpage({ id: 'notifications' });
+      }
+    });
+  }, [isAppShellReady, language]);
 
   // Sinkronkan theme-color & warna dasar html/body agar bebas garis putih di status bar
   useEffect(() => {
