@@ -137,6 +137,7 @@ interface WindowWithImageCapture extends Window {
 }
 
 const TIPS_SCAN_MASCOT_URL = '/images/mykas/Scan/tips-scan.png';
+const CASH_WALLET_LOGO_SRC = '/images/mykas/wallets/wallet-tunai.png';
 const DEVICE_GALLERY_STORAGE_KEY = 'mykas_device_gallery_items_v1';
 
 const WIDE_ZOOM_PRESETS: Array<{ value: ZoomPreset; label: string }> = [
@@ -245,12 +246,19 @@ const WALLET_LOGO_MATCHERS: Array<{ keywords: string[]; file: string }> = [
 ];
 
 function resolveWalletLogoSrc(wallet: MyKasWallet): string | null {
-  if (wallet.kind === 'cash') return null;
   const normalized = `${wallet.providerName || ''} ${wallet.name || ''}`
     .toLowerCase()
     .replace(/[-_]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+
+  if (
+    wallet.kind === 'cash' ||
+    normalized.includes('tunai') ||
+    normalized.includes('cash')
+  ) {
+    return CASH_WALLET_LOGO_SRC;
+  }
 
   if (!normalized) return null;
 
@@ -460,7 +468,7 @@ const WalletLogoAvatar: React.FC<WalletLogoAvatarProps> = ({
   if (logoSrc && !imgFailed) {
     return (
       <span
-        className={`${sizeClass} rounded-[calc(8*var(--u))] bg-white flex items-center justify-center p-[calc(4*var(--u))] shrink-0 overflow-hidden`}
+        className={`${sizeClass} rounded-[calc(8*var(--u))] bg-white flex items-center justify-center p-[calc(3.5*var(--u))] shrink-0 overflow-hidden`}
       >
         <img
           src={logoSrc}
@@ -643,6 +651,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   );
 
   useEffect(() => {
+    if (!isImagePredecoded(CASH_WALLET_LOGO_SRC)) {
+      void preloadAndDecodeImage(CASH_WALLET_LOGO_SRC);
+    }
     if (tipsMascotReady) return;
     let active = true;
     void preloadAndDecodeImage(TIPS_SCAN_MASCOT_URL).then(() => {
@@ -810,7 +821,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     }
 
     try {
-      // Khusus APK Android: utamakan sensor utama camera2 0 (1x)
       const preSelectedId = isNativeAndroid
         ? await findPrimaryAndroidRearCameraId()
         : undefined;
@@ -837,8 +847,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         return;
       }
 
-      // Pada bukaan pertama APK Android, label kamera baru tersedia setelah izin aktif.
-      // Hentikan stream awal lebih dulu agar kunci hardware Camera2 dilepas sebelum membuka camera2 0.
       if (isNativeAndroid && !preSelectedId) {
         const activeTrack = stream.getVideoTracks()[0];
         const activeDeviceId = activeTrack?.getSettings().deviceId;
@@ -971,7 +979,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           : {}
       ) as ExtendedMediaTrackCapabilities;
 
-      // 1. Prioritaskan hardware zoom pada sensor aktif (instan tanpa pindah lensa)
       if (
         caps.zoom &&
         typeof caps.zoom.min === 'number' &&
@@ -992,7 +999,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         }
       }
 
-      // 2. Fallback digital zoom instan pada sensor utama (1x / 1.5x / 2x)
       setActiveZoomPreset(preset);
       setDigitalZoomScale(preset > 1 ? preset : 1);
     },
@@ -1026,7 +1032,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     });
   }, []);
 
-  // Muat seluruh album & foto asli langsung dari galeri perangkat (Android MyKasGallery / iOS Media)
   const loadNativeGalleryPhotos = useCallback(
     async (albumIdentifier?: string) => {
       if (!supportsNativeMediaGrid || albumIdentifier === 'history') return;
@@ -1086,7 +1091,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           return;
         }
 
-        // Jalur iOS via @capacitor-community/media
         if (!albumIdentifier || albumIdentifier === 'all') {
           try {
             const albumsRes = await Media.getAlbums();
@@ -1367,7 +1371,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     const videoTrack = streamRef.current?.getVideoTracks()[0];
     const ImageCaptureCtor = (window as WindowWithImageCapture).ImageCapture;
 
-    // Jika tidak memakai digital zoom fallback, prioritaskan ImageCapture resolusi penuh
     if (
       digitalZoomScale <= 1 &&
       cameraReady &&
@@ -1438,7 +1441,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     );
   };
 
-  // Buka Sheet Galeri: di Android & iOS langsung muat seluruh foto HP; di Web/PWA pakai fallback input file
   const handleOpenGallerySheet = () => {
     if (isScanning) return;
     triggerHaptic(10);
@@ -1542,7 +1544,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     [displayedGalleryItems, selectedGalleryId]
   );
 
-  // Tap foto yang sudah terpilih untuk batal pilih (tanpa double tombol)
   const handleToggleGalleryItem = (itemId: string) => {
     triggerHaptic(8);
     setSelectedGalleryId((prev) => (prev === itemId ? null : itemId));
@@ -2331,7 +2332,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 </div>
               )}
 
-              {/* Kontrol Zoom Kamera (Instan di Sensor Utama) */}
               {cameraReady && !cameraError && (
                 <div
                   aria-hidden={walletPickerOpen}
@@ -2574,7 +2574,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         title={language === 'id' ? 'Pilih Foto' : 'Select Photo'}
       >
         <div className="h-[calc(420*var(--u))] flex flex-col gap-[calc(12*var(--u))]">
-          {/* Chip Semua, Riwayat & Seluruh Album Perangkat */}
           <div className="flex items-center gap-[calc(7*var(--u))] overflow-x-auto pb-[calc(2*var(--u))] shrink-0">
             {!supportsNativeMediaGrid && (
               <button
@@ -2614,7 +2613,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             })}
           </div>
 
-          {/* Area Daftar Foto Fleksibel */}
           <div className="flex-1 min-h-0 overflow-y-auto">
             {galleryLoading && activeAlbumId !== 'history' ? (
               <div className="grid grid-cols-3 gap-[calc(8*var(--u))]">
@@ -2724,7 +2722,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             )}
           </div>
 
-          {/* Bar Bawah: Thumbnail + Status + 1 Tombol Gunakan Foto */}
           <div className="pt-[calc(4*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] shrink-0">
             <div className="flex items-center gap-[calc(9*var(--u))] min-w-0">
               {selectedGalleryItem && (
@@ -2955,7 +2952,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               triggerHaptic(8);
               setHelpSheetOpen(false);
             }}
-            className="w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+            className="w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14*var(--u))] font-semibold transition-[transform,background-color] duration-200 active:scale-[0.97]"
           >
             {language === 'id' ? 'Mengerti' : 'Got It'}
           </button>
