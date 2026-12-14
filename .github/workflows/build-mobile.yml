@@ -197,7 +197,10 @@ jobs:
               private boolean isCameraStarted = false;
               private float lastZoom = 1.0f;
               private boolean lastTorchEnabled = false;
-              private ViewGroup.MarginLayoutParams lastLayoutParams;
+              private int lastX = 0;
+              private int lastY = 0;
+              private int lastWidth = 0;
+              private int lastHeight = 0;
 
               private boolean hasCameraPermission() {{
                   return getPermissionState("camera") == PermissionState.GRANTED;
@@ -221,7 +224,7 @@ jobs:
                   }}
               }}
 
-              private ViewGroup.MarginLayoutParams computeLayoutParams(PluginCall call, WebView webView) {{
+              private void storeBounds(PluginCall call, WebView webView) {{
                   float density = getContext().getResources().getDisplayMetrics().density;
                   float vpW = call.getFloat("viewportWidth", 0f);
                   float vpH = call.getFloat("viewportHeight", 0f);
@@ -240,16 +243,40 @@ jobs:
                       height = webView.getHeight() > 0 ? webView.getHeight() : ViewGroup.LayoutParams.MATCH_PARENT;
                   }}
 
-                  ViewGroup.MarginLayoutParams lp = new ViewGroup.MarginLayoutParams(width, height);
-                  lp.leftMargin = left;
-                  lp.topMargin = top;
-                  return lp;
+                  lastX = left;
+                  lastY = top;
+                  lastWidth = width;
+                  lastHeight = height;
+              }}
+
+              private void applyStoredBoundsToPreview() {{
+                  if (previewView == null) {{
+                      return;
+                  }}
+                  ViewGroup.LayoutParams existing = previewView.getLayoutParams();
+                  if (existing == null) {{
+                      return;
+                  }}
+                  existing.width = lastWidth > 0 ? lastWidth : ViewGroup.LayoutParams.MATCH_PARENT;
+                  existing.height = lastHeight > 0 ? lastHeight : ViewGroup.LayoutParams.MATCH_PARENT;
+                  if (existing instanceof ViewGroup.MarginLayoutParams) {{
+                      ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) existing;
+                      mlp.leftMargin = lastX;
+                      mlp.topMargin = lastY;
+                  }}
+                  previewView.requestLayout();
               }}
 
               private void startCameraInternal(PluginCall call) {{
                   lastZoom = call.getFloat("zoom", 1.0f);
                   lastTorchEnabled = false;
                   isCameraStarted = true;
+
+                  if (getActivity() == null) {{
+                      isCameraStarted = false;
+                      call.reject("ACTIVITY_UNAVAILABLE");
+                      return;
+                  }}
 
                   getActivity().runOnUiThread(() -> {{
                       try {{
@@ -260,106 +287,116 @@ jobs:
                               return;
                           }}
 
-                          lastLayoutParams = computeLayoutParams(call, webView);
+                          storeBounds(call, webView);
                           attachPreviewAndBind(call);
-                      }} catch (Exception e) {{
+                      }} catch (Throwable t) {{
                           isCameraStarted = false;
                           restoreWebViewBackground();
-                          call.reject("CAMERAX_START_FAILED: " + e.getMessage());
+                          call.reject("CAMERAX_START_FAILED: " + t.getMessage());
                       }}
                   }});
               }}
 
               private void attachPreviewAndBind(PluginCall call) {{
-                  WebView webView = getBridge() != null ? getBridge().getWebView() : null;
-                  if (webView == null || !(webView.getParent() instanceof ViewGroup)) {{
-                      if (call != null) {{
-                          call.reject("WEBVIEW_UNAVAILABLE");
-                      }}
-                      return;
-                  }}
-
-                  ViewGroup parent = (ViewGroup) webView.getParent();
-                  if (previewView != null) {{
-                      parent.removeView(previewView);
-                      previewView = null;
-                  }}
-
-                  previewView = new PreviewView(getContext());
-                  previewView.setImplementationMode(PreviewView.ImplementationMode.COMPATIBLE);
-                  previewView.setScaleType(PreviewView.ScaleType.FILL_CENTER);
-
-                  ViewGroup.MarginLayoutParams lp = lastLayoutParams != null
-                      ? lastLayoutParams
-                      : new ViewGroup.MarginLayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-
-                  webView.setBackgroundColor(Color.TRANSPARENT);
-                  parent.addView(previewView, 0, lp);
-                  webView.bringToFront();
-
-                  ListenableFuture<ProcessCameraProvider> cameraProviderFuture =
-                      ProcessCameraProvider.getInstance(getContext());
-
-                  cameraProviderFuture.addListener(() -> {{
-                      if (!isCameraStarted || previewView == null) {{
+                  try {{
+                      WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                      if (webView == null || !(webView.getParent() instanceof ViewGroup)) {{
+                          if (call != null) {{
+                              call.reject("WEBVIEW_UNAVAILABLE");
+                          }}
                           return;
                       }}
-                      try {{
-                          cameraProvider = cameraProviderFuture.get();
-                          cameraProvider.unbindAll();
 
-                          Preview preview = new Preview.Builder().build();
-                          preview.setSurfaceProvider(previewView.getSurfaceProvider());
-
-                          imageCapture = new ImageCapture.Builder()
-                              .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
-                              .build();
-
-                          CameraSelector cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA;
-                          camera = cameraProvider.bindToLifecycle(
-                              (LifecycleOwner) getActivity(),
-                              cameraSelector,
-                              preview,
-                              imageCapture
-                          );
-
-                          float minZoom = 1.0f;
-                          float maxZoom = 2.0f;
-                          ZoomState zoomState = camera.getCameraInfo().getZoomState().getValue();
-                          if (zoomState != null) {{
-                              minZoom = zoomState.getMinZoomRatio();
-                              maxZoom = zoomState.getMaxZoomRatio();
-                          }}
-
-                          float clampedZoom = Math.max(minZoom, Math.min(maxZoom, lastZoom));
-                          camera.getCameraControl().setZoomRatio(clampedZoom);
-
-                          boolean torchSupported = camera.getCameraInfo().hasFlashUnit();
-                          if (torchSupported && lastTorchEnabled) {{
-                              camera.getCameraControl().enableTorch(true);
-                          }}
-
-                          if (call != null) {{
-                              JSObject ret = new JSObject();
-                              ret.put("minZoom", minZoom);
-                              ret.put("maxZoom", maxZoom);
-                              ret.put("torchSupported", torchSupported);
-                              call.resolve(ret);
-                          }}
-                      }} catch (Exception e) {{
-                          if (call != null) {{
-                              isCameraStarted = false;
-                              restoreWebViewBackground();
-                              call.reject("CAMERAX_BIND_FAILED: " + e.getMessage());
-                          }}
+                      ViewGroup parent = (ViewGroup) webView.getParent();
+                      if (previewView != null) {{
+                          parent.removeView(previewView);
+                          previewView = null;
                       }}
-                  }}, ContextCompat.getMainExecutor(getContext()));
+
+                      previewView = new PreviewView(getContext());
+                      previewView.setImplementationMode(PreviewView.ImplementationMode.COMPATIBLE);
+                      previewView.setScaleType(PreviewView.ScaleType.FILL_CENTER);
+
+                      ViewGroup.MarginLayoutParams initLp = new ViewGroup.MarginLayoutParams(
+                          lastWidth > 0 ? lastWidth : ViewGroup.LayoutParams.MATCH_PARENT,
+                          lastHeight > 0 ? lastHeight : ViewGroup.LayoutParams.MATCH_PARENT
+                      );
+                      initLp.leftMargin = lastX;
+                      initLp.topMargin = lastY;
+
+                      webView.setBackgroundColor(Color.TRANSPARENT);
+                      parent.addView(previewView, 0, initLp);
+
+                      ListenableFuture<ProcessCameraProvider> cameraProviderFuture =
+                          ProcessCameraProvider.getInstance(getContext());
+
+                      cameraProviderFuture.addListener(() -> {{
+                          if (!isCameraStarted || previewView == null) {{
+                              return;
+                          }}
+                          try {{
+                              cameraProvider = cameraProviderFuture.get();
+                              cameraProvider.unbindAll();
+
+                              Preview preview = new Preview.Builder().build();
+                              preview.setSurfaceProvider(previewView.getSurfaceProvider());
+
+                              imageCapture = new ImageCapture.Builder()
+                                  .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+                                  .build();
+
+                              CameraSelector cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA;
+                              camera = cameraProvider.bindToLifecycle(
+                                  (LifecycleOwner) getActivity(),
+                                  cameraSelector,
+                                  preview,
+                                  imageCapture
+                              );
+
+                              float minZoom = 1.0f;
+                              float maxZoom = 2.0f;
+                              ZoomState zoomState = camera.getCameraInfo().getZoomState().getValue();
+                              if (zoomState != null) {{
+                                  minZoom = zoomState.getMinZoomRatio();
+                                  maxZoom = zoomState.getMaxZoomRatio();
+                              }}
+
+                              float clampedZoom = Math.max(minZoom, Math.min(maxZoom, lastZoom));
+                              camera.getCameraControl().setZoomRatio(clampedZoom);
+
+                              boolean torchSupported = camera.getCameraInfo().hasFlashUnit();
+                              if (torchSupported && lastTorchEnabled) {{
+                                  camera.getCameraControl().enableTorch(true);
+                              }}
+
+                              if (call != null) {{
+                                  JSObject ret = new JSObject();
+                                  ret.put("minZoom", minZoom);
+                                  ret.put("maxZoom", maxZoom);
+                                  ret.put("torchSupported", torchSupported);
+                                  call.resolve(ret);
+                              }}
+                          }} catch (Throwable t) {{
+                              if (call != null) {{
+                                  isCameraStarted = false;
+                                  restoreWebViewBackground();
+                                  call.reject("CAMERAX_BIND_FAILED: " + t.getMessage());
+                              }}
+                          }}
+                      }}, ContextCompat.getMainExecutor(getContext()));
+                  }} catch (Throwable t) {{
+                      if (call != null) {{
+                          isCameraStarted = false;
+                          restoreWebViewBackground();
+                          call.reject("CAMERAX_ATTACH_FAILED: " + t.getMessage());
+                      }}
+                  }}
               }}
 
               @Override
               protected void handleOnPause() {{
                   super.handleOnPause();
-                  if (!isCameraStarted) {{
+                  if (!isCameraStarted || getActivity() == null) {{
                       return;
                   }}
                   getActivity().runOnUiThread(() -> {{
@@ -367,7 +404,7 @@ jobs:
                           if (cameraProvider != null) {{
                               cameraProvider.unbindAll();
                           }}
-                      }} catch (Exception ignored) {{
+                      }} catch (Throwable ignored) {{
                       }}
                       camera = null;
                       imageCapture = null;
@@ -392,13 +429,18 @@ jobs:
 
               @PluginMethod
               public void updateBounds(PluginCall call) {{
+                  if (getActivity() == null) {{
+                      call.resolve();
+                      return;
+                  }}
                   getActivity().runOnUiThread(() -> {{
-                      WebView webView = getBridge() != null ? getBridge().getWebView() : null;
-                      if (webView != null) {{
-                          lastLayoutParams = computeLayoutParams(call, webView);
-                          if (previewView != null) {{
-                              previewView.setLayoutParams(lastLayoutParams);
+                      try {{
+                          WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                          if (webView != null) {{
+                              storeBounds(call, webView);
+                              applyStoredBoundsToPreview();
                           }}
+                      }} catch (Throwable ignored) {{
                       }}
                       call.resolve();
                   }});
@@ -407,6 +449,10 @@ jobs:
               @PluginMethod
               public void setZoom(PluginCall call) {{
                   final float requested = call.getFloat("zoom", 1.0f);
+                  if (getActivity() == null) {{
+                      call.reject("ACTIVITY_UNAVAILABLE");
+                      return;
+                  }}
                   getActivity().runOnUiThread(() -> {{
                       if (camera == null) {{
                           call.reject("CAMERA_NOT_ACTIVE");
@@ -432,6 +478,10 @@ jobs:
               @PluginMethod
               public void setTorch(PluginCall call) {{
                   final boolean enabled = call.getBoolean("enabled", false);
+                  if (getActivity() == null) {{
+                      call.reject("ACTIVITY_UNAVAILABLE");
+                      return;
+                  }}
                   getActivity().runOnUiThread(() -> {{
                       if (camera == null || !camera.getCameraInfo().hasFlashUnit()) {{
                           call.reject("TORCH_UNAVAILABLE");
@@ -450,6 +500,11 @@ jobs:
                   final float normX = Math.max(0.05f, Math.min(0.95f, call.getFloat("x", 0.5f)));
                   final float normY = Math.max(0.05f, Math.min(0.95f, call.getFloat("y", 0.5f)));
                   final boolean lock = call.getBoolean("lock", false);
+
+                  if (getActivity() == null) {{
+                      call.resolve();
+                      return;
+                  }}
 
                   getActivity().runOnUiThread(() -> {{
                       if (camera == null || previewView == null || previewView.getWidth() <= 0 || previewView.getHeight() <= 0) {{
@@ -472,7 +527,7 @@ jobs:
                               builder.setAutoCancelDuration(3, TimeUnit.SECONDS);
                           }}
                           camera.getCameraControl().startFocusAndMetering(builder.build());
-                      }} catch (Exception ignored) {{
+                      }} catch (Throwable ignored) {{
                       }}
                       JSObject ret = new JSObject();
                       ret.put("locked", lock);
@@ -482,6 +537,10 @@ jobs:
 
               @PluginMethod
               public void capturePhoto(PluginCall call) {{
+                  if (getActivity() == null) {{
+                      call.reject("ACTIVITY_UNAVAILABLE");
+                      return;
+                  }}
                   getActivity().runOnUiThread(() -> {{
                       if (imageCapture == null) {{
                           call.reject("CAMERA_NOT_READY");
@@ -512,12 +571,12 @@ jobs:
                                       JSObject ret = new JSObject();
                                       ret.put("dataUrl", dataUrl);
                                       call.resolve(ret);
-                                  }} catch (Exception e) {{
+                                  }} catch (Throwable t) {{
                                       try {{
                                           image.close();
-                                      }} catch (Exception ignored) {{
+                                      }} catch (Throwable ignored) {{
                                       }}
-                                      call.reject("CAPTURE_PROCESS_ERROR: " + e.getMessage());
+                                      call.reject("CAPTURE_PROCESS_ERROR: " + t.getMessage());
                                   }}
                               }}
 
@@ -604,7 +663,7 @@ jobs:
                       out.recycle();
                       String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
                       return "data:image/jpeg;base64," + b64;
-                  }} catch (Exception e) {{
+                  }} catch (Throwable t) {{
                       return null;
                   }}
               }}
@@ -620,22 +679,29 @@ jobs:
               public void stop(PluginCall call) {{
                   isCameraStarted = false;
                   lastTorchEnabled = false;
+                  if (getActivity() == null) {{
+                      call.resolve();
+                      return;
+                  }}
                   getActivity().runOnUiThread(() -> {{
                       try {{
                           if (camera != null && camera.getCameraInfo().hasFlashUnit()) {{
                               camera.getCameraControl().enableTorch(false);
                           }}
-                      }} catch (Exception ignored) {{
+                      }} catch (Throwable ignored) {{
                       }}
                       try {{
                           if (cameraProvider != null) {{
                               cameraProvider.unbindAll();
                           }}
-                      }} catch (Exception ignored) {{
+                      }} catch (Throwable ignored) {{
                       }}
-                      WebView webView = getBridge() != null ? getBridge().getWebView() : null;
-                      if (previewView != null && webView != null && webView.getParent() instanceof ViewGroup) {{
-                          ((ViewGroup) webView.getParent()).removeView(previewView);
+                      try {{
+                          WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                          if (previewView != null && webView != null && webView.getParent() instanceof ViewGroup) {{
+                              ((ViewGroup) webView.getParent()).removeView(previewView);
+                          }}
+                      }} catch (Throwable ignored) {{
                       }}
                       previewView = null;
                       camera = null;
