@@ -3,31 +3,38 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Media } from '@capacitor-community/media';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
   Banknote,
+  Calendar,
   Camera,
   Check,
   CheckCircle2,
+  ChevronRight,
   ChevronUp,
   Contrast,
   Crop,
   Droplets,
+  FileText,
   HelpCircle,
   Image as ImageIcon,
   ImagePlus,
+  Info,
   Landmark,
   ReceiptText,
   RotateCcw,
   RotateCw,
   SlidersHorizontal,
   Smartphone,
-  Sparkles,
   Sun,
+  Tag,
   Trash2,
   Triangle,
   Wallet,
-  WifiOff,
-  Zap
+  X,
+  Zap,
+  ZoomIn,
+  ZoomOut
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
 import { useBackAction } from '../../lib/back';
@@ -36,7 +43,7 @@ import {
   isImagePredecoded,
   preloadAndDecodeImage
 } from '../../lib/imagePreload';
-import { useAppLanguage } from '../../lib/language';
+import { AppLanguage, useAppLanguage } from '../../lib/language';
 import {
   ReceiptCategoryKey,
   ScannedReceiptResult,
@@ -68,6 +75,7 @@ interface PendingReceiptPhoto {
 
 type AdjustMetricKey = 'brightness' | 'contrast' | 'saturation' | 'sharpness';
 type ZoomPreset = 0.5 | 1 | 1.5 | 2;
+type ResultEditSheetType = 'wallet' | 'category' | 'date' | 'note' | null;
 
 interface PhotoAdjustmentValues {
   brightness: number;
@@ -196,6 +204,17 @@ const ADJUST_METRICS: Array<{
   }
 ];
 
+const CATEGORY_OPTIONS: ReadonlyArray<{
+  key: ReceiptCategoryKey;
+  label: Record<AppLanguage, string>;
+}> = [
+  { key: 'shopping', label: { id: 'Belanja', en: 'Shopping' } },
+  { key: 'food_drink', label: { id: 'Konsumsi', en: 'Food' } },
+  { key: 'transport', label: { id: 'Transportasi', en: 'Transport' } },
+  { key: 'bills', label: { id: 'Tagihan', en: 'Bills' } },
+  { key: 'health', label: { id: 'Kesehatan', en: 'Healthcare' } }
+];
+
 const CATEGORY_LABELS: Record<
   ReceiptCategoryKey,
   { id: string; en: string }
@@ -278,8 +297,41 @@ function formatIDR(amount: number): string {
   );
 }
 
+function formatNumberID(num: number): string {
+  if (!num) return '';
+  return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(num);
+}
+
 function formatSignedNumber(val: number): string {
   return val > 0 ? `+${val}` : `${val}`;
+}
+
+function getTodayISO(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getRelativeDateISO(offsetDays: number): string {
+  const dt = new Date();
+  dt.setDate(dt.getDate() + offsetDays);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function formatReceiptDateDisplay(iso: string, lang: AppLanguage): string {
+  const [y, m, d] = (iso || '').split('-').map(Number);
+  if (!y || !m || !d) return iso || '-';
+  const dateObj = new Date(y, m - 1, d);
+  return dateObj.toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric'
+  });
 }
 
 function buildPhotoCssFilter(adj: PhotoAdjustmentValues): string {
@@ -449,11 +501,13 @@ async function findPrimaryAndroidRearCameraId(): Promise<string | undefined> {
 interface WalletLogoAvatarProps {
   wallet: MyKasWallet;
   sizeClass?: string;
+  bgClass?: string;
 }
 
 const WalletLogoAvatar: React.FC<WalletLogoAvatarProps> = ({
   wallet,
-  sizeClass = 'w-[calc(32*var(--u))] h-[calc(32*var(--u))]'
+  sizeClass = 'w-[calc(32*var(--u))] h-[calc(32*var(--u))]',
+  bgClass = 'bg-white'
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
   const logoSrc = resolveWalletLogoSrc(wallet);
@@ -468,7 +522,7 @@ const WalletLogoAvatar: React.FC<WalletLogoAvatarProps> = ({
   if (logoSrc && !imgFailed) {
     return (
       <span
-        className={`${sizeClass} rounded-[calc(8*var(--u))] bg-white flex items-center justify-center p-[calc(3.5*var(--u))] shrink-0 overflow-hidden`}
+        className={`${sizeClass} rounded-[calc(8*var(--u))] ${bgClass} flex items-center justify-center p-[calc(3.5*var(--u))] shrink-0 overflow-hidden`}
       >
         <img
           src={logoSrc}
@@ -491,10 +545,10 @@ const WalletLogoAvatar: React.FC<WalletLogoAvatarProps> = ({
 
   return (
     <span
-      className={`${sizeClass} rounded-[calc(8*var(--u))] bg-white text-[#730217] flex items-center justify-center shrink-0`}
+      className={`${sizeClass} rounded-[calc(8*var(--u))] ${bgClass} text-[#730217] flex items-center justify-center shrink-0`}
     >
       <FallbackIcon
-        className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
+        className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
         strokeWidth={2}
       />
     </span>
@@ -620,7 +674,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const draggingSplitRef = useRef<boolean>(false);
 
-  // Sheet Galeri (Android MyKasGallery / iOS Media / Web PWA fallback + Riwayat Foto)
+  // Sheet Galeri
   const [gallerySheetOpen, setGallerySheetOpen] = useState(false);
   const [galleryLoading, setGalleryLoading] = useState(false);
   const [confirmingGalleryPhoto, setConfirmingGalleryPhoto] = useState(false);
@@ -646,9 +700,21 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     isImagePredecoded(TIPS_SCAN_MASCOT_URL)
   );
   const [tipsMascotError, setTipsMascotError] = useState(false);
+
+  // State Hasil Scan Struk & Layar Lihat Foto
   const [scanResult, setScanResult] = useState<ScannedReceiptResult | null>(
     null
   );
+  const [resultAmount, setResultAmount] = useState<number>(0);
+  const [resultCategoryKey, setResultCategoryKey] =
+    useState<ReceiptCategoryKey>('shopping');
+  const [resultDateISO, setResultDateISO] = useState<string>(getTodayISO());
+  const [resultNote, setResultNote] = useState<string>('');
+  const [resultEditSheet, setResultEditSheet] =
+    useState<ResultEditSheetType>(null);
+  const [draftNoteText, setDraftNoteText] = useState<string>('');
+  const [photoViewerOpen, setPhotoViewerOpen] = useState<boolean>(false);
+  const [photoViewerZoomed, setPhotoViewerZoomed] = useState<boolean>(false);
 
   useEffect(() => {
     if (!isImagePredecoded(CASH_WALLET_LOGO_SRC)) {
@@ -1304,6 +1370,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const resetToLiveCamera = useCallback(() => {
     if (isScanning) return;
     triggerHaptic(8);
+    setPhotoViewerOpen(false);
+    setPhotoViewerZoomed(false);
+    setResultEditSheet(null);
     setScanResult(null);
     setPendingPhoto(null);
     setWalletPickerOpen(false);
@@ -1312,6 +1381,18 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     resetPhotoEditState();
     void ensureLiveCameraActive();
   }, [ensureLiveCameraActive, isScanning, resetPhotoEditState]);
+
+  // Global Back Handler Bertahap (Prioritas 1 — Lapisan paling atas ditutup terlebih dahulu)
+  useBackAction(photoViewerOpen, () => {
+    triggerHaptic(8);
+    setPhotoViewerZoomed(false);
+    setPhotoViewerOpen(false);
+  });
+
+  useBackAction(
+    scanResult !== null && !photoViewerOpen && resultEditSheet === null,
+    resetToLiveCamera
+  );
 
   useBackAction(
     walletPickerOpen && pendingPhoto === null && !scanResult && !helpSheetOpen,
@@ -1704,6 +1785,17 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       setPendingPhoto((prev) =>
         prev ? { ...prev, previewUrl: result.previewDataUrl } : prev
       );
+      setResultAmount(Math.max(0, Math.round(result.amount || 0)));
+      setResultCategoryKey(result.categoryKey || 'shopping');
+      setResultDateISO(result.dateISO || getTodayISO());
+      setResultNote(
+        result.note ||
+          result.merchantName ||
+          (language === 'id' ? 'Struk Belanja' : 'Shopping Receipt')
+      );
+      setPhotoViewerOpen(false);
+      setPhotoViewerZoomed(false);
+      setResultEditSheet(null);
       setIsScanning(false);
       setScanResult(result);
       triggerHaptic([12, 28, 14]);
@@ -1718,14 +1810,25 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     }
   };
 
-  const handleApplyAndContinue = () => {
-    if (!scanResult) return;
+  const handleSaveScannedTransaction = () => {
+    if (!scanResult || resultAmount <= 0) {
+      triggerHaptic([24, 34, 24]);
+      return;
+    }
     triggerHaptic([12, 26, 14]);
-    const applied = scanResult;
+    const finalResult: ScannedReceiptResult = {
+      ...scanResult,
+      amount: resultAmount,
+      categoryKey: resultCategoryKey,
+      dateISO: resultDateISO,
+      note: resultNote.trim() || scanResult.note
+    };
     const chosenWalletId = selectedWallet?.id;
+    setPhotoViewerOpen(false);
+    setResultEditSheet(null);
     setScanResult(null);
     stopCameraStream();
-    onApplyReceipt?.(applied, chosenWalletId);
+    onApplyReceipt?.(finalResult, chosenWalletId);
   };
 
   const scanTipsList =
@@ -1742,6 +1845,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         ];
 
   const isPreviewMode = pendingPhoto !== null;
+  const isResultMode = scanResult !== null;
+  const isAmountDetected = Boolean(scanResult && scanResult.amount > 0);
+  const canSaveTransaction = resultAmount > 0;
+
   const activeMetricMeta =
     ADJUST_METRICS.find((m) => m.key === activeAdjustMetric) ||
     ADJUST_METRICS[0];
@@ -1754,6 +1861,158 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     ];
     return [...base, ...albumChips];
   }, [albumChips, language]);
+
+  const datePresets = useMemo(
+    () => [
+      { iso: getTodayISO(), label: language === 'id' ? 'Hari Ini' : 'Today' },
+      {
+        iso: getRelativeDateISO(-1),
+        label: language === 'id' ? 'Kemarin' : 'Yesterday'
+      },
+      {
+        iso: getRelativeDateISO(-2),
+        label: language === 'id' ? '2 Hari Lalu' : '2 Days Ago'
+      },
+      {
+        iso: getRelativeDateISO(-3),
+        label: language === 'id' ? '3 Hari Lalu' : '3 Days Ago'
+      },
+      {
+        iso: getRelativeDateISO(-7),
+        label: language === 'id' ? '1 Minggu Lalu' : '1 Week Ago'
+      }
+    ],
+    [language]
+  );
+
+  const renderDetailRowsCard = () => (
+    <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] overflow-hidden divide-y divide-[#F1F5F9]">
+      {/* Wallet */}
+      <button
+        type="button"
+        onClick={() => {
+          triggerHaptic(8);
+          setResultEditSheet('wallet');
+        }}
+        className="w-full px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors active:bg-[#FAFAFA]"
+      >
+        <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+          <Wallet
+            className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#730217] shrink-0"
+            strokeWidth={2}
+          />
+          <span className="text-[calc(13*var(--u))] font-medium text-[#0F172A]">
+            Wallet
+          </span>
+        </div>
+        <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+          {selectedWallet && (
+            <WalletLogoAvatar
+              wallet={selectedWallet}
+              sizeClass="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
+              bgClass="bg-[#FAFAFA]"
+            />
+          )}
+          <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] truncate">
+            {selectedWallet ? selectedWallet.name : '-'}
+          </span>
+          <ChevronRight
+            className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] shrink-0"
+            strokeWidth={2}
+          />
+        </div>
+      </button>
+
+      {/* Kategori */}
+      <button
+        type="button"
+        onClick={() => {
+          triggerHaptic(8);
+          setResultEditSheet('category');
+        }}
+        className="w-full px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors active:bg-[#FAFAFA]"
+      >
+        <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+          <Tag
+            className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#730217] shrink-0"
+            strokeWidth={2}
+          />
+          <span className="text-[calc(13*var(--u))] font-medium text-[#0F172A]">
+            {language === 'id' ? 'Kategori' : 'Category'}
+          </span>
+        </div>
+        <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+          <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] truncate">
+            {CATEGORY_LABELS[resultCategoryKey][language]}
+          </span>
+          <ChevronRight
+            className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] shrink-0"
+            strokeWidth={2}
+          />
+        </div>
+      </button>
+
+      {/* Tanggal Transaksi */}
+      <button
+        type="button"
+        onClick={() => {
+          triggerHaptic(8);
+          setResultEditSheet('date');
+        }}
+        className="w-full px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors active:bg-[#FAFAFA]"
+      >
+        <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+          <Calendar
+            className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#730217] shrink-0"
+            strokeWidth={2}
+          />
+          <span className="text-[calc(13*var(--u))] font-medium text-[#0F172A]">
+            {language === 'id' ? 'Tanggal Transaksi' : 'Transaction Date'}
+          </span>
+        </div>
+        <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+          <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] tabular-nums truncate">
+            {formatReceiptDateDisplay(resultDateISO, language)}
+          </span>
+          <ChevronRight
+            className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] shrink-0"
+            strokeWidth={2}
+          />
+        </div>
+      </button>
+
+      {/* Catatan */}
+      <button
+        type="button"
+        onClick={() => {
+          triggerHaptic(8);
+          setDraftNoteText(resultNote);
+          setResultEditSheet('note');
+        }}
+        className="w-full px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors active:bg-[#FAFAFA]"
+      >
+        <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+          <FileText
+            className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#730217] shrink-0"
+            strokeWidth={2}
+          />
+          <span className="text-[calc(13*var(--u))] font-medium text-[#0F172A]">
+            {language === 'id' ? 'Catatan' : 'Note'}
+          </span>
+        </div>
+        <div className="flex items-center gap-[calc(6*var(--u))] min-w-0 max-w-[56%]">
+          <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] truncate">
+            {resultNote ||
+              (language === 'id' ? 'Tambah catatan' : 'Add note')}
+          </span>
+          <ChevronRight
+            className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] shrink-0"
+            strokeWidth={2}
+          />
+        </div>
+      </button>
+    </div>
+  );
 
   return (
     <div
@@ -1817,7 +2076,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
       <div
         className={`relative w-full max-w-[680px] min-h-dvh flex flex-col ${
-          isPreviewMode
+          isPreviewMode || isResultMode || photoViewerOpen
             ? 'bg-[#FAFAFA] text-[#0F172A]'
             : 'bg-[#161210] text-white'
         }`}
@@ -1832,6 +2091,16 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               type="button"
               disabled={isScanning}
               onClick={() => {
+                if (photoViewerOpen) {
+                  triggerHaptic(8);
+                  setPhotoViewerZoomed(false);
+                  setPhotoViewerOpen(false);
+                  return;
+                }
+                if (isResultMode) {
+                  resetToLiveCamera();
+                  return;
+                }
                 if (adjustModeOpen) {
                   triggerHaptic(8);
                   setAdjustModeOpen(false);
@@ -1855,21 +2124,29 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </button>
 
             <h1 className="text-[calc(17*var(--u))] font-semibold tracking-[-0.015em] text-white truncate">
-              {adjustModeOpen
+              {photoViewerOpen
                 ? language === 'id'
-                  ? 'Sesuaikan Foto'
-                  : 'Adjust Photo'
-                : isPreviewMode
+                  ? 'Lihat Foto'
+                  : 'View Photo'
+                : isResultMode
                   ? language === 'id'
-                    ? 'Pratinjau Foto'
-                    : 'Photo Preview'
-                  : language === 'id'
-                    ? 'Scan Struk'
-                    : 'Scan Receipt'}
+                    ? 'Hasil Scan Struk'
+                    : 'Receipt Scan Result'
+                  : adjustModeOpen
+                    ? language === 'id'
+                      ? 'Sesuaikan Foto'
+                      : 'Adjust Photo'
+                    : isPreviewMode
+                      ? language === 'id'
+                        ? 'Pratinjau Foto'
+                        : 'Photo Preview'
+                      : language === 'id'
+                        ? 'Scan Struk'
+                        : 'Scan Receipt'}
             </h1>
           </div>
 
-          {adjustModeOpen ? (
+          {adjustModeOpen && !isResultMode && !photoViewerOpen ? (
             <button
               type="button"
               onClick={() => {
@@ -1885,7 +2162,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 strokeWidth={2.1}
               />
             </button>
-          ) : (
+          ) : !isResultMode && !photoViewerOpen ? (
             <button
               type="button"
               disabled={isScanning}
@@ -1903,11 +2180,426 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 strokeWidth={2}
               />
             </button>
-          )}
+          ) : null}
         </header>
 
-        {/* 2. Mode Sesuaikan Foto */}
-        {adjustModeOpen && pendingPhoto ? (
+        {/* 2. Layar Lihat Foto (Zoomable Full Preview) */}
+        {photoViewerOpen && scanResult ? (
+          <div
+            style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
+            className="flex-1 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(14*var(--u))] gap-[calc(12*var(--u))]"
+          >
+            <div className="relative flex-1 min-h-[calc(320*var(--u))] rounded-[calc(14*var(--u))] overflow-hidden bg-[#161210] shadow-[0_1px_4px_rgba(15,23,42,0.06)] flex items-center justify-center">
+              <div
+                onClick={() => {
+                  triggerHaptic(8);
+                  setPhotoViewerZoomed((prev) => !prev);
+                }}
+                className="w-full h-full overflow-auto flex items-center justify-center cursor-pointer"
+              >
+                <img
+                  src={scanResult.previewDataUrl}
+                  alt={language === 'id' ? 'Foto Struk' : 'Receipt Photo'}
+                  draggable={false}
+                  decoding="sync"
+                  style={{
+                    transform: photoViewerZoomed ? 'scale(1.85)' : 'scale(1)'
+                  }}
+                  className="w-full h-full object-contain transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform pointer-events-none select-none"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  setPhotoViewerZoomed((prev) => !prev);
+                }}
+                className="absolute bottom-[calc(12*var(--u))] right-[calc(12*var(--u))] h-[calc(32*var(--u))] px-[calc(12*var(--u))] rounded-full bg-black/68 backdrop-blur-sm text-white text-[calc(11.5*var(--u))] font-semibold flex items-center gap-[calc(6*var(--u))] transition-transform duration-200 active:scale-95"
+              >
+                {photoViewerZoomed ? (
+                  <ZoomOut
+                    className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]"
+                    strokeWidth={2.2}
+                  />
+                ) : (
+                  <ZoomIn
+                    className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]"
+                    strokeWidth={2.2}
+                  />
+                )}
+                <span>
+                  {photoViewerZoomed
+                    ? language === 'id'
+                      ? 'Perkecil'
+                      : 'Zoom Out'
+                    : language === 'id'
+                      ? 'Perbesar'
+                      : 'Zoom In'}
+                </span>
+              </button>
+            </div>
+
+            <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(14*var(--u))] py-[calc(11*var(--u))] flex items-center gap-[calc(11*var(--u))]">
+              <span className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-[calc(8*var(--u))] bg-[#FCECEF] text-[#730217] flex items-center justify-center shrink-0">
+                <ImageIcon
+                  className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
+                  strokeWidth={2}
+                />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] leading-snug">
+                  {language === 'id'
+                    ? 'Foto struk berhasil diambil'
+                    : 'Receipt photo captured'}
+                </p>
+                <p className="text-[calc(11.5*var(--u))] text-[#64748B] leading-snug">
+                  {language === 'id'
+                    ? 'Klik gambar untuk memperbesar.'
+                    : 'Tap image to zoom in.'}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                setPhotoViewerZoomed(false);
+                setPhotoViewerOpen(false);
+              }}
+              className="w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14*var(--u))] font-semibold transition-[transform,background-color] duration-200 active:scale-[0.98]"
+            >
+              {language === 'id' ? 'Tutup' : 'Close'}
+            </button>
+          </div>
+        ) : isResultMode && scanResult ? (
+          /* 3. Layar Hasil Scan Struk (Berhasil Dibaca vs Nominal Belum Terbaca) */
+          <div className="flex-1 flex flex-col bg-[#FAFAFA] text-[#0F172A] overflow-y-auto no-scrollbar">
+            {/* Pratinjau Foto Struk di Atas + Tombol Lihat Foto */}
+            <div className="px-[calc(16*var(--u))] pt-[calc(12*var(--u))] pb-[calc(12*var(--u))] shrink-0">
+              <div className="relative h-[calc(196*var(--u))] w-full rounded-[calc(12*var(--u))] overflow-hidden bg-[#1E293B] shadow-[0_1px_4px_rgba(15,23,42,0.06)]">
+                <img
+                  src={scanResult.previewDataUrl}
+                  alt={scanResult.merchantName}
+                  draggable={false}
+                  decoding="sync"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    setPhotoViewerZoomed(false);
+                    setPhotoViewerOpen(true);
+                  }}
+                  className="w-full h-full object-cover cursor-pointer"
+                />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    setPhotoViewerZoomed(false);
+                    setPhotoViewerOpen(true);
+                  }}
+                  className="absolute bottom-[calc(10*var(--u))] right-[calc(10*var(--u))] h-[calc(30*var(--u))] px-[calc(11*var(--u))] rounded-full bg-black/68 backdrop-blur-sm text-white text-[calc(11.5*var(--u))] font-semibold flex items-center gap-[calc(5*var(--u))] transition-transform duration-200 active:scale-95"
+                >
+                  <ImageIcon
+                    className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
+                    strokeWidth={2.1}
+                  />
+                  <span>
+                    {language === 'id' ? 'Lihat Foto' : 'View Photo'}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {isAmountDetected ? (
+              /* 3A. Varian Nominal Berhasil Dibaca */
+              <div
+                style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
+                className="flex-1 bg-white rounded-t-[calc(18*var(--u))] shadow-[0_-2px_12px_rgba(15,23,42,0.05)] px-[calc(16*var(--u))] pt-[calc(10*var(--u))] flex flex-col justify-between gap-[calc(14*var(--u))]"
+              >
+                <div className="space-y-[calc(14*var(--u))]">
+                  {/* Handle Pill */}
+                  <div className="w-[calc(38*var(--u))] h-[calc(4*var(--u))] rounded-full bg-[#CBD5E1] mx-auto" />
+
+                  {/* Judul + Subjudul + Tombol Tutup */}
+                  <div className="flex items-start justify-between gap-[calc(10*var(--u))]">
+                    <div className="min-w-0">
+                      <h2 className="text-[calc(17*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] leading-tight">
+                        {language === 'id'
+                          ? 'Hasil Scan Struk'
+                          : 'Receipt Scan Result'}
+                      </h2>
+                      <p className="text-[calc(12*var(--u))] text-[#64748B] mt-[calc(3*var(--u))]">
+                        {scanResult.engine === 'gemini'
+                          ? language === 'id'
+                            ? 'Dibaca otomatis dengan Gemini Vision AI'
+                            : 'Extracted automatically with Gemini Vision AI'
+                          : language === 'id'
+                            ? 'Dibaca dengan OCR Offline di perangkat'
+                            : 'Extracted with on-device Offline OCR'}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={resetToLiveCamera}
+                      aria-label={language === 'id' ? 'Tutup' : 'Close'}
+                      className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full bg-[#F1F5F9] active:bg-[#E2E8F0] text-[#475569] flex items-center justify-center shrink-0 transition-transform duration-200 active:scale-90"
+                    >
+                      <X
+                        className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
+                        strokeWidth={2.2}
+                      />
+                    </button>
+                  </div>
+
+                  {/* Kartu Total Transaksi (Berhasil Dibaca) */}
+                  <div className="rounded-[calc(12*var(--u))] bg-[#FDF2F5] px-[calc(16*var(--u))] py-[calc(14*var(--u))] flex items-center gap-[calc(14*var(--u))]">
+                    <ReceiptText
+                      className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] text-[#730217] shrink-0"
+                      strokeWidth={1.6}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <span className="inline-flex items-center gap-[calc(4*var(--u))] px-[calc(8*var(--u))] py-[calc(2.5*var(--u))] rounded-full bg-[#FCE4EA] text-[#730217] text-[calc(11*var(--u))] font-semibold">
+                        <CheckCircle2
+                          className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
+                          strokeWidth={2.3}
+                        />
+                        <span>
+                          {language === 'id'
+                            ? 'Berhasil Dibaca'
+                            : 'Successfully Read'}
+                        </span>
+                      </span>
+                      <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] mt-[calc(6*var(--u))]">
+                        {language === 'id'
+                          ? 'Total Transaksi'
+                          : 'Total Transaction'}
+                      </p>
+                      <p className="text-[calc(22*var(--u))] font-bold tracking-[-0.025em] text-[#730217] leading-tight tabular-nums mt-[calc(1*var(--u))] truncate">
+                        {formatIDR(resultAmount)}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* 4 Baris Detail Transaksi */}
+                  {renderDetailRowsCard()}
+
+                  {/* Banner Informasi */}
+                  <div className="rounded-[calc(10*var(--u))] bg-[#FEF5E7] px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-start gap-[calc(10*var(--u))]">
+                    <Info
+                      className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#B45309] shrink-0 mt-[calc(1*var(--u))]"
+                      strokeWidth={2.1}
+                    />
+                    <p className="text-[calc(12*var(--u))] text-[#475569] leading-[1.45]">
+                      {language === 'id'
+                        ? 'Periksa kembali total transaksi dan detail lainnya. Pastikan sudah sesuai sebelum disimpan.'
+                        : 'Double-check the total amount and other details before saving.'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Tombol Aksi Bawah */}
+                <div className="grid grid-cols-2 gap-[calc(10*var(--u))] pt-[calc(4*var(--u))]">
+                  <button
+                    type="button"
+                    onClick={resetToLiveCamera}
+                    className="h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] transition-[transform,background-color] duration-200 active:scale-[0.97]"
+                  >
+                    <RotateCw
+                      className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]"
+                      strokeWidth={2.2}
+                    />
+                    <span>
+                      {language === 'id' ? 'Scan Ulang' : 'Scan Again'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!canSaveTransaction}
+                    onClick={handleSaveScannedTransaction}
+                    className={`h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] transition-[transform,background-color] duration-200 ${
+                      canSaveTransaction
+                        ? 'bg-[#730217] active:bg-[#BF0B2C] text-white active:scale-[0.97]'
+                        : 'bg-[#CBD5E1] text-white cursor-not-allowed'
+                    }`}
+                  >
+                    <CheckCircle2
+                      className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]"
+                      strokeWidth={2.2}
+                    />
+                    <span>
+                      {language === 'id'
+                        ? 'Simpan Transaksi'
+                        : 'Save Transaction'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              /* 3B. Varian Nominal Belum Terbaca (Peringatan + Input Manual + Tips) */
+              <div
+                style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
+                className="flex-1 px-[calc(16*var(--u))] flex flex-col justify-between gap-[calc(14*var(--u))]"
+              >
+                <div className="space-y-[calc(12*var(--u))]">
+                  {/* Banner Peringatan Nominal Belum Terbaca */}
+                  <div className="rounded-[calc(12*var(--u))] bg-[#FEF5E7] px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-start gap-[calc(12*var(--u))]">
+                    <AlertTriangle
+                      className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] text-[#D97706] shrink-0 mt-[calc(2*var(--u))]"
+                      strokeWidth={2}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <span className="inline-block px-[calc(9*var(--u))] py-[calc(2*var(--u))] rounded-full bg-[#FDE6C4] text-[#9A3412] text-[calc(11.5*var(--u))] font-bold">
+                        {language === 'id'
+                          ? 'Nominal Belum Terbaca'
+                          : 'Amount Not Detected'}
+                      </span>
+                      <p className="text-[calc(12*var(--u))] text-[#475569] leading-[1.45] mt-[calc(5*var(--u))]">
+                        {language === 'id'
+                          ? 'Nominal transaksi tidak dapat dikenali dari foto struk ini. Silakan isi nominal secara manual.'
+                          : 'The transaction amount could not be recognized from this receipt photo. Please enter it manually.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Kartu Input Manual Total Transaksi */}
+                  <div className="rounded-[calc(12*var(--u))] bg-[#FDF2F5] px-[calc(14*var(--u))] py-[calc(12*var(--u))] space-y-[calc(8*var(--u))]">
+                    <label
+                      htmlFor="mk-scan-manual-amount"
+                      className="block text-[calc(12.5*var(--u))] font-semibold text-[#0F172A]"
+                    >
+                      {language === 'id'
+                        ? 'Total Transaksi'
+                        : 'Total Transaction'}
+                    </label>
+
+                    <div className="h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-white border border-[#E2E8F0] focus-within:border-[#730217] flex items-center overflow-hidden transition-colors duration-200">
+                      <span className="h-full px-[calc(14*var(--u))] bg-[#FCECEF] text-[#730217] text-[calc(15*var(--u))] font-bold flex items-center justify-center shrink-0">
+                        Rp
+                      </span>
+                      <input
+                        id="mk-scan-manual-amount"
+                        type="text"
+                        inputMode="numeric"
+                        value={formatNumberID(resultAmount)}
+                        onChange={(e) => {
+                          const digits = e.target.value.replace(/\D/g, '');
+                          const num = digits ? Number(digits) : 0;
+                          if (num <= 999_999_999_999) {
+                            setResultAmount(num);
+                          }
+                        }}
+                        placeholder={
+                          language === 'id'
+                            ? 'Masukkan nominal transaksi'
+                            : 'Enter transaction amount'
+                        }
+                        className="w-full h-full px-[calc(12*var(--u))] bg-transparent text-[calc(15*var(--u))] font-bold text-[#0F172A] placeholder:text-[#94A3B8] placeholder:font-normal tabular-nums outline-none focus:outline-none select-text"
+                      />
+                      {resultAmount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic(8);
+                            setResultAmount(0);
+                          }}
+                          aria-label={
+                            language === 'id'
+                              ? 'Hapus nominal'
+                              : 'Clear amount'
+                          }
+                          className="mr-[calc(8*var(--u))] w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-[#FAFAFA] text-[#64748B] flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                        >
+                          <X
+                            className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
+                            strokeWidth={2.4}
+                          />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 4 Baris Detail Transaksi */}
+                  {renderDetailRowsCard()}
+
+                  {/* Kotak Tips Biru Lembut */}
+                  <div className="rounded-[calc(10*var(--u))] bg-[#EFF6FF] px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-start gap-[calc(10*var(--u))]">
+                    <Info
+                      className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#0284C7] shrink-0 mt-[calc(1*var(--u))]"
+                      strokeWidth={2.1}
+                    />
+                    <div className="min-w-0 flex-1 space-y-[calc(4*var(--u))]">
+                      <p className="text-[calc(12*var(--u))] font-bold text-[#0C4A6E]">
+                        {language === 'id'
+                          ? 'Tips agar nominal terbaca dengan baik:'
+                          : 'Tips for better amount detection:'}
+                      </p>
+                      <ul className="pl-[calc(14*var(--u))] list-disc space-y-[calc(2*var(--u))] text-[calc(11.5*var(--u))] text-[#334155] leading-[1.4]">
+                        <li>
+                          {language === 'id'
+                            ? 'Pastikan foto struk terlihat jelas dan tidak blur.'
+                            : 'Make sure the receipt photo is sharp and not blurry.'}
+                        </li>
+                        <li>
+                          {language === 'id'
+                            ? 'Gunakan pencahayaan yang cukup.'
+                            : 'Use sufficient lighting.'}
+                        </li>
+                        <li>
+                          {language === 'id'
+                            ? 'Pastikan seluruh bagian struk masuk dalam foto.'
+                            : 'Ensure the entire receipt fits inside the frame.'}
+                        </li>
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Tombol Aksi Bawah */}
+                <div className="grid grid-cols-2 gap-[calc(10*var(--u))] pt-[calc(4*var(--u))]">
+                  <button
+                    type="button"
+                    onClick={resetToLiveCamera}
+                    className="h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] transition-[transform,background-color] duration-200 active:scale-[0.97]"
+                  >
+                    <RotateCw
+                      className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]"
+                      strokeWidth={2.2}
+                    />
+                    <span>
+                      {language === 'id' ? 'Scan Ulang' : 'Scan Again'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!canSaveTransaction}
+                    onClick={handleSaveScannedTransaction}
+                    className={`h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] transition-[transform,background-color] duration-200 ${
+                      canSaveTransaction
+                        ? 'bg-[#730217] active:bg-[#BF0B2C] text-white active:scale-[0.97]'
+                        : 'bg-[#CBD5E1] text-white cursor-not-allowed'
+                    }`}
+                  >
+                    <CheckCircle2
+                      className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]"
+                      strokeWidth={2.2}
+                    />
+                    <span>
+                      {language === 'id'
+                        ? 'Simpan Transaksi'
+                        : 'Save Transaction'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : adjustModeOpen && pendingPhoto ? (
+          /* 4. Mode Sesuaikan Foto */
           <div
             style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
             className="flex-1 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(14*var(--u))] gap-[calc(12*var(--u))]"
@@ -2077,7 +2769,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </div>
           </div>
         ) : isPreviewMode && pendingPhoto ? (
-          /* 3. Mode Pratinjau Foto */
+          /* 5. Mode Pratinjau Foto */
           <div
             style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
             className="relative flex-1 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(14*var(--u))] gap-[calc(12*var(--u))]"
@@ -2240,7 +2932,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </button>
           </div>
         ) : (
-          /* 4. Mode Kamera Live + Kontrol Zoom + Dropup Pilih Wallet + Dock Bawah */
+          /* 6. Mode Kamera Live + Kontrol Zoom + Dropup Pilih Wallet + Dock Bawah */
           <div
             ref={viewfinderRef}
             onClick={(e) => void handleViewfinderTap(e)}
@@ -2761,133 +3453,206 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         </div>
       </BottomSheet>
 
-      {/* BottomSheet Hasil Pembacaan Struk */}
+      {/* BottomSheet Edit Detail Hasil Scan (Wallet / Kategori / Tanggal / Catatan) */}
       <BottomSheet
-        open={scanResult !== null}
-        onClose={() => setScanResult(null)}
+        open={resultEditSheet !== null}
+        onClose={() => setResultEditSheet(null)}
         title={
-          language === 'id' ? 'Hasil Scan Struk' : 'Receipt Scan Result'
-        }
-        subtitle={
-          scanResult?.engine === 'gemini'
+          resultEditSheet === 'wallet'
             ? language === 'id'
-              ? 'Dibaca otomatis dengan Gemini Vision AI'
-              : 'Extracted automatically with Gemini Vision AI'
-            : language === 'id'
-              ? 'Dibaca dengan OCR Offline di perangkat'
-              : 'Extracted with on-device Offline OCR'
+              ? 'Pilih Wallet'
+              : 'Select Wallet'
+            : resultEditSheet === 'category'
+              ? language === 'id'
+                ? 'Pilih Kategori'
+                : 'Select Category'
+              : resultEditSheet === 'date'
+                ? language === 'id'
+                  ? 'Tanggal Transaksi'
+                  : 'Transaction Date'
+                : language === 'id'
+                  ? 'Ubah Catatan'
+                  : 'Edit Note'
         }
       >
-        {scanResult && (
-          <div className="space-y-[calc(14*var(--u))]">
-            <div className="p-[calc(13*var(--u))] rounded-[calc(10*var(--u))] bg-[#F1F5F9] flex items-center gap-[calc(12*var(--u))]">
-              <img
-                src={scanResult.previewDataUrl}
-                alt={scanResult.merchantName}
-                draggable={false}
-                className="w-[calc(54*var(--u))] h-[calc(68*var(--u))] rounded-[calc(8*var(--u))] object-cover bg-white shrink-0 pointer-events-none"
-              />
-
-              <div className="min-w-0 flex-1 space-y-[calc(4*var(--u))]">
-                <div className="flex items-center gap-[calc(6*var(--u))]">
-                  <span
-                    className={`inline-flex items-center gap-[calc(4*var(--u))] px-[calc(7*var(--u))] py-[calc(2*var(--u))] rounded-full text-[calc(10*var(--u))] font-semibold ${
-                      scanResult.engine === 'gemini'
-                        ? 'bg-white text-[#730217]'
-                        : 'bg-white text-[#475569]'
+        {resultEditSheet === 'wallet' && (
+          <div className="max-h-[56dvh] overflow-y-auto no-scrollbar pb-[calc(4*var(--u))]">
+            <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60">
+              {sortedWallets.map((w) => {
+                const isSelected = w.id === selectedWallet?.id;
+                return (
+                  <button
+                    key={w.id}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      setSelectedWalletId(w.id);
+                      setResultEditSheet(null);
+                    }}
+                    className={`w-full px-[calc(13*var(--u))] py-[calc(10.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors active:opacity-80 ${
+                      isSelected ? 'bg-[#F1F5F9]' : 'bg-[#FAFAFA]'
                     }`}
                   >
-                    {scanResult.engine === 'gemini' ? (
-                      <Sparkles className="w-[calc(11*var(--u))] h-[calc(11*var(--u))]" />
-                    ) : (
-                      <WifiOff className="w-[calc(11*var(--u))] h-[calc(11*var(--u))]" />
+                    <div className="flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1">
+                      <WalletLogoAvatar
+                        wallet={w}
+                        sizeClass="w-[calc(34*var(--u))] h-[calc(34*var(--u))]"
+                        bgClass="bg-white"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className={`text-[calc(13.5*var(--u))] font-semibold truncate ${
+                            isSelected ? 'text-[#730217]' : 'text-[#0F172A]'
+                          }`}
+                        >
+                          {w.name}
+                        </p>
+                        <p className="text-[calc(11.5*var(--u))] text-[#64748B] tabular-nums">
+                          {formatIDR(w.balance)}
+                        </p>
+                      </div>
+                    </div>
+                    {isSelected && (
+                      <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
+                        <Check
+                          className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
+                          strokeWidth={2.6}
+                        />
+                      </span>
                     )}
-                    <span>
-                      {scanResult.engine === 'gemini'
-                        ? 'AI Vision'
-                        : 'Offline OCR'}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {resultEditSheet === 'category' && (
+          <div className="pb-[calc(4*var(--u))]">
+            <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60">
+              {CATEGORY_OPTIONS.map((cat) => {
+                const isSelected = cat.key === resultCategoryKey;
+                return (
+                  <button
+                    key={cat.key}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      setResultCategoryKey(cat.key);
+                      setResultEditSheet(null);
+                    }}
+                    className={`w-full px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors active:opacity-80 ${
+                      isSelected ? 'bg-[#F1F5F9]' : 'bg-[#FAFAFA]'
+                    }`}
+                  >
+                    <span
+                      className={`text-[calc(13.5*var(--u))] font-semibold ${
+                        isSelected ? 'text-[#730217]' : 'text-[#0F172A]'
+                      }`}
+                    >
+                      {cat.label[language]}
                     </span>
-                  </span>
-                </div>
-
-                <p className="text-[calc(18*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] tabular-nums truncate">
-                  {scanResult.amount > 0
-                    ? formatIDR(scanResult.amount)
-                    : language === 'id'
-                      ? 'Nominal belum terbaca'
-                      : 'Amount not detected'}
-                </p>
-
-                <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] truncate">
-                  {scanResult.merchantName}
-                </p>
-              </div>
+                    {isSelected && (
+                      <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
+                        <Check
+                          className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
+                          strokeWidth={2.6}
+                        />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
+          </div>
+        )}
 
-            <div className="p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] space-y-[calc(8*var(--u))] text-[calc(12.5*var(--u))]">
-              {selectedWallet && (
-                <div className="flex justify-between gap-[calc(10*var(--u))]">
-                  <span className="text-[#64748B]">Wallet</span>
-                  <span className="font-semibold text-[#0F172A] flex items-center gap-[calc(5*var(--u))]">
-                    <Wallet className="w-[calc(13*var(--u))] h-[calc(13*var(--u))] text-[#730217]" />
-                    <span>{selectedWallet.name}</span>
-                  </span>
-                </div>
+        {resultEditSheet === 'date' && (
+          <div className="pb-[calc(4*var(--u))]">
+            <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60">
+              {datePresets.map((item) => {
+                const isSelected = resultDateISO === item.iso;
+                return (
+                  <button
+                    key={item.iso}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      setResultDateISO(item.iso);
+                      setResultEditSheet(null);
+                    }}
+                    className={`w-full px-[calc(14*var(--u))] py-[calc(11.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors active:opacity-80 ${
+                      isSelected
+                        ? 'bg-[#F1F5F9] text-[#730217] font-semibold'
+                        : 'bg-[#FAFAFA] text-[#0F172A] font-medium'
+                    }`}
+                  >
+                    <span className="text-[calc(13.5*var(--u))]">
+                      {item.label}
+                    </span>
+                    <div className="flex items-center gap-[calc(8*var(--u))] shrink-0">
+                      <span className="text-[calc(11.5*var(--u))] text-[#64748B] tabular-nums">
+                        {formatReceiptDateDisplay(item.iso, language)}
+                      </span>
+                      {isSelected && (
+                        <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
+                          <Check
+                            className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
+                            strokeWidth={2.6}
+                          />
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {resultEditSheet === 'note' && (
+          <div className="space-y-[calc(12*var(--u))]">
+            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus-within:border-[#730217] focus-within:bg-white transition-colors">
+              <input
+                type="text"
+                value={draftNoteText}
+                onChange={(e) => setDraftNoteText(e.target.value)}
+                placeholder={
+                  language === 'id'
+                    ? 'Contoh: Struk Belanja'
+                    : 'e.g. Shopping Receipt'
+                }
+                className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
+              />
+              {draftNoteText.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    setDraftNoteText('');
+                  }}
+                  aria-label={language === 'id' ? 'Hapus catatan' : 'Clear note'}
+                  className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-white text-[#64748B] flex items-center justify-center shrink-0"
+                >
+                  <X
+                    className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
+                    strokeWidth={2.4}
+                  />
+                </button>
               )}
-              <div className="flex justify-between gap-[calc(10*var(--u))]">
-                <span className="text-[#64748B]">
-                  {language === 'id' ? 'Kategori Otomatis' : 'Auto Category'}
-                </span>
-                <span className="font-semibold text-[#0F172A]">
-                  {CATEGORY_LABELS[scanResult.categoryKey][language]}
-                </span>
-              </div>
-              <div className="flex justify-between gap-[calc(10*var(--u))]">
-                <span className="text-[#64748B]">
-                  {language === 'id' ? 'Tanggal Struk' : 'Receipt Date'}
-                </span>
-                <span className="font-semibold text-[#0F172A] tabular-nums">
-                  {scanResult.dateISO}
-                </span>
-              </div>
-              <div className="flex justify-between gap-[calc(10*var(--u))]">
-                <span className="text-[#64748B]">
-                  {language === 'id' ? 'Catatan' : 'Note'}
-                </span>
-                <span className="font-semibold text-[#0F172A] truncate max-w-[62%] text-right">
-                  {scanResult.note}
-                </span>
-              </div>
             </div>
 
-            {scanResult.amount <= 0 && (
-              <p className="text-[calc(11.5*var(--u))] text-[#B45309] bg-[#F28C0F]/15 px-[calc(12*var(--u))] py-[calc(9*var(--u))] rounded-[calc(8*var(--u))]">
-                {language === 'id'
-                  ? 'Total nominal belum terbaca jelas. Tekan Scan Ulang untuk memotret ulang dengan fokus lebih jelas, atau isi nominal secara manual.'
-                  : 'Total amount was not detected clearly. Tap Scan Again to recapture with clearer focus, or enter it manually.'}
-              </p>
-            )}
-
-            <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
-              <button
-                type="button"
-                onClick={resetToLiveCamera}
-                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96]"
-              >
-                {language === 'id' ? 'Scan Ulang' : 'Scan Again'}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleApplyAndContinue}
-                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96]"
-              >
-                <CheckCircle2 className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]" />
-                <span>
-                  {language === 'id' ? 'Gunakan Hasil' : 'Use Result'}
-                </span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(10);
+                setResultNote(draftNoteText.trim());
+                setResultEditSheet(null);
+              }}
+              className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-transform duration-200 active:scale-[0.98]"
+            >
+              {language === 'id' ? 'Simpan Catatan' : 'Save Note'}
+            </button>
           </div>
         )}
       </BottomSheet>
