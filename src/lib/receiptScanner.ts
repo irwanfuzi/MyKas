@@ -60,7 +60,47 @@ export interface ScanReceiptOptions {
 interface MyKasOcrPlugin {
   recognizeText: (options: {
     imageBase64: string;
-  }) => Promise<{ text: string; confidence?: number }>;
+  }) => Promise<{ text: string; confidence?: number; lines?: OcrLine[] }>;
+}
+
+// Satu baris OCR beserta posisinya (piksel). angle dalam derajat.
+export interface OcrLine {
+  text: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  angle?: number;
+}
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)] ?? 0;
+}
+
+// ML Kit mengelompokkan teks per blok (sering per kolom). Susun ulang menjadi
+// baris struk berdasarkan posisi, sambil mengoreksi kemiringan foto.
+function rebuildRows(lines: OcrLine[]): string {
+  const slope = Math.tan((median(lines.map((l) => l.angle ?? 0)) * Math.PI) / 180);
+  const tolerance = median(lines.map((l) => l.height)) * 0.6;
+  const items = lines
+    .map((l) => ({
+      text: l.text,
+      x: l.left,
+      y: l.top + l.height / 2 - (l.left + l.width / 2) * slope
+    }))
+    .sort((a, b) => a.y - b.y);
+
+  const rows: Array<typeof items> = [];
+  for (const item of items) {
+    const row = rows[rows.length - 1];
+    if (row && item.y - row[row.length - 1].y <= tolerance) row.push(item);
+    else rows.push([item]);
+  }
+
+  return rows
+    .map((row) => row.sort((a, b) => a.x - b.x).map((i) => i.text).join('  '))
+    .join('\n');
 }
 
 const MyKasOcr = registerPlugin<MyKasOcrPlugin>('MyKasOcr');
@@ -94,6 +134,7 @@ interface ParsedReceiptDraft {
   evidence?: ReceiptAmountEvidence;
   hasStrongTotalLabel: boolean;
   arithmeticMatched: boolean;
+  arithmeticConflict?: boolean;
   alphanumericCharCount: number;
 }
 
@@ -679,9 +720,7 @@ function isValidCalendarDate(y: number, m: number, d: number): boolean {
 
 function extractDateFromSingleLine(line: string): string | null {
   // Abaikan nomor versi perangkat lunak seperti V.2026.9.2 atau v2.1.0
-  if (/\b[vV]\s*\.\s*\d{2,4}\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\b/.test(line)) {
-    return null;
-  }
+  line = line.replace(/\b[vV]\s*\.\s*\d{2,4}(\s*\.\s*\d{1,2}){1,2}\b/g, ' ');
 
   const lower = line.toLowerCase();
 
@@ -859,10 +898,34 @@ interface ParsedAmountResult {
   amount: number;
   hasStrongTotalLabel: boolean;
   arithmeticMatched: boolean;
+  arithmeticConflict?: boolean;
   evidence?: ReceiptAmountEvidence;
 }
 
+function isAmountOnlyLine(line: string): boolean {
+  return /^\s*(rp\.?\s*)?[\d.,]+(,-)?\s*$/i.test(line);
+}
+
 function parseReceiptAmountWithEvidence(lines: string[]): ParsedAmountResult {
+  const found = findLabeledAmount(lines);
+  if (found.amount <= 0 || found.arithmeticMatched) return found;
+
+  const read = (pattern: RegExp): number => {
+    const line = lines.find((l) => pattern.test(l));
+    if (!line) return 0;
+    return pickBestCandidate(extractMoneyCandidatesFromLine(line))?.value ?? 0;
+  };
+  const cash = read(/\b(tun[a4][i1l]|cash)/i);
+  const change = read(/(kemb[a4]l|change)/i);
+  const paid = cash > change && change > 0 ? cash - change : 0;
+
+  // Uang dibayar dikurangi kembalian tidak cocok dengan total: minta cek manual.
+  return paid > 0 && paid !== found.amount
+    ? { ...found, arithmeticConflict: true }
+    : found;
+}
+
+function findLabeledAmount(lines: string[]): ParsedAmountResult {
   const nonTotalLinePattern =
     /(kemb[a4]l[i1l][a4]n|kemb[a4]l[i1l]|change|tun[a4][i1l]|cash|debit|kredit|credit|qris|ovo|gopay|dana|shopeepay|d[i1l]sk[o0]n|d[i1l]sc[o0]unt|d[i1l]sc\.?|hem[a4]t|p[o0]t[o0]ng[a4]n|t[o0]t[a4]l\s*[i1l]tem|t[o0]t[a4]l\s*qty|t[o0]t[a4]l\s*b[a4]r[a4]ng|t[o0]t[a4]l\s*pcs|t[o0]t[a4]l\s*sebelum|ppn|pajak|tax|pb1|pembulatan|rounding|dpp|voucher|poin|point|trx|receipt|no\.?\s*trans|kasir|cashier|table|meja|telp|phone|npwp|member)/i;
 
@@ -941,7 +1004,7 @@ function parseReceiptAmountWithEvidence(lines: string[]): ParsedAmountResult {
         };
       }
 
-      if (i + 1 < lines.length && !nonTotalLinePattern.test(lines[i + 1])) {
+      if (i + 1 < lines.length && isAmountOnlyLine(lines[i + 1]) && !isAmountOnlyLine(lines[i + 2] ?? '')) {
         const nextLine = pickBestCandidate(
           extractMoneyCandidatesFromLine(lines[i + 1], true)
         );
@@ -986,7 +1049,7 @@ function parseReceiptAmountWithEvidence(lines: string[]): ParsedAmountResult {
         };
       }
 
-      if (i + 1 < lines.length && !nonTotalLinePattern.test(lines[i + 1])) {
+      if (i + 1 < lines.length && isAmountOnlyLine(lines[i + 1]) && !isAmountOnlyLine(lines[i + 2] ?? '')) {
         const nextLine = pickBestCandidate(
           extractMoneyCandidatesFromLine(lines[i + 1], true)
         );
@@ -1069,26 +1132,31 @@ function detectMerchantAndCategory(lines: string[]): {
   const joined = lines.join(' ').toLowerCase();
 
   let categoryKey: ReceiptCategoryKey = 'shopping';
-  if (
-    /(pertamina|spbu|shell|pertalite|pertamax|dexlite|solar|parkir|parking|gojek|grab|bluebird|kai|whoosh|\btol\b)/i.test(
+  const isMinimarket = /alfa\s*(mart|midi)|indomaret|indomarco|lawson|family\s*mart|circle\s*k/i.test(
+    lines.slice(0, 6).join(' ')
+  );
+  if (isMinimarket) {
+    categoryKey = 'shopping';
+  } else if (
+    /\b(pertamina|spbu|shell|pertalite|pertamax|dexlite|solar|parkir|parking|gojek|grab|bluebird|kai|whoosh|tol)\b/i.test(
       joined
     )
   ) {
     categoryKey = 'transport';
   } else if (
-    /(apotek|kimia\s*farma|k-?24|guardian|watsons|century|klinik|rumah\s*sakit|obat|vitamin)/i.test(
+    /\b(apotek|kimia\s*farma|k-?24|guardian|watsons|century|klinik|rumah\s*sakit|obat|vitamin)\b/i.test(
       joined
     )
   ) {
     categoryKey = 'health';
   } else if (
-    /(pln|listrik|token|pdam|telkom|indihome|bpjs|pulsa|paket\s*data)/i.test(
+    /\b(pln|listrik|token|pdam|telkom|indihome|bpjs|pulsa|paket\s*data)\b/i.test(
       joined
     )
   ) {
     categoryKey = 'bills';
   } else if (
-    /(tar[oa][bt]un|s[o0]laria|bakmi\s*gm|mie\s*gacoan|gacoan|richeese|es\s*teler|kopi|coffee|cafe|kafe|resto|restaurant|restoran|warung|warteg|mie|bakso|ayam|bebek|padang|soto|sate|mcd|kfc|hokben|mixue|starbucks|chatime|fore|kenangan|janji\s*jiwa|tomoro|j\.?co|breadtalk|bakery|roti|nasi|es\s*teh|matcha|raspberry|latte|boba)/i.test(
+    /\b(tar[oa][bt]un|s[o0]laria|bakmi\s*gm|mie\s*gacoan|gacoan|richeese|es\s*teler|kopi|coffee|cafe|kafe|resto|restaurant|restoran|warung|warteg|mie|bakso|ayam|bebek|padang|soto|sate|mcd|kfc|hokben|mixue|starbucks|chatime|fore|kenangan|janji\s*jiwa|tomoro|j\.?co|breadtalk|bakery|roti|nasi|es\s*teh|matcha|raspberry|latte|boba)\b/i.test(
       joined
     )
   ) {
@@ -1208,6 +1276,7 @@ function parseIndonesianReceiptText(
     evidence: amountParsed.evidence,
     hasStrongTotalLabel: amountParsed.hasStrongTotalLabel,
     arithmeticMatched: amountParsed.arithmeticMatched,
+    arithmeticConflict: amountParsed.arithmeticConflict,
     alphanumericCharCount
   };
 }
@@ -1252,7 +1321,10 @@ function validateParsedReceipt(draft: ParsedReceiptDraft): ValidationSummary {
     warnings.push('date_missing_or_invalid');
   }
 
+  if (draft.arithmeticConflict) warnings.push('amount_arithmetic_conflict');
+
   const isConfidentValid =
+    !draft.arithmeticConflict &&
     amountInRange &&
     evidenceValid &&
     labelValid &&
@@ -1280,7 +1352,7 @@ async function tryNativeMlKitOcr(
       null
     );
     if (!res) return null;
-    const text = (res.text || '').trim();
+    const text = (res.lines?.length ? rebuildRows(res.lines) : res.text || '').trim();
     if (!text) return null;
     return parseIndonesianReceiptText(text, res.confidence ?? 86);
   } catch {
