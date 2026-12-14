@@ -199,74 +199,67 @@ const CATEGORY_LABELS: Record<
   ReceiptCategoryKey,
   { id: string; en: string }
 > = {
-  food_drink: { id: 'Makanan & Minuman', en: 'Food & Beverages' },
-  transport: { id: 'Transportasi & BBM', en: 'Transport & Fuel' },
-  shopping: { id: 'Belanja Harian', en: 'Daily Shopping' },
-  bills: { id: 'Tagihan & Listrik', en: 'Bills & Utilities' },
+  food_drink: { id: 'Konsumsi', en: 'Food' },
+  transport: { id: 'Transportasi', en: 'Transport' },
+  shopping: { id: 'Belanja', en: 'Shopping' },
+  bills: { id: 'Tagihan', en: 'Bills' },
   health: { id: 'Kesehatan', en: 'Healthcare' }
 };
 
-const WALLET_LOGO_RULES: Array<{ pattern: RegExp; path: string }> = [
-  {
-    pattern: /bca\s*syariah/i,
-    path: '/images/mykas/wallets/bank-bca-syariah.svg'
-  },
-  { pattern: /\bbca\b/i, path: '/images/mykas/wallets/bank-bca.svg' },
-  {
-    pattern: /bni\s*syariah/i,
-    path: '/images/mykas/wallets/bank-bni.svg'
-  },
-  { pattern: /\bbni\b/i, path: '/images/mykas/wallets/bank-bni.svg' },
-  {
-    pattern: /bri\s*syariah/i,
-    path: '/images/mykas/wallets/bank-bri.svg'
-  },
-  { pattern: /\bbri\b/i, path: '/images/mykas/wallets/bank-bri.svg' },
-  {
-    pattern: /mandiri\s*taspen/i,
-    path: '/images/mykas/wallets/bank-mandiri-taspen.svg'
-  },
-  { pattern: /mandiri/i, path: '/images/mykas/wallets/bank-mandiri.svg' },
-  {
-    pattern: /\bbsi\b|bank\s*syariah\s*indonesia/i,
-    path: '/images/mykas/wallets/bank-bsi.svg'
-  },
-  { pattern: /cimb/i, path: '/images/mykas/wallets/bank-cimb-niaga.svg' },
-  { pattern: /danamon/i, path: '/images/mykas/wallets/bank-danamon.svg' },
-  { pattern: /permata/i, path: '/images/mykas/wallets/bank-permata.svg' },
-  { pattern: /\bbtn\b/i, path: '/images/mykas/wallets/bank-btn.svg' },
-  { pattern: /jago/i, path: '/images/mykas/wallets/bank-jago.svg' },
-  { pattern: /seabank/i, path: '/images/mykas/wallets/bank-seabank.svg' },
-  { pattern: /\bblu\b/i, path: '/images/mykas/wallets/bank-blu.svg' },
-  { pattern: /jenius|btpn/i, path: '/images/mykas/wallets/bank-jenius.svg' },
-  { pattern: /maybank/i, path: '/images/mykas/wallets/bank-maybank.svg' },
-  { pattern: /ocbc/i, path: '/images/mykas/wallets/bank-ocbc.svg' },
-  { pattern: /panin/i, path: '/images/mykas/wallets/bank-panin.svg' },
-  { pattern: /mega/i, path: '/images/mykas/wallets/bank-mega.svg' },
-  { pattern: /sinarmas/i, path: '/images/mykas/wallets/bank-sinarmas.svg' },
-  { pattern: /muamalat/i, path: '/images/mykas/wallets/bank-muamalat.svg' },
-  { pattern: /gopay/i, path: '/images/mykas/wallets/ewallet-gopay.svg' },
-  { pattern: /\bovo\b/i, path: '/images/mykas/wallets/ewallet-ovo.svg' },
-  { pattern: /\bdana\b/i, path: '/images/mykas/wallets/ewallet-dana.svg' },
-  {
-    pattern: /shopeepay|shopee/i,
-    path: '/images/mykas/wallets/ewallet-shopeepay.svg'
-  },
-  { pattern: /linkaja/i, path: '/images/mykas/wallets/ewallet-linkaja.svg' },
-  { pattern: /astrapay/i, path: '/images/mykas/wallets/ewallet-astrapay.svg' },
-  { pattern: /i\.?saku/i, path: '/images/mykas/wallets/ewallet-isaku.svg' },
-  { pattern: /sakuku/i, path: '/images/mykas/wallets/ewallet-sakuku.svg' }
+const WALLET_LOGO_MATCHERS: Array<{ keywords: string[]; file: string }> = [
+  { keywords: ['bca syariah', 'bcasyariah'], file: 'bank-bca-syariah.svg' },
+  { keywords: ['bjb syariah', 'bjbsyariah'], file: 'bank-bjb-syariah.svg' },
+  { keywords: ['allo bank', 'allobank', 'allo'], file: 'allo-bank.svg' },
+  { keywords: ['nanobank', 'nano bank'], file: 'nanobank-syariah.svg' },
+  { keywords: ['bank jakarta', 'bank dki', 'dki'], file: 'bank-jakarta.svg' },
+  { keywords: ['shopee pay', 'shopeepay', 'spay'], file: 'shopee-pay.svg' },
+  { keywords: ['link aja', 'linkaja'], file: 'link-aja.svg' },
+  { keywords: ['bank saqu', 'saqu'], file: 'bank-saqu.svg' },
+  { keywords: ['neobank', 'neo bank', 'neo', 'bnc'], file: 'neobank.svg' },
+  { keywords: ['seabank', 'sea bank'], file: 'seabank.svg' },
+  { keywords: ['maybank'], file: 'bank-maybank.svg' },
+  { keywords: ['muamalat'], file: 'bank-muamalat.svg' },
+  { keywords: ['danamon'], file: 'bank-danamon.svg' },
+  { keywords: ['citibank', 'citi'], file: 'bank-citibank.svg' },
+  { keywords: ['mandiri', 'livin'], file: 'bank-mandiri.svg' },
+  { keywords: ['permata'], file: 'bank-permata.svg' },
+  { keywords: ['cimb', 'niaga', 'octo'], file: 'bank-cimb.svg' },
+  { keywords: ['ocbc', 'nisp'], file: 'bank-ocbc.svg' },
+  { keywords: ['panin'], file: 'bank-panin.svg' },
+  { keywords: ['mega'], file: 'bank-mega.svg' },
+  { keywords: ['uob', 'tmrw'], file: 'bank-uob.svg' },
+  { keywords: ['bca'], file: 'bank-bca.svg' },
+  { keywords: ['bjb'], file: 'bank-bjb.svg' },
+  { keywords: ['bni', 'wondr'], file: 'bank-bni.svg' },
+  { keywords: ['bri', 'brimo'], file: 'bank-bri.svg' },
+  { keywords: ['bsi', 'byond'], file: 'bank-bsi.svg' },
+  { keywords: ['btn'], file: 'bank-btn.svg' },
+  { keywords: ['blu'], file: 'blu.svg' },
+  { keywords: ['dana'], file: 'dana.svg' },
+  { keywords: ['doku'], file: 'doku.svg' },
+  { keywords: ['gopay', 'go-pay', 'go pay'], file: 'gopay.svg' },
+  { keywords: ['jago'], file: 'jago.svg' },
+  { keywords: ['jenius'], file: 'jenius.svg' },
+  { keywords: ['krom'], file: 'krom.svg' },
+  { keywords: ['ovo'], file: 'ovo.svg' }
 ];
 
 function resolveWalletLogoSrc(wallet: MyKasWallet): string | null {
   if (wallet.kind === 'cash') return null;
-  const label = `${wallet.providerName || ''} ${wallet.name || ''}`.trim();
-  if (!label) return null;
-  for (const rule of WALLET_LOGO_RULES) {
-    if (rule.pattern.test(label)) {
-      return rule.path;
+  const normalized = `${wallet.providerName || ''} ${wallet.name || ''}`
+    .toLowerCase()
+    .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!normalized) return null;
+
+  for (const matcher of WALLET_LOGO_MATCHERS) {
+    if (matcher.keywords.some((kw) => normalized.includes(kw))) {
+      return `/images/mykas/wallets/${matcher.file}`;
     }
   }
+
   return null;
 }
 
@@ -459,6 +452,9 @@ const WalletLogoAvatar: React.FC<WalletLogoAvatarProps> = ({
 
   useEffect(() => {
     setImgFailed(false);
+    if (logoSrc && !isImagePredecoded(logoSrc)) {
+      void preloadAndDecodeImage(logoSrc);
+    }
   }, [logoSrc]);
 
   if (logoSrc && !imgFailed) {
@@ -470,8 +466,9 @@ const WalletLogoAvatar: React.FC<WalletLogoAvatarProps> = ({
           src={logoSrc}
           alt={wallet.name}
           draggable={false}
+          decoding="sync"
           onError={() => setImgFailed(true)}
-          className="w-full h-full object-contain pointer-events-none"
+          className="w-full h-full object-contain pointer-events-none select-none"
         />
       </span>
     );
@@ -2911,7 +2908,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 alt=""
                 aria-hidden="true"
                 draggable={false}
-                decoding="async"
+                decoding="sync"
                 onError={() => setTipsMascotError(true)}
                 className="w-[calc(74*var(--u))] h-[calc(74*var(--u))] object-contain shrink-0 pointer-events-none select-none"
               />
