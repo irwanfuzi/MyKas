@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -6,11 +6,17 @@ import {
   Check,
   ChevronDown,
   Edit3,
+  Film,
   Fuel,
+  GraduationCap,
+  Heart,
   HeartPulse,
   Home,
+  MoreHorizontal,
+  Plane,
   Receipt,
   ShoppingBag,
+  ShoppingCart,
   Target,
   TrendingUp,
   Utensils,
@@ -25,6 +31,11 @@ import {
   SkeletonTitle
 } from '../../components/skeleton';
 import { useBackAction } from '../../lib/back';
+import {
+  MYKAS_TRANSACTION_CATEGORY_ASSETS,
+  isImagePredecoded,
+  preloadAndDecodeImage
+} from '../../lib/imagePreload';
 import { AppLanguage, useAppLanguage } from '../../lib/language';
 import {
   readContextPreference,
@@ -76,20 +87,23 @@ function getCategoryStyle(categoryKey: string) {
   switch (categoryKey) {
     case 'food_drink':
       return {
-        barColor: 'bg-[#730217]',
+        imageSrc: '/images/mykas/transaksi/pengeluaran-konsumsi.png',
+        barColor: 'bg-[#059669]',
         iconBg: 'bg-[#059669]/[0.09]',
         iconText: 'text-[#059669]',
         Icon: Utensils
       };
-    case 'bills':
+    case 'household':
       return {
-        barColor: 'bg-[#F28C0F]',
-        iconBg: 'bg-[#F28C0F]/[0.12]',
-        iconText: 'text-[#D97706]',
-        Icon: Home
+        imageSrc: '/images/mykas/transaksi/pengeluaran-rumah-tangga.png',
+        barColor: 'bg-[#0284C7]',
+        iconBg: 'bg-[#0284C7]/[0.09]',
+        iconText: 'text-[#0284C7]',
+        Icon: ShoppingCart
       };
     case 'shopping':
       return {
+        imageSrc: '/images/mykas/transaksi/pengeluaran-belanja.png',
         barColor: 'bg-[#BF0B2C]',
         iconBg: 'bg-[#BF0B2C]/[0.08]',
         iconText: 'text-[#BF0B2C]',
@@ -97,20 +111,79 @@ function getCategoryStyle(categoryKey: string) {
       };
     case 'transport':
       return {
-        barColor: 'bg-[#730217]/75',
+        imageSrc: '/images/mykas/transaksi/pengeluaran-transportasi.png',
+        barColor: 'bg-[#730217]',
         iconBg: 'bg-[#730217]/[0.08]',
         iconText: 'text-[#730217]',
         Icon: Fuel
       };
+    case 'bills':
+      return {
+        imageSrc: '/images/mykas/transaksi/pengeluaran-tagihan.png',
+        barColor: 'bg-[#F28C0F]',
+        iconBg: 'bg-[#F28C0F]/[0.12]',
+        iconText: 'text-[#D97706]',
+        Icon: Receipt
+      };
+    case 'housing':
+      return {
+        imageSrc: '/images/mykas/transaksi/pengeluaran-hunian.png',
+        barColor: 'bg-[#730217]/80',
+        iconBg: 'bg-[#730217]/[0.08]',
+        iconText: 'text-[#730217]',
+        Icon: Home
+      };
     case 'health':
       return {
+        imageSrc: '/images/mykas/transaksi/pengeluaran-kesehatan.png',
         barColor: 'bg-[#059669]',
         iconBg: 'bg-[#059669]/[0.09]',
         iconText: 'text-[#059669]',
         Icon: HeartPulse
       };
+    case 'entertainment':
+      return {
+        imageSrc: '/images/mykas/transaksi/pengeluaran-hiburan.png',
+        barColor: 'bg-[#9333EA]',
+        iconBg: 'bg-[#9333EA]/[0.09]',
+        iconText: 'text-[#9333EA]',
+        Icon: Film
+      };
+    case 'travel':
+      return {
+        imageSrc: '/images/mykas/transaksi/pengeluaran-travel.png',
+        barColor: 'bg-[#0284C7]',
+        iconBg: 'bg-[#0284C7]/[0.09]',
+        iconText: 'text-[#0284C7]',
+        Icon: Plane
+      };
+    case 'education':
+      return {
+        imageSrc: '/images/mykas/transaksi/pengeluaran-pendidikan.png',
+        barColor: 'bg-[#F28C0F]',
+        iconBg: 'bg-[#F28C0F]/[0.12]',
+        iconText: 'text-[#D97706]',
+        Icon: GraduationCap
+      };
+    case 'social':
+      return {
+        imageSrc: '/images/mykas/transaksi/pengeluaran-sosial.png',
+        barColor: 'bg-[#BF0B2C]',
+        iconBg: 'bg-[#BF0B2C]/[0.08]',
+        iconText: 'text-[#BF0B2C]',
+        Icon: Heart
+      };
+    case 'other_expense':
+      return {
+        imageSrc: '/images/mykas/transaksi/pengeluaran-lainnya.png',
+        barColor: 'bg-[#64748B]',
+        iconBg: 'bg-[#64748B]/[0.09]',
+        iconText: 'text-[#64748B]',
+        Icon: MoreHorizontal
+      };
     default:
       return {
+        imageSrc: '/images/mykas/transaksi/pengeluaran-lainnya.png',
         barColor: 'bg-[#730217]',
         iconBg: 'bg-[#730217]/[0.08]',
         iconText: 'text-[#730217]',
@@ -141,8 +214,27 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const [budgetLimitInput, setBudgetLimitInput] = useState<number>(12000000);
   const [savingBudget, setSavingBudget] = useState(false);
   const [isBudgetInputFocused, setIsBudgetInputFocused] = useState(false);
+  const [failedCategoryImages, setFailedCategoryImages] = useState<
+    Record<string, boolean>
+  >({});
+  const [, setCategoryAssetTick] = useState(0);
 
   const budgetInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Pastikan seluruh ikon PNG kategori transaksi sudah ter-decode di cache sesi
+  useEffect(() => {
+    let active = true;
+    MYKAS_TRANSACTION_CATEGORY_ASSETS.forEach((src) => {
+      if (!isImagePredecoded(src)) {
+        void preloadAndDecodeImage(src).then(() => {
+          if (active) setCategoryAssetTick((n) => n + 1);
+        });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const blurBudgetInput = useCallback(() => {
     triggerHaptic(8);
@@ -498,25 +590,53 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
           ) : (
             <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(14*var(--u))] space-y-[calc(14*var(--u))]">
               {categoryBreakdown.map((cat) => {
-                const { barColor, iconBg, iconText, Icon: IconComp } =
-                  getCategoryStyle(cat.key);
+                const {
+                  imageSrc,
+                  barColor,
+                  iconBg,
+                  iconText,
+                  Icon: IconComp
+                } = getCategoryStyle(cat.key);
                 const sharePct =
                   expense > 0
                     ? Math.min(100, Math.round((cat.spent / expense) * 100))
                     : 0;
+                const showCatImage = Boolean(
+                  imageSrc &&
+                    !failedCategoryImages[imageSrc] &&
+                    isImagePredecoded(imageSrc)
+                );
 
                 return (
                   <div key={cat.key} className="space-y-[calc(7*var(--u))]">
                     <div className="flex items-center justify-between gap-[calc(10*var(--u))]">
                       <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
-                        <span
-                          className={`w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] ${iconBg} ${iconText} flex items-center justify-center shrink-0`}
-                        >
-                          <IconComp
-                            className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
-                            strokeWidth={2.1}
-                          />
-                        </span>
+                        {showCatImage && imageSrc ? (
+                          <span className="w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] p-[calc(4*var(--u))] flex items-center justify-center shrink-0 overflow-hidden">
+                            <img
+                              src={imageSrc}
+                              alt={cat.label[language]}
+                              draggable={false}
+                              decoding="sync"
+                              onError={() =>
+                                setFailedCategoryImages((prev) => ({
+                                  ...prev,
+                                  [imageSrc]: true
+                                }))
+                              }
+                              className="w-full h-full object-contain pointer-events-none select-none"
+                            />
+                          </span>
+                        ) : (
+                          <span
+                            className={`w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] ${iconBg} ${iconText} flex items-center justify-center shrink-0`}
+                          >
+                            <IconComp
+                              className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
+                              strokeWidth={2.1}
+                            />
+                          </span>
+                        )}
                         <div className="min-w-0">
                           <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] truncate">
                             {cat.label[language]}
