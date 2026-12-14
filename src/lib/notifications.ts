@@ -1,513 +1,350 @@
+import { Capacitor } from '@capacitor/core';
 import {
-  MonthlyBudgetPlan,
+  Channel,
+  LocalNotifications,
+  LocalNotificationSchema
+} from '@capacitor/local-notifications';
+import { AppLanguage } from './language';
+import {
   MyKasNotification,
-  MyKasNotificationCategory,
-  MyKasNotificationKind,
-  MyKasTransaction
+  MyKasNotificationCategory
 } from '../types/finance';
 
-export function formatNotificationIDR(amount: number): string {
-  return (
-    'Rp ' +
-    new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(
-      Math.max(0, Math.round(amount))
-    )
-  );
+export type MyKasNotificationChannelId =
+  | 'mykas_budget'
+  | 'mykas_reminder'
+  | 'mykas_goals'
+  | 'mykas_security'
+  | 'mykas_sync';
+
+export interface LocalNotificationTapPayload {
+  target: 'notifikasi';
+  notificationId?: string;
+  dedupeKey?: string;
 }
 
-export function getLocalDateISO(offsetDays = 0): string {
-  const dt = new Date();
-  dt.setDate(dt.getDate() + offsetDays);
-  const y = dt.getFullYear();
-  const m = String(dt.getMonth() + 1).padStart(2, '0');
-  const d = String(dt.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
+const DAILY_REMINDER_ID = 900101;
+const CHANNELS_INITIALIZED_FLAG = { current: false };
 
-export function formatCurrentTimeHHMM(dateInput: Date | string = new Date()): string {
-  const dt = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
-  if (Number.isNaN(dt.getTime())) return '00:00';
-  return dt.toLocaleTimeString('id-ID', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false
-  });
-}
-
-export function formatNotificationDateHeading(
-  dateISO: string,
-  lang: 'id' | 'en'
-): string {
-  const todayISO = getLocalDateISO(0);
-  const yesterdayISO = getLocalDateISO(-1);
-
-  if (dateISO === todayISO) {
-    return lang === 'id' ? 'Hari Ini' : 'Today';
+const ANDROID_CHANNELS: ReadonlyArray<Channel> = [
+  {
+    id: 'mykas_budget',
+    name: 'Peringatan Anggaran',
+    description: 'Peringatan saat anggaran hampir habis, kritis, atau terlampaui.',
+    importance: 4,
+    visibility: 1,
+    vibration: true,
+    lights: true,
+    lightColor: '#730217'
+  },
+  {
+    id: 'mykas_reminder',
+    name: 'Pengingat & Tagihan',
+    description: 'Pengingat pencatatan pengeluaran harian dan transaksi berulang.',
+    importance: 3,
+    visibility: 1,
+    vibration: true
+  },
+  {
+    id: 'mykas_goals',
+    name: 'Target & Laporan Keuangan',
+    description: 'Informasi pencapaian target keuangan dan laporan bulanan.',
+    importance: 3,
+    visibility: 1,
+    vibration: true
+  },
+  {
+    id: 'mykas_security',
+    name: 'Keamanan Akun',
+    description: 'Peringatan login dari perangkat baru dan aktivitas keamanan akun.',
+    importance: 4,
+    visibility: 1,
+    vibration: true,
+    lights: true,
+    lightColor: '#BF0B2C'
+  },
+  {
+    id: 'mykas_sync',
+    name: 'Sinkronisasi Data',
+    description: 'Status sinkronisasi data MyKas dengan cloud.',
+    importance: 2,
+    visibility: 0,
+    vibration: false
   }
-  if (dateISO === yesterdayISO) {
-    return lang === 'id' ? 'Kemarin' : 'Yesterday';
+];
+
+/**
+ * Mengonversi dedupeKey menjadi integer positif 32-bit yang stabil
+ * agar notifikasi dengan pemicu sama tidak mengganda di tray perangkat.
+ */
+export function hashDedupeKeyToNotificationId(dedupeKey: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < dedupeKey.length; i++) {
+    hash ^= dedupeKey.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
   }
-
-  const [y, m, d] = dateISO.split('-').map(Number);
-  if (!y || !m || !d) return dateISO;
-
-  return new Date(y, m - 1, d).toLocaleDateString(
-    lang === 'id' ? 'id-ID' : 'en-US',
-    {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric'
-    }
-  );
+  const positive = Math.abs(hash) % 800000000;
+  return positive + 1000;
 }
 
-export function getNotificationCategoryLabel(
-  category: MyKasNotificationCategory,
-  lang: 'id' | 'en'
-): string {
+export function resolveNotificationChannelId(
+  category: MyKasNotificationCategory
+): MyKasNotificationChannelId {
   switch (category) {
-    case 'recurring_bills':
-      return lang === 'id'
-        ? 'Transaksi Berulang & Tagihan'
-        : 'Recurring & Bills';
     case 'budget':
-      return lang === 'id' ? 'Anggaran' : 'Budget';
+      return 'mykas_budget';
+    case 'recurring_bills':
+      return 'mykas_reminder';
     case 'goals':
-      return lang === 'id' ? 'Target Keuangan' : 'Financial Goals';
     case 'monthly_report':
-      return lang === 'id' ? 'Laporan Bulanan' : 'Monthly Report';
+      return 'mykas_goals';
     case 'security':
-      return lang === 'id' ? 'Keamanan Akun' : 'Account Security';
+      return 'mykas_security';
     case 'sync':
-      return lang === 'id' ? 'Sinkronisasi' : 'Sync';
+    default:
+      return 'mykas_sync';
   }
 }
 
-export interface CreateNotificationInput {
-  dedupeKey: string;
-  category: MyKasNotificationCategory;
-  kind: MyKasNotificationKind;
-  title: { id: string; en: string };
-  body: { id: string; en: string };
-  dateISO?: string;
-  timeLabel?: string;
-  createdAt?: string;
-  isRead?: boolean;
+export async function ensureAndroidNotificationChannels(): Promise<void> {
+  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') {
+    return;
+  }
+  if (CHANNELS_INITIALIZED_FLAG.current) return;
+
+  try {
+    for (const channel of ANDROID_CHANNELS) {
+      await LocalNotifications.createChannel(channel);
+    }
+    CHANNELS_INITIALIZED_FLAG.current = true;
+  } catch {
+    // Abaikan jika perangkat tidak mendukung channel API
+  }
 }
 
-export function createNotificationItem(
-  input: CreateNotificationInput
-): MyKasNotification {
-  const now = new Date();
-  const createdAt = input.createdAt ?? now.toISOString();
-  const dateISO = input.dateISO ?? getLocalDateISO(0);
-  const timeLabel = input.timeLabel ?? formatCurrentTimeHHMM(createdAt);
+export async function checkLocalNotificationPermission(): Promise<boolean> {
+  if (Capacitor.isNativePlatform()) {
+    try {
+      const status = await LocalNotifications.checkPermissions();
+      return status.display === 'granted';
+    } catch {
+      return false;
+    }
+  }
 
-  return {
-    id: `notif-${input.dedupeKey.replace(/[^a-zA-Z0-9_-]/g, '-')}-${createdAt}`,
-    dedupeKey: input.dedupeKey,
-    category: input.category,
-    kind: input.kind,
-    title: input.title,
-    body: input.body,
-    dateISO,
-    timeLabel,
-    createdAt,
-    isRead: input.isRead ?? false
-  };
+  if (typeof window !== 'undefined' && 'Notification' in window) {
+    return window.Notification.permission === 'granted';
+  }
+
+  return false;
+}
+
+export async function requestLocalNotificationPermission(): Promise<boolean> {
+  if (Capacitor.isNativePlatform()) {
+    try {
+      await ensureAndroidNotificationChannels();
+      const current = await LocalNotifications.checkPermissions();
+      if (current.display === 'granted') return true;
+      const requested = await LocalNotifications.requestPermissions();
+      return requested.display === 'granted';
+    } catch {
+      return false;
+    }
+  }
+
+  if (typeof window !== 'undefined' && 'Notification' in window) {
+    if (window.Notification.permission === 'granted') return true;
+    if (window.Notification.permission === 'denied') return false;
+    try {
+      const result = await window.Notification.requestPermission();
+      return result === 'granted';
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
 }
 
 /**
- * Menambahkan notifikasi baru secara aman dengan aturan anti-duplikasi.
- * Jika dedupeKey sudah ada, notifikasi tidak digandakan.
+ * Menampilkan 1 notifikasi lokal instan di tray perangkat (Android/iOS/PWA)
+ * berdasarkan item MyKasNotification yang baru terbentuk.
  */
-export function appendUniqueNotification(
-  existing: MyKasNotification[],
-  incoming: CreateNotificationInput
-): MyKasNotification[] {
-  const normalizedKey = incoming.dedupeKey.trim();
-  if (!normalizedKey) return existing;
+export async function dispatchLocalNotification(
+  item: MyKasNotification,
+  lang: AppLanguage
+): Promise<void> {
+  const granted = await checkLocalNotificationPermission();
+  if (!granted) return;
 
-  const alreadyExists = existing.some(
-    (item) => item.dedupeKey === normalizedKey
-  );
-  if (alreadyExists) {
-    return existing;
+  const title = item.title[lang] || item.title.id;
+  const body = item.body[lang] || item.body.id;
+
+  if (Capacitor.isNativePlatform()) {
+    try {
+      await ensureAndroidNotificationChannels();
+      const notification: LocalNotificationSchema = {
+        id: hashDedupeKeyToNotificationId(item.dedupeKey),
+        title,
+        body,
+        channelId: resolveNotificationChannelId(item.category),
+        smallIcon: 'ic_stat_icon_config_sample',
+        iconColor: '#730217',
+        extra: {
+          target: 'notifikasi',
+          notificationId: item.id,
+          dedupeKey: item.dedupeKey
+        }
+      };
+
+      await LocalNotifications.schedule({
+        notifications: [notification]
+      });
+    } catch {
+      // Jangan blokir alur aplikasi jika penjadwalan lokal gagal
+    }
+    return;
   }
 
-  const nextItem = createNotificationItem({
-    ...incoming,
-    dedupeKey: normalizedKey
+  // Fallback Web / PWA
+  if (typeof window === 'undefined' || !('Notification' in window)) return;
+
+  const options: NotificationOptions = {
+    body,
+    tag: item.dedupeKey,
+    icon: '/images/mykas/logo/icon-192.png',
+    badge: '/images/mykas/logo/icon-192.png',
+    data: {
+      target: 'notifikasi',
+      notificationId: item.id,
+      dedupeKey: item.dedupeKey
+    }
+  };
+
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg && typeof reg.showNotification === 'function') {
+        await reg.showNotification(title, options);
+        return;
+      }
+    }
+    new window.Notification(title, options);
+  } catch {
+    // Abaikan jika browser membatasi tampilan notifikasi
+  }
+}
+
+/**
+ * Menjadwalkan pengingat pencatatan pengeluaran harian pada jam tertentu
+ * (bawaan pukul 20:00 waktu lokal perangkat) untuk Native Android/iOS.
+ */
+export async function scheduleDailyExpenseReminder(
+  lang: AppLanguage,
+  hour = 20,
+  minute = 0
+): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+
+  const granted = await checkLocalNotificationPermission();
+  if (!granted) return;
+
+  try {
+    await ensureAndroidNotificationChannels();
+    await LocalNotifications.cancel({
+      notifications: [{ id: DAILY_REMINDER_ID }]
+    });
+
+    const title =
+      lang === 'id'
+        ? 'Pengingat Pencatatan Pengeluaran'
+        : 'Daily Expense Reminder';
+    const body =
+      lang === 'id'
+        ? 'Jangan lupa catat pengeluaranmu hari ini di MyKas agar anggaran tetap terjaga.'
+        : "Don't forget to record today's expenses in MyKas to stay on budget.";
+
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: DAILY_REMINDER_ID,
+          title,
+          body,
+          channelId: 'mykas_reminder',
+          iconColor: '#730217',
+          schedule: {
+            on: { hour, minute },
+            repeats: true,
+            allowWhileIdle: true
+          },
+          extra: {
+            target: 'notifikasi',
+            dedupeKey: 'daily_expense_reminder'
+          }
+        }
+      ]
+    });
+  } catch {
+    // Abaikan jika penjadwalan gagal
+  }
+}
+
+export async function cancelDailyExpenseReminder(): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    await LocalNotifications.cancel({
+      notifications: [{ id: DAILY_REMINDER_ID }]
+    });
+  } catch {
+    // Abaikan
+  }
+}
+
+/**
+ * Mendaftarkan listener saat pengguna mengetuk notifikasi lokal di tray HP
+ * agar aplikasi langsung membuka halaman Notifikasi.
+ */
+export function registerLocalNotificationTapListener(
+  onTap: (payload: LocalNotificationTapPayload) => void
+): () => void {
+  if (!Capacitor.isNativePlatform()) {
+    return () => {};
+  }
+
+  let removed = false;
+  let handleRef: { remove: () => Promise<void> } | null = null;
+
+  void LocalNotifications.addListener(
+    'localNotificationActionPerformed',
+    (event) => {
+      if (removed) return;
+      const extra = (event?.notification?.extra || {}) as Record<
+        string,
+        unknown
+      >;
+      onTap({
+        target: 'notifikasi',
+        notificationId:
+          typeof extra.notificationId === 'string'
+            ? extra.notificationId
+            : undefined,
+        dedupeKey:
+          typeof extra.dedupeKey === 'string' ? extra.dedupeKey : undefined
+      });
+    }
+  ).then((handle) => {
+    if (removed) {
+      void handle.remove();
+    } else {
+      handleRef = handle;
+    }
   });
 
-  return [nextItem, ...existing].sort((a, b) =>
-    b.createdAt.localeCompare(a.createdAt)
-  );
-}
-
-/**
- * Mengubah satu notifikasi menjadi sudah dibaca saat ditekan (tap-to-read).
- */
-export function markNotificationAsRead(
-  items: MyKasNotification[],
-  notificationId: string
-): MyKasNotification[] {
-  return items.map((item) =>
-    item.id === notificationId ? { ...item, isRead: true } : item
-  );
-}
-
-/**
- * Menandai seluruh notifikasi sebagai sudah dibaca ("Baca Semua").
- */
-export function markAllNotificationsAsRead(
-  items: MyKasNotification[]
-): MyKasNotification[] {
-  return items.map((item) => (item.isRead ? item : { ...item, isRead: true }));
-}
-
-export function countUnreadNotifications(items: MyKasNotification[]): number {
-  return items.filter((item) => !item.isRead).length;
-}
-
-/**
- * Menghasilkan daftar awal notifikasi MyKas yang mencerminkan seluruh kategori
- * utama dengan format nominal berspasi (Rp 54.900, Rp 0, Rp 50.000, Rp 5.000.000).
- */
-export function buildInitialMyKasNotifications(): MyKasNotification[] {
-  const todayISO = getLocalDateISO(0);
-  const yesterdayISO = getLocalDateISO(-1);
-  const earlierDateISO = getLocalDateISO(-2);
-
-  const seeds: CreateNotificationInput[] = [
-    {
-      dedupeKey: 'recurring_reminder:streaming:2026-10-07',
-      category: 'recurring_bills',
-      kind: 'recurring_reminder',
-      dateISO: todayISO,
-      timeLabel: '10:24',
-      createdAt: `${todayISO}T10:24:00.000Z`,
-      isRead: false,
-      title: {
-        id: 'Pengingat Transaksi Berulang',
-        en: 'Recurring Transaction Reminder'
-      },
-      body: {
-        id: 'Besok, 7 Okt 2025 akan ada pencatatan otomatis “Langganan Streaming” sebesar Rp 54.900.',
-        en: 'Tomorrow, Oct 7, 2025, an automatic entry for “Streaming Subscription” of Rp 54.900 will run.'
-      }
-    },
-    {
-      dedupeKey: 'goal_approaching:bali-trip:80',
-      category: 'goals',
-      kind: 'goal_approaching',
-      dateISO: todayISO,
-      timeLabel: '09:17',
-      createdAt: `${todayISO}T09:17:00.000Z`,
-      isRead: false,
-      title: {
-        id: 'Target Keuangan Mendekati',
-        en: 'Financial Goal Approaching'
-      },
-      body: {
-        id: 'Target “Liburan ke Bali” telah mencapai 80% dari target.',
-        en: 'Goal “Trip to Bali” has reached 80% of its target.'
-      }
-    },
-    {
-      dedupeKey: 'budget_warning:transport:90:2025-10',
-      category: 'budget',
-      kind: 'budget_warning',
-      dateISO: todayISO,
-      timeLabel: '08:03',
-      createdAt: `${todayISO}T08:03:00.000Z`,
-      isRead: false,
-      title: {
-        id: 'Anggaran Hampir Habis',
-        en: 'Budget Nearly Depleted'
-      },
-      body: {
-        id: 'Anggaran kategori Transportasi telah terpakai 90% dari anggaran.',
-        en: 'The Transportation budget category has used 90% of its allocation.'
-      }
-    },
-    {
-      dedupeKey: 'budget_critical:shopping:90:2025-10',
-      category: 'budget',
-      kind: 'budget_critical',
-      dateISO: yesterdayISO,
-      timeLabel: '20:00',
-      createdAt: `${yesterdayISO}T20:00:00.000Z`,
-      isRead: true,
-      title: {
-        id: 'Anggaran Kritis',
-        en: 'Critical Budget Alert'
-      },
-      body: {
-        id: 'Anggaran kategori Belanja telah terpakai 90% dari anggaran.',
-        en: 'The Shopping budget category has used 90% of its allocation.'
-      }
-    },
-    {
-      dedupeKey: 'budget_depleted:food-drink:2025-10',
-      category: 'budget',
-      kind: 'budget_depleted',
-      dateISO: yesterdayISO,
-      timeLabel: '18:45',
-      createdAt: `${yesterdayISO}T18:45:00.000Z`,
-      isRead: true,
-      title: {
-        id: 'Anggaran Telah Habis',
-        en: 'Budget Depleted'
-      },
-      body: {
-        id: 'Anggaran kategori Makanan & Minuman telah habis (sisa Rp 0).',
-        en: 'The Food & Beverage budget category has run out (Rp 0 remaining).'
-      }
-    },
-    {
-      dedupeKey: 'budget_exceeded:entertainment:50000:2025-10',
-      category: 'budget',
-      kind: 'budget_exceeded',
-      dateISO: yesterdayISO,
-      timeLabel: '17:32',
-      createdAt: `${yesterdayISO}T17:32:00.000Z`,
-      isRead: true,
-      title: {
-        id: 'Anggaran Terlampaui',
-        en: 'Budget Exceeded'
-      },
-      body: {
-        id: 'Pengeluaran pada kategori Hiburan telah melebihi anggaran sebesar Rp 50.000.',
-        en: 'Spending in the Entertainment category has exceeded the budget by Rp 50.000.'
-      }
-    },
-    {
-      dedupeKey: 'recurring_failed:internet:2025-10-10',
-      category: 'recurring_bills',
-      kind: 'recurring_failed',
-      dateISO: yesterdayISO,
-      timeLabel: '16:18',
-      createdAt: `${yesterdayISO}T16:18:00.000Z`,
-      isRead: true,
-      title: {
-        id: 'Transaksi Berulang Gagal',
-        en: 'Recurring Transaction Failed'
-      },
-      body: {
-        id: 'Pencatatan otomatis “Tagihan Internet” sebesar Rp 299.000 gagal dilakukan.',
-        en: 'Automatic recording for “Internet Bill” of Rp 299.000 failed.'
-      }
-    },
-    {
-      dedupeKey: 'sync_success:2025-10-10-1426',
-      category: 'sync',
-      kind: 'sync_success',
-      dateISO: yesterdayISO,
-      timeLabel: '14:26',
-      createdAt: `${yesterdayISO}T14:26:00.000Z`,
-      isRead: true,
-      title: {
-        id: 'Sinkronisasi Berhasil',
-        en: 'Sync Successful'
-      },
-      body: {
-        id: 'Data keuangan berhasil disinkronkan dengan cloud.',
-        en: 'Financial data has been synced with the cloud.'
-      }
-    },
-    {
-      dedupeKey: 'sync_failed:2025-10-10-1357',
-      category: 'sync',
-      kind: 'sync_failed',
-      dateISO: yesterdayISO,
-      timeLabel: '13:57',
-      createdAt: `${yesterdayISO}T13:57:00.000Z`,
-      isRead: true,
-      title: {
-        id: 'Sinkronisasi Gagal',
-        en: 'Sync Failed'
-      },
-      body: {
-        id: 'Data keuangan belum berhasil disinkronkan. Periksa koneksi internet Anda dan coba lagi.',
-        en: 'Financial data could not be synced. Check your internet connection and try again.'
-      }
-    },
-    {
-      dedupeKey: 'monthly_report_available:2025-09',
-      category: 'monthly_report',
-      kind: 'monthly_report_available',
-      dateISO: earlierDateISO,
-      timeLabel: '11:30',
-      createdAt: `${earlierDateISO}T11:30:00.000Z`,
-      isRead: true,
-      title: {
-        id: 'Laporan Bulanan Tersedia',
-        en: 'Monthly Report Available'
-      },
-      body: {
-        id: 'Laporan keuangan bulan September 2025 sudah siap dilihat.',
-        en: 'The September 2025 financial report is ready to view.'
-      }
-    },
-    {
-      dedupeKey: 'new_device_login:SM-G780G:2025-10-11',
-      category: 'security',
-      kind: 'new_device_login',
-      dateISO: earlierDateISO,
-      timeLabel: '10:05',
-      createdAt: `${earlierDateISO}T10:05:00.000Z`,
-      isRead: true,
-      title: {
-        id: 'Login dari Perangkat Baru',
-        en: 'New Device Login'
-      },
-      body: {
-        id: 'Terdeteksi login ke akun MyKas dari perangkat baru (SM-G780G).',
-        en: 'A login to your MyKas account was detected from a new device (SM-G780G).'
-      }
-    },
-    {
-      dedupeKey: 'goal_achieved:emergency-fund:100',
-      category: 'goals',
-      kind: 'goal_achieved',
-      dateISO: earlierDateISO,
-      timeLabel: '09:02',
-      createdAt: `${earlierDateISO}T09:02:00.000Z`,
-      isRead: true,
-      title: {
-        id: 'Target Keuangan Tercapai',
-        en: 'Financial Goal Achieved'
-      },
-      body: {
-        id: 'Selamat! Target “Dana Darurat” telah tercapai 100% (Rp 5.000.000).',
-        en: 'Congratulations! Goal “Emergency Fund” has reached 100% (Rp 5.000.000).'
-      }
+  return () => {
+    removed = true;
+    if (handleRef) {
+      void handleRef.remove();
+      handleRef = null;
     }
-  ];
-
-  return seeds.map((seed, index) => ({
-    id: `notif-seed-${index + 1}-${seed.dedupeKey}`,
-    dedupeKey: seed.dedupeKey,
-    category: seed.category,
-    kind: seed.kind,
-    title: seed.title,
-    body: seed.body,
-    dateISO: seed.dateISO ?? todayISO,
-    timeLabel: seed.timeLabel ?? '08:00',
-    createdAt: seed.createdAt ?? new Date().toISOString(),
-    isRead: seed.isRead ?? false
-  }));
-}
-
-/**
- * Mengevaluasi kondisi anggaran bulanan & sinkronisasi untuk memicu notifikasi
- * baru secara otomatis dengan deduplikasi ketat.
- */
-export function evaluateSystemNotifications(params: {
-  existing: MyKasNotification[];
-  transactions: MyKasTransaction[];
-  monthlyBudget: MonthlyBudgetPlan | null;
-  syncStatus?: 'idle' | 'success' | 'failed';
-}): MyKasNotification[] {
-  let next = [...params.existing];
-  const todayISO = getLocalDateISO(0);
-  const nowTime = formatCurrentTimeHHMM(new Date());
-
-  if (params.syncStatus === 'success') {
-    next = appendUniqueNotification(next, {
-      dedupeKey: `sync_success:${todayISO}:${nowTime}`,
-      category: 'sync',
-      kind: 'sync_success',
-      dateISO: todayISO,
-      timeLabel: nowTime,
-      title: {
-        id: 'Sinkronisasi Berhasil',
-        en: 'Sync Successful'
-      },
-      body: {
-        id: 'Data keuangan berhasil disinkronkan dengan cloud.',
-        en: 'Financial data has been synced with the cloud.'
-      }
-    });
-  } else if (params.syncStatus === 'failed') {
-    next = appendUniqueNotification(next, {
-      dedupeKey: `sync_failed:${todayISO}:${nowTime}`,
-      category: 'sync',
-      kind: 'sync_failed',
-      dateISO: todayISO,
-      timeLabel: nowTime,
-      title: {
-        id: 'Sinkronisasi Gagal',
-        en: 'Sync Failed'
-      },
-      body: {
-        id: 'Data keuangan belum berhasil disinkronkan. Periksa koneksi internet Anda dan coba lagi.',
-        en: 'Financial data could not be synced. Check your internet connection and try again.'
-      }
-    });
-  }
-
-  if (params.monthlyBudget && params.monthlyBudget.totalLimit > 0) {
-    const periodKey = params.monthlyBudget.periodKey;
-    const totalSpent = params.transactions
-      .filter((tx) => tx.periodKey === periodKey && tx.type === 'expense')
-      .reduce((acc, tx) => acc + tx.amount, 0);
-
-    const limit = params.monthlyBudget.totalLimit;
-    const ratio = totalSpent / limit;
-
-    if (totalSpent > limit) {
-      const overAmount = totalSpent - limit;
-      next = appendUniqueNotification(next, {
-        dedupeKey: `budget_exceeded:total:${periodKey}`,
-        category: 'budget',
-        kind: 'budget_exceeded',
-        dateISO: todayISO,
-        timeLabel: nowTime,
-        title: {
-          id: 'Anggaran Terlampaui',
-          en: 'Budget Exceeded'
-        },
-        body: {
-          id: `Pengeluaran bulan ini telah melebihi anggaran sebesar ${formatNotificationIDR(overAmount)}.`,
-          en: `Spending this month has exceeded the budget by ${formatNotificationIDR(overAmount)}.`
-        }
-      });
-    } else if (ratio >= 1) {
-      next = appendUniqueNotification(next, {
-        dedupeKey: `budget_depleted:total:${periodKey}`,
-        category: 'budget',
-        kind: 'budget_depleted',
-        dateISO: todayISO,
-        timeLabel: nowTime,
-        title: {
-          id: 'Anggaran Telah Habis',
-          en: 'Budget Depleted'
-        },
-        body: {
-          id: `Anggaran bulan ini telah habis (sisa ${formatNotificationIDR(0)}).`,
-          en: `This month's budget has run out (${formatNotificationIDR(0)} remaining).`
-        }
-      });
-    } else if (ratio >= 0.9) {
-      next = appendUniqueNotification(next, {
-        dedupeKey: `budget_warning:total:90:${periodKey}`,
-        category: 'budget',
-        kind: 'budget_warning',
-        dateISO: todayISO,
-        timeLabel: nowTime,
-        title: {
-          id: 'Anggaran Hampir Habis',
-          en: 'Budget Nearly Depleted'
-        },
-        body: {
-          id: 'Anggaran bulan ini telah terpakai 90% dari anggaran.',
-          en: "This month's budget has used 90% of its allocation."
-        }
-      });
-    }
-  }
-
-  return next;
+  };
 }
