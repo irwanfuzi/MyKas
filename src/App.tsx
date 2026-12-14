@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import { ArrowLeft, CheckCircle2, ReceiptText } from 'lucide-react';
 import MkBottomNavBar, { MainTabKey } from './components/MkBottomNavBar';
@@ -34,9 +34,18 @@ import {
   writeContextPreference
 } from './lib/context';
 import {
+  dispatchLocalNotification,
+  ensureAndroidNotificationChannels,
+  registerLocalNotificationTapListener,
+  requestLocalNotificationPermission,
+  scheduleDailyExpenseReminder
+} from './lib/localNotifications';
+import {
   buildInitialMyKasNotifications,
   countUnreadNotifications,
   evaluateSystemNotifications,
+  findNewlyAddedNotifications,
+  getLocalDateISO,
   markAllNotificationsAsRead,
   markNotificationAsRead
 } from './lib/notifications';
@@ -179,6 +188,12 @@ export default function App() {
     )
   );
 
+  // Catat dedupeKey yang sudah ada sejak awal agar tidak memicu ulang Local Notification saat startup
+  const dispatchedDedupeKeysRef = useRef<Set<string>>(
+    new Set(notifications.map((item) => item.dedupeKey))
+  );
+  const localNotifSetupDoneRef = useRef(false);
+
   // State Navigasi Utama
   const [activeTab, setActiveTab] = useState<MainTabKey>('beranda');
   const [tabHistory, setTabHistory] = useState<MainTabKey[]>(['beranda']);
@@ -215,6 +230,11 @@ export default function App() {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   }, []);
+
+  const hasRecordedToday = useMemo(() => {
+    const todayISO = getLocalDateISO(0);
+    return transactions.some((tx) => tx.dateISO === todayISO);
+  }, [transactions]);
 
   const unreadNotificationsCount = useMemo(
     () => countUnreadNotifications(notifications),
@@ -255,6 +275,38 @@ export default function App() {
   const isBerandaRoot =
     isAppShellReady && !isSubpageOpen && activeTab === 'beranda';
 
+  // Inisialisasi izin, Android Notification Channels & Smart Reminder harian (pukul 17:00)
+  useEffect(() => {
+    if (!isAppShellReady) return;
+
+    let cancelled = false;
+    void (async () => {
+      await ensureAndroidNotificationChannels();
+      if (!localNotifSetupDoneRef.current) {
+        localNotifSetupDoneRef.current = true;
+        const granted = await requestLocalNotificationPermission();
+        if (granted && !cancelled) {
+          await scheduleDailyExpenseReminder(language, hasRecordedToday, 17, 0);
+        }
+      } else {
+        await scheduleDailyExpenseReminder(language, hasRecordedToday, 17, 0);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAppShellReady, language, hasRecordedToday]);
+
+  // Tap-to-open dari notifikasi lokal di system tray langsung menuju halaman Notifikasi
+  useEffect(() => {
+    if (!isAppShellReady) return;
+    return registerLocalNotificationTapListener(() => {
+      pushBackGuardNow();
+      setSubpage({ id: 'notifications' });
+    });
+  }, [isAppShellReady]);
+
   // Sinkronkan theme-color & warna dasar html/body agar bebas garis putih di status bar
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -280,8 +332,10 @@ export default function App() {
     isScanReceiptSubpage
   ]);
 
-  // Simpan notifikasi secara persisten & evaluasi aturan ambang anggaran (dengan deduplikasi)
+  // Simpan notifikasi secara persisten, evaluasi aturan ambang anggaran & picu Local Notification hanya untuk item baru
   useEffect(() => {
+    let newlyAdded: MyKasNotification[] = [];
+
     setNotifications((prev) => {
       const evaluated = evaluateSystemNotifications({
         existing: prev,
@@ -289,10 +343,19 @@ export default function App() {
         monthlyBudget,
         syncStatus: 'idle'
       });
+      newlyAdded = findNewlyAddedNotifications(prev, evaluated);
       writeContextPreference('mykas_notifications_v1', evaluated);
       return evaluated;
     });
-  }, [transactions, monthlyBudget]);
+
+    if (newlyAdded.length > 0 && isAppShellReady) {
+      newlyAdded.forEach((item) => {
+        if (dispatchedDedupeKeysRef.current.has(item.dedupeKey)) return;
+        dispatchedDedupeKeysRef.current.add(item.dedupeKey);
+        void dispatchLocalNotification(item, language);
+      });
+    }
+  }, [transactions, monthlyBudget, isAppShellReady, language]);
 
   const handleMarkNotificationAsRead = useCallback((notificationId: string) => {
     setNotifications((prev) => {
