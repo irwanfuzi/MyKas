@@ -122,7 +122,7 @@ jobs:
           '
           fi
 
-      - name: Inject Native MyKasGallery Plugin, Notification Channels, Back Handler & Hide WebView Scrollbars (Android)
+      - name: Inject Native MyKasGalleryPlugin, MyKasOcrPlugin (ML Kit), Notification Channels, Back Handler & Hide WebView Scrollbars (Android)
         run: |
           python3 - << 'PYEOF'
           from pathlib import Path
@@ -141,7 +141,7 @@ jobs:
               raise RuntimeError("Package name tidak ditemukan di MainActivity.java")
           pkg = m.group(1)
 
-          plugin_code = f'''package {pkg};
+          gallery_plugin_code = f'''package {pkg};
 
           import android.content.ContentResolver;
           import android.content.ContentUris;
@@ -399,7 +399,80 @@ jobs:
           }}
           '''
 
-          (pkg_dir / "MyKasGalleryPlugin.java").write_text(plugin_code, encoding="utf-8")
+          (pkg_dir / "MyKasGalleryPlugin.java").write_text(gallery_plugin_code, encoding="utf-8")
+
+          ocr_plugin_code = f'''package {pkg};
+
+          import android.graphics.Bitmap;
+          import android.graphics.BitmapFactory;
+          import android.util.Base64;
+
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import com.google.mlkit.vision.common.InputImage;
+          import com.google.mlkit.vision.text.TextRecognition;
+          import com.google.mlkit.vision.text.TextRecognizer;
+          import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
+
+          @CapacitorPlugin(name = "MyKasOcr")
+          public class MyKasOcrPlugin extends Plugin {{
+
+              @PluginMethod
+              public void recognizeText(PluginCall call) {{
+                  String base64Str = call.getString("imageBase64", "");
+                  if (base64Str == null || base64Str.isEmpty()) {{
+                      call.reject("EMPTY_IMAGE");
+                      return;
+                  }}
+
+                  try {{
+                      String cleanBase64 = base64Str;
+                      int commaIdx = base64Str.indexOf(',');
+                      if (commaIdx >= 0) {{
+                          cleanBase64 = base64Str.substring(commaIdx + 1);
+                      }}
+                      byte[] decodedBytes = Base64.decode(cleanBase64, Base64.DEFAULT);
+                      Bitmap bitmap = BitmapFactory.decodeByteArray(decodedBytes, 0, decodedBytes.length);
+                      if (bitmap == null) {{
+                          call.reject("DECODE_BITMAP_FAILED");
+                          return;
+                      }}
+
+                      InputImage image = InputImage.fromBitmap(bitmap, 0);
+                      TextRecognizer recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+
+                      recognizer.process(image)
+                          .addOnSuccessListener(visionText -> {{
+                              try {{
+                                  JSObject res = new JSObject();
+                                  res.put("text", visionText != null && visionText.getText() != null ? visionText.getText() : "");
+                                  res.put("confidence", 88);
+                                  call.resolve(res);
+                              }} finally {{
+                                  recognizer.close();
+                                  if (!bitmap.isRecycled()) {{
+                                      bitmap.recycle();
+                                  }}
+                              }}
+                          }})
+                          .addOnFailureListener(e -> {{
+                              recognizer.close();
+                              if (!bitmap.isRecycled()) {{
+                                  bitmap.recycle();
+                              }}
+                              call.reject("MLKIT_RECOGNIZE_ERROR: " + e.getMessage());
+                          }});
+                  }} catch (Exception e) {{
+                      call.reject("MLKIT_EXCEPTION: " + e.getMessage());
+                  }}
+              }}
+          }}
+          '''
+
+          (pkg_dir / "MyKasOcrPlugin.java").write_text(ocr_plugin_code, encoding="utf-8")
 
           main_code = f'''package {pkg};
 
@@ -482,6 +555,7 @@ jobs:
               @Override
               public void onCreate(Bundle savedInstanceState) {{
                   registerPlugin(MyKasGalleryPlugin.class);
+                  registerPlugin(MyKasOcrPlugin.class);
                   super.onCreate(savedInstanceState);
 
                   createMyKasNotificationChannels();
@@ -535,19 +609,37 @@ jobs:
           '''
 
           main_activity.write_text(main_code, encoding="utf-8")
-          print(f"Berhasil menyuntikkan MyKasGalleryPlugin, 5 Notification Channels, Back Handler & Hide Scrollbars ke package {pkg}")
+          print(f"Berhasil menyuntikkan MyKasGalleryPlugin, MyKasOcrPlugin (ML Kit), 5 Notification Channels, Back Handler & Hide Scrollbars ke package {pkg}")
           PYEOF
 
-      - name: Enable R8 Minify, Resource Shrinking & Release Signing
+      - name: Configure Google ML Kit Dependency, R8 Minify, Resource Shrinking & Release Signing
         run: |
-          GRADLE_FILE="android/app/build.gradle"
-          sed -i 's/minifyEnabled false/minifyEnabled true\n            shrinkResources true\n            signingConfig signingConfigs.debug/' "$GRADLE_FILE"
+          python3 - << 'PYEOF'
+          from pathlib import Path
+
+          gradle_path = Path("android/app/build.gradle")
+          gradle_txt = gradle_path.read_text(encoding="utf-8")
+
+          gradle_txt = gradle_txt.replace(
+              "minifyEnabled false",
+              "minifyEnabled true\n            shrinkResources true\n            signingConfig signingConfigs.debug"
+          )
+
+          mlkit_dep = "    implementation 'com.google.mlkit:text-recognition:16.0.1'\n"
+          if "com.google.mlkit:text-recognition" not in gradle_txt and "dependencies {" in gradle_txt:
+              gradle_txt = gradle_txt.replace("dependencies {\n", "dependencies {\n" + mlkit_dep, 1)
+
+          gradle_path.write_text(gradle_txt, encoding="utf-8")
+          PYEOF
+
           cat << 'EOF' >> android/app/proguard-rules.pro
           -keep class com.getcapacitor.** { *; }
           -keep class com.getcapacitor.community.media.** { *; }
           -keep class com.capacitorjs.plugins.localnotifications.** { *; }
           -keep class com.capacitorjs.plugins.pushnotifications.** { *; }
           -keep class **MyKasGalleryPlugin { *; }
+          -keep class **MyKasOcrPlugin { *; }
+          -dontwarn com.google.mlkit.**
           EOF
 
       - name: Sync Capacitor Android
