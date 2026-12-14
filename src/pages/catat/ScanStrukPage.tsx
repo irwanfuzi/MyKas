@@ -2497,7 +2497,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       setResultDateISO(result.dateISO || getTodayISO());
 
       if (isNonReceiptPhoto) {
-        // Foto bukan struk / ngasal: kosongkan kategori & catatan agar tidak terisi otomatis
         setResultCategoryKey('');
         setResultNote('');
       } else {
@@ -2754,7 +2753,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className={`relative min-h-dvh w-full flex justify-center select-none overscroll-y-none overflow-hidden ${
+      className={`relative h-dvh w-full flex justify-center select-none overscroll-y-none overflow-hidden ${
         nativeCameraActive &&
         !isPreviewMode &&
         !isResultMode &&
@@ -2819,7 +2818,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       />
 
       <div
-        className={`relative w-full max-w-[680px] min-h-dvh flex flex-col ${
+        className={`relative w-full max-w-[680px] h-dvh overflow-hidden flex flex-col ${
           isPreviewMode || isResultMode || photoViewerOpen
             ? 'bg-[#FAFAFA] text-[#0F172A]'
             : nativeCameraActive
@@ -2830,7 +2829,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         {/* 1. Header Maroon Solid (#730217) */}
         <header
           style={{ paddingTop: 'calc(11 * var(--u) + var(--sat) + 2px)' }}
-          className="relative z-30 bg-[#730217] text-white -mt-[2px] px-[calc(16*var(--u))] pb-[calc(11*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]"
+          className="relative z-30 shrink-0 bg-[#730217] text-white -mt-[2px] px-[calc(16*var(--u))] pb-[calc(11*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]"
         >
           <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
             <button
@@ -2958,9 +2957,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         {photoViewerOpen && scanResult ? (
           <div
             style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
-            className="flex-1 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(14*var(--u))] gap-[calc(12*var(--u))]"
+            className="flex-1 min-h-0 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(14*var(--u))] gap-[calc(12*var(--u))]"
           >
-            <div className="relative flex-1 min-h-[calc(320*var(--u))] rounded-[calc(14*var(--u))] overflow-hidden bg-[#161210] shadow-[0_1px_4px_rgba(15,23,42,0.06)] flex items-center justify-center">
+            <div className="relative flex-1 min-h-0 rounded-[calc(14*var(--u))] overflow-hidden bg-[#161210] shadow-[0_1px_4px_rgba(15,23,42,0.06)] flex items-center justify-center">
               <div
                 onClick={() => {
                   triggerHaptic(8);
@@ -3011,7 +3010,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               </button>
             </div>
 
-            <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(14*var(--u))] py-[calc(11*var(--u))] flex items-center gap-[calc(11*var(--u))]">
+            <div className="shrink-0 bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(14*var(--u))] py-[calc(11*var(--u))] flex items-center gap-[calc(11*var(--u))]">
               <span className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-[calc(8*var(--u))] bg-[#FCECEF] text-[#730217] flex items-center justify-center shrink-0">
                 <ImageIcon
                   className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
@@ -3039,14 +3038,14 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 setPhotoViewerZoomed(false);
                 setPhotoViewerOpen(false);
               }}
-              className="w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14*var(--u))] font-semibold transition-[transform,background-color] duration-200 active:scale-[0.98]"
+              className="shrink-0 w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14*var(--u))] font-semibold transition-[transform,background-color] duration-200 active:scale-[0.98]"
             >
               {language === 'id' ? 'Tutup' : 'Close'}
             </button>
           </div>
         ) : isResultMode && scanResult ? (
           /* 3. Layar Hasil Scan Struk (Berhasil Dibaca vs Nominal Belum Terbaca) */
-          <div className="flex-1 flex flex-col bg-[#FAFAFA] text-[#0F172A] overflow-y-auto no-scrollbar">
+          <div className="flex-1 min-h-0 flex flex-col bg-[#FAFAFA] text-[#0F172A] overflow-y-auto no-scrollbar">
             <div className="px-[calc(16*var(--u))] pt-[calc(12*var(--u))] pb-[calc(12*var(--u))] shrink-0">
               <div className="relative h-[calc(210*var(--u))] w-full rounded-[calc(12*var(--u))] overflow-hidden bg-[#1E293B] shadow-[0_1px_4px_rgba(15,23,42,0.06)]">
                 <img
@@ -3356,11 +3355,11 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           /* 4. Mode Potong Foto Interaktif */
           <div
             style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
-            className="flex-1 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(12*var(--u))] gap-[calc(12*var(--u))]"
+            className="flex-1 min-h-0 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(12*var(--u))] gap-[calc(12*var(--u))]"
           >
             <div
               ref={cropStageRef}
-              className="relative flex-1 min-h-[calc(280*var(--u))] w-full rounded-[calc(14*var(--u))] bg-[#161210] overflow-hidden flex items-center justify-center"
+              className="relative flex-1 min-h-0 w-full rounded-[calc(14*var(--u))] bg-[#161210] overflow-hidden flex items-center justify-center"
             >
               <div
                 ref={cropFrameRef}
@@ -3458,7 +3457,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-4 gap-[calc(8*var(--u))]">
+            <div className="shrink-0 grid grid-cols-4 gap-[calc(8*var(--u))]">
               {CROP_ASPECT_CHIPS.map((chip) => {
                 const active = cropAspect === chip.key;
                 return (
@@ -3481,7 +3480,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               })}
             </div>
 
-            <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
+            <div className="shrink-0 grid grid-cols-2 gap-[calc(10*var(--u))]">
               <button
                 type="button"
                 onClick={() => {
@@ -3506,7 +3505,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           /* 5. Mode Sesuaikan Foto */
           <div
             style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
-            className="flex-1 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(14*var(--u))] gap-[calc(12*var(--u))]"
+            className="flex-1 min-h-0 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(14*var(--u))] gap-[calc(12*var(--u))]"
           >
             <div
               ref={splitContainerRef}
@@ -3533,7 +3532,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   );
                 }
               }}
-              className="relative flex-1 min-h-[calc(280*var(--u))] w-full rounded-[calc(14*var(--u))] overflow-hidden bg-[#161210] shadow-[0_1px_4px_rgba(15,23,42,0.06)] touch-none"
+              className="relative flex-1 min-h-0 w-full rounded-[calc(14*var(--u))] overflow-hidden bg-[#161210] shadow-[0_1px_4px_rgba(15,23,42,0.06)] touch-none"
             >
               <img
                 src={pendingPhoto.previewUrl}
@@ -3582,7 +3581,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-4 gap-[calc(8*var(--u))]">
+            <div className="shrink-0 grid grid-cols-4 gap-[calc(8*var(--u))]">
               {ADJUST_METRICS.map((m) => {
                 const active = activeAdjustMetric === m.key;
                 const IconComp =
@@ -3619,7 +3618,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               })}
             </div>
 
-            <div className="bg-white rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] py-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] space-y-[calc(8*var(--u))]">
+            <div className="shrink-0 bg-white rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] py-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] space-y-[calc(8*var(--u))]">
               <div className="flex items-center justify-between text-[calc(12.5*var(--u))] font-semibold">
                 <span className="text-[#0F172A]">
                   {language === 'id'
@@ -3647,7 +3646,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
+            <div className="shrink-0 grid grid-cols-2 gap-[calc(10*var(--u))]">
               <button
                 type="button"
                 onClick={() => {
@@ -3673,12 +3672,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </div>
           </div>
         ) : isPreviewMode && pendingPhoto ? (
-          /* 6. Mode Pratinjau Foto — Penuh Tanpa Bar Hitam Atas & Bawah */
+          /* 6. Mode Pratinjau Foto — Tinggi Terkunci agar Tombol Aksi & Proses Scan Selalu Utuh */
           <div
-            style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
-            className="relative flex-1 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(12*var(--u))] gap-[calc(12*var(--u))]"
+            style={{ paddingBottom: 'calc(18 * var(--u) + var(--sab))' }}
+            className="relative flex-1 min-h-0 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(12*var(--u))] gap-[calc(10*var(--u))] overflow-hidden"
           >
-            <div className="relative flex-1 min-h-[calc(340*var(--u))] w-full rounded-[calc(14*var(--u))] overflow-hidden bg-[#F1F5F9] shadow-[0_1px_4px_rgba(15,23,42,0.04)] flex items-center justify-center">
+            <div className="relative flex-1 min-h-0 w-full rounded-[calc(14*var(--u))] overflow-hidden bg-[#F1F5F9] shadow-[0_1px_4px_rgba(15,23,42,0.04)] flex items-center justify-center">
               <img
                 src={pendingPhoto.previewUrl}
                 alt={language === 'id' ? 'Pratinjau Foto' : 'Photo Preview'}
@@ -3733,7 +3732,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </div>
 
             {scanError && !isScanning && (
-              <div className="px-[calc(12*var(--u))] py-[calc(8*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C]/10 text-[#BF0B2C] text-[calc(12*var(--u))] font-medium flex items-center justify-between gap-[calc(8*var(--u))]">
+              <div className="shrink-0 px-[calc(12*var(--u))] py-[calc(8*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C]/10 text-[#BF0B2C] text-[calc(12*var(--u))] font-medium flex items-center justify-between gap-[calc(8*var(--u))]">
                 <span className="flex items-center gap-[calc(6*var(--u))]">
                   <AlertCircle className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] shrink-0" />
                   <span>{scanError}</span>
@@ -3748,12 +3747,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               </div>
             )}
 
-            <div className="grid grid-cols-4 gap-[calc(8*var(--u))]">
+            <div className="shrink-0 grid grid-cols-4 gap-[calc(8*var(--u))]">
               <button
                 type="button"
                 disabled={isScanning}
                 onClick={handleOpenCropMode}
-                className="rounded-[calc(10*var(--u))] bg-[#F1F5F9] active:bg-[#E2E8F0] py-[calc(10*var(--u))] px-[calc(6*var(--u))] flex flex-col items-center justify-center gap-[calc(4*var(--u))] text-[#730217] disabled:opacity-45 transition-[transform,background-color] duration-200 active:scale-95"
+                className="rounded-[calc(10*var(--u))] bg-[#F1F5F9] active:bg-[#E2E8F0] py-[calc(9*var(--u))] px-[calc(6*var(--u))] flex flex-col items-center justify-center gap-[calc(4*var(--u))] text-[#730217] disabled:opacity-45 transition-[transform,background-color] duration-200 active:scale-95"
               >
                 <Crop
                   className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
@@ -3768,7 +3767,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 type="button"
                 disabled={isScanning}
                 onClick={handleRotatePhoto}
-                className="rounded-[calc(10*var(--u))] bg-[#F1F5F9] active:bg-[#E2E8F0] py-[calc(10*var(--u))] px-[calc(6*var(--u))] flex flex-col items-center justify-center gap-[calc(4*var(--u))] text-[#730217] disabled:opacity-45 transition-[transform,background-color] duration-200 active:scale-95"
+                className="rounded-[calc(10*var(--u))] bg-[#F1F5F9] active:bg-[#E2E8F0] py-[calc(9*var(--u))] px-[calc(6*var(--u))] flex flex-col items-center justify-center gap-[calc(4*var(--u))] text-[#730217] disabled:opacity-45 transition-[transform,background-color] duration-200 active:scale-95"
               >
                 <RotateCw
                   className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
@@ -3783,7 +3782,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 type="button"
                 disabled={isScanning}
                 onClick={handleOpenAdjustMode}
-                className="rounded-[calc(10*var(--u))] bg-[#F1F5F9] active:bg-[#E2E8F0] py-[calc(10*var(--u))] px-[calc(6*var(--u))] flex flex-col items-center justify-center gap-[calc(4*var(--u))] text-[#730217] disabled:opacity-45 transition-[transform,background-color] duration-200 active:scale-95"
+                className="rounded-[calc(10*var(--u))] bg-[#F1F5F9] active:bg-[#E2E8F0] py-[calc(9*var(--u))] px-[calc(6*var(--u))] flex flex-col items-center justify-center gap-[calc(4*var(--u))] text-[#730217] disabled:opacity-45 transition-[transform,background-color] duration-200 active:scale-95"
               >
                 <SlidersHorizontal
                   className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
@@ -3798,7 +3797,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 type="button"
                 disabled={isScanning}
                 onClick={resetToLiveCamera}
-                className="rounded-[calc(10*var(--u))] bg-[#F1F5F9] active:bg-[#E2E8F0] py-[calc(10*var(--u))] px-[calc(6*var(--u))] flex flex-col items-center justify-center gap-[calc(4*var(--u))] text-[#730217] disabled:opacity-45 transition-[transform,background-color] duration-200 active:scale-95"
+                className="rounded-[calc(10*var(--u))] bg-[#F1F5F9] active:bg-[#E2E8F0] py-[calc(9*var(--u))] px-[calc(6*var(--u))] flex flex-col items-center justify-center gap-[calc(4*var(--u))] text-[#730217] disabled:opacity-45 transition-[transform,background-color] duration-200 active:scale-95"
               >
                 <Trash2
                   className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
@@ -3814,7 +3813,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               type="button"
               disabled={isScanning}
               onClick={() => void handleStartProcessScan()}
-              className="w-full h-[calc(48*var(--u))] rounded-[calc(24*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] disabled:opacity-45 disabled:pointer-events-none transition-[transform,background-color,opacity] duration-200 active:scale-[0.98]"
+              className="shrink-0 w-full h-[calc(48*var(--u))] rounded-[calc(24*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] disabled:opacity-45 disabled:pointer-events-none transition-[transform,background-color,opacity] duration-200 active:scale-[0.98]"
             >
               <Camera
                 className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
@@ -3834,7 +3833,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             onPointerUp={clearLongPressTimer}
             onPointerCancel={clearLongPressTimer}
             onClick={(e) => void handleViewfinderTap(e)}
-            className={`relative flex-1 w-full overflow-hidden flex flex-col justify-between ${
+            className={`relative flex-1 min-h-0 w-full overflow-hidden flex flex-col justify-between ${
               nativeCameraActive ? 'bg-transparent' : 'bg-[#161210]'
             }`}
           >
