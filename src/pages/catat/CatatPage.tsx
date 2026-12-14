@@ -696,7 +696,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
 
   const renderCategoryIcon = (
     cat: CategoryOption,
-    sizeClass: string = 'w-[calc(36*var(--u))] h-[calc(36*var(--u))]',
+    sizeClass: string = 'w-[calc(44*var(--u))] h-[calc(44*var(--u))]',
     bgClass: string = 'bg-[#FAFAFA]'
   ) => {
     const showImage =
@@ -706,7 +706,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     if (showImage) {
       return (
         <span
-          className={`${sizeClass} rounded-[calc(8*var(--u))] ${bgClass} p-[calc(4*var(--u))] flex items-center justify-center shrink-0 overflow-hidden`}
+          className={`${sizeClass} rounded-[calc(8*var(--u))] ${bgClass} p-0 flex items-center justify-center shrink-0 overflow-hidden`}
         >
           <img
             src={cat.imageSrc}
@@ -719,7 +719,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
                 [cat.key]: true
               }))
             }
-            className="w-full h-full object-contain pointer-events-none select-none"
+            className="w-full h-full object-contain scale-[1.12] pointer-events-none select-none"
           />
         </span>
       );
@@ -729,7 +729,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
       <span
         className={`${sizeClass} rounded-[calc(8*var(--u))] ${cat.iconBg} ${cat.iconText} flex items-center justify-center shrink-0`}
       >
-        <IconComp className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
+        <IconComp className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]" />
       </span>
     );
   };
@@ -1356,14 +1356,14 @@ export const CatatPage: React.FC<CatatPageProps> = ({
                       setSelectedCategoryKey(cat.key);
                       setCategorySheetOpen(false);
                     }}
-                    className={`w-full px-[calc(13*var(--u))] py-[calc(10.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:opacity-80 ${
+                    className={`w-full px-[calc(13*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:opacity-80 ${
                       selected ? 'bg-[#F1F5F9]' : 'bg-[#FAFAFA]'
                     }`}
                   >
                     <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
                       {renderCategoryIcon(
                         cat,
-                        'w-[calc(34*var(--u))] h-[calc(34*var(--u))]',
+                        'w-[calc(42*var(--u))] h-[calc(42*var(--u))]',
                         'bg-white'
                       )}
                       <span
