@@ -197,6 +197,7 @@ const DEFAULT_CROP_RECT: CropRect = {
 };
 
 const MIN_CROP_FRACTION = 0.16;
+const RESULT_SHEET_SLIDE_THRESHOLD_PX = 92;
 
 const CROP_ASPECT_CHIPS: Array<{
   key: CropAspectPreset;
@@ -708,6 +709,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const viewfinderRef = useRef<HTMLDivElement | null>(null);
+  const cameraBoundsRef = useRef<HTMLDivElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const mountedRef = useRef(true);
@@ -720,6 +722,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const focusLockedRef = useRef(false);
   const nativeCameraActiveRef = useRef(false);
   const resumeTimerRef = useRef<number | null>(null);
+  const viewerOpenTimerRef = useRef<number | null>(null);
   const consumedCaptureIdRef = useRef<number | null>(null);
 
   const [nativeCameraActive, setNativeCameraActive] = useState(false);
@@ -819,7 +822,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   );
   const [tipsMascotError, setTipsMascotError] = useState(false);
 
-  // State Hasil Scan Struk & Layar Lihat Foto
+  // State Hasil Scan Struk, Gestur Slide ke Bawah & Layar Lihat Foto
   const [scanResult, setScanResult] = useState<ScannedReceiptResult | null>(
     null
   );
@@ -834,9 +837,91 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const [draftNoteText, setDraftNoteText] = useState<string>('');
   const [photoViewerOpen, setPhotoViewerOpen] = useState<boolean>(false);
   const [photoViewerZoomed, setPhotoViewerZoomed] = useState<boolean>(false);
+  const [resultSheetDragY, setResultSheetDragY] = useState<number>(0);
+  const [resultSheetDragging, setResultSheetDragging] =
+    useState<boolean>(false);
+  const [resultSheetExitingToPhoto, setResultSheetExitingToPhoto] =
+    useState<boolean>(false);
+  const resultSheetStartYRef = useRef<number | null>(null);
+  const resultSheetDragRef = useRef<number>(0);
 
   const isPreviewMode = pendingPhoto !== null;
   const isResultMode = scanResult !== null;
+
+  useEffect(() => {
+    return () => {
+      if (viewerOpenTimerRef.current !== null) {
+        window.clearTimeout(viewerOpenTimerRef.current);
+      }
+    };
+  }, []);
+
+  const triggerOpenPhotoViewerAligned = useCallback(() => {
+    if (resultSheetExitingToPhoto) return;
+    triggerHaptic(8);
+    setPhotoViewerZoomed(false);
+    setResultSheetDragging(false);
+    setResultSheetExitingToPhoto(true);
+    setResultSheetDragY(520);
+
+    if (viewerOpenTimerRef.current !== null) {
+      window.clearTimeout(viewerOpenTimerRef.current);
+    }
+    viewerOpenTimerRef.current = window.setTimeout(() => {
+      viewerOpenTimerRef.current = null;
+      setPhotoViewerOpen(true);
+      setResultSheetExitingToPhoto(false);
+      setResultSheetDragY(0);
+    }, 220);
+  }, [resultSheetExitingToPhoto]);
+
+  const handleResultHandlePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (resultSheetExitingToPhoto) return;
+      (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+      resultSheetStartYRef.current = e.clientY;
+      resultSheetDragRef.current = 0;
+      setResultSheetDragging(true);
+    },
+    [resultSheetExitingToPhoto]
+  );
+
+  const handleResultHandlePointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!resultSheetDragging || resultSheetStartYRef.current === null) return;
+      const delta = Math.max(0, e.clientY - resultSheetStartYRef.current);
+      const damped =
+        delta <= RESULT_SHEET_SLIDE_THRESHOLD_PX
+          ? delta
+          : RESULT_SHEET_SLIDE_THRESHOLD_PX +
+            (delta - RESULT_SHEET_SLIDE_THRESHOLD_PX) * 0.35;
+      resultSheetDragRef.current = damped;
+      setResultSheetDragY(damped);
+    },
+    [resultSheetDragging]
+  );
+
+  const finishResultHandleDrag = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (
+        (e.currentTarget as HTMLDivElement).hasPointerCapture(e.pointerId)
+      ) {
+        (e.currentTarget as HTMLDivElement).releasePointerCapture(e.pointerId);
+      }
+      if (!resultSheetDragging) return;
+      const dragged = resultSheetDragRef.current;
+      resultSheetStartYRef.current = null;
+      resultSheetDragRef.current = 0;
+      setResultSheetDragging(false);
+
+      if (dragged >= RESULT_SHEET_SLIDE_THRESHOLD_PX) {
+        triggerOpenPhotoViewerAligned();
+      } else {
+        setResultSheetDragY(0);
+      }
+    },
+    [resultSheetDragging, triggerOpenPhotoViewerAligned]
+  );
 
   useEffect(() => {
     if (!pendingPhoto?.previewUrl) return;
@@ -888,7 +973,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     };
   }, [tipsMascotReady]);
 
-  // Sinkronkan warna status bar & transparansi WebView saat CameraX Native aktif
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const metaTheme = document.querySelector('meta[name="theme-color"]');
@@ -952,15 +1036,19 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     longPressOriginRef.current = null;
   }, []);
 
+  // Batas area kamera tepat dari bawah header sampai garis atas panel tombol
   const getViewfinderBounds = useCallback(
     (zoom?: number): MyKasCameraBoundsOptions => {
-      const el = viewfinderRef.current;
+      const el = cameraBoundsRef.current || viewfinderRef.current;
       const rect = el?.getBoundingClientRect();
       return {
         x: Math.max(0, Math.round(rect?.left ?? 0)),
         y: Math.max(0, Math.round(rect?.top ?? 0)),
         width: Math.max(1, Math.round(rect?.width ?? window.innerWidth)),
-        height: Math.max(1, Math.round(rect?.height ?? window.innerHeight)),
+        height: Math.max(
+          1,
+          Math.round(rect?.height ?? Math.round(window.innerHeight * 0.72))
+        ),
         viewportWidth: Math.max(1, Math.round(window.innerWidth)),
         viewportHeight: Math.max(1, Math.round(window.innerHeight)),
         ...(typeof zoom === 'number' ? { zoom } : {})
@@ -1280,7 +1368,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     if (!nativeCameraActive || isPreviewMode || isResultMode || photoViewerOpen) {
       return;
     }
-    const el = viewfinderRef.current;
+    const el = cameraBoundsRef.current || viewfinderRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
 
     const ro = new ResizeObserver(() => {
@@ -1382,7 +1470,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   const applyFocusAtClientPoint = useCallback(
     async (clientX: number, clientY: number, lockFocus: boolean) => {
-      const container = viewfinderRef.current;
+      const container = cameraBoundsRef.current || viewfinderRef.current;
       if (!container) return;
 
       const rect = container.getBoundingClientRect();
@@ -1849,6 +1937,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     triggerHaptic(8);
     setPhotoViewerOpen(false);
     setPhotoViewerZoomed(false);
+    setResultSheetDragY(0);
+    setResultSheetDragging(false);
+    setResultSheetExitingToPhoto(false);
     setResultEditSheet(null);
     setScanResult(null);
     setPendingPhoto(null);
@@ -1963,7 +2054,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     }
 
     const videoEl = videoRef.current;
-    const vfEl = viewfinderRef.current;
+    const vfEl = cameraBoundsRef.current || viewfinderRef.current;
     if (
       cameraReady &&
       videoEl &&
@@ -2501,6 +2592,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
       setPhotoViewerOpen(false);
       setPhotoViewerZoomed(false);
+      setResultSheetDragY(0);
+      setResultSheetDragging(false);
+      setResultSheetExitingToPhoto(false);
       setResultEditSheet(null);
       setIsScanning(false);
       setScanResult(result);
@@ -2952,7 +3046,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         {photoViewerOpen && scanResult ? (
           <div
             style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
-            className="flex-1 min-h-0 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(14*var(--u))] gap-[calc(12*var(--u))]"
+            className="animate-mk-enter flex-1 min-h-0 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(14*var(--u))] gap-[calc(12*var(--u))]"
           >
             <div className="relative flex-1 min-h-0 rounded-[calc(14*var(--u))] overflow-hidden bg-[#161210] shadow-[0_1px_4px_rgba(15,23,42,0.06)] flex items-center justify-center">
               <div
@@ -3048,21 +3142,13 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   alt={scanResult.merchantName || 'Struk'}
                   draggable={false}
                   decoding="sync"
-                  onClick={() => {
-                    triggerHaptic(8);
-                    setPhotoViewerZoomed(false);
-                    setPhotoViewerOpen(true);
-                  }}
+                  onClick={triggerOpenPhotoViewerAligned}
                   className="w-full h-full object-cover cursor-pointer"
                 />
 
                 <button
                   type="button"
-                  onClick={() => {
-                    triggerHaptic(8);
-                    setPhotoViewerZoomed(false);
-                    setPhotoViewerOpen(true);
-                  }}
+                  onClick={triggerOpenPhotoViewerAligned}
                   className="absolute bottom-[calc(10*var(--u))] right-[calc(10*var(--u))] h-[calc(30*var(--u))] px-[calc(11*var(--u))] rounded-full bg-black/68 backdrop-blur-sm text-white text-[calc(11.5*var(--u))] font-semibold flex items-center gap-[calc(5*var(--u))] transition-transform duration-200 active:scale-95"
                 >
                   <ImageIcon
@@ -3079,30 +3165,29 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             {isAmountDetected ? (
               /* 3A. Varian Nominal Terbaca */
               <div
-                style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
-                className="flex-1 bg-white rounded-t-[calc(18*var(--u))] shadow-[0_-2px_12px_rgba(15,23,42,0.05)] px-[calc(16*var(--u))] pt-[calc(10*var(--u))] flex flex-col justify-between gap-[calc(14*var(--u))]"
+                style={{
+                  paddingBottom: 'calc(20 * var(--u) + var(--sab))',
+                  transform: `translate3d(0, ${resultSheetDragY}px, 0)`,
+                  transition: resultSheetDragging
+                    ? 'none'
+                    : 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)'
+                }}
+                className="flex-1 bg-white rounded-t-[calc(18*var(--u))] shadow-[0_-2px_12px_rgba(15,23,42,0.05)] px-[calc(16*var(--u))] pt-[calc(10*var(--u))] flex flex-col justify-between gap-[calc(14*var(--u))] will-change-transform"
               >
                 <div className="space-y-[calc(14*var(--u))]">
-                  <div className="w-[calc(38*var(--u))] h-[calc(4*var(--u))] rounded-full bg-[#CBD5E1] mx-auto" />
-
-                  <div className="flex items-center justify-between gap-[calc(10*var(--u))]">
+                  <div
+                    onPointerDown={handleResultHandlePointerDown}
+                    onPointerMove={handleResultHandlePointerMove}
+                    onPointerUp={finishResultHandleDrag}
+                    onPointerCancel={finishResultHandleDrag}
+                    className="pt-[calc(2*var(--u))] pb-[calc(6*var(--u))] -mx-[calc(16*var(--u))] px-[calc(16*var(--u))] flex flex-col gap-[calc(10*var(--u))] touch-none cursor-grab active:cursor-grabbing"
+                  >
+                    <div className="w-[calc(38*var(--u))] h-[calc(4*var(--u))] rounded-full bg-[#CBD5E1] mx-auto" />
                     <h2 className="text-[calc(17*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] leading-tight truncate">
                       {language === 'id'
                         ? 'Hasil Scan Struk'
                         : 'Receipt Scan Result'}
                     </h2>
-
-                    <button
-                      type="button"
-                      onClick={resetToLiveCamera}
-                      aria-label={language === 'id' ? 'Tutup' : 'Close'}
-                      className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full bg-[#F1F5F9] active:bg-[#E2E8F0] text-[#475569] flex items-center justify-center shrink-0 transition-transform duration-200 active:scale-90"
-                    >
-                      <X
-                        className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
-                        strokeWidth={2.2}
-                      />
-                    </button>
                   </div>
 
                   {/* Kartu Total Transaksi Compact */}
@@ -3178,11 +3263,27 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             ) : (
               /* 3B. Varian Nominal Belum Terbaca */
               <div
-                style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
-                className="flex-1 px-[calc(16*var(--u))] flex flex-col justify-between gap-[calc(14*var(--u))]"
+                style={{
+                  paddingBottom: 'calc(20 * var(--u) + var(--sab))',
+                  transform: `translate3d(0, ${resultSheetDragY}px, 0)`,
+                  transition: resultSheetDragging
+                    ? 'none'
+                    : 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)'
+                }}
+                className="flex-1 px-[calc(16*var(--u))] flex flex-col justify-between gap-[calc(14*var(--u))] will-change-transform"
               >
                 <div className="space-y-[calc(12*var(--u))]">
-                  {/* Kartu Penjelasan Nominal Belum Terbaca (Tanpa Badge) */}
+                  <div
+                    onPointerDown={handleResultHandlePointerDown}
+                    onPointerMove={handleResultHandlePointerMove}
+                    onPointerUp={finishResultHandleDrag}
+                    onPointerCancel={finishResultHandleDrag}
+                    className="pt-[calc(2*var(--u))] pb-[calc(2*var(--u))] flex justify-center touch-none cursor-grab active:cursor-grabbing"
+                  >
+                    <div className="w-[calc(38*var(--u))] h-[calc(4*var(--u))] rounded-full bg-[#CBD5E1]" />
+                  </div>
+
+                  {/* Kartu Penjelasan Nominal Belum Terbaca */}
                   <div className="rounded-[calc(12*var(--u))] bg-[#FEF5E7] px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center gap-[calc(12*var(--u))]">
                     <div className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-[#FDE6C4]/85 text-[#D97706] flex items-center justify-center shrink-0">
                       <AlertTriangle
@@ -3654,7 +3755,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </div>
           </div>
         ) : isPreviewMode && pendingPhoto ? (
-          /* 6. Mode Pratinjau Foto — Utuh Tanpa Terpotong (object-contain) */
+          /* 6. Mode Pratinjau Foto */
           <div
             style={{ paddingBottom: 'calc(18 * var(--u) + var(--sab))' }}
             className="relative flex-1 min-h-0 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(12*var(--u))] gap-[calc(10*var(--u))] overflow-hidden"
@@ -3807,7 +3908,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </button>
           </div>
         ) : (
-          /* 7. Mode Kamera Live — Full-Bleed CameraX Native + Edge-to-Edge Frosted Charcoal Dock + Long-Press Lock Fokus */
+          /* 7. Mode Kamera Live — Batas Kamera Sampai Garis Panel Tombol + Edge-to-Edge Frosted Charcoal Dock */
           <div
             ref={viewfinderRef}
             onPointerDown={handleViewfinderPointerDown}
@@ -3819,87 +3920,91 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               nativeCameraActive ? 'bg-transparent' : 'bg-[#161210]'
             }`}
           >
-            {!nativeCameraActive && (
-              <video
-                ref={videoRef}
-                playsInline
-                muted
-                autoPlay
-                style={{
-                  transform:
-                    digitalZoomScale > 1
-                      ? `scale(${digitalZoomScale})`
-                      : 'scale(1)'
-                }}
-                className={`absolute inset-0 w-full h-full object-cover transition-[opacity,transform] duration-[200ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] ${
-                  cameraReady ? 'opacity-100' : 'opacity-0'
-                }`}
-              />
-            )}
+            {/* Area Batas Kamera (Dari Bawah Header Sampai Tepat Garis Atas Panel Tombol) */}
+            <div
+              ref={cameraBoundsRef}
+              className="relative flex-1 min-h-0 w-full overflow-hidden flex flex-col justify-between bg-transparent"
+            >
+              {!nativeCameraActive && (
+                <video
+                  ref={videoRef}
+                  playsInline
+                  muted
+                  autoPlay
+                  style={{
+                    transform:
+                      digitalZoomScale > 1
+                        ? `scale(${digitalZoomScale})`
+                        : 'scale(1)'
+                  }}
+                  className={`absolute inset-0 w-full h-full object-cover transition-[opacity,transform] duration-[200ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] ${
+                    cameraReady ? 'opacity-100' : 'opacity-0'
+                  }`}
+                />
+              )}
 
-            {focusReticle && (
-              <div
-                key={focusReticle.id}
-                aria-hidden="true"
-                style={{
-                  left: `${focusReticle.x}px`,
-                  top: `${focusReticle.y}px`
-                }}
-                className={`${
-                  focusReticle.locked
-                    ? '-translate-x-1/2 -translate-y-1/2 opacity-95'
-                    : 'mykas-focus-ring'
-                } pointer-events-none absolute z-[15] w-[calc(62*var(--u))] h-[calc(62*var(--u))] rounded-full border-[calc(2*var(--u))] border-[#F28C0F] shadow-[0_0_14px_rgba(242,140,15,0.55)] will-change-[transform,opacity] flex items-center justify-center`}
-              >
-                <span className="w-[calc(6*var(--u))] h-[calc(6*var(--u))] rounded-full bg-[#F28C0F]" />
-                {focusReticle.locked && (
-                  <span className="absolute -bottom-[calc(20*var(--u))] px-[calc(7*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#F28C0F] text-[#0F172A] text-[calc(9*var(--u))] font-bold tracking-tight whitespace-nowrap">
-                    {language === 'id' ? 'AF Terkunci' : 'AF Locked'}
-                  </span>
-                )}
-              </div>
-            )}
+              {focusReticle && (
+                <div
+                  key={focusReticle.id}
+                  aria-hidden="true"
+                  style={{
+                    left: `${focusReticle.x}px`,
+                    top: `${focusReticle.y}px`
+                  }}
+                  className={`${
+                    focusReticle.locked
+                      ? '-translate-x-1/2 -translate-y-1/2 opacity-95'
+                      : 'mykas-focus-ring'
+                  } pointer-events-none absolute z-[15] w-[calc(62*var(--u))] h-[calc(62*var(--u))] rounded-full border-[calc(2*var(--u))] border-[#F28C0F] shadow-[0_0_14px_rgba(242,140,15,0.55)] will-change-[transform,opacity] flex items-center justify-center`}
+                >
+                  <span className="w-[calc(6*var(--u))] h-[calc(6*var(--u))] rounded-full bg-[#F28C0F]" />
+                  {focusReticle.locked && (
+                    <span className="absolute -bottom-[calc(20*var(--u))] px-[calc(7*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#F28C0F] text-[#0F172A] text-[calc(9*var(--u))] font-bold tracking-tight whitespace-nowrap">
+                      {language === 'id' ? 'AF Terkunci' : 'AF Locked'}
+                    </span>
+                  )}
+                </div>
+              )}
 
-            {cameraError && (
+              {cameraError && (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className="relative z-10 my-auto mx-auto px-[calc(24*var(--u))] text-center max-w-[calc(310*var(--u))]"
+                >
+                  <div className="w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full bg-white/12 text-white flex items-center justify-center mx-auto mb-[calc(10*var(--u))]">
+                    <Camera
+                      className="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
+                      strokeWidth={2}
+                    />
+                  </div>
+                  <p className="text-[calc(14*var(--u))] font-semibold text-white">
+                    {language === 'id'
+                      ? 'Izin Kamera Belum Aktif'
+                      : 'Camera Access Required'}
+                  </p>
+                  <p className="text-[calc(11.5*var(--u))] text-white/75 mt-[calc(4*var(--u))] leading-relaxed">
+                    {language === 'id'
+                      ? 'Izinkan akses kamera pada perangkat atau pilih foto struk dari Galeri di bawah.'
+                      : 'Allow camera access on your device or choose a receipt photo from Gallery below.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void startCameraStream()}
+                    className="mt-[calc(12*var(--u))] h-[calc(38*var(--u))] px-[calc(16*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold transition-transform duration-200 active:scale-95"
+                  >
+                    {language === 'id' ? 'Aktifkan Kamera' : 'Enable Camera'}
+                  </button>
+                </div>
+              )}
+
+              {/* Toast & Kontrol Zoom di Atas Garis Panel Tombol */}
               <div
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
-                className="relative z-10 my-auto mx-auto px-[calc(24*var(--u))] text-center max-w-[calc(310*var(--u))]"
+                className="relative z-20 mt-auto w-full px-[calc(16*var(--u))] pb-[calc(10*var(--u))] flex flex-col items-center gap-[calc(8*var(--u))]"
               >
-                <div className="w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full bg-white/12 text-white flex items-center justify-center mx-auto mb-[calc(10*var(--u))]">
-                  <Camera
-                    className="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
-                    strokeWidth={2}
-                  />
-                </div>
-                <p className="text-[calc(14*var(--u))] font-semibold text-white">
-                  {language === 'id'
-                    ? 'Izin Kamera Belum Aktif'
-                    : 'Camera Access Required'}
-                </p>
-                <p className="text-[calc(11.5*var(--u))] text-white/75 mt-[calc(4*var(--u))] leading-relaxed">
-                  {language === 'id'
-                    ? 'Izinkan akses kamera pada perangkat atau pilih foto struk dari Galeri di bawah.'
-                    : 'Allow camera access on your device or choose a receipt photo from Gallery below.'}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void startCameraStream()}
-                  className="mt-[calc(12*var(--u))] h-[calc(38*var(--u))] px-[calc(16*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold transition-transform duration-200 active:scale-95"
-                >
-                  {language === 'id' ? 'Aktifkan Kamera' : 'Enable Camera'}
-                </button>
-              </div>
-            )}
-
-            {/* Kontrol Zoom + Edge-to-Edge Frosted Charcoal Dock */}
-            <div
-              onClick={(e) => e.stopPropagation()}
-              onPointerDown={(e) => e.stopPropagation()}
-              className="relative z-20 mt-auto w-full pt-[calc(4*var(--u))] flex flex-col gap-[calc(12*var(--u))]"
-            >
-              {(toastHint || scanError) && !isScanning && (
-                <div className="px-[calc(16*var(--u))] flex justify-center">
+                {(toastHint || scanError) && !isScanning && (
                   <div
                     className={`px-[calc(14*var(--u))] py-[calc(8*var(--u))] rounded-[calc(10*var(--u))] backdrop-blur-md text-[calc(11.5*var(--u))] font-medium flex items-center gap-[calc(7*var(--u))] ${
                       scanError
@@ -3910,231 +4015,234 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     <AlertCircle className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))] shrink-0" />
                     <span>{scanError || toastHint}</span>
                   </div>
-                </div>
-              )}
+                )}
 
-              {cameraReady && !cameraError && (
-                <div
-                  aria-hidden={walletPickerOpen}
-                  style={{
-                    transform: walletPickerOpen
-                      ? 'translate3d(0, 8px, 0) scale(0.95)'
-                      : 'translate3d(0, 0, 0) scale(1)',
-                    opacity: walletPickerOpen ? 0 : 1
-                  }}
-                  className={`px-[calc(16*var(--u))] flex items-center justify-center transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] ${
-                    walletPickerOpen ? 'pointer-events-none' : ''
-                  }`}
-                >
+                {cameraReady && !cameraError && (
                   <div
-                    role="group"
-                    aria-label={
-                      language === 'id' ? 'Zoom Kamera' : 'Camera Zoom'
-                    }
-                    className="inline-flex items-center gap-[calc(4*var(--u))] p-[calc(4*var(--u))] rounded-full bg-[#231915]/78 backdrop-blur-md shadow-[0_4px_16px_rgba(0,0,0,0.26)]"
+                    aria-hidden={walletPickerOpen}
+                    style={{
+                      transform: walletPickerOpen
+                        ? 'translate3d(0, 8px, 0) scale(0.95)'
+                        : 'translate3d(0, 0, 0) scale(1)',
+                      opacity: walletPickerOpen ? 0 : 1
+                    }}
+                    className={`flex items-center justify-center transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] ${
+                      walletPickerOpen ? 'pointer-events-none' : ''
+                    }`}
                   >
-                    {zoomPresets.map((preset) => {
-                      const isActive = activeZoomPreset === preset.value;
-                      return (
-                        <button
-                          key={preset.value}
-                          type="button"
-                          disabled={isScanning}
-                          aria-pressed={isActive}
-                          onClick={() =>
-                            void handleSelectZoomPreset(preset.value)
-                          }
-                          className={`min-w-[calc(38*var(--u))] h-[calc(28*var(--u))] px-[calc(9*var(--u))] rounded-full text-[calc(11.5*var(--u))] font-semibold tabular-nums flex items-center justify-center transition-[transform,background-color,color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 disabled:opacity-60 ${
-                            isActive
-                              ? 'bg-[#730217] text-white'
-                              : 'bg-transparent text-white/80 active:bg-white/15'
-                          }`}
-                        >
-                          {preset.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              <div
-                style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
-                className="w-full rounded-t-[calc(20*var(--u))] bg-[#231915]/88 backdrop-blur-md overflow-hidden shadow-[0_-4px_24px_rgba(0,0,0,0.28)]"
-              >
-                {sortedWallets.length > 0 && (
-                  <>
                     <div
-                      aria-hidden={!walletPickerOpen}
-                      className={`grid transition-[grid-template-rows] ${
-                        walletPickerOpen
-                          ? 'grid-rows-[1fr] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)]'
-                          : 'grid-rows-[0fr] duration-[240ms] ease-[cubic-bezier(0.32,0.72,0,1)] pointer-events-none'
-                      }`}
+                      role="group"
+                      aria-label={
+                        language === 'id' ? 'Zoom Kamera' : 'Camera Zoom'
+                      }
+                      className="inline-flex items-center gap-[calc(4*var(--u))] p-[calc(4*var(--u))] rounded-full bg-[#231915]/78 backdrop-blur-md shadow-[0_4px_16px_rgba(0,0,0,0.26)]"
                     >
-                      <div className="min-h-0 overflow-hidden">
-                        <div
-                          ref={dropupPanelRef}
-                          style={{
-                            transform: walletPickerOpen
-                              ? 'translate3d(0, 0, 0)'
-                              : `translate3d(0, ${Math.min(14, Math.round(dropupHeightPx * 0.08))}px, 0)`,
-                            opacity: walletPickerOpen ? 1 : 0,
-                            transition: walletPickerOpen
-                              ? 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease-out'
-                              : 'transform 240ms cubic-bezier(0.32, 0.72, 0, 1), opacity 180ms ease-in'
-                          }}
-                          className="w-full bg-black/28 px-[calc(18*var(--u))] pt-[calc(14*var(--u))] pb-[calc(10*var(--u))] will-change-[transform,opacity]"
-                        >
-                          <p className="text-[calc(11.5*var(--u))] font-semibold text-white/70 tracking-[-0.01em] px-[calc(6*var(--u))] pb-[calc(6*var(--u))]">
-                            {language === 'id'
-                              ? 'Pilih Wallet'
-                              : 'Select Wallet'}
-                          </p>
+                      {zoomPresets.map((preset) => {
+                        const isActive = activeZoomPreset === preset.value;
+                        return (
+                          <button
+                            key={preset.value}
+                            type="button"
+                            disabled={isScanning}
+                            aria-pressed={isActive}
+                            onClick={() =>
+                              void handleSelectZoomPreset(preset.value)
+                            }
+                            className={`min-w-[calc(38*var(--u))] h-[calc(28*var(--u))] px-[calc(9*var(--u))] rounded-full text-[calc(11.5*var(--u))] font-semibold tabular-nums flex items-center justify-center transition-[transform,background-color,color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 disabled:opacity-60 ${
+                              isActive
+                                ? 'bg-[#730217] text-white'
+                                : 'bg-transparent text-white/80 active:bg-white/15'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
 
-                          <div className="max-h-[calc(212*var(--u))] overflow-y-auto space-y-[calc(4*var(--u))]">
-                            {sortedWallets.map((w) => {
-                              const isSelected = w.id === selectedWallet?.id;
-                              return (
-                                <button
-                                  key={w.id}
-                                  type="button"
-                                  tabIndex={walletPickerOpen ? 0 : -1}
-                                  onClick={() => {
-                                    triggerHaptic(10);
-                                    setSelectedWalletId(w.id);
-                                    setWalletPickerOpen(false);
-                                  }}
-                                  className={`w-full rounded-[calc(9*var(--u))] px-[calc(10*var(--u))] py-[calc(8*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-[transform,background-color] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] ${
-                                    isSelected
-                                      ? 'bg-[#730217]'
-                                      : 'bg-transparent active:bg-white/[0.08]'
-                                  }`}
-                                >
-                                  <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
-                                    <WalletLogoAvatar
-                                      wallet={w}
-                                      sizeClass="w-[calc(32*var(--u))] h-[calc(32*var(--u))]"
-                                    />
-                                    <div className="min-w-0">
-                                      <p className="text-[calc(13*var(--u))] font-semibold text-white leading-tight truncate">
-                                        {w.name}
-                                      </p>
-                                      <p className="text-[calc(11.5*var(--u))] font-normal text-white/80 tabular-nums leading-tight mt-[calc(2*var(--u))]">
-                                        {formatIDR(w.balance)}
-                                      </p>
-                                    </div>
+            {/* Edge-to-Edge Frosted Charcoal Dock (Di Luar Batas Area Foto Kamera) */}
+            <div
+              onClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+              style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
+              className="relative z-20 shrink-0 w-full rounded-t-[calc(20*var(--u))] bg-[#231915]/88 backdrop-blur-md overflow-hidden shadow-[0_-4px_24px_rgba(0,0,0,0.28)]"
+            >
+              {sortedWallets.length > 0 && (
+                <>
+                  <div
+                    aria-hidden={!walletPickerOpen}
+                    className={`grid transition-[grid-template-rows] ${
+                      walletPickerOpen
+                        ? 'grid-rows-[1fr] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)]'
+                        : 'grid-rows-[0fr] duration-[240ms] ease-[cubic-bezier(0.32,0.72,0,1)] pointer-events-none'
+                    }`}
+                  >
+                    <div className="min-h-0 overflow-hidden">
+                      <div
+                        ref={dropupPanelRef}
+                        style={{
+                          transform: walletPickerOpen
+                            ? 'translate3d(0, 0, 0)'
+                            : `translate3d(0, ${Math.min(14, Math.round(dropupHeightPx * 0.08))}px, 0)`,
+                          opacity: walletPickerOpen ? 1 : 0,
+                          transition: walletPickerOpen
+                            ? 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease-out'
+                            : 'transform 240ms cubic-bezier(0.32, 0.72, 0, 1), opacity 180ms ease-in'
+                        }}
+                        className="w-full bg-black/28 px-[calc(18*var(--u))] pt-[calc(14*var(--u))] pb-[calc(10*var(--u))] will-change-[transform,opacity]"
+                      >
+                        <p className="text-[calc(11.5*var(--u))] font-semibold text-white/70 tracking-[-0.01em] px-[calc(6*var(--u))] pb-[calc(6*var(--u))]">
+                          {language === 'id'
+                            ? 'Pilih Wallet'
+                            : 'Select Wallet'}
+                        </p>
+
+                        <div className="max-h-[calc(212*var(--u))] overflow-y-auto space-y-[calc(4*var(--u))]">
+                          {sortedWallets.map((w) => {
+                            const isSelected = w.id === selectedWallet?.id;
+                            return (
+                              <button
+                                key={w.id}
+                                type="button"
+                                tabIndex={walletPickerOpen ? 0 : -1}
+                                onClick={() => {
+                                  triggerHaptic(10);
+                                  setSelectedWalletId(w.id);
+                                  setWalletPickerOpen(false);
+                                }}
+                                className={`w-full rounded-[calc(9*var(--u))] px-[calc(10*var(--u))] py-[calc(8*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-[transform,background-color] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] ${
+                                  isSelected
+                                    ? 'bg-[#730217]'
+                                    : 'bg-transparent active:bg-white/[0.08]'
+                                }`}
+                              >
+                                <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+                                  <WalletLogoAvatar
+                                    wallet={w}
+                                    sizeClass="w-[calc(32*var(--u))] h-[calc(32*var(--u))]"
+                                  />
+                                  <div className="min-w-0">
+                                    <p className="text-[calc(13*var(--u))] font-semibold text-white leading-tight truncate">
+                                      {w.name}
+                                    </p>
+                                    <p className="text-[calc(11.5*var(--u))] font-normal text-white/80 tabular-nums leading-tight mt-[calc(2*var(--u))]">
+                                      {formatIDR(w.balance)}
+                                    </p>
                                   </div>
+                                </div>
 
-                                  {isSelected && (
-                                    <Check
-                                      className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-white shrink-0"
-                                      strokeWidth={2.4}
-                                    />
-                                  )}
-                                </button>
-                              );
-                            })}
-                          </div>
+                                {isSelected && (
+                                  <Check
+                                    className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-white shrink-0"
+                                    strokeWidth={2.4}
+                                  />
+                                )}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     </div>
+                  </div>
 
-                    {selectedWallet && (
-                      <div className="px-[calc(18*var(--u))] pt-[calc(12*var(--u))]">
-                        <div className="border-b border-white/14 pb-[calc(11*var(--u))] mb-[calc(14*var(--u))]">
-                          <button
-                            type="button"
-                            aria-expanded={walletPickerOpen}
-                            onClick={() => {
-                              triggerHaptic(8);
-                              setWalletPickerOpen((prev) => !prev);
-                            }}
-                            className="group w-full py-[calc(4*var(--u))] px-[calc(6*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
-                          >
-                            <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
-                              <WalletLogoAvatar
-                                wallet={selectedWallet}
-                                sizeClass="w-[calc(30*var(--u))] h-[calc(30*var(--u))]"
-                              />
-                              <p className="text-[calc(13.5*var(--u))] text-white truncate">
-                                <span className="font-semibold">
-                                  {selectedWallet.name}
-                                </span>
-                                <span className="text-white/75 tabular-nums">
-                                  {' '}
-                                  · {formatIDR(selectedWallet.balance)}
-                                </span>
-                              </p>
-                            </div>
-
-                            <ChevronUp
-                              className={`w-[calc(19*var(--u))] h-[calc(19*var(--u))] text-white/85 shrink-0 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                                walletPickerOpen ? 'rotate-0' : 'rotate-180'
-                              }`}
-                              strokeWidth={2.2}
+                  {selectedWallet && (
+                    <div className="px-[calc(18*var(--u))] pt-[calc(12*var(--u))]">
+                      <div className="border-b border-white/14 pb-[calc(11*var(--u))] mb-[calc(14*var(--u))]">
+                        <button
+                          type="button"
+                          aria-expanded={walletPickerOpen}
+                          onClick={() => {
+                            triggerHaptic(8);
+                            setWalletPickerOpen((prev) => !prev);
+                          }}
+                          className="group w-full py-[calc(4*var(--u))] px-[calc(6*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
+                        >
+                          <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
+                            <WalletLogoAvatar
+                              wallet={selectedWallet}
+                              sizeClass="w-[calc(30*var(--u))] h-[calc(30*var(--u))]"
                             />
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </>
-                )}
+                            <p className="text-[calc(13.5*var(--u))] text-white truncate">
+                              <span className="font-semibold">
+                                {selectedWallet.name}
+                              </span>
+                              <span className="text-white/75 tabular-nums">
+                                {' '}
+                                · {formatIDR(selectedWallet.balance)}
+                              </span>
+                            </p>
+                          </div>
 
-                <div
-                  className={`mx-auto w-full max-w-[calc(336*var(--u))] flex items-center justify-center gap-[calc(20*var(--u))] px-[calc(16*var(--u))] ${
-                    sortedWallets.length === 0 ? 'pt-[calc(16*var(--u))]' : ''
+                          <ChevronUp
+                            className={`w-[calc(19*var(--u))] h-[calc(19*var(--u))] text-white/85 shrink-0 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                              walletPickerOpen ? 'rotate-0' : 'rotate-180'
+                            }`}
+                            strokeWidth={2.2}
+                          />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              <div
+                className={`mx-auto w-full max-w-[calc(336*var(--u))] flex items-center justify-center gap-[calc(20*var(--u))] px-[calc(16*var(--u))] ${
+                  sortedWallets.length === 0 ? 'pt-[calc(16*var(--u))]' : ''
+                }`}
+              >
+                <button
+                  type="button"
+                  disabled={isScanning}
+                  onClick={handleOpenGallerySheet}
+                  aria-label={language === 'id' ? 'Galeri' : 'Gallery'}
+                  className="group w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full bg-white/[0.12] active:bg-white/[0.22] flex items-center justify-center text-white shrink-0 disabled:opacity-45 disabled:pointer-events-none transition-[transform,background-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.90]"
+                >
+                  <ImageIcon
+                    className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-90"
+                    strokeWidth={2}
+                  />
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isScanning}
+                  onClick={() => void handleCaptureShutter()}
+                  className="group h-[calc(46*var(--u))] px-[calc(24*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14*var(--u))] font-semibold flex items-center justify-center gap-[calc(9*var(--u))] shrink-0 disabled:opacity-60 disabled:pointer-events-none transition-[transform,background-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94]"
+                >
+                  <Camera
+                    className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-90"
+                    strokeWidth={2}
+                  />
+                  <span>
+                    {language === 'id' ? 'Ambil Foto' : 'Take Photo'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isScanning}
+                  onClick={() => void handleToggleFlash()}
+                  aria-label="Flash"
+                  aria-pressed={flashOn}
+                  className={`group w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full flex items-center justify-center shrink-0 disabled:opacity-45 disabled:pointer-events-none transition-[transform,background-color,color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.90] ${
+                    flashOn
+                      ? 'bg-[#F28C0F]/24 text-[#F28C0F] active:bg-[#F28C0F]/32'
+                      : 'bg-white/[0.12] text-white active:bg-white/[0.22]'
                   }`}
                 >
-                  <button
-                    type="button"
-                    disabled={isScanning}
-                    onClick={handleOpenGallerySheet}
-                    aria-label={language === 'id' ? 'Galeri' : 'Gallery'}
-                    className="group w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full bg-white/[0.12] active:bg-white/[0.22] flex items-center justify-center text-white shrink-0 disabled:opacity-45 disabled:pointer-events-none transition-[transform,background-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.90]"
-                  >
-                    <ImageIcon
-                      className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-90"
-                      strokeWidth={2}
-                    />
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={isScanning}
-                    onClick={() => void handleCaptureShutter()}
-                    className="group h-[calc(46*var(--u))] px-[calc(24*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14*var(--u))] font-semibold flex items-center justify-center gap-[calc(9*var(--u))] shrink-0 disabled:opacity-60 disabled:pointer-events-none transition-[transform,background-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94]"
-                  >
-                    <Camera
-                      className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-90"
-                      strokeWidth={2}
-                    />
-                    <span>
-                      {language === 'id' ? 'Ambil Foto' : 'Take Photo'}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={isScanning}
-                    onClick={() => void handleToggleFlash()}
-                    aria-label="Flash"
-                    aria-pressed={flashOn}
-                    className={`group w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full flex items-center justify-center shrink-0 disabled:opacity-45 disabled:pointer-events-none transition-[transform,background-color,color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.90] ${
-                      flashOn
-                        ? 'bg-[#F28C0F]/24 text-[#F28C0F] active:bg-[#F28C0F]/32'
-                        : 'bg-white/[0.12] text-white active:bg-white/[0.22]'
+                  <Zap
+                    className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-90 ${
+                      flashOn ? 'scale-110' : 'scale-100'
                     }`}
-                  >
-                    <Zap
-                      className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-90 ${
-                        flashOn ? 'scale-110' : 'scale-100'
-                      }`}
-                      strokeWidth={2}
-                      fill={flashOn ? 'currentColor' : 'none'}
-                    />
-                  </button>
-                </div>
+                    strokeWidth={2}
+                    fill={flashOn ? 'currentColor' : 'none'}
+                  />
+                </button>
               </div>
             </div>
           </div>
