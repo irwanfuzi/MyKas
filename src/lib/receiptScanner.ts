@@ -121,8 +121,10 @@ const VALID_CATEGORIES = new Set<ReceiptCategoryKey>([
 const TESSERACT_CDN_URL =
   'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
 
-const GLOBAL_SCAN_TIMEOUT_MS = 12_000;
-const TESSERACT_STAGE_TIMEOUT_MS = 7_500;
+const GLOBAL_SCAN_TIMEOUT_MS = 11_000;
+const MLKIT_TIMEOUT_MS = 1_800;
+const GEMINI_TIMEOUT_MS = 7_500;
+const TESSERACT_STAGE_TIMEOUT_MS = 6_500;
 
 let tesseractLoaderPromise: Promise<TesseractGlobalLike> | null = null;
 let framingSampleCanvas: HTMLCanvasElement | null = null;
@@ -254,8 +256,8 @@ async function prepareReceiptCanvases(
     ''
   );
 
-  // 2. Canvas khusus OCR Offline (maks 1800px, tanpa upscale gambar kecil, grayscale + kontras)
-  const ocrMaxSide = 1800;
+  // 2. Canvas khusus OCR Offline (maks 1600px, grayscale + peningkatan kontras dot-matrix)
+  const ocrMaxSide = 1600;
   const ocrScale = Math.min(
     1,
     ocrMaxSide / Math.max(sourceWidth, sourceHeight)
@@ -293,7 +295,7 @@ async function prepareReceiptCanvases(
       const avgLum = lumSum / Math.max(1, pixelCount);
       const midpoint = Math.max(96, Math.min(172, avgLum * 0.96));
 
-      // Hitung variasi ketajaman/tepi cepat untuk mendeteksi foto gelap total atau polos kosong
+      // Deteksi cepat foto gelap total atau polos kosong tanpa teks
       let edgeCount = 0;
       let sampledEdges = 0;
       const step = Math.max(2, Math.floor(Math.min(ocrW, ocrH) / 140));
@@ -327,12 +329,12 @@ async function prepareReceiptCanvases(
                 grayBuf[idx - ocrW] +
                 grayBuf[idx + ocrW]) *
               0.25;
-            smoothed = center * 0.74 + neighbors * 0.26;
+            smoothed = center * 0.7 + neighbors * 0.3;
           }
 
           const contrasted = Math.max(
             0,
-            Math.min(255, (smoothed - midpoint) * 1.45 + 136)
+            Math.min(255, (smoothed - midpoint) * 1.48 + 136)
           );
 
           const outIdx = idx * 4;
@@ -572,15 +574,16 @@ function loadTesseractFromCdn(): Promise<TesseractGlobalLike> {
   return tesseractLoaderPromise;
 }
 
-// Koreksi karakter OCR dibatasi khusus pada kandidat token angka (termasuk kurung tutup ')' yang sering terbaca dari '0')
+// Koreksi karakter OCR dot-matrix khusus pada kandidat token angka (mis. 6e,900 -> 60900)
 function fixOcrDigitTypos(rawNumericToken: string): string {
   return rawNumericToken
-    .replace(/[OoQD\])]/g, '0')
+    .replace(/[OoQDecu\])]/g, '0')
     .replace(/[Il|!\[]/g, '1')
     .replace(/[Zz]/g, '2')
     .replace(/[Ss]/g, '5')
-    .replace(/[G]/g, '6')
-    .replace(/[B]/g, '8');
+    .replace(/[Gb]/g, '6')
+    .replace(/[B]/g, '8')
+    .replace(/[gq]/g, '9');
 }
 
 const MONTH_MAP_ID_EN: Record<string, string> = {
@@ -688,7 +691,7 @@ function parseReceiptDateISO(lines: string[]): {
   detected: boolean;
 } {
   for (const line of lines) {
-    if (/(tgl|tanggal|date|waktu|trx)/i.test(line)) {
+    if (/(tg[l1]|tanggal|date|waktu|trx)/i.test(line)) {
       const found = extractDateFromSingleLine(line);
       if (found) return { dateISO: found, detected: true };
     }
@@ -709,6 +712,8 @@ interface ParsedMoneyCandidate {
   hasRpPrefix: boolean;
 }
 
+const DIGIT_TOKEN_CHARS = '0-9OoQDecuIl|!\\[\\])ZzSsGbBgq';
+
 function extractMoneyCandidatesFromLine(
   line: string,
   allowPlainDigits = false
@@ -721,8 +726,10 @@ function extractMoneyCandidatesFromLine(
     .replace(/\b\d{1,2}\s*[-/.]\s*\d{1,2}\s*[-/.]\s*\d{2,4}\b/g, ' ')
     .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g, ' ');
 
-  const formattedRegex =
-    /(?:rp\.?\s*)?([0-9OoQDIl|!\[\])ZzSsGB]{1,3}(?:[.,][0-9OoQDIl|!\[\])ZzSsGB]{3})+)/gi;
+  const formattedRegex = new RegExp(
+    `(?:rp\\.?\\s*)?([${DIGIT_TOKEN_CHARS}]{1,3}(?:[.,][${DIGIT_TOKEN_CHARS}]{3})+)\\b`,
+    'gi'
+  );
   const results: ParsedMoneyCandidate[] = [];
   const consumedSpans: Array<[number, number]> = [];
 
@@ -744,7 +751,10 @@ function extractMoneyCandidatesFromLine(
     }
   }
 
-  const rpPlainRegex = /\brp\.?\s*([0-9OoQDIl|!\[\])ZzSsGB]{3,8})\b/gi;
+  const rpPlainRegex = new RegExp(
+    `\\brp\\.?\\s*([${DIGIT_TOKEN_CHARS}]{3,8})\\b`,
+    'gi'
+  );
   while ((match = rpPlainRegex.exec(sanitizedLine)) !== null) {
     const start = match.index;
     const end = start + match[0].length;
@@ -812,18 +822,18 @@ interface ParsedAmountResult {
  * Parser 4 Lapisan + Validasi Aritmetika:
  * 1. Label kuat (Grand Total / Total Bayar / Total Belanja / Jumlah Pembayaran / Net Total)
  * 2. Baris "Total" berdiri sendiri (bukan Subtotal / Total Item / Total Disc)
- * 3. Validasi silang Tunai - Kembalian
- * 4. Validasi silang Subtotal / Total Item + Pajak - Diskon
+ * 3. Validasi silang Tunai - Kembalian (toleran Tuna1 / Kembal1an)
+ * 4. Validasi silang Subtotal / Total Item + Pajak - Diskon (toleran otal D1sc.)
  */
 function parseReceiptAmountWithEvidence(lines: string[]): ParsedAmountResult {
   const nonTotalLinePattern =
-    /(kembalian|kembali|change|tunai|cash|debit|kredit|credit|qris|ovo|gopay|dana|shopeepay|diskon|discount|disc\.?|hemat|potongan|total\s*item|total\s*qty|total\s*barang|total\s*pcs|total\s*sebelum|ppn|pajak|tax|pb1|pembulatan|rounding|dpp|voucher|poin|point|trx|receipt|no\.?\s*trans|kasir|cashier|table|meja|telp|phone|npwp|member)/i;
+    /(kemb[a4]l[i1l][a4]n|kemb[a4]l[i1l]|change|tun[a4][i1l]|cash|debit|kredit|credit|qris|ovo|gopay|dana|shopeepay|d[i1l]sk[o0]n|d[i1l]sc[o0]unt|d[i1l]sc\.?|hem[a4]t|p[o0]t[o0]ng[a4]n|t[o0]t[a4]l\s*[i1l]tem|t[o0]t[a4]l\s*qty|t[o0]t[a4]l\s*b[a4]r[a4]ng|t[o0]t[a4]l\s*pcs|t[o0]t[a4]l\s*sebelum|ppn|pajak|tax|pb1|pembulatan|rounding|dpp|voucher|poin|point|trx|receipt|no\.?\s*trans|kasir|cashier|table|meja|telp|phone|npwp|member)/i;
 
   const subtotalPattern =
-    /(sub\s*t[o0]tal|subt[o0]tal|total\s*item|total\s*barang)/i;
-  const standaloneTotalPattern = /\bt[o0]tal\b/i;
+    /(sub\s*t[o0]t[a4]l|subt[o0]t[a4]l|t[o0]t[a4]l\s*[i1l]tem|t[o0]t[a4]l\s*b[a4]r[a4]ng)/i;
+  const standaloneTotalPattern = /\bt[o0]t[a4]l\b/i;
   const grandTotalPattern =
-    /(grand\s*t[o0]tal|t[o0]tal\s*b[ae]lan[ji1l]a|t[o0]tal\s*bayar|t[o0]tal\s*harga|t[o0]tal\s*transaksi|t[o0]tal\s*tagihan|t[o0]tal\s*akhir|t[o0]tal\s*setelah\s*diskon|jumlah\s*bayar|jumlah\s*pembayaran|t[o0]tal\s*due|amount\s*due|net\s*t[o0]tal|\bnetto\b)/i;
+    /(grand\s*t[o0]t[a4]l|t[o0]t[a4]l\s*b[ae]l[a4]n[ji1l][a4]|t[o0]t[a4]l\s*b[a4]y[a4]r|t[o0]t[a4]l\s*h[a4]rg[a4]|t[o0]t[a4]l\s*tr[a4]ns[a4]ks[i1l]|t[o0]t[a4]l\s*t[a4]g[i1l]h[a4]n|t[o0]t[a4]l\s*[a4]kh[i1l]r|t[o0]t[a4]l\s*setelah\s*diskon|juml[a4]h\s*b[a4]y[a4]r|juml[a4]h\s*pemb[a4]y[a4]r[a4]n|t[o0]t[a4]l\s*due|amount\s*due|net\s*t[o0]t[a4]l|\bnetto\b)/i;
 
   let cashPaid = 0;
   let changeAmount = -1;
@@ -833,22 +843,26 @@ function parseReceiptAmountWithEvidence(lines: string[]): ParsedAmountResult {
 
   for (const line of lines) {
     if (
-      /(tunai|cash|bayar\b)/i.test(line) &&
+      /(tun[a4][i1l]|cash|bayar\b)/i.test(line) &&
       !grandTotalPattern.test(line) &&
       !standaloneTotalPattern.test(line)
     ) {
       const c = pickBestCandidate(extractMoneyCandidatesFromLine(line));
       if (c && c.value > 0) cashPaid = c.value;
-    } else if (/(kembalian|kembali|change)/i.test(line)) {
+    } else if (/(kemb[a4]l[i1l][a4]n|kemb[a4]l[i1l]|change)/i.test(line)) {
       const c = pickBestCandidate(extractMoneyCandidatesFromLine(line));
       if (c) changeAmount = c.value;
     } else if (subtotalPattern.test(line)) {
       const c = pickBestCandidate(extractMoneyCandidatesFromLine(line));
       if (c && c.value > 0) subtotalVal = c.value;
-    } else if (/(pajak|ppn|pb1|tax)/i.test(line)) {
+    } else if (/(pajak|ppn|pb1|tax)/i.test(line) && !/dpp/i.test(line)) {
       const c = pickBestCandidate(extractMoneyCandidatesFromLine(line));
       if (c && c.value > 0) taxVal = c.value;
-    } else if (/(diskon|discount|disc\.?|hemat|potongan)/i.test(line)) {
+    } else if (
+      /(?:t[o0]t[a4]l\s*|o?tal\s*)?(d[i1l]sk[o0]n|d[i1l]sc[o0]unt|d[i1l]sc\.?|hem[a4]t|p[o0]t[o0]ng[a4]n)/i.test(
+        line
+      )
+    ) {
       const c = pickBestCandidate(extractMoneyCandidatesFromLine(line));
       if (c && c.value > 0) discountVal = c.value;
     }
@@ -1077,7 +1091,8 @@ function detectMerchantAndCategory(lines: string[]): {
       name: 'Alfamidi'
     },
     {
-      pattern: /alf[a-z0-9]{1,3}mart|alfamart|sumber\s*alfaria/i,
+      pattern:
+        /alf[a-z0-9]{1,3}mart|alfamart|alfagift|sumber\s*alfaria/i,
       name: 'Alfamart'
     },
     {
@@ -1225,7 +1240,7 @@ async function tryNativeMlKitOcr(
   try {
     const res = await withTimeout(
       MyKasOcr.recognizeText({ imageBase64: base64Payload }),
-      4000,
+      MLKIT_TIMEOUT_MS,
       null
     );
     if (!res) return null;
@@ -1243,13 +1258,8 @@ async function runOfflineTesseractOcr(
   return withTimeout<ParsedReceiptDraft | null>(
     (async () => {
       const tesseract = await loadTesseractFromCdn();
-      let worker: TesseractWorkerLike;
-
-      try {
-        worker = await tesseract.createWorker('ind+eng');
-      } catch {
-        worker = await tesseract.createWorker('eng');
-      }
+      // Gunakan model 'eng' yang jauh lebih ringan & cepat diunduh untuk angka/teks struk
+      const worker = await tesseract.createWorker('eng');
 
       try {
         if (typeof worker.setParameters === 'function') {
@@ -1267,7 +1277,6 @@ async function runOfflineTesseractOcr(
           firstOutput?.data?.confidence ?? 68
         );
 
-        // Jika gambar hampir tidak mengandung huruf/angka (foto ngasal/kosong), hentikan segera tanpa Pass 2
         if (firstResult.alphanumericCharCount < 8) {
           return firstResult;
         }
@@ -1323,7 +1332,10 @@ async function tryGeminiReceiptApi(
   }
 
   const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), 6500);
+  const timeoutId = window.setTimeout(
+    () => controller.abort(),
+    GEMINI_TIMEOUT_MS
+  );
 
   try {
     const response = await fetch('/api/scan-receipt', {
@@ -1470,11 +1482,11 @@ function finalizeResult(
 }
 
 /**
- * Local-First Receipt Scanner dengan Deteksi Foto Kosong & Hard Timeout 12 Detik:
- * 1. Fast Blank/Dark Check -> jika foto gelap/polos/ngasal tanpa teks, langsung kembali ke input manual (< 50ms).
- * 2. Google ML Kit (Native) -> jika valid & jelas, langsung selesai tanpa panggil Gemini.
- * 3. Tesseract.js (ind+eng, PSM 6 -> 4) dengan batas waktu ketat.
- * 4. Cross Validation & Gemini Flash Fallback -> hanya dipanggil jika gambar memang berisi teks struk namun ambigu.
+ * Fast Local-First Receipt Scanner:
+ * 1. Deteksi cepat foto kosong/gelap -> selesai < 50ms tanpa menunggu OCR/AI.
+ * 2. Google ML Kit (Native on-device) -> jika jelas & valid, langsung selesai instan.
+ * 3. Jika ML Kit belum tersedia/ambigu dan perangkat online -> langsung Gemini Flash Vision (cepat & akurat pada font dot-matrix).
+ * 4. Jika offline atau Gemini gagal -> Tesseract.js + Rule-Based Parser 4 Lapisan + Validasi Aritmetika.
  */
 export async function scanReceiptHybrid(
   source: File | Blob | HTMLCanvasElement | string,
@@ -1486,14 +1498,13 @@ export async function scanReceiptHybrid(
   const { previewDataUrl, base64Payload, ocrCanvas, isUnreadableBlank } =
     await prepareReceiptCanvases(source);
 
-  // Guard cepat untuk foto gelap total / polos kosong tanpa teks
   if (isUnreadableBlank) {
     onProgress?.('offline_ocr', 1);
     return finalizeResult(createEmptyDraft(), 'tesseract', previewDataUrl);
   }
 
   const pipelinePromise = (async (): Promise<ScannedReceiptResult> => {
-    // 1. Coba OCR Native (Google ML Kit) terlebih dahulu
+    // 1. Coba Google ML Kit on-device terlebih dahulu
     onProgress?.('mlkit', 0.35);
     const mlKitDraft = await tryNativeMlKitOcr(base64Payload);
     if (mlKitDraft) {
@@ -1508,33 +1519,26 @@ export async function scanReceiptHybrid(
       }
     }
 
-    // 2. Jalankan Tesseract.js (ind+eng) sebagai OCR lokal / pembanding
-    onProgress?.('offline_ocr', 0.62);
-    const tesseractDraft = await runOfflineTesseractOcr(ocrCanvas);
-
-    // Jika foto ngasal hampir tidak mengandung karakter terbaca, jangan buang waktu ke Gemini
-    const maxChars = Math.max(
-      mlKitDraft?.alphanumericCharCount ?? 0,
-      tesseractDraft?.alphanumericCharCount ?? 0
-    );
-    if (maxChars < 8) {
-      onProgress?.('offline_ocr', 1);
-      return finalizeResult(
-        createEmptyDraft(),
-        mlKitDraft ? 'mlkit' : 'tesseract',
-        previewDataUrl
-      );
+    // 2. Jalur Cepat Gemini Flash Vision saat online & hasil lokal belum yakin
+    const isOnline =
+      typeof navigator === 'undefined' || navigator.onLine !== false;
+    if (isOnline) {
+      onProgress?.('ai', 0.65);
+      const geminiDraft = await tryGeminiReceiptApi(base64Payload);
+      if (geminiDraft) {
+        onProgress?.('ai', 1);
+        return finalizeResult(geminiDraft, 'gemini', previewDataUrl);
+      }
     }
 
-    // 3. Cross Validation jika keduanya tersedia
+    // 3. Fallback Offline: Tesseract.js + Rule-Based Parser 4 Lapisan
+    onProgress?.('offline_ocr', 0.82);
+    const tesseractDraft = await runOfflineTesseractOcr(ocrCanvas);
+
     if (mlKitDraft && tesseractDraft) {
       if (
         mlKitDraft.amount >= 500 &&
-        mlKitDraft.amount === tesseractDraft.amount &&
-        (mlKitDraft.hasStrongTotalLabel ||
-          tesseractDraft.hasStrongTotalLabel ||
-          mlKitDraft.arithmeticMatched ||
-          tesseractDraft.arithmeticMatched)
+        mlKitDraft.amount === tesseractDraft.amount
       ) {
         onProgress?.('offline_ocr', 1);
         return finalizeResult(
@@ -1552,32 +1556,22 @@ export async function scanReceiptHybrid(
       }
     }
 
-    // Jika Tesseract tunggal sudah sangat jelas & valid
-    const localBest =
+    const bestLocal =
       tesseractDraft &&
-      (!mlKitDraft || mlKitDraft.amount <= 0) &&
-      validateParsedReceipt(tesseractDraft).isConfidentValid
+      tesseractDraft.amount >= 500 &&
+      (tesseractDraft.hasStrongTotalLabel ||
+        tesseractDraft.arithmeticMatched ||
+        !mlKitDraft ||
+        mlKitDraft.amount <= 0)
         ? tesseractDraft
-        : null;
+        : mlKitDraft && mlKitDraft.amount >= 500
+          ? mlKitDraft
+          : tesseractDraft || mlKitDraft || createEmptyDraft();
 
-    if (localBest) {
-      onProgress?.('offline_ocr', 1);
-      return finalizeResult(localBest, 'tesseract', previewDataUrl);
-    }
-
-    // 4. Gemini Flash Fallback — hanya untuk kasus struk berisi teks namun nominal/format ambigu
-    onProgress?.('ai', 0.85);
-    const geminiDraft = await tryGeminiReceiptApi(base64Payload);
-    if (geminiDraft) {
-      onProgress?.('ai', 1);
-      return finalizeResult(geminiDraft, 'gemini', previewDataUrl);
-    }
-
-    const fallbackDraft = mlKitDraft || tesseractDraft || createEmptyDraft();
     onProgress?.('offline_ocr', 1);
     return finalizeResult(
-      fallbackDraft,
-      mlKitDraft ? 'mlkit' : 'tesseract',
+      bestLocal,
+      bestLocal === mlKitDraft ? 'mlkit' : 'tesseract',
       previewDataUrl
     );
   })();
