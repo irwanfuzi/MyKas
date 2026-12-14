@@ -236,12 +236,14 @@ export async function dispatchLocalNotification(
 }
 
 /**
- * Menjadwalkan pengingat pencatatan pengeluaran harian pada jam tertentu
- * (bawaan pukul 20:00 waktu lokal perangkat) untuk Native Android/iOS.
+ * Smart Reminder Harian (bawaan pukul 17:00 waktu lokal perangkat):
+ * - Jika hari ini belum ada transaksi & waktu belum melewati 17:00 -> jadwalkan hari ini 17:00.
+ * - Jika hari ini sudah ada transaksi atau sudah lewat 17:00 -> batalkan hari ini & geser ke besok 17:00.
  */
 export async function scheduleDailyExpenseReminder(
   lang: AppLanguage,
-  hour = 20,
+  hasRecordedToday = false,
+  hour = 17,
   minute = 0
 ): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
@@ -255,14 +257,29 @@ export async function scheduleDailyExpenseReminder(
       notifications: [{ id: DAILY_REMINDER_ID }]
     });
 
+    const now = new Date();
+    const target = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      hour,
+      minute,
+      0,
+      0
+    );
+
+    if (hasRecordedToday || target.getTime() <= now.getTime()) {
+      target.setDate(target.getDate() + 1);
+    }
+
     const title =
       lang === 'id'
-        ? 'Pengingat Pencatatan Pengeluaran'
-        : 'Daily Expense Reminder';
+        ? 'Belum Mencatat Hari Ini?'
+        : "Haven't Recorded Today?";
     const body =
       lang === 'id'
-        ? 'Jangan lupa catat pengeluaranmu hari ini di MyKas agar anggaran tetap terjaga.'
-        : "Don't forget to record today's expenses in MyKas to stay on budget.";
+        ? 'Yuk catat pengeluaran atau pemasukanmu hari ini di MyKas agar keuangan tetap rapi.'
+        : "Record today's expenses or income in MyKas to keep your finances on track.";
 
     await LocalNotifications.schedule({
       notifications: [
@@ -273,8 +290,7 @@ export async function scheduleDailyExpenseReminder(
           channelId: 'mykas_reminder',
           iconColor: '#730217',
           schedule: {
-            on: { hour, minute },
-            repeats: true,
+            at: target,
             allowWhileIdle: true
           },
           extra: {
