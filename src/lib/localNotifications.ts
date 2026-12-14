@@ -24,6 +24,7 @@ export interface LocalNotificationTapPayload {
 }
 
 const DAILY_REMINDER_ID = 900101;
+const SMALL_ICON_NAME = 'ic_stat_mykas';
 const CHANNELS_INITIALIZED_FLAG = { current: false };
 
 const ANDROID_CHANNELS: ReadonlyArray<Channel> = [
@@ -188,7 +189,7 @@ export async function dispatchLocalNotification(
         title,
         body,
         channelId: resolveNotificationChannelId(item.category),
-        smallIcon: 'ic_stat_icon_config_sample',
+        smallIcon: SMALL_ICON_NAME,
         iconColor: '#730217',
         extra: {
           target: 'notifikasi',
@@ -288,6 +289,7 @@ export async function scheduleDailyExpenseReminder(
           title,
           body,
           channelId: 'mykas_reminder',
+          smallIcon: SMALL_ICON_NAME,
           iconColor: '#730217',
           schedule: {
             at: target,
