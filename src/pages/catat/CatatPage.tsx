@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
@@ -451,7 +452,9 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     prefillReceipt ? prefillReceipt.dateISO : getTodayISO()
   );
   const [note, setNote] = useState<string>(() =>
-    prefillReceipt ? prefillReceipt.note : ''
+    prefillReceipt
+      ? (prefillReceipt.merchantName || prefillReceipt.note || '').trim()
+      : ''
   );
 
   const [submitting, setSubmitting] = useState(false);
@@ -509,7 +512,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     };
   }, [sortedWallets]);
 
-  // Terapkan hasil Scan Struk otomatis setiap kali prefillReceipt masuk
+  // Terapkan hasil Scan Struk otomatis (catatan memprioritaskan nama merchant/tempat transaksi)
   useEffect(() => {
     if (!prefillReceipt) return;
     setSavedRecord(null);
@@ -518,7 +521,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     setAmountValue(Math.max(0, Math.round(prefillReceipt.amount)));
     setSelectedCategoryKey(prefillReceipt.categoryKey || 'shopping');
     setDateISO(prefillReceipt.dateISO || getTodayISO());
-    setNote(prefillReceipt.note || prefillReceipt.merchantName || '');
+    setNote((prefillReceipt.merchantName || prefillReceipt.note || '').trim());
   }, [prefillReceipt]);
 
   const blurActiveField = useCallback(() => {
@@ -551,19 +554,16 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     categorySheetOpen || walletSheetMode !== null || dateSheetOpen;
 
   // Prioritas 1 Back Handler:
-  // 1) Lepas fokus input (tutup keyboard) dulu pada form utama
   useBackAction(
     isFieldFocused && !isAnySheetOpen && savedRecord === null,
     blurActiveField
   );
 
-  // 2) Bersihkan pencarian kategori aktif sebelum menutup sheet kategori
   useBackAction(
     categorySheetOpen && categoryQuery.trim().length > 0,
     clearCategorySearch
   );
 
-  // 3) Pada layar sukses transaksi, swipe-back kembali ke formulir Catat terlebih dahulu
   useBackAction(savedRecord !== null && !isAnySheetOpen, resetForNextEntry);
 
   useEffect(() => {
@@ -912,7 +912,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
       onContextMenu={(e) => e.preventDefault()}
       className="space-y-[calc(14*var(--u))] select-none"
     >
-      {/* Kartu Lampiran Hasil Scan Struk (Tampil Otomatis Setelah Scan) */}
+      {/* Kartu Lampiran Hasil Scan Struk */}
       {prefillReceipt && (
         <section className="bg-white rounded-[calc(10*var(--u))] p-[calc(12*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center justify-between gap-[calc(10*var(--u))]">
           <div className="flex items-center gap-[calc(10*var(--u))] min-w-0 flex-1">
@@ -1060,7 +1060,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
         <div
           className={`flex items-center gap-[calc(8*var(--u))] px-[calc(13*var(--u))] h-[calc(54*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border transition-colors duration-[240ms] ${
             isInsufficientBalance
-              ? 'border-[#BF0B2C]'
+              ? 'border-[#BF0B2C] bg-white'
               : 'border-transparent focus-within:border-[#730217] focus-within:bg-white'
           }`}
         >
@@ -1095,14 +1095,6 @@ export const CatatPage: React.FC<CatatPageProps> = ({
             </button>
           )}
         </div>
-
-        {isInsufficientBalance && sourceWallet && (
-          <p className="text-[calc(11.5*var(--u))] font-medium text-[#BF0B2C] tabular-nums">
-            {language === 'id'
-              ? `Saldo ${sourceWallet.name} tidak mencukupi (tersedia ${formatIDR(sourceWallet.balance)})`
-              : `Insufficient ${sourceWallet.name} balance (available ${formatIDR(sourceWallet.balance)})`}
-          </p>
-        )}
 
         <div className="flex items-center gap-[calc(6*var(--u))] pt-[calc(2*var(--u))]">
           {[
@@ -1178,9 +1170,20 @@ export const CatatPage: React.FC<CatatPageProps> = ({
               </p>
               <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
                 <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate tabular-nums">
-                  {sourceWallet
-                    ? `${sourceWallet.name} • ${formatIDR(sourceWallet.balance)}`
-                    : '-'}
+                  {sourceWallet ? (
+                    <>
+                      <span>{sourceWallet.name} • </span>
+                      <span
+                        className={
+                          isInsufficientBalance ? 'text-[#BF0B2C]' : ''
+                        }
+                      >
+                        {formatIDR(sourceWallet.balance)}
+                      </span>
+                    </>
+                  ) : (
+                    '-'
+                  )}
                 </p>
                 {sourceWallet && sourceWallet.id === primaryWalletId && (
                   <span className="px-[calc(6.5*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0">
@@ -1288,6 +1291,53 @@ export const CatatPage: React.FC<CatatPageProps> = ({
         </div>
       </section>
 
+      {/* Kartu Peringatan Saldo Wallet Tidak Cukup */}
+      {isInsufficientBalance && sourceWallet && (
+        <section
+          role="alert"
+          className="rounded-[calc(10*var(--u))] bg-[#FDF2F5] px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-start gap-[calc(12*var(--u))]"
+        >
+          <AlertTriangle
+            className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] text-[#BF0B2C] shrink-0 mt-[calc(2*var(--u))]"
+            strokeWidth={2}
+          />
+          <div className="min-w-0 flex-1">
+            <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.01em] text-[#BF0B2C] leading-snug">
+              {language === 'id'
+                ? 'Saldo Wallet Tidak Cukup'
+                : 'Insufficient Wallet Balance'}
+            </p>
+            <p className="text-[calc(12*var(--u))] text-[#475569] leading-[1.45] mt-[calc(3*var(--u))]">
+              {language === 'id' ? (
+                <>
+                  Saldo di Wallet {sourceWallet.name} sebesar{' '}
+                  <strong className="font-bold text-[#730217] tabular-nums">
+                    {formatIDR(sourceWallet.balance)}
+                  </strong>
+                  , tidak cukup untuk transaksi sebesar{' '}
+                  <strong className="font-bold text-[#730217] tabular-nums">
+                    {formatIDR(amountValue)}
+                  </strong>
+                  .
+                </>
+              ) : (
+                <>
+                  Your {sourceWallet.name} wallet balance of{' '}
+                  <strong className="font-bold text-[#730217] tabular-nums">
+                    {formatIDR(sourceWallet.balance)}
+                  </strong>{' '}
+                  is not enough for a transaction of{' '}
+                  <strong className="font-bold text-[#730217] tabular-nums">
+                    {formatIDR(amountValue)}
+                  </strong>
+                  .
+                </>
+              )}
+            </p>
+          </div>
+        </section>
+      )}
+
       {submitError && (
         <div className="p-[calc(11*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C]/10 text-[#BF0B2C] flex items-center gap-[calc(8*var(--u))] text-[calc(12*var(--u))] font-medium">
           <AlertCircle className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] shrink-0" />
@@ -1308,7 +1358,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
         {submitting ? t.common.loading : t.catat.saveTransaction}
       </button>
 
-      {/* Bottom Sheet Pemilih Kategori — Tinggi Terkunci + Suggestion Search + Inset Grouped */}
+      {/* Bottom Sheet Pemilih Kategori */}
       <BottomSheet
         open={categorySheetOpen}
         onClose={() => setCategorySheetOpen(false)}
@@ -1412,7 +1462,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
         )}
       </BottomSheet>
 
-      {/* Bottom Sheet Pemilih Wallet — Inset Grouped 1 Kartu Utuh Tanpa Celah */}
+      {/* Bottom Sheet Pemilih Wallet */}
       <BottomSheet
         open={walletSheetMode !== null}
         onClose={() => setWalletSheetMode(null)}
@@ -1496,7 +1546,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
         </div>
       </BottomSheet>
 
-      {/* Bottom Sheet Pemilih Tanggal — Inset Grouped 1 Kartu Utuh Tanpa Celah */}
+      {/* Bottom Sheet Pemilih Tanggal */}
       <BottomSheet
         open={dateSheetOpen}
         onClose={() => setDateSheetOpen(false)}
