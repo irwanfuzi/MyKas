@@ -536,7 +536,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                           className="flex-1 flex items-center gap-[calc(11*var(--u))] min-w-0 text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
                         >
                           {showCatImage && imageSrc ? (
-                            <span className="w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] p-[calc(4*var(--u))] flex items-center justify-center shrink-0 overflow-hidden">
+                            <span className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] p-0 flex items-center justify-center shrink-0 overflow-hidden">
                               <img
                                 src={imageSrc}
                                 alt={item.categoryLabel[language]}
@@ -548,15 +548,15 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                                     [imageSrc]: true
                                   }))
                                 }
-                                className="w-full h-full object-contain pointer-events-none select-none"
+                                className="w-full h-full object-contain scale-[1.12] pointer-events-none select-none"
                               />
                             </span>
                           ) : (
                             <span
-                              className={`w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] ${iconBg} ${iconText} flex items-center justify-center shrink-0`}
+                              className={`w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] ${iconBg} ${iconText} flex items-center justify-center shrink-0`}
                             >
                               <IconComp
-                                className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
+                                className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
                                 strokeWidth={2.1}
                               />
                             </span>
