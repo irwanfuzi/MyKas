@@ -49,6 +49,7 @@ import { AppLanguage, useAppLanguage } from '../../lib/language';
 import {
   ReceiptCategoryKey,
   ScannedReceiptResult,
+  rememberMerchant,
   scanReceiptHybrid
 } from '../../lib/receiptScanner';
 import { MyKasWallet } from '../../types/finance';
@@ -2192,6 +2193,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     }
     triggerHaptic([12, 26, 14]);
     const cleanMerchant = resultNote.trim() || scanResult.merchantName;
+    if (cleanMerchant !== scanResult.merchantName) {
+      rememberMerchant(scanResult.merchantKeys, cleanMerchant);
+    }
     const finalResult: ScannedReceiptResult = {
       ...scanResult,
       amount: resultAmount,
@@ -2763,32 +2767,15 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                       strokeWidth={1.6}
                     />
                     <div className="min-w-0 flex-1">
-                      <span
-                        className={`inline-flex items-center gap-[calc(4*var(--u))] px-[calc(8*var(--u))] py-[calc(2.5*var(--u))] rounded-full text-[calc(11*var(--u))] font-semibold ${
-                          scanResult.needsReview
-                            ? 'bg-[#FEF3C7] text-[#92400E]'
-                            : 'bg-[#FCE4EA] text-[#730217]'
-                        }`}
-                      >
-                        {scanResult.needsReview ? (
-                          <AlertTriangle
-                            className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
-                            strokeWidth={2.3}
-                          />
-                        ) : (
-                          <CheckCircle2
-                            className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
-                            strokeWidth={2.3}
-                          />
-                        )}
+                      <span className="inline-flex items-center gap-[calc(4*var(--u))] px-[calc(8*var(--u))] py-[calc(2.5*var(--u))] rounded-full bg-[#FCE4EA] text-[#730217] text-[calc(11*var(--u))] font-semibold">
+                        <CheckCircle2
+                          className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
+                          strokeWidth={2.3}
+                        />
                         <span>
-                          {scanResult.needsReview
-                            ? language === 'id'
-                              ? 'Perlu Diperiksa'
-                              : 'Needs Review'
-                            : language === 'id'
-                              ? 'Bukti Total Terverifikasi'
-                              : 'Total Evidence Verified'}
+                          {language === 'id'
+                            ? 'Berhasil Dibaca'
+                            : 'Successfully Read'}
                         </span>
                       </span>
                       <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] mt-[calc(6*var(--u))]">
@@ -2810,13 +2797,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                       strokeWidth={2.1}
                     />
                     <p className="text-[calc(12*var(--u))] text-[#475569] leading-[1.45]">
-                      {scanResult.needsReview
-                        ? language === 'id'
-                          ? 'Hasil scan belum memiliki bukti yang cukup kuat. Pastikan nominal sudah sesuai dengan total pada foto struk sebelum disimpan.'
-                          : 'The scan evidence is not strong enough. Make sure the amount matches the receipt photo before saving.'
-                        : language === 'id'
-                          ? 'Periksa kembali total transaksi dan detail lainnya sebelum disimpan.'
-                          : 'Double-check the total amount and other details before saving.'}
+                      {language === 'id'
+                        ? 'Periksa kembali total transaksi dan detail lainnya. Pastikan sudah sesuai sebelum disimpan.'
+                        : 'Double-check the total amount and other details before saving.'}
                     </p>
                   </div>
                 </div>
