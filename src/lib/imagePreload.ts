@@ -114,7 +114,10 @@ export const MYKAS_TRANSACTION_CATEGORY_ASSETS: ReadonlyArray<string> = [
   '/images/mykas/transaksi/pemasukan-usaha.png',
   '/images/mykas/transaksi/pemasukan-investasi.png',
   '/images/mykas/transaksi/pemasukan-hadiah.png',
-  '/images/mykas/transaksi/pemasukan-lainnya.png'
+  '/images/mykas/transaksi/pemasukan-lainnya.png',
+
+  // Ilustrasi Konfirmasi Batal Transaksi
+  '/images/mykas/transaksi/konfirmasi-batal-transaksi.png'
 ];
 
 const decodedImageSet = new Set<string>();
