@@ -48,6 +48,7 @@ export interface ScannedReceiptResult {
   validationWarnings?: string[];
   engine: ReceiptScanEngine;
   previewDataUrl: string;
+  merchantKeys?: string[];
 }
 
 export interface ScanReceiptOptions {
@@ -136,6 +137,7 @@ interface ParsedReceiptDraft {
   arithmeticMatched: boolean;
   arithmeticConflict?: boolean;
   alphanumericCharCount: number;
+  merchantKeys?: string[];
 }
 
 interface ValidationSummary {
@@ -1088,7 +1090,7 @@ function isCleanMerchantHeaderLine(rawLine: string): string | null {
   if (cleaned.length < 3 || cleaned.length > 36) return null;
 
   if (
-    /(jl\.|jalan|raya|rt\.?|rw\.?|kec\.?|kel\.?|kota|kab\.?|tanggal|tgl|date|kasir|cashier|bon\b|transaksi|receipt|struk\s*pembelian|nota|npwp|telp|wa\/sms|kritik|saran|table|meja|pelanggan|karyawan|terima\s*kasih|reguler|dpp|ppn|inv-)/i.test(
+    /(jl\.|jalan|raya|rt\.?|rw\.?|kec\.?|kel\.?|kota|kab\.?|tanggal|tgl|date|kasir|cashier|bon\b|transaksi|receipt|struk\s*pembelian|nota|npwp|telp|wa\/sms|kritik|saran|table|meja|pelanggan|karyawan|terima\s*kasih|reguler|dpp|ppn|inv-|re-?print|cetak\s*ulang)/i.test(
       cleaned
     )
   ) {
@@ -1181,6 +1183,8 @@ function detectMerchantAndCategory(lines: string[]): {
     { pattern: /tar[oa][bt]un/i, name: 'Tarobun' },
     { pattern: /s[o0]laria/i, name: 'Solaria' },
     { pattern: /super\s*ind[o0]|superindo/i, name: 'Super Indo' },
+    { pattern: /l[o0]zy\s*warehouse/i, name: 'Lozy Warehouse Sale' },
+    { pattern: /h[o0]l\s*l\s*and\s*bakery/i, name: 'Holland Bakery' },
     { pattern: /hypermart/i, name: 'Hypermart' },
     { pattern: /transmart/i, name: 'Transmart' },
     { pattern: /family\s*mart|familymart/i, name: 'FamilyMart' },
@@ -1232,6 +1236,77 @@ function detectMerchantAndCategory(lines: string[]): {
   };
 }
 
+// ---- Ingatan nama toko dari koreksi pengguna (tersimpan di perangkat) ----
+const MERCHANT_MEMORY_KEY = 'mykas_merchant_memory_v1';
+const MERCHANT_MEMORY_LIMIT = 200;
+
+// Ciri toko dari kepala struk: telepon dan NPWP, lalu alamat, lalu nama terbaca.
+function extractMerchantKeys(lines: string[], detectedName: string): string[] {
+  const contacts: string[] = [];
+  let address = '';
+
+  for (const line of lines.slice(0, 10)) {
+    if (/member|pelanggan|customer/i.test(line)) continue;
+
+    const npwp = line.match(/npwp\D*([\d.\-\s]{15,})/i)?.[1].replace(/\D/g, '');
+    if (npwp && npwp.length >= 15) contacts.push(`npwp:${npwp}`);
+
+    const phone = line.match(/(?:\+?62|\b0)[\d\s-]{7,14}\d/)?.[0];
+    const isContactLine =
+      /(telp|tlp|phone|whats\s*app|\bwa\b|\bhp\b|sms|call)/i.test(line) ||
+      (phone !== undefined && line.trim() === phone.trim());
+    if (phone && isContactLine && !/npwp/i.test(line)) {
+      contacts.push(`tel:${phone.replace(/\D/g, '').replace(/^62/, '0')}`);
+    }
+
+    if (!address && /^(jl\b|jln\b|jalan\b)/i.test(line)) {
+      const normalized = line.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (normalized.length >= 10) address = `addr:${normalized}`;
+    }
+  }
+
+  if (contacts.length > 0) return contacts;
+  if (address) return [address];
+  const name = detectedName.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return detectedName !== 'Struk Belanja' && name ? [`name:${name}`] : [];
+}
+
+function readMerchantMemory(): Array<[string, string]> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(MERCHANT_MEMORY_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function recallMerchant(keys: string[]): string | null {
+  const memory = new Map(readMerchantMemory());
+  for (const key of keys) {
+    const name = memory.get(key);
+    if (name) return name;
+  }
+  return null;
+}
+
+export function rememberMerchant(keys: string[] | undefined, name: string): void {
+  const clean = name.trim();
+  if (!keys?.length || !clean || clean === 'Struk Belanja') return;
+  const memory = new Map(readMerchantMemory());
+  for (const key of keys) {
+    memory.delete(key);
+    memory.set(key, clean);
+  }
+  try {
+    localStorage.setItem(
+      MERCHANT_MEMORY_KEY,
+      JSON.stringify([...memory].slice(-MERCHANT_MEMORY_LIMIT))
+    );
+  } catch {
+    // Penyimpanan penuh atau diblokir: scan tetap berjalan tanpa ingatan
+  }
+}
+
 function parseIndonesianReceiptText(
   rawText: string,
   rawConfidence = 70
@@ -1277,7 +1352,8 @@ function parseIndonesianReceiptText(
     hasStrongTotalLabel: amountParsed.hasStrongTotalLabel,
     arithmeticMatched: amountParsed.arithmeticMatched,
     arithmeticConflict: amountParsed.arithmeticConflict,
-    alphanumericCharCount
+    alphanumericCharCount,
+    merchantKeys: extractMerchantKeys(lines, merchantParsed.merchantName)
   };
 }
 
@@ -1578,19 +1654,21 @@ function finalizeResult(
   previewDataUrl: string
 ): ScannedReceiptResult {
   const validation = validateParsedReceipt(draft);
+  const learned = recallMerchant(draft.merchantKeys ?? []);
   return {
     amount: draft.amount,
     dateISO: draft.dateISO,
-    merchantName: draft.merchantName,
+    merchantName: learned ?? draft.merchantName,
     categoryKey: draft.categoryKey,
-    note: draft.merchantName,
+    note: learned ?? draft.merchantName,
     confidence: draft.confidence,
     fieldConfidence: draft.fieldConfidence,
     evidence: draft.evidence,
     needsReview: validation.needsReview,
     validationWarnings: validation.warnings,
     engine,
-    previewDataUrl
+    previewDataUrl,
+    merchantKeys: draft.merchantKeys
   };
 }
 
@@ -1665,6 +1743,12 @@ export async function scanReceiptHybrid(
     if (isOnline) {
       onProgress?.('ai', 0.78);
       geminiDraft = await tryGeminiReceiptApi(base64Payload);
+    }
+    if (geminiDraft) {
+      // Ciri toko hanya tersedia dari teks OCR lokal
+      geminiDraft.merchantKeys = localDrafts.find(
+        (item) => item.merchantKeys?.length
+      )?.merchantKeys;
     }
 
     const geminiValid = geminiDraft
