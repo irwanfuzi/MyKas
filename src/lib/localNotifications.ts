@@ -1,0 +1,350 @@
+import { Capacitor } from '@capacitor/core';
+import {
+  Channel,
+  LocalNotifications,
+  LocalNotificationSchema
+} from '@capacitor/local-notifications';
+import { AppLanguage } from './language';
+import {
+  MyKasNotification,
+  MyKasNotificationCategory
+} from '../types/finance';
+
+export type MyKasNotificationChannelId =
+  | 'mykas_budget'
+  | 'mykas_reminder'
+  | 'mykas_goals'
+  | 'mykas_security'
+  | 'mykas_sync';
+
+export interface LocalNotificationTapPayload {
+  target: 'notifikasi';
+  notificationId?: string;
+  dedupeKey?: string;
+}
+
+const DAILY_REMINDER_ID = 900101;
+const CHANNELS_INITIALIZED_FLAG = { current: false };
+
+const ANDROID_CHANNELS: ReadonlyArray<Channel> = [
+  {
+    id: 'mykas_budget',
+    name: 'Peringatan Anggaran',
+    description: 'Peringatan saat anggaran hampir habis, kritis, atau terlampaui.',
+    importance: 4,
+    visibility: 1,
+    vibration: true,
+    lights: true,
+    lightColor: '#730217'
+  },
+  {
+    id: 'mykas_reminder',
+    name: 'Pengingat & Tagihan',
+    description: 'Pengingat pencatatan pengeluaran harian dan transaksi berulang.',
+    importance: 3,
+    visibility: 1,
+    vibration: true
+  },
+  {
+    id: 'mykas_goals',
+    name: 'Target & Laporan Keuangan',
+    description: 'Informasi pencapaian target keuangan dan laporan bulanan.',
+    importance: 3,
+    visibility: 1,
+    vibration: true
+  },
+  {
+    id: 'mykas_security',
+    name: 'Keamanan Akun',
+    description: 'Peringatan login dari perangkat baru dan aktivitas keamanan akun.',
+    importance: 4,
+    visibility: 1,
+    vibration: true,
+    lights: true,
+    lightColor: '#BF0B2C'
+  },
+  {
+    id: 'mykas_sync',
+    name: 'Sinkronisasi Data',
+    description: 'Status sinkronisasi data MyKas dengan cloud.',
+    importance: 2,
+    visibility: 0,
+    vibration: false
+  }
+];
+
+/**
+ * Mengonversi dedupeKey menjadi integer positif 32-bit yang stabil
+ * agar notifikasi dengan pemicu sama tidak mengganda di tray perangkat.
+ */
+export function hashDedupeKeyToNotificationId(dedupeKey: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < dedupeKey.length; i++) {
+    hash ^= dedupeKey.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const positive = Math.abs(hash) % 800000000;
+  return positive + 1000;
+}
+
+export function resolveNotificationChannelId(
+  category: MyKasNotificationCategory
+): MyKasNotificationChannelId {
+  switch (category) {
+    case 'budget':
+      return 'mykas_budget';
+    case 'recurring_bills':
+      return 'mykas_reminder';
+    case 'goals':
+    case 'monthly_report':
+      return 'mykas_goals';
+    case 'security':
+      return 'mykas_security';
+    case 'sync':
+    default:
+      return 'mykas_sync';
+  }
+}
+
+export async function ensureAndroidNotificationChannels(): Promise<void> {
+  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') {
+    return;
+  }
+  if (CHANNELS_INITIALIZED_FLAG.current) return;
+
+  try {
+    for (const channel of ANDROID_CHANNELS) {
+      await LocalNotifications.createChannel(channel);
+    }
+    CHANNELS_INITIALIZED_FLAG.current = true;
+  } catch {
+    // Abaikan jika perangkat tidak mendukung channel API
+  }
+}
+
+export async function checkLocalNotificationPermission(): Promise<boolean> {
+  if (Capacitor.isNativePlatform()) {
+    try {
+      const status = await LocalNotifications.checkPermissions();
+      return status.display === 'granted';
+    } catch {
+      return false;
+    }
+  }
+
+  if (typeof window !== 'undefined' && 'Notification' in window) {
+    return window.Notification.permission === 'granted';
+  }
+
+  return false;
+}
+
+export async function requestLocalNotificationPermission(): Promise<boolean> {
+  if (Capacitor.isNativePlatform()) {
+    try {
+      await ensureAndroidNotificationChannels();
+      const current = await LocalNotifications.checkPermissions();
+      if (current.display === 'granted') return true;
+      const requested = await LocalNotifications.requestPermissions();
+      return requested.display === 'granted';
+    } catch {
+      return false;
+    }
+  }
+
+  if (typeof window !== 'undefined' && 'Notification' in window) {
+    if (window.Notification.permission === 'granted') return true;
+    if (window.Notification.permission === 'denied') return false;
+    try {
+      const result = await window.Notification.requestPermission();
+      return result === 'granted';
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Menampilkan 1 notifikasi lokal instan di tray perangkat (Android/iOS/PWA)
+ * berdasarkan item MyKasNotification yang baru terbentuk.
+ */
+export async function dispatchLocalNotification(
+  item: MyKasNotification,
+  lang: AppLanguage
+): Promise<void> {
+  const granted = await checkLocalNotificationPermission();
+  if (!granted) return;
+
+  const title = item.title[lang] || item.title.id;
+  const body = item.body[lang] || item.body.id;
+
+  if (Capacitor.isNativePlatform()) {
+    try {
+      await ensureAndroidNotificationChannels();
+      const notification: LocalNotificationSchema = {
+        id: hashDedupeKeyToNotificationId(item.dedupeKey),
+        title,
+        body,
+        channelId: resolveNotificationChannelId(item.category),
+        smallIcon: 'ic_stat_icon_config_sample',
+        iconColor: '#730217',
+        extra: {
+          target: 'notifikasi',
+          notificationId: item.id,
+          dedupeKey: item.dedupeKey
+        }
+      };
+
+      await LocalNotifications.schedule({
+        notifications: [notification]
+      });
+    } catch {
+      // Jangan blokir alur aplikasi jika penjadwalan lokal gagal
+    }
+    return;
+  }
+
+  // Fallback Web / PWA
+  if (typeof window === 'undefined' || !('Notification' in window)) return;
+
+  const options: NotificationOptions = {
+    body,
+    tag: item.dedupeKey,
+    icon: '/images/mykas/logo/icon-192.png',
+    badge: '/images/mykas/logo/icon-192.png',
+    data: {
+      target: 'notifikasi',
+      notificationId: item.id,
+      dedupeKey: item.dedupeKey
+    }
+  };
+
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg && typeof reg.showNotification === 'function') {
+        await reg.showNotification(title, options);
+        return;
+      }
+    }
+    new window.Notification(title, options);
+  } catch {
+    // Abaikan jika browser membatasi tampilan notifikasi
+  }
+}
+
+/**
+ * Menjadwalkan pengingat pencatatan pengeluaran harian pada jam tertentu
+ * (bawaan pukul 20:00 waktu lokal perangkat) untuk Native Android/iOS.
+ */
+export async function scheduleDailyExpenseReminder(
+  lang: AppLanguage,
+  hour = 20,
+  minute = 0
+): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+
+  const granted = await checkLocalNotificationPermission();
+  if (!granted) return;
+
+  try {
+    await ensureAndroidNotificationChannels();
+    await LocalNotifications.cancel({
+      notifications: [{ id: DAILY_REMINDER_ID }]
+    });
+
+    const title =
+      lang === 'id'
+        ? 'Pengingat Pencatatan Pengeluaran'
+        : 'Daily Expense Reminder';
+    const body =
+      lang === 'id'
+        ? 'Jangan lupa catat pengeluaranmu hari ini di MyKas agar anggaran tetap terjaga.'
+        : "Don't forget to record today's expenses in MyKas to stay on budget.";
+
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: DAILY_REMINDER_ID,
+          title,
+          body,
+          channelId: 'mykas_reminder',
+          iconColor: '#730217',
+          schedule: {
+            on: { hour, minute },
+            repeats: true,
+            allowWhileIdle: true
+          },
+          extra: {
+            target: 'notifikasi',
+            dedupeKey: 'daily_expense_reminder'
+          }
+        }
+      ]
+    });
+  } catch {
+    // Abaikan jika penjadwalan gagal
+  }
+}
+
+export async function cancelDailyExpenseReminder(): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    await LocalNotifications.cancel({
+      notifications: [{ id: DAILY_REMINDER_ID }]
+    });
+  } catch {
+    // Abaikan
+  }
+}
+
+/**
+ * Mendaftarkan listener saat pengguna mengetuk notifikasi lokal di tray HP
+ * agar aplikasi langsung membuka halaman Notifikasi.
+ */
+export function registerLocalNotificationTapListener(
+  onTap: (payload: LocalNotificationTapPayload) => void
+): () => void {
+  if (!Capacitor.isNativePlatform()) {
+    return () => {};
+  }
+
+  let removed = false;
+  let handleRef: { remove: () => Promise<void> } | null = null;
+
+  void LocalNotifications.addListener(
+    'localNotificationActionPerformed',
+    (event) => {
+      if (removed) return;
+      const extra = (event?.notification?.extra || {}) as Record<
+        string,
+        unknown
+      >;
+      onTap({
+        target: 'notifikasi',
+        notificationId:
+          typeof extra.notificationId === 'string'
+            ? extra.notificationId
+            : undefined,
+        dedupeKey:
+          typeof extra.dedupeKey === 'string' ? extra.dedupeKey : undefined
+      });
+    }
+  ).then((handle) => {
+    if (removed) {
+      void handle.remove();
+    } else {
+      handleRef = handle;
+    }
+  });
+
+  return () => {
+    removed = true;
+    if (handleRef) {
+      void handleRef.remove();
+      handleRef = null;
+    }
+  };
+}
