@@ -2,10 +2,17 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 
 export type ReceiptCategoryKey =
   | 'food_drink'
-  | 'transport'
+  | 'household'
   | 'shopping'
+  | 'transport'
   | 'bills'
-  | 'health';
+  | 'housing'
+  | 'health'
+  | 'entertainment'
+  | 'travel'
+  | 'education'
+  | 'social'
+  | 'other_expense';
 
 export type ReceiptScanEngine = 'mlkit' | 'tesseract' | 'gemini';
 
@@ -87,6 +94,7 @@ interface ParsedReceiptDraft {
   evidence?: ReceiptAmountEvidence;
   hasStrongTotalLabel: boolean;
   arithmeticMatched: boolean;
+  alphanumericCharCount: number;
 }
 
 interface ValidationSummary {
@@ -97,14 +105,24 @@ interface ValidationSummary {
 
 const VALID_CATEGORIES = new Set<ReceiptCategoryKey>([
   'food_drink',
-  'transport',
+  'household',
   'shopping',
+  'transport',
   'bills',
-  'health'
+  'housing',
+  'health',
+  'entertainment',
+  'travel',
+  'education',
+  'social',
+  'other_expense'
 ]);
 
 const TESSERACT_CDN_URL =
   'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+
+const GLOBAL_SCAN_TIMEOUT_MS = 12_000;
+const TESSERACT_STAGE_TIMEOUT_MS = 7_500;
 
 let tesseractLoaderPromise: Promise<TesseractGlobalLike> | null = null;
 let framingSampleCanvas: HTMLCanvasElement | null = null;
@@ -115,6 +133,28 @@ function getTodayLocalISO(): string {
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  fallbackValue: T
+): Promise<T> {
+  return new Promise<T>((resolve) => {
+    const timer = window.setTimeout(() => {
+      resolve(fallbackValue);
+    }, timeoutMs);
+
+    promise
+      .then((res) => {
+        window.clearTimeout(timer);
+        resolve(res);
+      })
+      .catch(() => {
+        window.clearTimeout(timer);
+        resolve(fallbackValue);
+      });
+  });
 }
 
 function readBlobAsDataUrl(blob: Blob): Promise<string> {
@@ -170,6 +210,7 @@ async function prepareReceiptCanvases(
   previewDataUrl: string;
   base64Payload: string;
   ocrCanvas: HTMLCanvasElement;
+  isUnreadableBlank: boolean;
 }> {
   let sourceWidth = 0;
   let sourceHeight = 0;
@@ -227,6 +268,8 @@ async function prepareReceiptCanvases(
   ocrCanvas.height = ocrH;
   const ocrCtx = ocrCanvas.getContext('2d');
 
+  let isUnreadableBlank = false;
+
   if (ocrCtx) {
     ocrCtx.fillStyle = '#FFFFFF';
     ocrCtx.fillRect(0, 0, ocrW, ocrH);
@@ -249,6 +292,27 @@ async function prepareReceiptCanvases(
 
       const avgLum = lumSum / Math.max(1, pixelCount);
       const midpoint = Math.max(96, Math.min(172, avgLum * 0.96));
+
+      // Hitung variasi ketajaman/tepi cepat untuk mendeteksi foto gelap total atau polos kosong
+      let edgeCount = 0;
+      let sampledEdges = 0;
+      const step = Math.max(2, Math.floor(Math.min(ocrW, ocrH) / 140));
+      for (let y = step; y < ocrH - step; y += step) {
+        for (let x = step; x < ocrW - step; x += step) {
+          const idx = y * ocrW + x;
+          const diffH = Math.abs(grayBuf[idx] - grayBuf[idx + step]);
+          const diffV = Math.abs(grayBuf[idx] - grayBuf[idx + step * ocrW]);
+          if (diffH >= 22 || diffV >= 22) {
+            edgeCount++;
+          }
+          sampledEdges++;
+        }
+      }
+
+      const edgeRatio = edgeCount / Math.max(1, sampledEdges);
+      if (avgLum < 22 || avgLum > 250 || edgeRatio < 0.008) {
+        isUnreadableBlank = true;
+      }
 
       for (let y = 0; y < ocrH; y++) {
         for (let x = 0; x < ocrW; x++) {
@@ -287,7 +351,8 @@ async function prepareReceiptCanvases(
   return {
     previewDataUrl,
     base64Payload,
-    ocrCanvas
+    ocrCanvas,
+    isUnreadableBlank
   };
 }
 
@@ -507,10 +572,10 @@ function loadTesseractFromCdn(): Promise<TesseractGlobalLike> {
   return tesseractLoaderPromise;
 }
 
-// Koreksi karakter OCR dibatasi khusus pada kandidat token angka
+// Koreksi karakter OCR dibatasi khusus pada kandidat token angka (termasuk kurung tutup ')' yang sering terbaca dari '0')
 function fixOcrDigitTypos(rawNumericToken: string): string {
   return rawNumericToken
-    .replace(/[OoQD\]]/g, '0')
+    .replace(/[OoQD\])]/g, '0')
     .replace(/[Il|!\[]/g, '1')
     .replace(/[Zz]/g, '2')
     .replace(/[Ss]/g, '5')
@@ -657,7 +722,7 @@ function extractMoneyCandidatesFromLine(
     .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g, ' ');
 
   const formattedRegex =
-    /(?:rp\.?\s*)?([0-9OoQDIl|!\[\]ZzSsGB]{1,3}(?:[.,][0-9OoQDIl|!\[\]ZzSsGB]{3})+)\b/gi;
+    /(?:rp\.?\s*)?([0-9OoQDIl|!\[\])ZzSsGB]{1,3}(?:[.,][0-9OoQDIl|!\[\])ZzSsGB]{3})+)/gi;
   const results: ParsedMoneyCandidate[] = [];
   const consumedSpans: Array<[number, number]> = [];
 
@@ -679,7 +744,7 @@ function extractMoneyCandidatesFromLine(
     }
   }
 
-  const rpPlainRegex = /\brp\.?\s*([0-9OoQDIl|!\[\]ZzSsGB]{3,8})\b/gi;
+  const rpPlainRegex = /\brp\.?\s*([0-9OoQDIl|!\[\])ZzSsGB]{3,8})\b/gi;
   while ((match = rpPlainRegex.exec(sanitizedLine)) !== null) {
     const start = match.index;
     const end = start + match[0].length;
@@ -748,18 +813,18 @@ interface ParsedAmountResult {
  * 1. Label kuat (Grand Total / Total Bayar / Total Belanja / Jumlah Pembayaran / Net Total)
  * 2. Baris "Total" berdiri sendiri (bukan Subtotal / Total Item / Total Disc)
  * 3. Validasi silang Tunai - Kembalian
- * 4. Validasi silang Subtotal + Pajak - Diskon
+ * 4. Validasi silang Subtotal / Total Item + Pajak - Diskon
  */
 function parseReceiptAmountWithEvidence(lines: string[]): ParsedAmountResult {
   const nonTotalLinePattern =
     /(kembalian|kembali|change|tunai|cash|debit|kredit|credit|qris|ovo|gopay|dana|shopeepay|diskon|discount|disc\.?|hemat|potongan|total\s*item|total\s*qty|total\s*barang|total\s*pcs|total\s*sebelum|ppn|pajak|tax|pb1|pembulatan|rounding|dpp|voucher|poin|point|trx|receipt|no\.?\s*trans|kasir|cashier|table|meja|telp|phone|npwp|member)/i;
 
-  const subtotalPattern = /(sub\s*t[o0]tal|subt[o0]tal)/i;
+  const subtotalPattern =
+    /(sub\s*t[o0]tal|subt[o0]tal|total\s*item|total\s*barang)/i;
   const standaloneTotalPattern = /\bt[o0]tal\b/i;
   const grandTotalPattern =
-    /(grand\s*t[o0]tal|t[o0]tal\s*belanja|t[o0]tal\s*bayar|t[o0]tal\s*harga|t[o0]tal\s*transaksi|t[o0]tal\s*tagihan|t[o0]tal\s*akhir|t[o0]tal\s*setelah\s*diskon|jumlah\s*bayar|jumlah\s*pembayaran|t[o0]tal\s*due|amount\s*due|net\s*t[o0]tal|\bnetto\b)/i;
+    /(grand\s*t[o0]tal|t[o0]tal\s*b[ae]lan[ji1l]a|t[o0]tal\s*bayar|t[o0]tal\s*harga|t[o0]tal\s*transaksi|t[o0]tal\s*tagihan|t[o0]tal\s*akhir|t[o0]tal\s*setelah\s*diskon|jumlah\s*bayar|jumlah\s*pembayaran|t[o0]tal\s*due|amount\s*due|net\s*t[o0]tal|\bnetto\b)/i;
 
-  // Kumpulkan komponen aritmetika bila tersedia di struk
   let cashPaid = 0;
   let changeAmount = -1;
   let subtotalVal = 0;
@@ -906,7 +971,7 @@ function parseReceiptAmountWithEvidence(lines: string[]): ParsedAmountResult {
     };
   }
 
-  // Prioritas 4: Hitung silang Subtotal + Pajak - Diskon
+  // Prioritas 4: Hitung silang Subtotal / Total Item + Pajak - Diskon
   if (subtotalComputed >= 500) {
     return {
       amount: subtotalComputed,
@@ -1082,6 +1147,7 @@ function parseIndonesianReceiptText(
     .map((l) => l.trim())
     .filter(Boolean);
 
+  const alphanumericCharCount = rawText.replace(/[^a-zA-Z0-9]/g, '').length;
   const amountParsed = parseReceiptAmountWithEvidence(lines);
   const dateParsed = parseReceiptDateISO(lines);
   const merchantParsed = detectMerchantAndCategory(lines);
@@ -1110,11 +1176,13 @@ function parseIndonesianReceiptText(
     merchantName: merchantParsed.merchantName,
     categoryKey: merchantParsed.categoryKey,
     note: merchantParsed.merchantName,
-    confidence: Math.round(((amountConf + fieldConfidence.merchant) / 2) * 100) / 100,
+    confidence:
+      Math.round(((amountConf + fieldConfidence.merchant) / 2) * 100) / 100,
     fieldConfidence,
     evidence: amountParsed.evidence,
     hasStrongTotalLabel: amountParsed.hasStrongTotalLabel,
-    arithmeticMatched: amountParsed.arithmeticMatched
+    arithmeticMatched: amountParsed.arithmeticMatched,
+    alphanumericCharCount
   };
 }
 
@@ -1155,81 +1223,96 @@ async function tryNativeMlKitOcr(
   }
 
   try {
-    const res = await MyKasOcr.recognizeText({ imageBase64: base64Payload });
-    const text = (res?.text || '').trim();
+    const res = await withTimeout(
+      MyKasOcr.recognizeText({ imageBase64: base64Payload }),
+      4000,
+      null
+    );
+    if (!res) return null;
+    const text = (res.text || '').trim();
     if (!text) return null;
     return parseIndonesianReceiptText(text, res.confidence ?? 86);
   } catch {
-    // Plugin native belum terpasang di APK saat ini atau gagal -> lanjut ke Tesseract
     return null;
   }
 }
 
 async function runOfflineTesseractOcr(
   ocrCanvas: HTMLCanvasElement
-): Promise<ParsedReceiptDraft> {
-  const tesseract = await loadTesseractFromCdn();
-  let worker: TesseractWorkerLike;
+): Promise<ParsedReceiptDraft | null> {
+  return withTimeout<ParsedReceiptDraft | null>(
+    (async () => {
+      const tesseract = await loadTesseractFromCdn();
+      let worker: TesseractWorkerLike;
 
-  try {
-    worker = await tesseract.createWorker('ind+eng');
-  } catch {
-    worker = await tesseract.createWorker('eng');
-  }
-
-  try {
-    if (typeof worker.setParameters === 'function') {
-      await worker
-        .setParameters({
-          tessedit_pageseg_mode: '6',
-          preserve_interword_spaces: '1'
-        })
-        .catch(() => {});
-    }
-
-    const firstOutput = await worker.recognize(ocrCanvas);
-    const firstResult = parseIndonesianReceiptText(
-      firstOutput?.data?.text || '',
-      firstOutput?.data?.confidence ?? 68
-    );
-
-    if (firstResult.amount > 0 && firstResult.hasStrongTotalLabel) {
-      return firstResult;
-    }
-
-    // Pass 2 (PSM 4: kolom teks struk) bila pass 1 belum kuat
-    if (typeof worker.setParameters === 'function') {
-      await worker
-        .setParameters({
-          tessedit_pageseg_mode: '4',
-          preserve_interword_spaces: '1'
-        })
-        .catch(() => {});
-      const secondOutput = await worker.recognize(ocrCanvas);
-      const secondResult = parseIndonesianReceiptText(
-        secondOutput?.data?.text || '',
-        secondOutput?.data?.confidence ?? 68
-      );
-      if (
-        secondResult.amount > 0 &&
-        (secondResult.hasStrongTotalLabel || firstResult.amount <= 0)
-      ) {
-        const bestMerchant =
-          secondResult.merchantName !== 'Struk Belanja'
-            ? secondResult.merchantName
-            : firstResult.merchantName;
-        return {
-          ...secondResult,
-          merchantName: bestMerchant,
-          note: bestMerchant
-        };
+      try {
+        worker = await tesseract.createWorker('ind+eng');
+      } catch {
+        worker = await tesseract.createWorker('eng');
       }
-    }
 
-    return firstResult;
-  } finally {
-    await worker.terminate().catch(() => {});
-  }
+      try {
+        if (typeof worker.setParameters === 'function') {
+          await worker
+            .setParameters({
+              tessedit_pageseg_mode: '6',
+              preserve_interword_spaces: '1'
+            })
+            .catch(() => {});
+        }
+
+        const firstOutput = await worker.recognize(ocrCanvas);
+        const firstResult = parseIndonesianReceiptText(
+          firstOutput?.data?.text || '',
+          firstOutput?.data?.confidence ?? 68
+        );
+
+        // Jika gambar hampir tidak mengandung huruf/angka (foto ngasal/kosong), hentikan segera tanpa Pass 2
+        if (firstResult.alphanumericCharCount < 8) {
+          return firstResult;
+        }
+
+        if (firstResult.amount > 0 && firstResult.hasStrongTotalLabel) {
+          return firstResult;
+        }
+
+        // Pass 2 (PSM 4: kolom teks struk) bila pass 1 belum kuat
+        if (typeof worker.setParameters === 'function') {
+          await worker
+            .setParameters({
+              tessedit_pageseg_mode: '4',
+              preserve_interword_spaces: '1'
+            })
+            .catch(() => {});
+          const secondOutput = await worker.recognize(ocrCanvas);
+          const secondResult = parseIndonesianReceiptText(
+            secondOutput?.data?.text || '',
+            secondOutput?.data?.confidence ?? 68
+          );
+          if (
+            secondResult.amount > 0 &&
+            (secondResult.hasStrongTotalLabel || firstResult.amount <= 0)
+          ) {
+            const bestMerchant =
+              secondResult.merchantName !== 'Struk Belanja'
+                ? secondResult.merchantName
+                : firstResult.merchantName;
+            return {
+              ...secondResult,
+              merchantName: bestMerchant,
+              note: bestMerchant
+            };
+          }
+        }
+
+        return firstResult;
+      } finally {
+        await worker.terminate().catch(() => {});
+      }
+    })(),
+    TESSERACT_STAGE_TIMEOUT_MS,
+    null
+  );
 }
 
 async function tryGeminiReceiptApi(
@@ -1239,129 +1322,129 @@ async function tryGeminiReceiptApi(
     return null;
   }
 
-  const maxAttempts = 2; // 1x request awal + maks 1x retry error sementara
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 14000);
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 6500);
 
-    try {
-      const response = await fetch('/api/scan-receipt', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          imageBase64: base64Payload,
-          mimeType: 'image/jpeg'
-        })
-      });
+  try {
+    const response = await fetch('/api/scan-receipt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        imageBase64: base64Payload,
+        mimeType: 'image/jpeg'
+      })
+    });
 
-      if (response.status === 429) {
-        // Kuota Gemini tercapai -> jangan retry, langsung kembali ke review lokal/manual
-        return null;
-      }
-
-      if (response.status >= 500 && attempt < maxAttempts) {
-        continue;
-      }
-
-      if (!response.ok) {
-        return null;
-      }
-
-      const payload = (await response.json()) as {
-        ok?: boolean;
-        result?: {
-          amount?: number;
-          dateISO?: string;
-          merchantName?: string;
-          categoryKey?: ReceiptCategoryKey;
-          confidence?:
-            | number
-            | { merchant?: number; date?: number; amount?: number };
-          evidence?: { amountLabel?: string; amountText?: string };
-        };
-      };
-
-      if (!payload.ok || !payload.result) {
-        return null;
-      }
-
-      const amount = Math.max(
-        0,
-        Math.round(Number(payload.result.amount || 0))
-      );
-      const categoryKey =
-        payload.result.categoryKey &&
-        VALID_CATEGORIES.has(payload.result.categoryKey)
-          ? payload.result.categoryKey
-          : 'shopping';
-
-      const dateISO =
-        typeof payload.result.dateISO === 'string' &&
-        /^\d{4}-\d{2}-\d{2}$/.test(payload.result.dateISO)
-          ? payload.result.dateISO
-          : getTodayLocalISO();
-
-      const merchantName =
-        typeof payload.result.merchantName === 'string' &&
-        payload.result.merchantName.trim()
-          ? payload.result.merchantName.trim()
-          : 'Struk Belanja';
-
-      if (amount <= 0 && merchantName === 'Struk Belanja') {
-        return null;
-      }
-
-      const rawConf = payload.result.confidence;
-      const fieldConfidence: ReceiptFieldConfidence =
-        typeof rawConf === 'object' && rawConf !== null
-          ? {
-              merchant: Number(rawConf.merchant ?? 0.88),
-              date: Number(rawConf.date ?? 0.88),
-              amount: Number(rawConf.amount ?? (amount > 0 ? 0.9 : 0))
-            }
-          : {
-              merchant: 0.88,
-              date: 0.88,
-              amount:
-                typeof rawConf === 'number'
-                  ? rawConf
-                  : amount > 0
-                    ? 0.9
-                    : 0
-            };
-
-      const evidence: ReceiptAmountEvidence | undefined =
-        payload.result.evidence?.amountLabel ||
-        payload.result.evidence?.amountText
-          ? {
-              amountLabel: payload.result.evidence.amountLabel || 'TOTAL',
-              amountText: payload.result.evidence.amountText || String(amount)
-            }
-          : undefined;
-
-      return {
-        amount,
-        dateISO,
-        merchantName,
-        categoryKey,
-        note: merchantName,
-        confidence: fieldConfidence.amount,
-        fieldConfidence,
-        evidence,
-        hasStrongTotalLabel: Boolean(evidence?.amountLabel || amount > 0),
-        arithmeticMatched: false
-      };
-    } catch {
-      if (attempt >= maxAttempts) {
-        return null;
-      }
-    } finally {
-      window.clearTimeout(timeoutId);
+    if (!response.ok) {
+      return null;
     }
-  }
 
-  return null;
+    const payload = (await response.json()) as {
+      ok?: boolean;
+      result?: {
+        amount?: number;
+        dateISO?: string;
+        merchantName?: string;
+        categoryKey?: ReceiptCategoryKey;
+        confidence?:
+          | number
+          | { merchant?: number; date?: number; amount?: number };
+        evidence?: { amountLabel?: string; amountText?: string };
+      };
+    };
+
+    if (!payload.ok || !payload.result) {
+      return null;
+    }
+
+    const amount = Math.max(
+      0,
+      Math.round(Number(payload.result.amount || 0))
+    );
+    const categoryKey =
+      payload.result.categoryKey &&
+      VALID_CATEGORIES.has(payload.result.categoryKey)
+        ? payload.result.categoryKey
+        : 'shopping';
+
+    const dateISO =
+      typeof payload.result.dateISO === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(payload.result.dateISO)
+        ? payload.result.dateISO
+        : getTodayLocalISO();
+
+    const merchantName =
+      typeof payload.result.merchantName === 'string' &&
+      payload.result.merchantName.trim()
+        ? payload.result.merchantName.trim()
+        : 'Struk Belanja';
+
+    if (amount <= 0 && merchantName === 'Struk Belanja') {
+      return null;
+    }
+
+    const rawConf = payload.result.confidence;
+    const fieldConfidence: ReceiptFieldConfidence =
+      typeof rawConf === 'object' && rawConf !== null
+        ? {
+            merchant: Number(rawConf.merchant ?? 0.88),
+            date: Number(rawConf.date ?? 0.88),
+            amount: Number(rawConf.amount ?? (amount > 0 ? 0.9 : 0))
+          }
+        : {
+            merchant: 0.88,
+            date: 0.88,
+            amount:
+              typeof rawConf === 'number'
+                ? rawConf
+                : amount > 0
+                  ? 0.9
+                  : 0
+          };
+
+    const evidence: ReceiptAmountEvidence | undefined =
+      payload.result.evidence?.amountLabel ||
+      payload.result.evidence?.amountText
+        ? {
+            amountLabel: payload.result.evidence.amountLabel || 'TOTAL',
+            amountText: payload.result.evidence.amountText || String(amount)
+          }
+        : undefined;
+
+    return {
+      amount,
+      dateISO,
+      merchantName,
+      categoryKey,
+      note: merchantName,
+      confidence: fieldConfidence.amount,
+      fieldConfidence,
+      evidence,
+      hasStrongTotalLabel: Boolean(evidence?.amountLabel || amount > 0),
+      arithmeticMatched: false,
+      alphanumericCharCount: merchantName.length + String(amount).length
+    };
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}
+
+function createEmptyDraft(): ParsedReceiptDraft {
+  return {
+    amount: 0,
+    dateISO: getTodayLocalISO(),
+    merchantName: 'Struk Belanja',
+    categoryKey: 'shopping',
+    note: 'Struk Belanja',
+    confidence: 0,
+    fieldConfidence: { merchant: 0, date: 0, amount: 0 },
+    hasStrongTotalLabel: false,
+    arithmeticMatched: false,
+    alphanumericCharCount: 0
+  };
 }
 
 function finalizeResult(
@@ -1387,11 +1470,11 @@ function finalizeResult(
 }
 
 /**
- * Local-First Receipt Scanner:
- * 1. Google ML Kit (Native) -> jika valid & jelas, langsung selesai tanpa panggil Gemini.
- * 2. Tesseract.js (ind+eng, PSM 6 -> 4) -> pembanding / fallback offline.
- * 3. Cross Validation antara ML Kit & Tesseract.
- * 4. Gemini Flash Fallback -> hanya dipanggil jika OCR lokal gagal atau hasilnya ambigu/bentrok.
+ * Local-First Receipt Scanner dengan Deteksi Foto Kosong & Hard Timeout 12 Detik:
+ * 1. Fast Blank/Dark Check -> jika foto gelap/polos/ngasal tanpa teks, langsung kembali ke input manual (< 50ms).
+ * 2. Google ML Kit (Native) -> jika valid & jelas, langsung selesai tanpa panggil Gemini.
+ * 3. Tesseract.js (ind+eng, PSM 6 -> 4) dengan batas waktu ketat.
+ * 4. Cross Validation & Gemini Flash Fallback -> hanya dipanggil jika gambar memang berisi teks struk namun ambigu.
  */
 export async function scanReceiptHybrid(
   source: File | Blob | HTMLCanvasElement | string,
@@ -1400,94 +1483,108 @@ export async function scanReceiptHybrid(
   const { onProgress } = options;
 
   onProgress?.('preparing', 0.15);
-  const { previewDataUrl, base64Payload, ocrCanvas } =
+  const { previewDataUrl, base64Payload, ocrCanvas, isUnreadableBlank } =
     await prepareReceiptCanvases(source);
 
-  // 1. Coba OCR Native (Google ML Kit) terlebih dahulu
-  onProgress?.('mlkit', 0.35);
-  const mlKitDraft = await tryNativeMlKitOcr(base64Payload);
-  if (mlKitDraft) {
-    const mlValidation = validateParsedReceipt(mlKitDraft);
-    if (mlValidation.isConfidentValid) {
-      onProgress?.('mlkit', 1);
-      return finalizeResult(mlKitDraft, 'mlkit', previewDataUrl);
+  // Guard cepat untuk foto gelap total / polos kosong tanpa teks
+  if (isUnreadableBlank) {
+    onProgress?.('offline_ocr', 1);
+    return finalizeResult(createEmptyDraft(), 'tesseract', previewDataUrl);
+  }
+
+  const pipelinePromise = (async (): Promise<ScannedReceiptResult> => {
+    // 1. Coba OCR Native (Google ML Kit) terlebih dahulu
+    onProgress?.('mlkit', 0.35);
+    const mlKitDraft = await tryNativeMlKitOcr(base64Payload);
+    if (mlKitDraft) {
+      const mlValidation = validateParsedReceipt(mlKitDraft);
+      if (mlValidation.isConfidentValid) {
+        onProgress?.('mlkit', 1);
+        return finalizeResult(mlKitDraft, 'mlkit', previewDataUrl);
+      }
+      if (mlKitDraft.alphanumericCharCount < 8) {
+        onProgress?.('mlkit', 1);
+        return finalizeResult(createEmptyDraft(), 'mlkit', previewDataUrl);
+      }
     }
-  }
 
-  // 2. Jalankan Tesseract.js (ind+eng) sebagai OCR lokal / pembanding
-  onProgress?.('offline_ocr', 0.62);
-  let tesseractDraft: ParsedReceiptDraft | null = null;
-  try {
-    tesseractDraft = await runOfflineTesseractOcr(ocrCanvas);
-  } catch {
-    tesseractDraft = null;
-  }
+    // 2. Jalankan Tesseract.js (ind+eng) sebagai OCR lokal / pembanding
+    onProgress?.('offline_ocr', 0.62);
+    const tesseractDraft = await runOfflineTesseractOcr(ocrCanvas);
 
-  // 3. Cross Validation jika keduanya tersedia
-  if (mlKitDraft && tesseractDraft) {
-    if (
-      mlKitDraft.amount >= 500 &&
-      mlKitDraft.amount === tesseractDraft.amount &&
-      (mlKitDraft.hasStrongTotalLabel ||
-        tesseractDraft.hasStrongTotalLabel ||
-        mlKitDraft.arithmeticMatched ||
-        tesseractDraft.arithmeticMatched)
-    ) {
+    // Jika foto ngasal hampir tidak mengandung karakter terbaca, jangan buang waktu ke Gemini
+    const maxChars = Math.max(
+      mlKitDraft?.alphanumericCharCount ?? 0,
+      tesseractDraft?.alphanumericCharCount ?? 0
+    );
+    if (maxChars < 8) {
       onProgress?.('offline_ocr', 1);
       return finalizeResult(
-        {
-          ...mlKitDraft,
-          merchantName:
-            mlKitDraft.merchantName !== 'Struk Belanja'
-              ? mlKitDraft.merchantName
-              : tesseractDraft.merchantName,
-          hasStrongTotalLabel: true
-        },
-        'mlkit',
+        createEmptyDraft(),
+        mlKitDraft ? 'mlkit' : 'tesseract',
         previewDataUrl
       );
     }
-  }
 
-  // Jika Tesseract tunggal sudah sangat jelas & valid (tidak ada konflik dengan ML Kit)
-  const localBest =
-    tesseractDraft &&
-    (!mlKitDraft || mlKitDraft.amount <= 0) &&
-    validateParsedReceipt(tesseractDraft).isConfidentValid
-      ? tesseractDraft
-      : null;
+    // 3. Cross Validation jika keduanya tersedia
+    if (mlKitDraft && tesseractDraft) {
+      if (
+        mlKitDraft.amount >= 500 &&
+        mlKitDraft.amount === tesseractDraft.amount &&
+        (mlKitDraft.hasStrongTotalLabel ||
+          tesseractDraft.hasStrongTotalLabel ||
+          mlKitDraft.arithmeticMatched ||
+          tesseractDraft.arithmeticMatched)
+      ) {
+        onProgress?.('offline_ocr', 1);
+        return finalizeResult(
+          {
+            ...mlKitDraft,
+            merchantName:
+              mlKitDraft.merchantName !== 'Struk Belanja'
+                ? mlKitDraft.merchantName
+                : tesseractDraft.merchantName,
+            hasStrongTotalLabel: true
+          },
+          'mlkit',
+          previewDataUrl
+        );
+      }
+    }
 
-  if (localBest) {
+    // Jika Tesseract tunggal sudah sangat jelas & valid
+    const localBest =
+      tesseractDraft &&
+      (!mlKitDraft || mlKitDraft.amount <= 0) &&
+      validateParsedReceipt(tesseractDraft).isConfidentValid
+        ? tesseractDraft
+        : null;
+
+    if (localBest) {
+      onProgress?.('offline_ocr', 1);
+      return finalizeResult(localBest, 'tesseract', previewDataUrl);
+    }
+
+    // 4. Gemini Flash Fallback — hanya untuk kasus struk berisi teks namun nominal/format ambigu
+    onProgress?.('ai', 0.85);
+    const geminiDraft = await tryGeminiReceiptApi(base64Payload);
+    if (geminiDraft) {
+      onProgress?.('ai', 1);
+      return finalizeResult(geminiDraft, 'gemini', previewDataUrl);
+    }
+
+    const fallbackDraft = mlKitDraft || tesseractDraft || createEmptyDraft();
     onProgress?.('offline_ocr', 1);
-    return finalizeResult(localBest, 'tesseract', previewDataUrl);
-  }
+    return finalizeResult(
+      fallbackDraft,
+      mlKitDraft ? 'mlkit' : 'tesseract',
+      previewDataUrl
+    );
+  })();
 
-  // 4. Gemini Flash Fallback — hanya untuk kasus gagal baca, ambigu, atau dua OCR berbeda
-  onProgress?.('ai', 0.85);
-  const geminiDraft = await tryGeminiReceiptApi(base64Payload);
-  if (geminiDraft) {
-    onProgress?.('ai', 1);
-    return finalizeResult(geminiDraft, 'gemini', previewDataUrl);
-  }
-
-  // 5. Fallback akhir ke hasil lokal terbaik (atau nominal 0 agar pengguna isi manual)
-  const fallbackDraft = mlKitDraft ||
-    tesseractDraft || {
-      amount: 0,
-      dateISO: getTodayLocalISO(),
-      merchantName: 'Struk Belanja',
-      categoryKey: 'shopping' as ReceiptCategoryKey,
-      note: 'Struk Belanja',
-      confidence: 0,
-      fieldConfidence: { merchant: 0, date: 0, amount: 0 },
-      hasStrongTotalLabel: false,
-      arithmeticMatched: false
-    };
-
-  onProgress?.('offline_ocr', 1);
-  return finalizeResult(
-    fallbackDraft,
-    mlKitDraft ? 'mlkit' : 'tesseract',
-    previewDataUrl
+  return withTimeout(
+    pipelinePromise,
+    GLOBAL_SCAN_TIMEOUT_MS,
+    finalizeResult(createEmptyDraft(), 'tesseract', previewDataUrl)
   );
 }
