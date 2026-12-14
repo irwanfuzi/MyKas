@@ -198,6 +198,7 @@ const DEFAULT_CROP_RECT: CropRect = {
 
 const MIN_CROP_FRACTION = 0.16;
 const RESULT_SHEET_SLIDE_THRESHOLD_PX = 92;
+const RESULT_SHEET_MAX_EXPAND_TRAVEL = 320;
 
 const CROP_ASPECT_CHIPS: Array<{
   key: CropAspectPreset;
@@ -848,6 +849,14 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const isPreviewMode = pendingPhoto !== null;
   const isResultMode = scanResult !== null;
 
+  const photoExpandProgress = useMemo(() => {
+    if (photoViewerOpen) return 1;
+    return Math.max(
+      0,
+      Math.min(1, resultSheetDragY / RESULT_SHEET_MAX_EXPAND_TRAVEL)
+    );
+  }, [photoViewerOpen, resultSheetDragY]);
+
   useEffect(() => {
     return () => {
       if (viewerOpenTimerRef.current !== null) {
@@ -862,7 +871,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     setPhotoViewerZoomed(false);
     setResultSheetDragging(false);
     setResultSheetExitingToPhoto(true);
-    setResultSheetDragY(520);
+    setResultSheetDragY(RESULT_SHEET_MAX_EXPAND_TRAVEL);
 
     if (viewerOpenTimerRef.current !== null) {
       window.clearTimeout(viewerOpenTimerRef.current);
@@ -872,7 +881,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       setPhotoViewerOpen(true);
       setResultSheetExitingToPhoto(false);
       setResultSheetDragY(0);
-    }, 220);
+    }, 240);
   }, [resultSheetExitingToPhoto]);
 
   const handleResultHandlePointerDown = useCallback(
@@ -891,10 +900,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       if (!resultSheetDragging || resultSheetStartYRef.current === null) return;
       const delta = Math.max(0, e.clientY - resultSheetStartYRef.current);
       const damped =
-        delta <= RESULT_SHEET_SLIDE_THRESHOLD_PX
+        delta <= RESULT_SHEET_MAX_EXPAND_TRAVEL
           ? delta
-          : RESULT_SHEET_SLIDE_THRESHOLD_PX +
-            (delta - RESULT_SHEET_SLIDE_THRESHOLD_PX) * 0.35;
+          : RESULT_SHEET_MAX_EXPAND_TRAVEL +
+            (delta - RESULT_SHEET_MAX_EXPAND_TRAVEL) * 0.25;
       resultSheetDragRef.current = damped;
       setResultSheetDragY(damped);
     },
@@ -1036,7 +1045,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     longPressOriginRef.current = null;
   }, []);
 
-  // Batas area kamera tepat dari bawah header sampai garis atas panel tombol
   const getViewfinderBounds = useCallback(
     (zoom?: number): MyKasCameraBoundsOptions => {
       const el = cameraBoundsRef.current || viewfinderRef.current;
@@ -3048,7 +3056,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
             className="animate-mk-enter flex-1 min-h-0 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(14*var(--u))] gap-[calc(12*var(--u))]"
           >
-            <div className="relative flex-1 min-h-0 rounded-[calc(14*var(--u))] overflow-hidden bg-[#161210] shadow-[0_1px_4px_rgba(15,23,42,0.06)] flex items-center justify-center">
+            <div className="relative flex-1 min-h-0 rounded-[calc(14*var(--u))] overflow-hidden bg-[#FAFAFA] flex items-center justify-center">
               <div
                 onClick={() => {
                   triggerHaptic(8);
@@ -3133,23 +3141,46 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </button>
           </div>
         ) : isResultMode && scanResult ? (
-          /* 3. Layar Hasil Scan Struk */
+          /* 3. Layar Hasil Scan Struk — Foto Ikut Memanjang Mulus Selaras dengan Drag / Tombol Lihat Foto */
           <div className="flex-1 min-h-0 flex flex-col bg-[#FAFAFA] text-[#0F172A] overflow-y-auto no-scrollbar">
-            <div className="px-[calc(16*var(--u))] pt-[calc(12*var(--u))] pb-[calc(12*var(--u))] shrink-0">
-              <div className="relative h-[calc(210*var(--u))] w-full rounded-[calc(12*var(--u))] overflow-hidden bg-[#1E293B] shadow-[0_1px_4px_rgba(15,23,42,0.06)]">
+            <div
+              style={{
+                paddingBottom: `${Math.max(8, Math.round(12 * (1 - photoExpandProgress)))}px`
+              }}
+              className="px-[calc(16*var(--u))] pt-[calc(12*var(--u))] shrink-0"
+            >
+              <div
+                style={{
+                  height: `calc(${(210 + photoExpandProgress * 220).toFixed(1)} * var(--u))`,
+                  transition: resultSheetDragging
+                    ? 'none'
+                    : 'height 240ms cubic-bezier(0.22, 1, 0.36, 1)'
+                }}
+                className="relative w-full rounded-[calc(12*var(--u))] overflow-hidden bg-[#FAFAFA] will-change-[height]"
+              >
                 <img
                   src={scanResult.previewDataUrl}
                   alt={scanResult.merchantName || 'Struk'}
                   draggable={false}
                   decoding="sync"
                   onClick={triggerOpenPhotoViewerAligned}
-                  className="w-full h-full object-cover cursor-pointer"
+                  style={{
+                    transform: `translate3d(0, ${(photoExpandProgress * 6).toFixed(1)}px, 0) scale(${(1 + photoExpandProgress * 0.04).toFixed(4)})`,
+                    transition: resultSheetDragging
+                      ? 'none'
+                      : 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)'
+                  }}
+                  className="w-full h-full object-contain cursor-pointer will-change-transform"
                 />
 
                 <button
                   type="button"
                   onClick={triggerOpenPhotoViewerAligned}
-                  className="absolute bottom-[calc(10*var(--u))] right-[calc(10*var(--u))] h-[calc(30*var(--u))] px-[calc(11*var(--u))] rounded-full bg-black/68 backdrop-blur-sm text-white text-[calc(11.5*var(--u))] font-semibold flex items-center gap-[calc(5*var(--u))] transition-transform duration-200 active:scale-95"
+                  style={{
+                    opacity: Math.max(0, 1 - photoExpandProgress * 1.4),
+                    transform: `translate3d(0, ${(photoExpandProgress * 14).toFixed(1)}px, 0)`
+                  }}
+                  className="absolute bottom-[calc(10*var(--u))] right-[calc(10*var(--u))] h-[calc(30*var(--u))] px-[calc(11*var(--u))] rounded-full bg-black/68 backdrop-blur-sm text-white text-[calc(11.5*var(--u))] font-semibold flex items-center gap-[calc(5*var(--u))] transition-[transform,opacity] duration-200 active:scale-95"
                 >
                   <ImageIcon
                     className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
@@ -3760,7 +3791,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             style={{ paddingBottom: 'calc(18 * var(--u) + var(--sab))' }}
             className="relative flex-1 min-h-0 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(12*var(--u))] gap-[calc(10*var(--u))] overflow-hidden"
           >
-            <div className="relative flex-1 min-h-0 w-full rounded-[calc(14*var(--u))] overflow-hidden bg-[#F1F5F9] shadow-[0_1px_4px_rgba(15,23,42,0.04)] flex items-center justify-center">
+            <div className="relative flex-1 min-h-0 w-full rounded-[calc(14*var(--u))] overflow-hidden bg-[#FAFAFA] flex items-center justify-center">
               <img
                 src={pendingPhoto.previewUrl}
                 alt={language === 'id' ? 'Pratinjau Foto' : 'Photo Preview'}
@@ -3908,7 +3939,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </button>
           </div>
         ) : (
-          /* 7. Mode Kamera Live — Batas Kamera Sampai Garis Panel Tombol + Edge-to-Edge Frosted Charcoal Dock */
+          /* 7. Mode Kamera Live — Batas Kamera Menutup Sudut Lengkung Dock + Edge-to-Edge Dock Solid */
           <div
             ref={viewfinderRef}
             onPointerDown={handleViewfinderPointerDown}
@@ -3920,7 +3951,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               nativeCameraActive ? 'bg-transparent' : 'bg-[#161210]'
             }`}
           >
-            {/* Area Batas Kamera (Dari Bawah Header Sampai Tepat Garis Atas Panel Tombol) */}
+            {/* Area Batas Kamera (Menutup Sudut Lengkung Dock agar Bebas Belang Warna) */}
             <div
               ref={cameraBoundsRef}
               className="relative flex-1 min-h-0 w-full overflow-hidden flex flex-col justify-between bg-transparent"
@@ -4002,14 +4033,14 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               <div
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
-                className="relative z-20 mt-auto w-full px-[calc(16*var(--u))] pb-[calc(10*var(--u))] flex flex-col items-center gap-[calc(8*var(--u))]"
+                className="relative z-20 mt-auto w-full px-[calc(16*var(--u))] pb-[calc(30*var(--u))] flex flex-col items-center gap-[calc(8*var(--u))]"
               >
                 {(toastHint || scanError) && !isScanning && (
                   <div
-                    className={`px-[calc(14*var(--u))] py-[calc(8*var(--u))] rounded-[calc(10*var(--u))] backdrop-blur-md text-[calc(11.5*var(--u))] font-medium flex items-center gap-[calc(7*var(--u))] ${
+                    className={`px-[calc(14*var(--u))] py-[calc(8*var(--u))] rounded-[calc(10*var(--u))] text-[calc(11.5*var(--u))] font-medium flex items-center gap-[calc(7*var(--u))] ${
                       scanError
-                        ? 'bg-[#BF0B2C]/90 text-white'
-                        : 'bg-black/65 text-white'
+                        ? 'bg-[#BF0B2C]/92 text-white'
+                        : 'bg-[#231915]/90 text-white'
                     }`}
                   >
                     <AlertCircle className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))] shrink-0" />
@@ -4035,7 +4066,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                       aria-label={
                         language === 'id' ? 'Zoom Kamera' : 'Camera Zoom'
                       }
-                      className="inline-flex items-center gap-[calc(4*var(--u))] p-[calc(4*var(--u))] rounded-full bg-[#231915]/78 backdrop-blur-md shadow-[0_4px_16px_rgba(0,0,0,0.26)]"
+                      className="inline-flex items-center gap-[calc(4*var(--u))] p-[calc(4*var(--u))] rounded-full bg-[#231915]/90 shadow-[0_4px_16px_rgba(0,0,0,0.26)]"
                     >
                       {zoomPresets.map((preset) => {
                         const isActive = activeZoomPreset === preset.value;
@@ -4064,12 +4095,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               </div>
             </div>
 
-            {/* Edge-to-Edge Frosted Charcoal Dock (Di Luar Batas Area Foto Kamera) */}
+            {/* Edge-to-Edge Dock Solid (Overlap 20u ke Atas Kamera agar Sudut Lengkung Menyatu Sempurna) */}
             <div
               onClick={(e) => e.stopPropagation()}
               onPointerDown={(e) => e.stopPropagation()}
               style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
-              className="relative z-20 shrink-0 w-full rounded-t-[calc(20*var(--u))] bg-[#231915]/88 backdrop-blur-md overflow-hidden shadow-[0_-4px_24px_rgba(0,0,0,0.28)]"
+              className="relative z-20 shrink-0 -mt-[calc(20*var(--u))] w-full rounded-t-[calc(20*var(--u))] bg-[#231915] overflow-hidden shadow-[0_-4px_24px_rgba(0,0,0,0.28)]"
             >
               {sortedWallets.length > 0 && (
                 <>
