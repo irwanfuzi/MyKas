@@ -32,7 +32,6 @@ import {
   TrendingUp,
   Utensils,
   Wallet,
-  WifiOff,
   X
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
@@ -575,7 +574,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     dateSheetOpen ||
     cancelConfirmSheetOpen;
 
-  // Prioritas 1 Back Handler (LIFO bertahap):
+  // Prioritas 1 Back Handler (LIFO bertahap)
   useBackAction(
     isFieldFocused && !isAnySheetOpen && savedRecord === null,
     blurActiveField
@@ -955,30 +954,17 @@ export const CatatPage: React.FC<CatatPageProps> = ({
           <div className="flex items-center gap-[calc(10*var(--u))] min-w-0 flex-1">
             <img
               src={prefillReceipt.previewDataUrl}
-              alt={prefillReceipt.merchantName}
+              alt={prefillReceipt.merchantName || 'Struk'}
               draggable={false}
               decoding="sync"
               className="w-[calc(40*var(--u))] h-[calc(48*var(--u))] rounded-[calc(6*var(--u))] object-cover bg-[#FAFAFA] shrink-0 pointer-events-none"
             />
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-[calc(5*var(--u))]">
-                <span className="inline-flex items-center gap-[calc(3*var(--u))] px-[calc(6*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#730217]/[0.08] text-[#730217] text-[calc(9.5*var(--u))] font-semibold">
-                  {prefillReceipt.engine === 'gemini' ? (
-                    <Sparkles className="w-[calc(10*var(--u))] h-[calc(10*var(--u))]" />
-                  ) : (
-                    <WifiOff className="w-[calc(10*var(--u))] h-[calc(10*var(--u))]" />
-                  )}
-                  <span>
-                    {prefillReceipt.engine === 'gemini'
-                      ? 'Scan Struk AI'
-                      : 'Scan Struk Offline'}
-                  </span>
-                </span>
-              </div>
-              <p className="text-[calc(12.5*var(--u))] font-semibold text-[#0F172A] truncate mt-[calc(3*var(--u))]">
-                {prefillReceipt.merchantName}
+              <p className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] truncate">
+                {prefillReceipt.merchantName ||
+                  (language === 'id' ? 'Struk Belanja' : 'Shopping Receipt')}
               </p>
-              <p className="text-[calc(10.5*var(--u))] text-[#64748B] truncate">
+              <p className="text-[calc(11*var(--u))] text-[#64748B] truncate mt-[calc(2*var(--u))]">
                 {language === 'id'
                   ? 'Periksa kembali rincian sebelum menyimpan.'
                   : 'Review details before saving.'}
@@ -1635,6 +1621,9 @@ export const CatatPage: React.FC<CatatPageProps> = ({
       <BottomSheet
         open={cancelConfirmSheetOpen}
         onClose={() => setCancelConfirmSheetOpen(false)}
+        title={
+          language === 'id' ? 'Batalkan Pencatatan?' : 'Discard Recording?'
+        }
         ariaLabel={
           language === 'id' ? 'Batalkan Pencatatan?' : 'Discard Recording?'
         }
