@@ -82,6 +82,8 @@ export interface CatatPageProps {
   ) => void;
 }
 
+const CASH_WALLET_LOGO_SRC = '/images/mykas/wallets/wallet-tunai.png';
+
 const WALLET_LOGO_MATCHERS: Array<{ keywords: string[]; file: string }> = [
   { keywords: ['bca syariah', 'bcasyariah'], file: 'bank-bca-syariah.svg' },
   { keywords: ['bjb syariah', 'bjbsyariah'], file: 'bank-bjb-syariah.svg' },
@@ -288,12 +290,23 @@ export const SYSTEM_CATEGORIES: ReadonlyArray<CategoryOption> = [
   }
 ] as const;
 
-function resolveWalletLogoSrc(walletName: string): string | null {
+function resolveWalletLogoSrc(
+  walletName: string,
+  kind?: MyKasWallet['kind']
+): string | null {
   const normalized = walletName
     .toLowerCase()
     .replace(/[-_]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+
+  if (
+    kind === 'cash' ||
+    normalized.includes('tunai') ||
+    normalized.includes('cash')
+  ) {
+    return CASH_WALLET_LOGO_SRC;
+  }
 
   if (!normalized) return null;
 
@@ -467,17 +480,23 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   const formRef = useRef<HTMLFormElement | null>(null);
   const categorySearchInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Pre-decode logo wallet & seluruh ikon kategori transaksi jika belum tersedia di cache sesi
+  // Pre-decode logo wallet (termasuk ikon dompet tunai) & seluruh ikon kategori transaksi
   useEffect(() => {
     let active = true;
+    const walletAssets = new Set<string>([CASH_WALLET_LOGO_SRC]);
     sortedWallets.forEach((w) => {
-      const src = resolveWalletLogoSrc(w.name);
-      if (src && !isImagePredecoded(src)) {
+      const src = resolveWalletLogoSrc(w.name, w.kind);
+      if (src) walletAssets.add(src);
+    });
+
+    walletAssets.forEach((src) => {
+      if (!isImagePredecoded(src)) {
         void preloadAndDecodeImage(src).then(() => {
           if (active) setAssetDecodeTick((n) => n + 1);
         });
       }
     });
+
     MYKAS_TRANSACTION_CATEGORY_ASSETS.forEach((src) => {
       if (!isImagePredecoded(src)) {
         void preloadAndDecodeImage(src).then(() => {
@@ -738,7 +757,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     wallet: MyKasWallet,
     logoBgClass: string = 'bg-[#FAFAFA]'
   ) => {
-    const logoSrc = resolveWalletLogoSrc(wallet.name);
+    const logoSrc = resolveWalletLogoSrc(wallet.name, wallet.kind);
     const showLogo = Boolean(
       logoSrc && !brokenLogos[wallet.id] && isImagePredecoded(logoSrc)
     );
@@ -747,7 +766,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     if (showLogo && logoSrc) {
       return (
         <span
-          className={`w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] ${logoBgClass} p-[calc(6*var(--u))] flex items-center justify-center shrink-0 overflow-hidden`}
+          className={`w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] ${logoBgClass} p-[calc(4*var(--u))] flex items-center justify-center shrink-0 overflow-hidden`}
         >
           <img
             src={logoSrc}
