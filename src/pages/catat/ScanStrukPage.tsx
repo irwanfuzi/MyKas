@@ -21,6 +21,7 @@ import {
   ImagePlus,
   Info,
   Landmark,
+  Lock,
   ReceiptText,
   RotateCcw,
   RotateCw,
@@ -30,6 +31,7 @@ import {
   Tag,
   Trash2,
   Triangle,
+  Unlock,
   Wallet,
   X,
   Zap,
@@ -152,14 +154,6 @@ interface ExtendedMediaTrackConstraintSet extends MediaTrackConstraintSet {
   focusMode?: string;
   zoom?: number;
   pointsOfInterest?: Array<{ x: number; y: number }>;
-}
-
-interface ImageCaptureLike {
-  takePhoto: () => Promise<Blob>;
-}
-
-interface WindowWithImageCapture extends Window {
-  ImageCapture?: new (track: MediaStreamTrack) => ImageCaptureLike;
 }
 
 const TIPS_SCAN_MASCOT_URL = '/images/mykas/Scan/tips-scan.png';
@@ -691,16 +685,22 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const streamRequestIdRef = useRef(0);
   const focusTimerRef = useRef<number | null>(null);
   const continuousRestoreTimerRef = useRef<number | null>(null);
+  const focusLockedRef = useRef(false);
   const consumedCaptureIdRef = useRef<number | null>(null);
 
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState(false);
   const [torchSupported, setTorchSupported] = useState(false);
   const [flashOn, setFlashOn] = useState(false);
+  const [focusLocked, setFocusLocked] = useState(false);
   const [supportsHardwareWideZoom, setSupportsHardwareWideZoom] =
     useState(false);
   const [activeZoomPreset, setActiveZoomPreset] = useState<ZoomPreset>(1);
   const [digitalZoomScale, setDigitalZoomScale] = useState<number>(1);
+
+  useEffect(() => {
+    focusLockedRef.current = focusLocked;
+  }, [focusLocked]);
 
   const zoomPresets = useMemo(
     () =>
@@ -712,6 +712,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     id: number;
     x: number;
     y: number;
+    locked: boolean;
   } | null>(null);
 
   const [pendingPhoto, setPendingPhoto] = useState<PendingReceiptPhoto | null>(
@@ -794,7 +795,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const [photoViewerOpen, setPhotoViewerOpen] = useState<boolean>(false);
   const [photoViewerZoomed, setPhotoViewerZoomed] = useState<boolean>(false);
 
-  // Baca dimensi asli gambar pendingPhoto untuk tata letak Crop presisi
   useEffect(() => {
     if (!pendingPhoto?.previewUrl) return;
     let cancelled = false;
@@ -811,7 +811,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     };
   }, [pendingPhoto?.previewUrl]);
 
-  // Ukur luas panggung Crop agar bingkai foto pas 1:1 tanpa celah letterbox
   useEffect(() => {
     if (!cropModeOpen) return;
     const el = cropStageRef.current;
@@ -893,6 +892,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     }
     setCameraReady(false);
     setFlashOn(false);
+    setFocusLocked(false);
+    setFocusReticle(null);
     setTorchSupported(false);
     setSupportsHardwareWideZoom(false);
   }, []);
@@ -1146,6 +1147,72 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     }, 2400);
   }, []);
 
+  const handleToggleFocusLock = useCallback(async () => {
+    if (!cameraReady || isScanning) return;
+    triggerHaptic(10);
+    setWalletPickerOpen(false);
+
+    const nextLocked = !focusLocked;
+    setFocusLocked(nextLocked);
+
+    if (continuousRestoreTimerRef.current !== null) {
+      window.clearTimeout(continuousRestoreTimerRef.current);
+      continuousRestoreTimerRef.current = null;
+    }
+    if (focusTimerRef.current !== null) {
+      window.clearTimeout(focusTimerRef.current);
+      focusTimerRef.current = null;
+    }
+
+    const container = viewfinderRef.current;
+    if (nextLocked && container) {
+      const rect = container.getBoundingClientRect();
+      setFocusReticle((prev) => ({
+        id: Date.now(),
+        x: prev ? prev.x : Math.round(rect.width / 2),
+        y: prev ? prev.y : Math.round(rect.height * 0.42),
+        locked: true
+      }));
+    } else {
+      setFocusReticle(null);
+    }
+
+    const videoTrack = streamRef.current?.getVideoTracks()[0];
+    if (!videoTrack || typeof videoTrack.applyConstraints !== 'function') {
+      return;
+    }
+
+    try {
+      const caps = (
+        typeof videoTrack.getCapabilities === 'function'
+          ? videoTrack.getCapabilities()
+          : {}
+      ) as ExtendedMediaTrackCapabilities;
+      const supportedModes = Array.isArray(caps.focusMode)
+        ? caps.focusMode
+        : [];
+
+      const targetMode = nextLocked
+        ? supportedModes.includes('manual')
+          ? 'manual'
+          : supportedModes.includes('single-shot')
+            ? 'single-shot'
+            : undefined
+        : supportedModes.includes('continuous')
+          ? 'continuous'
+          : undefined;
+
+      if (targetMode) {
+        const constraint: ExtendedMediaTrackConstraintSet = {
+          focusMode: targetMode
+        };
+        await videoTrack.applyConstraints({ advanced: [constraint] });
+      }
+    } catch {
+      // Tetap pertahankan status kunci fokus di UI
+    }
+  }, [cameraReady, focusLocked, isScanning]);
+
   const handleSelectZoomPreset = useCallback(
     async (preset: ZoomPreset) => {
       if (isScanning || !cameraReady || preset === activeZoomPreset) {
@@ -1391,15 +1458,24 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       const normY = Math.max(0.05, Math.min(0.95, localY / rect.height));
 
       triggerHaptic(8);
-      setFocusReticle({ id: Date.now(), x: localX, y: localY });
+      const lockedNow = focusLockedRef.current;
+      setFocusReticle({
+        id: Date.now(),
+        x: localX,
+        y: localY,
+        locked: lockedNow
+      });
 
       if (focusTimerRef.current !== null) {
         window.clearTimeout(focusTimerRef.current);
-      }
-      focusTimerRef.current = window.setTimeout(() => {
-        setFocusReticle(null);
         focusTimerRef.current = null;
-      }, 1150);
+      }
+      if (!lockedNow) {
+        focusTimerRef.current = window.setTimeout(() => {
+          setFocusReticle(null);
+          focusTimerRef.current = null;
+        }, 1150);
+      }
 
       const videoTrack = streamRef.current?.getVideoTracks()[0];
       if (!videoTrack || typeof videoTrack.applyConstraints !== 'function') {
@@ -1422,13 +1498,14 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
         if (supportedModes.includes('single-shot')) {
           constraint.focusMode = 'single-shot';
-        } else if (supportedModes.includes('continuous')) {
+        } else if (!lockedNow && supportedModes.includes('continuous')) {
           constraint.focusMode = 'continuous';
         }
 
         await videoTrack.applyConstraints({ advanced: [constraint] });
 
         if (
+          !lockedNow &&
           constraint.focusMode === 'single-shot' &&
           supportedModes.includes('continuous')
         ) {
@@ -1436,6 +1513,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             window.clearTimeout(continuousRestoreTimerRef.current);
           }
           continuousRestoreTimerRef.current = window.setTimeout(() => {
+            if (focusLockedRef.current) return;
             const restoreConstraint: ExtendedMediaTrackConstraintSet = {
               focusMode: 'continuous'
             };
@@ -1578,38 +1656,11 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     };
   }, [initialCapture, onConsumeInitialCapture, resetPhotoEditState]);
 
+  // Tangkap frame video langsung agar ukuran & framing pratinjau 100% seragam di semua level zoom (0.5x, 1x, 1.5x, 2x)
   const handleCaptureShutter = async () => {
     if (isScanning) return;
     triggerHaptic(14);
     setWalletPickerOpen(false);
-
-    const videoTrack = streamRef.current?.getVideoTracks()[0];
-    const ImageCaptureCtor = (window as WindowWithImageCapture).ImageCapture;
-
-    if (
-      digitalZoomScale <= 1 &&
-      cameraReady &&
-      videoTrack &&
-      videoTrack.readyState === 'live' &&
-      typeof ImageCaptureCtor === 'function'
-    ) {
-      try {
-        const imageCapture = new ImageCaptureCtor(videoTrack);
-        const photoBlob = await imageCapture.takePhoto();
-        if (photoBlob && photoBlob.size > 0) {
-          const previewUrl = await readBlobPreviewDataUrl(photoBlob);
-          if (previewUrl) {
-            setScanError('');
-            setScanResult(null);
-            resetPhotoEditState();
-            setPendingPhoto({ source: photoBlob, previewUrl });
-            return;
-          }
-        }
-      } catch {
-        // Lanjut ke tangkapan frame video resolusi penuh
-      }
-    }
 
     const videoEl = videoRef.current;
     if (
@@ -1798,7 +1849,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     });
   };
 
-  // Hitung ukuran kotak foto presisi untuk Mode Potong (Crop)
   const cropFrameDims = useMemo(() => {
     const isQuarter = rotationDeg === 90 || rotationDeg === 270;
     const effW = isQuarter ? naturalDims.h : naturalDims.w;
@@ -1952,7 +2002,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         const rotW = isQuarter ? natH : natW;
         const rotH = isQuarter ? natW : natH;
 
-        // 1. Render gambar dengan rotasi saat ini ke canvas penuh
         const rotCanvas = document.createElement('canvas');
         rotCanvas.width = rotW;
         rotCanvas.height = rotH;
@@ -1967,7 +2016,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         rotCtx.drawImage(img, -natW / 2, -natH / 2, natW, natH);
         rotCtx.restore();
 
-        // 2. Potong tepat sesuai area seleksi cropRect
         const sx = Math.max(0, Math.round(cropRect.x * rotW));
         const sy = Math.max(0, Math.round(cropRect.y * rotH));
         const sw = Math.max(
@@ -2945,12 +2993,11 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             )}
           </div>
         ) : cropModeOpen && pendingPhoto ? (
-          /* 4. Mode Potong Foto Interaktif (Freeform & Presisi) */
+          /* 4. Mode Potong Foto Interaktif */
           <div
             style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
             className="flex-1 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(12*var(--u))] gap-[calc(12*var(--u))]"
           >
-            {/* Panggung Gambar dengan Area Seleksi Crop Interaktif */}
             <div
               ref={cropStageRef}
               className="relative flex-1 min-h-[calc(280*var(--u))] w-full rounded-[calc(14*var(--u))] bg-[#161210] overflow-hidden flex items-center justify-center"
@@ -2982,7 +3029,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   className="w-full h-full object-contain pointer-events-none select-none"
                 />
 
-                {/* Area Seleksi Crop + Bayangan Gelap di Luar Bingkai */}
                 <div
                   onPointerDown={(e) => handleCropPointerDown(e, 'move')}
                   style={{
@@ -2994,13 +3040,11 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   }}
                   className="absolute border-2 border-white cursor-move"
                 >
-                  {/* Garis Bantu Rule-of-Thirds */}
                   <div className="absolute inset-x-0 top-1/3 h-px bg-white/35 pointer-events-none" />
                   <div className="absolute inset-x-0 top-2/3 h-px bg-white/35 pointer-events-none" />
                   <div className="absolute inset-y-0 left-1/3 w-px bg-white/35 pointer-events-none" />
                   <div className="absolute inset-y-0 left-2/3 w-px bg-white/35 pointer-events-none" />
 
-                  {/* 4 Siku Sudut yang Bisa Ditarik */}
                   <div
                     onPointerDown={(e) => handleCropPointerDown(e, 'nw')}
                     className="absolute -top-[12px] -left-[12px] w-[28px] h-[28px] flex items-center justify-center cursor-nwse-resize"
@@ -3026,7 +3070,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     <span className="w-[14px] h-[14px] border-b-[3px] border-r-[3px] border-white" />
                   </div>
 
-                  {/* 4 Pegangan Tepi Atas / Bawah / Kiri / Kanan */}
                   <div
                     onPointerDown={(e) => handleCropPointerDown(e, 'n')}
                     className="absolute -top-[10px] inset-x-[24px] h-[20px] flex items-center justify-center cursor-ns-resize"
@@ -3055,7 +3098,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               </div>
             </div>
 
-            {/* Pilihan Rasio Potong */}
             <div className="grid grid-cols-4 gap-[calc(8*var(--u))]">
               {CROP_ASPECT_CHIPS.map((chip) => {
                 const active = cropAspect === chip.key;
@@ -3079,7 +3121,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               })}
             </div>
 
-            {/* Tombol Batal & Terapkan */}
             <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
               <button
                 type="button"
@@ -3272,12 +3313,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </div>
           </div>
         ) : isPreviewMode && pendingPhoto ? (
-          /* 6. Mode Pratinjau Foto — Mengisi Penuh Ruang Vertikal Tanpa Space Kosong */
+          /* 6. Mode Pratinjau Foto — Ukuran Seragam di Semua Zoom Tanpa Space Kosong */
           <div
             style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
             className="relative flex-1 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(12*var(--u))] gap-[calc(12*var(--u))]"
           >
-            <div className="relative flex-1 min-h-[calc(320*var(--u))] w-full rounded-[calc(14*var(--u))] overflow-hidden bg-[#F1F5F9] shadow-[0_1px_4px_rgba(15,23,42,0.04)] flex items-center justify-center">
+            <div className="relative flex-1 min-h-[calc(340*var(--u))] w-full rounded-[calc(14*var(--u))] overflow-hidden bg-[#161210] shadow-[0_1px_4px_rgba(15,23,42,0.04)] flex items-center justify-center">
               <img
                 src={pendingPhoto.previewUrl}
                 alt={language === 'id' ? 'Pratinjau Foto' : 'Photo Preview'}
@@ -3286,7 +3327,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   filter: buildPhotoCssFilter(appliedAdjustments),
                   transform: `rotate(${rotationDeg}deg)`
                 }}
-                className={`w-full h-full object-contain pointer-events-none transition-[filter,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                className={`w-full h-full object-cover pointer-events-none transition-[filter,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   isScanning ? 'blur-[3px]' : 'blur-0'
                 }`}
               />
@@ -3425,7 +3466,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </button>
           </div>
         ) : (
-          /* 7. Mode Kamera Live + Kontrol Zoom + Dropup Pilih Wallet + Dock Bawah */
+          /* 7. Mode Kamera Live + Lock Fokus + Kontrol Zoom + Dropup Pilih Wallet + Dock Bawah */
           <div
             ref={viewfinderRef}
             onClick={(e) => void handleViewfinderTap(e)}
@@ -3460,9 +3501,18 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   left: `${focusReticle.x}px`,
                   top: `${focusReticle.y}px`
                 }}
-                className="mykas-focus-ring pointer-events-none absolute z-[15] w-[calc(62*var(--u))] h-[calc(62*var(--u))] rounded-full border-[calc(2*var(--u))] border-[#F28C0F] shadow-[0_0_14px_rgba(242,140,15,0.55)] will-change-[transform,opacity]"
+                className={`${
+                  focusReticle.locked
+                    ? '-translate-x-1/2 -translate-y-1/2 opacity-95'
+                    : 'mykas-focus-ring'
+                } pointer-events-none absolute z-[15] w-[calc(62*var(--u))] h-[calc(62*var(--u))] rounded-full border-[calc(2*var(--u))] border-[#F28C0F] shadow-[0_0_14px_rgba(242,140,15,0.55)] will-change-[transform,opacity] flex items-center justify-center`}
               >
-                <span className="absolute inset-0 m-auto w-[calc(6*var(--u))] h-[calc(6*var(--u))] rounded-full bg-[#F28C0F]" />
+                <span className="w-[calc(6*var(--u))] h-[calc(6*var(--u))] rounded-full bg-[#F28C0F]" />
+                {focusReticle.locked && (
+                  <span className="absolute -bottom-[calc(20*var(--u))] px-[calc(7*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#F28C0F] text-[#0F172A] text-[calc(9*var(--u))] font-bold tracking-tight whitespace-nowrap">
+                    {language === 'id' ? 'AF Terkunci' : 'AF Locked'}
+                  </span>
+                )}
               </div>
             )}
 
@@ -3517,6 +3567,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 </div>
               )}
 
+              {/* Kontrol Zoom + Lock Fokus Kamera */}
               {cameraReady && !cameraError && (
                 <div
                   aria-hidden={walletPickerOpen}
@@ -3526,7 +3577,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                       : 'translate3d(0, 0, 0) scale(1)',
                     opacity: walletPickerOpen ? 0 : 1
                   }}
-                  className={`flex justify-center transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] ${
+                  className={`flex items-center justify-center gap-[calc(8*var(--u))] transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] ${
                     walletPickerOpen ? 'pointer-events-none' : ''
                   }`}
                 >
@@ -3559,6 +3610,39 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                       );
                     })}
                   </div>
+
+                  <button
+                    type="button"
+                    disabled={isScanning}
+                    aria-pressed={focusLocked}
+                    onClick={() => void handleToggleFocusLock()}
+                    className={`h-[calc(36*var(--u))] px-[calc(12*var(--u))] rounded-full backdrop-blur-md shadow-[0_4px_16px_rgba(0,0,0,0.26)] text-[calc(11.5*var(--u))] font-semibold flex items-center gap-[calc(5*var(--u))] transition-[transform,background-color,color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 disabled:opacity-60 ${
+                      focusLocked
+                        ? 'bg-[#F28C0F] text-[#0F172A]'
+                        : 'bg-[#231915]/78 text-white/90 active:bg-white/15'
+                    }`}
+                  >
+                    {focusLocked ? (
+                      <Lock
+                        className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
+                        strokeWidth={2.4}
+                      />
+                    ) : (
+                      <Unlock
+                        className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
+                        strokeWidth={2.2}
+                      />
+                    )}
+                    <span>
+                      {focusLocked
+                        ? language === 'id'
+                          ? 'Fokus Terkunci'
+                          : 'Focus Locked'
+                        : language === 'id'
+                          ? 'Kunci Fokus'
+                          : 'Lock Focus'}
+                    </span>
+                  </button>
                 </div>
               )}
 
