@@ -84,6 +84,8 @@ export interface CatatPageProps {
 }
 
 const CASH_WALLET_LOGO_SRC = '/images/mykas/wallets/wallet-tunai.png';
+const CANCEL_CONFIRM_ILLUSTRATION_SRC =
+  '/images/mykas/transaksi/konfirmasi-batal-transaksi.png';
 
 const WALLET_LOGO_MATCHERS: Array<{ keywords: string[]; file: string }> = [
   { keywords: ['bca syariah', 'bcasyariah'], file: 'bank-bca-syariah.svg' },
@@ -465,6 +467,8 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   const [brokenCategoryIcons, setBrokenCategoryIcons] = useState<
     Record<string, boolean>
   >({});
+  const [cancelIllustrationBroken, setCancelIllustrationBroken] =
+    useState(false);
   const [, setAssetDecodeTick] = useState(0);
 
   // Bottom Sheets state (back handling otomatis via BottomSheet -> useBackAction)
@@ -474,6 +478,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     'source' | 'target' | null
   >(null);
   const [dateSheetOpen, setDateSheetOpen] = useState(false);
+  const [cancelConfirmSheetOpen, setCancelConfirmSheetOpen] = useState(false);
 
   // State transisi sukses
   const [savedRecord, setSavedRecord] = useState<NewTransactionInput | null>(
@@ -483,7 +488,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   const formRef = useRef<HTMLFormElement | null>(null);
   const categorySearchInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Pre-decode logo wallet (termasuk ikon dompet tunai) & seluruh ikon kategori transaksi
+  // Pre-decode logo wallet (termasuk ikon dompet tunai) & seluruh ikon kategori/ilustrasi transaksi
   useEffect(() => {
     let active = true;
     const walletAssets = new Set<string>([CASH_WALLET_LOGO_SRC]);
@@ -545,15 +550,32 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     onClearPrefillReceipt?.();
   }, [onClearPrefillReceipt]);
 
+  const handleConfirmDiscard = useCallback(() => {
+    triggerHaptic(12);
+    setCancelConfirmSheetOpen(false);
+    setAmountValue(0);
+    setNote('');
+    setDateISO(getTodayISO());
+    setSubmitError('');
+    onClearPrefillReceipt?.();
+    onDoneNavigate?.();
+  }, [onClearPrefillReceipt, onDoneNavigate]);
+
   const clearCategorySearch = useCallback(() => {
     triggerHaptic(8);
     setCategoryQuery('');
   }, []);
 
-  const isAnySheetOpen =
-    categorySheetOpen || walletSheetMode !== null || dateSheetOpen;
+  const hasUnsavedChanges =
+    amountValue > 0 || note.trim().length > 0 || Boolean(prefillReceipt);
 
-  // Prioritas 1 Back Handler:
+  const isAnySheetOpen =
+    categorySheetOpen ||
+    walletSheetMode !== null ||
+    dateSheetOpen ||
+    cancelConfirmSheetOpen;
+
+  // Prioritas 1 Back Handler (LIFO bertahap):
   useBackAction(
     isFieldFocused && !isAnySheetOpen && savedRecord === null,
     blurActiveField
@@ -565,6 +587,17 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   );
 
   useBackAction(savedRecord !== null && !isAnySheetOpen, resetForNextEntry);
+
+  useBackAction(
+    hasUnsavedChanges &&
+      !isAnySheetOpen &&
+      savedRecord === null &&
+      !isFieldFocused,
+    () => {
+      triggerHaptic(10);
+      setCancelConfirmSheetOpen(true);
+    }
+  );
 
   useEffect(() => {
     if (prefillReceipt) return;
@@ -897,6 +930,10 @@ export const CatatPage: React.FC<CatatPageProps> = ({
       label: language === 'id' ? '1 Minggu Lalu' : '1 Week Ago'
     }
   ];
+
+  const showCancelIllustration =
+    !cancelIllustrationBroken &&
+    isImagePredecoded(CANCEL_CONFIRM_ILLUSTRATION_SRC);
 
   return (
     <form
@@ -1590,6 +1627,72 @@ export const CatatPage: React.FC<CatatPageProps> = ({
                 </button>
               );
             })}
+          </div>
+        </div>
+      </BottomSheet>
+
+      {/* Bottom Sheet Konfirmasi Batalkan Pencatatan */}
+      <BottomSheet
+        open={cancelConfirmSheetOpen}
+        onClose={() => setCancelConfirmSheetOpen(false)}
+        ariaLabel={
+          language === 'id' ? 'Batalkan Pencatatan?' : 'Discard Recording?'
+        }
+      >
+        <div className="pt-[calc(2*var(--u))] pb-[calc(4*var(--u))] text-center space-y-[calc(14*var(--u))]">
+          <div className="flex justify-center">
+            {showCancelIllustration ? (
+              <img
+                src={CANCEL_CONFIRM_ILLUSTRATION_SRC}
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+                decoding="sync"
+                onError={() => setCancelIllustrationBroken(true)}
+                className="w-[calc(184*var(--u))] h-[calc(148*var(--u))] object-contain pointer-events-none select-none"
+              />
+            ) : (
+              <div className="w-[calc(72*var(--u))] h-[calc(72*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center">
+                <AlertTriangle
+                  className="w-[calc(34*var(--u))] h-[calc(34*var(--u))]"
+                  strokeWidth={2}
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-[calc(6*var(--u))] px-[calc(8*var(--u))]">
+            <h2 className="text-[calc(19*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] leading-tight">
+              {language === 'id'
+                ? 'Batalkan Pencatatan?'
+                : 'Discard Recording?'}
+            </h2>
+            <p className="text-[calc(13*var(--u))] text-[#475569] leading-[1.45] max-w-[calc(300*var(--u))] mx-auto">
+              {language === 'id'
+                ? 'Transaksi yang sudah diisi tidak akan disimpan dan semua perubahan akan dihapus.'
+                : 'The entered transaction will not be saved and all changes will be discarded.'}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-[calc(10*var(--u))] pt-[calc(4*var(--u))]">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                setCancelConfirmSheetOpen(false);
+              }}
+              className="h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+            >
+              {language === 'id' ? 'Lanjutkan Mengisi' : 'Keep Editing'}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleConfirmDiscard}
+              className="h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+            >
+              {language === 'id' ? 'Batalkan' : 'Discard'}
+            </button>
           </div>
         </div>
       </BottomSheet>
