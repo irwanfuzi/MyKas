@@ -365,4 +365,4 @@ export function registerLocalNotificationTapListener(
       handleRef = null;
     }
   };
-}
+} 
