@@ -1306,7 +1306,8 @@ function validateParsedReceipt(draft: ParsedReceiptDraft): ValidationSummary {
   const labelValid = Boolean(
     draft.evidence?.amountLabel &&
       /(grand\s*total|total|jumlah\s*bayar|amount\s*due|netto)/i.test(
-        draft.evidence.amountLabel
+        // OCR struk sering membaca O sebagai 0 dan A sebagai 4.
+        draft.evidence.amountLabel.replace(/0/g, 'O').replace(/4/g, 'A')
       )
   );
 
