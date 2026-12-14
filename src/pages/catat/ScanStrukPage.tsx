@@ -719,6 +719,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const longPressTriggeredRef = useRef(false);
   const focusLockedRef = useRef(false);
   const nativeCameraActiveRef = useRef(false);
+  const resumeTimerRef = useRef<number | null>(null);
   const consumedCaptureIdRef = useRef<number | null>(null);
 
   const [nativeCameraActive, setNativeCameraActive] = useState(false);
@@ -823,8 +824,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     null
   );
   const [resultAmount, setResultAmount] = useState<number>(0);
-  const [resultCategoryKey, setResultCategoryKey] =
-    useState<ReceiptCategoryKey>('shopping');
+  const [resultCategoryKey, setResultCategoryKey] = useState<
+    ReceiptCategoryKey | ''
+  >('');
   const [resultDateISO, setResultDateISO] = useState<string>(getTodayISO());
   const [resultNote, setResultNote] = useState<string>('');
   const [resultEditSheet, setResultEditSheet] =
@@ -958,10 +960,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         x: Math.max(0, Math.round(rect?.left ?? 0)),
         y: Math.max(0, Math.round(rect?.top ?? 0)),
         width: Math.max(1, Math.round(rect?.width ?? window.innerWidth)),
-        height: Math.max(
-          1,
-          Math.round(rect?.height ?? Math.round(window.innerHeight * 0.72))
-        ),
+        height: Math.max(1, Math.round(rect?.height ?? window.innerHeight)),
         viewportWidth: Math.max(1, Math.round(window.innerWidth)),
         viewportHeight: Math.max(1, Math.round(window.innerHeight)),
         ...(typeof zoom === 'number' ? { zoom } : {})
@@ -973,6 +972,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const stopCameraStream = useCallback(() => {
     streamRequestIdRef.current += 1;
     clearLongPressTimer();
+    if (resumeTimerRef.current !== null) {
+      window.clearTimeout(resumeTimerRef.current);
+      resumeTimerRef.current = null;
+    }
     if (focusTimerRef.current !== null) {
       window.clearTimeout(focusTimerRef.current);
       focusTimerRef.current = null;
@@ -1199,69 +1202,71 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     [attachStreamAndPlay, configureTrackCapabilities, isNativeAndroid]
   );
 
-  const startCameraStream = useCallback(async () => {
-    stopCameraStream();
-    const currentReqId = streamRequestIdRef.current;
+  const startCameraStream = useCallback(
+    async (settleDelayMs = 40) => {
+      stopCameraStream();
+      const currentReqId = streamRequestIdRef.current;
 
-    if (mountedRef.current) {
-      setCameraError(false);
-      setActiveZoomPreset(1);
-      setDigitalZoomScale(1);
-    }
-
-    // 1. Prioritaskan CameraX Native pada Android
-    if (isNativeAndroid) {
-      try {
-        await waitMs(40);
-        if (
-          !mountedRef.current ||
-          currentReqId !== streamRequestIdRef.current
-        ) {
-          return;
-        }
-        const bounds = getViewfinderBounds(1);
-        const nativeRes = await MyKasCamera.start(bounds);
-        if (
-          !mountedRef.current ||
-          currentReqId !== streamRequestIdRef.current
-        ) {
-          void MyKasCamera.stop().catch(() => {});
-          return;
-        }
-
-        nativeCameraActiveRef.current = true;
-        setNativeCameraActive(true);
-        setSupportsHardwareWideZoom((nativeRes?.minZoom ?? 1) <= 0.65);
-        setTorchSupported(Boolean(nativeRes?.torchSupported));
+      if (mountedRef.current) {
         setCameraError(false);
-        setCameraReady(true);
-
-        window.setTimeout(() => {
-          if (
-            mountedRef.current &&
-            nativeCameraActiveRef.current &&
-            currentReqId === streamRequestIdRef.current
-          ) {
-            void MyKasCamera.updateBounds(getViewfinderBounds()).catch(
-              () => {}
-            );
-          }
-        }, 120);
-        return;
-      } catch {
-        nativeCameraActiveRef.current = false;
-        setNativeCameraActive(false);
-        // Fallback otomatis ke getUserMedia bila APK belum memiliki MyKasCameraPlugin
+        setActiveZoomPreset(1);
+        setDigitalZoomScale(1);
       }
-    }
 
-    await startWebFallbackCamera(currentReqId);
-  }, [
-    getViewfinderBounds,
-    isNativeAndroid,
-    startWebFallbackCamera,
-    stopCameraStream
-  ]);
+      // 1. Prioritaskan CameraX Native pada Android
+      if (isNativeAndroid) {
+        try {
+          await waitMs(settleDelayMs);
+          if (
+            !mountedRef.current ||
+            currentReqId !== streamRequestIdRef.current
+          ) {
+            return;
+          }
+          const bounds = getViewfinderBounds(1);
+          const nativeRes = await MyKasCamera.start(bounds);
+          if (
+            !mountedRef.current ||
+            currentReqId !== streamRequestIdRef.current
+          ) {
+            void MyKasCamera.stop().catch(() => {});
+            return;
+          }
+
+          nativeCameraActiveRef.current = true;
+          setNativeCameraActive(true);
+          setSupportsHardwareWideZoom((nativeRes?.minZoom ?? 1) <= 0.65);
+          setTorchSupported(Boolean(nativeRes?.torchSupported));
+          setCameraError(false);
+          setCameraReady(true);
+
+          window.setTimeout(() => {
+            if (
+              mountedRef.current &&
+              nativeCameraActiveRef.current &&
+              currentReqId === streamRequestIdRef.current
+            ) {
+              void MyKasCamera.updateBounds(getViewfinderBounds()).catch(
+                () => {}
+              );
+            }
+          }, 140);
+          return;
+        } catch {
+          nativeCameraActiveRef.current = false;
+          setNativeCameraActive(false);
+        }
+      }
+
+      await startWebFallbackCamera(currentReqId);
+    },
+    [
+      getViewfinderBounds,
+      isNativeAndroid,
+      startWebFallbackCamera,
+      stopCameraStream
+    ]
+  );
 
   useEffect(() => {
     mountedRef.current = true;
@@ -1295,48 +1300,81 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     photoViewerOpen
   ]);
 
-  const ensureLiveCameraActive = useCallback(async () => {
-    if (isNativeAndroid && nativeCameraActiveRef.current) {
-      void MyKasCamera.updateBounds(getViewfinderBounds()).catch(() => {});
+  // Inisialisasi ulang kamera secara bersih setiap kali kembali dari aplikasi lain (anti blank/maroon)
+  const scheduleCameraResumeReinit = useCallback(() => {
+    if (
+      pendingPhoto !== null ||
+      scanResult !== null ||
+      isScanning ||
+      gallerySheetOpen
+    ) {
       return;
     }
-    const existingStream = streamRef.current;
-    if (isStreamLive(existingStream) && existingStream) {
-      const ok = await attachStreamAndPlay(existingStream);
-      if (ok) return;
+
+    if (resumeTimerRef.current !== null) {
+      window.clearTimeout(resumeTimerRef.current);
     }
-    await startCameraStream();
+
+    resumeTimerRef.current = window.setTimeout(() => {
+      resumeTimerRef.current = null;
+      if (
+        !mountedRef.current ||
+        pendingPhoto !== null ||
+        scanResult !== null ||
+        isScanning ||
+        gallerySheetOpen
+      ) {
+        return;
+      }
+
+      if (isNativeAndroid) {
+        void startCameraStream(120);
+        return;
+      }
+
+      const existingStream = streamRef.current;
+      if (isStreamLive(existingStream) && existingStream) {
+        void attachStreamAndPlay(existingStream);
+      } else {
+        void startCameraStream(80);
+      }
+    }, 140);
   }, [
     attachStreamAndPlay,
-    getViewfinderBounds,
+    gallerySheetOpen,
     isNativeAndroid,
+    isScanning,
+    pendingPhoto,
+    scanResult,
     startCameraStream
   ]);
 
   useEffect(() => {
-    if (typeof document === 'undefined') return;
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+
     const handleVisibilityChange = () => {
-      if (
-        document.visibilityState === 'visible' &&
-        !pendingPhoto &&
-        !scanResult &&
-        !isScanning &&
-        !gallerySheetOpen
-      ) {
-        void ensureLiveCameraActive();
+      if (document.visibilityState === 'visible') {
+        scheduleCameraResumeReinit();
       }
     };
+
+    const handleWindowFocus = () => {
+      scheduleCameraResumeReinit();
+    };
+
+    const handlePageShow = () => {
+      scheduleCameraResumeReinit();
+    };
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleWindowFocus);
+    window.addEventListener('pageshow', handlePageShow);
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleWindowFocus);
+      window.removeEventListener('pageshow', handlePageShow);
     };
-  }, [
-    ensureLiveCameraActive,
-    gallerySheetOpen,
-    isScanning,
-    pendingPhoto,
-    scanResult
-  ]);
+  }, [scheduleCameraResumeReinit]);
 
   const showTemporaryHint = useCallback((msg: string) => {
     setToastHint(msg);
@@ -1389,7 +1427,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         }, 1150);
       }
 
-      // Gunakan CameraX FocusMeteringAction bila aktif
       if (nativeCameraActiveRef.current) {
         void MyKasCamera.focusAt({
           x: normX,
@@ -2449,14 +2486,25 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       setPendingPhoto((prev) =>
         prev ? { ...prev, previewUrl: result.previewDataUrl } : prev
       );
-      setResultAmount(Math.max(0, Math.round(result.amount || 0)));
-      setResultCategoryKey(result.categoryKey || 'shopping');
+
+      const detectedAmt = Math.max(0, Math.round(result.amount || 0));
+      const rawMerchant = (result.merchantName || result.note || '').trim();
+      const hasMerchant =
+        Boolean(rawMerchant) && rawMerchant !== 'Struk Belanja';
+      const isNonReceiptPhoto = detectedAmt <= 0 && !hasMerchant;
+
+      setResultAmount(detectedAmt);
       setResultDateISO(result.dateISO || getTodayISO());
-      const cleanMerchant =
-        result.merchantName ||
-        result.note ||
-        (language === 'id' ? 'Struk Belanja' : 'Shopping Receipt');
-      setResultNote(cleanMerchant);
+
+      if (isNonReceiptPhoto) {
+        // Foto bukan struk / ngasal: kosongkan kategori & catatan agar tidak terisi otomatis
+        setResultCategoryKey('');
+        setResultNote('');
+      } else {
+        setResultCategoryKey(result.categoryKey || 'shopping');
+        setResultNote(hasMerchant ? rawMerchant : '');
+      }
+
       setPhotoViewerOpen(false);
       setPhotoViewerZoomed(false);
       setResultEditSheet(null);
@@ -2475,13 +2523,17 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   };
 
   const handleSaveScannedTransaction = () => {
-    if (!scanResult || resultAmount <= 0) {
+    if (!scanResult || resultAmount <= 0 || !resultCategoryKey) {
       triggerHaptic([24, 34, 24]);
       return;
     }
     triggerHaptic([12, 26, 14]);
-    const cleanMerchant = resultNote.trim() || scanResult.merchantName;
-    if (cleanMerchant !== scanResult.merchantName) {
+    const fallbackMerchant =
+      scanResult.merchantName && scanResult.merchantName !== 'Struk Belanja'
+        ? scanResult.merchantName
+        : '';
+    const cleanMerchant = resultNote.trim() || fallbackMerchant;
+    if (cleanMerchant && cleanMerchant !== scanResult.merchantName) {
       rememberMerchant(scanResult.merchantKeys, cleanMerchant);
     }
     const finalResult: ScannedReceiptResult = {
@@ -2514,7 +2566,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         ];
 
   const isAmountDetected = Boolean(scanResult && scanResult.amount > 0);
-  const canSaveTransaction = resultAmount > 0;
+  const canSaveTransaction = resultAmount > 0 && resultCategoryKey !== '';
 
   const activeMetricMeta =
     ADJUST_METRICS.find((m) => m.key === activeAdjustMetric) ||
@@ -2609,8 +2661,20 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           </span>
         </div>
         <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
-          <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] truncate">
-            {CATEGORY_LABELS[resultCategoryKey][language]}
+          <span
+            className={`text-[calc(13*var(--u))] truncate ${
+              resultCategoryKey
+                ? 'font-semibold text-[#0F172A]'
+                : resultAmount > 0
+                  ? 'font-semibold text-[#730217]'
+                  : 'font-medium text-[#94A3B8]'
+            }`}
+          >
+            {resultCategoryKey
+              ? CATEGORY_LABELS[resultCategoryKey][language]
+              : language === 'id'
+                ? 'Pilih kategori'
+                : 'Select category'}
           </span>
           <ChevronRight
             className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] shrink-0"
@@ -2668,7 +2732,13 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           </span>
         </div>
         <div className="flex items-center gap-[calc(6*var(--u))] min-w-0 max-w-[56%]">
-          <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] truncate">
+          <span
+            className={`text-[calc(13*var(--u))] truncate ${
+              resultNote
+                ? 'font-semibold text-[#0F172A]'
+                : 'font-medium text-[#94A3B8]'
+            }`}
+          >
             {resultNote ||
               (language === 'id' ? 'Tambah catatan' : 'Add note')}
           </span>
@@ -2981,7 +3051,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               <div className="relative h-[calc(210*var(--u))] w-full rounded-[calc(12*var(--u))] overflow-hidden bg-[#1E293B] shadow-[0_1px_4px_rgba(15,23,42,0.06)]">
                 <img
                   src={scanResult.previewDataUrl}
-                  alt={scanResult.merchantName}
+                  alt={scanResult.merchantName || 'Struk'}
                   draggable={false}
                   decoding="sync"
                   onClick={() => {
@@ -3131,13 +3201,16 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 className="flex-1 px-[calc(16*var(--u))] flex flex-col justify-between gap-[calc(14*var(--u))]"
               >
                 <div className="space-y-[calc(12*var(--u))]">
-                  <div className="rounded-[calc(12*var(--u))] bg-[#FEF5E7] px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-start gap-[calc(12*var(--u))]">
-                    <AlertTriangle
-                      className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] text-[#D97706] shrink-0 mt-[calc(2*var(--u))]"
-                      strokeWidth={2}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <span className="inline-block px-[calc(9*var(--u))] py-[calc(2*var(--u))] rounded-full bg-[#FDE6C4] text-[#9A3412] text-[calc(11.5*var(--u))] font-bold">
+                  {/* Kartu Peringatan Sejajar Vertikal & Simbol Centered */}
+                  <div className="rounded-[calc(12*var(--u))] bg-[#FEF5E7] px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center gap-[calc(12*var(--u))]">
+                    <div className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-[#FDE6C4]/85 text-[#D97706] flex items-center justify-center shrink-0">
+                      <AlertTriangle
+                        className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]"
+                        strokeWidth={2.1}
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1 flex flex-col items-start">
+                      <span className="inline-flex items-center px-[calc(9*var(--u))] py-[calc(2.5*var(--u))] rounded-full bg-[#FDE6C4] text-[#9A3412] text-[calc(11*var(--u))] font-bold leading-tight">
                         {language === 'id'
                           ? 'Nominal Belum Terbaca'
                           : 'Amount Not Detected'}
@@ -3600,12 +3673,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </div>
           </div>
         ) : isPreviewMode && pendingPhoto ? (
-          /* 6. Mode Pratinjau Foto */
+          /* 6. Mode Pratinjau Foto — Penuh Tanpa Bar Hitam Atas & Bawah */
           <div
             style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
             className="relative flex-1 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(12*var(--u))] gap-[calc(12*var(--u))]"
           >
-            <div className="relative flex-1 min-h-[calc(340*var(--u))] w-full rounded-[calc(14*var(--u))] overflow-hidden bg-[#161210] shadow-[0_1px_4px_rgba(15,23,42,0.04)] flex items-center justify-center">
+            <div className="relative flex-1 min-h-[calc(340*var(--u))] w-full rounded-[calc(14*var(--u))] overflow-hidden bg-[#F1F5F9] shadow-[0_1px_4px_rgba(15,23,42,0.04)] flex items-center justify-center">
               <img
                 src={pendingPhoto.previewUrl}
                 alt={language === 'id' ? 'Pratinjau Foto' : 'Photo Preview'}
@@ -3614,7 +3687,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   filter: buildPhotoCssFilter(appliedAdjustments),
                   transform: `rotate(${rotationDeg}deg)`
                 }}
-                className={`w-full h-full object-contain pointer-events-none transition-[filter,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                className={`w-full h-full object-cover pointer-events-none transition-[filter,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   isScanning ? 'blur-[3px]' : 'blur-0'
                 }`}
               />
@@ -3753,100 +3826,99 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </button>
           </div>
         ) : (
-          /* 7. Mode Kamera Live — CameraX Native (atau Web Fallback) + Viewfinder Terpisah (WYSIWYG) + Long-Press Lock Fokus */
+          /* 7. Mode Kamera Live — Full-Bleed CameraX Native + Edge-to-Edge Frosted Charcoal Dock + Long-Press Lock Fokus */
           <div
-            className={`relative flex-1 w-full flex flex-col overflow-hidden ${
+            ref={viewfinderRef}
+            onPointerDown={handleViewfinderPointerDown}
+            onPointerMove={handleViewfinderPointerMove}
+            onPointerUp={clearLongPressTimer}
+            onPointerCancel={clearLongPressTimer}
+            onClick={(e) => void handleViewfinderTap(e)}
+            className={`relative flex-1 w-full overflow-hidden flex flex-col justify-between ${
               nativeCameraActive ? 'bg-transparent' : 'bg-[#161210]'
             }`}
           >
-            {/* Area Viewfinder Kamera */}
-            <div
-              ref={viewfinderRef}
-              onPointerDown={handleViewfinderPointerDown}
-              onPointerMove={handleViewfinderPointerMove}
-              onPointerUp={clearLongPressTimer}
-              onPointerCancel={clearLongPressTimer}
-              onClick={(e) => void handleViewfinderTap(e)}
-              className="relative flex-1 w-full overflow-hidden flex flex-col justify-between bg-transparent"
-            >
-              {!nativeCameraActive && (
-                <video
-                  ref={videoRef}
-                  playsInline
-                  muted
-                  autoPlay
-                  style={{
-                    transform:
-                      digitalZoomScale > 1
-                        ? `scale(${digitalZoomScale})`
-                        : 'scale(1)'
-                  }}
-                  className={`absolute inset-0 w-full h-full object-cover transition-[opacity,transform] duration-[200ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] ${
-                    cameraReady ? 'opacity-100' : 'opacity-0'
-                  }`}
-                />
-              )}
+            {!nativeCameraActive && (
+              <video
+                ref={videoRef}
+                playsInline
+                muted
+                autoPlay
+                style={{
+                  transform:
+                    digitalZoomScale > 1
+                      ? `scale(${digitalZoomScale})`
+                      : 'scale(1)'
+                }}
+                className={`absolute inset-0 w-full h-full object-cover transition-[opacity,transform] duration-[200ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] ${
+                  cameraReady ? 'opacity-100' : 'opacity-0'
+                }`}
+              />
+            )}
 
-              {focusReticle && (
-                <div
-                  key={focusReticle.id}
-                  aria-hidden="true"
-                  style={{
-                    left: `${focusReticle.x}px`,
-                    top: `${focusReticle.y}px`
-                  }}
-                  className={`${
-                    focusReticle.locked
-                      ? '-translate-x-1/2 -translate-y-1/2 opacity-95'
-                      : 'mykas-focus-ring'
-                  } pointer-events-none absolute z-[15] w-[calc(62*var(--u))] h-[calc(62*var(--u))] rounded-full border-[calc(2*var(--u))] border-[#F28C0F] shadow-[0_0_14px_rgba(242,140,15,0.55)] will-change-[transform,opacity] flex items-center justify-center`}
-                >
-                  <span className="w-[calc(6*var(--u))] h-[calc(6*var(--u))] rounded-full bg-[#F28C0F]" />
-                  {focusReticle.locked && (
-                    <span className="absolute -bottom-[calc(20*var(--u))] px-[calc(7*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#F28C0F] text-[#0F172A] text-[calc(9*var(--u))] font-bold tracking-tight whitespace-nowrap">
-                      {language === 'id' ? 'AF Terkunci' : 'AF Locked'}
-                    </span>
-                  )}
-                </div>
-              )}
+            {focusReticle && (
+              <div
+                key={focusReticle.id}
+                aria-hidden="true"
+                style={{
+                  left: `${focusReticle.x}px`,
+                  top: `${focusReticle.y}px`
+                }}
+                className={`${
+                  focusReticle.locked
+                    ? '-translate-x-1/2 -translate-y-1/2 opacity-95'
+                    : 'mykas-focus-ring'
+                } pointer-events-none absolute z-[15] w-[calc(62*var(--u))] h-[calc(62*var(--u))] rounded-full border-[calc(2*var(--u))] border-[#F28C0F] shadow-[0_0_14px_rgba(242,140,15,0.55)] will-change-[transform,opacity] flex items-center justify-center`}
+              >
+                <span className="w-[calc(6*var(--u))] h-[calc(6*var(--u))] rounded-full bg-[#F28C0F]" />
+                {focusReticle.locked && (
+                  <span className="absolute -bottom-[calc(20*var(--u))] px-[calc(7*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#F28C0F] text-[#0F172A] text-[calc(9*var(--u))] font-bold tracking-tight whitespace-nowrap">
+                    {language === 'id' ? 'AF Terkunci' : 'AF Locked'}
+                  </span>
+                )}
+              </div>
+            )}
 
-              {cameraError && (
-                <div
-                  onClick={(e) => e.stopPropagation()}
-                  className="relative z-10 my-auto mx-auto px-[calc(24*var(--u))] text-center max-w-[calc(310*var(--u))]"
-                >
-                  <div className="w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full bg-white/12 text-white flex items-center justify-center mx-auto mb-[calc(10*var(--u))]">
-                    <Camera
-                      className="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
-                      strokeWidth={2}
-                    />
-                  </div>
-                  <p className="text-[calc(14*var(--u))] font-semibold text-white">
-                    {language === 'id'
-                      ? 'Izin Kamera Belum Aktif'
-                      : 'Camera Access Required'}
-                  </p>
-                  <p className="text-[calc(11.5*var(--u))] text-white/75 mt-[calc(4*var(--u))] leading-relaxed">
-                    {language === 'id'
-                      ? 'Izinkan akses kamera pada perangkat atau pilih foto struk dari Galeri di bawah.'
-                      : 'Allow camera access on your device or choose a receipt photo from Gallery below.'}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => void startCameraStream()}
-                    className="mt-[calc(12*var(--u))] h-[calc(38*var(--u))] px-[calc(16*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold transition-transform duration-200 active:scale-95"
-                  >
-                    {language === 'id' ? 'Aktifkan Kamera' : 'Enable Camera'}
-                  </button>
-                </div>
-              )}
-
-              {/* Toast & Kontrol Zoom Melayang di Tepi Bawah Viewfinder */}
+            {cameraError && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="relative z-20 mt-auto px-[calc(16*var(--u))] pb-[calc(12*var(--u))] flex flex-col items-center gap-[calc(8*var(--u))]"
+                onPointerDown={(e) => e.stopPropagation()}
+                className="relative z-10 my-auto mx-auto px-[calc(24*var(--u))] text-center max-w-[calc(310*var(--u))]"
               >
-                {(toastHint || scanError) && !isScanning && (
+                <div className="w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full bg-white/12 text-white flex items-center justify-center mx-auto mb-[calc(10*var(--u))]">
+                  <Camera
+                    className="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
+                    strokeWidth={2}
+                  />
+                </div>
+                <p className="text-[calc(14*var(--u))] font-semibold text-white">
+                  {language === 'id'
+                    ? 'Izin Kamera Belum Aktif'
+                    : 'Camera Access Required'}
+                </p>
+                <p className="text-[calc(11.5*var(--u))] text-white/75 mt-[calc(4*var(--u))] leading-relaxed">
+                  {language === 'id'
+                    ? 'Izinkan akses kamera pada perangkat atau pilih foto struk dari Galeri di bawah.'
+                    : 'Allow camera access on your device or choose a receipt photo from Gallery below.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void startCameraStream()}
+                  className="mt-[calc(12*var(--u))] h-[calc(38*var(--u))] px-[calc(16*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold transition-transform duration-200 active:scale-95"
+                >
+                  {language === 'id' ? 'Aktifkan Kamera' : 'Enable Camera'}
+                </button>
+              </div>
+            )}
+
+            {/* Kontrol Zoom + Edge-to-Edge Frosted Charcoal Dock */}
+            <div
+              onClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+              className="relative z-20 mt-auto w-full pt-[calc(4*var(--u))] flex flex-col gap-[calc(12*var(--u))]"
+            >
+              {(toastHint || scanError) && !isScanning && (
+                <div className="px-[calc(16*var(--u))] flex justify-center">
                   <div
                     className={`px-[calc(14*var(--u))] py-[calc(8*var(--u))] rounded-[calc(10*var(--u))] backdrop-blur-md text-[calc(11.5*var(--u))] font-medium flex items-center gap-[calc(7*var(--u))] ${
                       scanError
@@ -3857,62 +3929,58 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     <AlertCircle className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))] shrink-0" />
                     <span>{scanError || toastHint}</span>
                   </div>
-                )}
+                </div>
+              )}
 
-                {cameraReady && !cameraError && (
+              {cameraReady && !cameraError && (
+                <div
+                  aria-hidden={walletPickerOpen}
+                  style={{
+                    transform: walletPickerOpen
+                      ? 'translate3d(0, 8px, 0) scale(0.95)'
+                      : 'translate3d(0, 0, 0) scale(1)',
+                    opacity: walletPickerOpen ? 0 : 1
+                  }}
+                  className={`px-[calc(16*var(--u))] flex items-center justify-center transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] ${
+                    walletPickerOpen ? 'pointer-events-none' : ''
+                  }`}
+                >
                   <div
-                    aria-hidden={walletPickerOpen}
-                    style={{
-                      transform: walletPickerOpen
-                        ? 'translate3d(0, 8px, 0) scale(0.95)'
-                        : 'translate3d(0, 0, 0) scale(1)',
-                      opacity: walletPickerOpen ? 0 : 1
-                    }}
-                    className={`flex items-center justify-center transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] ${
-                      walletPickerOpen ? 'pointer-events-none' : ''
-                    }`}
+                    role="group"
+                    aria-label={
+                      language === 'id' ? 'Zoom Kamera' : 'Camera Zoom'
+                    }
+                    className="inline-flex items-center gap-[calc(4*var(--u))] p-[calc(4*var(--u))] rounded-full bg-[#231915]/78 backdrop-blur-md shadow-[0_4px_16px_rgba(0,0,0,0.26)]"
                   >
-                    <div
-                      role="group"
-                      aria-label={
-                        language === 'id' ? 'Zoom Kamera' : 'Camera Zoom'
-                      }
-                      className="inline-flex items-center gap-[calc(4*var(--u))] p-[calc(4*var(--u))] rounded-full bg-[#231915]/78 backdrop-blur-md shadow-[0_4px_16px_rgba(0,0,0,0.26)]"
-                    >
-                      {zoomPresets.map((preset) => {
-                        const isActive = activeZoomPreset === preset.value;
-                        return (
-                          <button
-                            key={preset.value}
-                            type="button"
-                            disabled={isScanning}
-                            aria-pressed={isActive}
-                            onClick={() =>
-                              void handleSelectZoomPreset(preset.value)
-                            }
-                            className={`min-w-[calc(38*var(--u))] h-[calc(28*var(--u))] px-[calc(9*var(--u))] rounded-full text-[calc(11.5*var(--u))] font-semibold tabular-nums flex items-center justify-center transition-[transform,background-color,color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 disabled:opacity-60 ${
-                              isActive
-                                ? 'bg-[#730217] text-white'
-                                : 'bg-transparent text-white/80 active:bg-white/15'
-                            }`}
-                          >
-                            {preset.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    {zoomPresets.map((preset) => {
+                      const isActive = activeZoomPreset === preset.value;
+                      return (
+                        <button
+                          key={preset.value}
+                          type="button"
+                          disabled={isScanning}
+                          aria-pressed={isActive}
+                          onClick={() =>
+                            void handleSelectZoomPreset(preset.value)
+                          }
+                          className={`min-w-[calc(38*var(--u))] h-[calc(28*var(--u))] px-[calc(9*var(--u))] rounded-full text-[calc(11.5*var(--u))] font-semibold tabular-nums flex items-center justify-center transition-[transform,background-color,color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 disabled:opacity-60 ${
+                            isActive
+                              ? 'bg-[#730217] text-white'
+                              : 'bg-transparent text-white/80 active:bg-white/15'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
                   </div>
-                )}
-              </div>
-            </div>
+                </div>
+              )}
 
-            {/* Dock Bawah Terpisah (Wallet + Galeri / Ambil Foto / Flash) */}
-            <div
-              onClick={(e) => e.stopPropagation()}
-              style={{ paddingBottom: 'calc(18 * var(--u) + var(--sab))' }}
-              className="relative z-20 shrink-0 bg-[#161210] px-[calc(16*var(--u))] pt-[calc(10*var(--u))]"
-            >
-              <div className="mx-auto w-full max-w-[calc(420*var(--u))] rounded-[calc(20*var(--u))] bg-[#231915] overflow-hidden pb-[calc(14*var(--u))] shadow-[0_8px_28px_rgba(0,0,0,0.32)]">
+              <div
+                style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
+                className="w-full rounded-t-[calc(20*var(--u))] bg-[#231915]/88 backdrop-blur-md overflow-hidden shadow-[0_-4px_24px_rgba(0,0,0,0.28)]"
+              >
                 {sortedWallets.length > 0 && (
                   <>
                     <div
@@ -3935,7 +4003,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                               ? 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease-out'
                               : 'transform 240ms cubic-bezier(0.32, 0.72, 0, 1), opacity 180ms ease-in'
                           }}
-                          className="w-full bg-black/28 px-[calc(16*var(--u))] pt-[calc(12*var(--u))] pb-[calc(10*var(--u))] will-change-[transform,opacity]"
+                          className="w-full bg-black/28 px-[calc(16*var(--u))] pt-[calc(14*var(--u))] pb-[calc(10*var(--u))] will-change-[transform,opacity]"
                         >
                           <p className="text-[calc(11.5*var(--u))] font-semibold text-white/70 tracking-[-0.01em] px-[calc(4*var(--u))] pb-[calc(6*var(--u))]">
                             {language === 'id'
@@ -3992,8 +4060,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     </div>
 
                     {selectedWallet && (
-                      <div className="px-[calc(16*var(--u))] pt-[calc(10*var(--u))]">
-                        <div className="border-b border-white/14 pb-[calc(10*var(--u))] mb-[calc(12*var(--u))]">
+                      <div className="px-[calc(16*var(--u))] pt-[calc(12*var(--u))]">
+                        <div className="border-b border-white/14 pb-[calc(11*var(--u))] mb-[calc(14*var(--u))]">
                           <button
                             type="button"
                             aria-expanded={walletPickerOpen}
@@ -4033,8 +4101,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 )}
 
                 <div
-                  className={`flex items-center justify-between px-[calc(22*var(--u))] ${
-                    sortedWallets.length === 0 ? 'pt-[calc(14*var(--u))]' : ''
+                  className={`flex items-center justify-between px-[calc(24*var(--u))] ${
+                    sortedWallets.length === 0 ? 'pt-[calc(16*var(--u))]' : ''
                   }`}
                 >
                   <button
@@ -4567,7 +4635,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         </div>
       </BottomSheet>
     </div>
-  ); 
+  );
 };
 
 export default ScanStrukPage;
