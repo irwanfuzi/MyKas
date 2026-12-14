@@ -14,6 +14,10 @@ import {
 import BottomSheet from '../../components/BottomSheet';
 import { useBackAction } from '../../lib/back';
 import { triggerHaptic } from '../../lib/context';
+import {
+  isImagePredecoded,
+  preloadAndDecodeImage
+} from '../../lib/imagePreload';
 import { useAppLanguage } from '../../lib/language';
 import {
   MyKasWallet,
@@ -28,6 +32,7 @@ export interface TransferDanaPageProps {
   onSubmitTransfer: (input: NewTransactionInput) => Promise<void>;
 }
 
+const CASH_WALLET_LOGO_SRC = '/images/mykas/wallets/wallet-tunai.png';
 const QUICK_TRANSFER_AMOUNTS = [100000, 250000, 500000, 1000000] as const;
 
 const WALLET_LOGO_MATCHERS: Array<{ keywords: string[]; file: string }> = [
@@ -68,12 +73,20 @@ const WALLET_LOGO_MATCHERS: Array<{ keywords: string[]; file: string }> = [
   { keywords: ['ovo'], file: 'ovo.svg' }
 ];
 
-function resolveWalletLogoSrc(walletName: string): string | null {
-  const normalized = walletName
+function resolveWalletLogoSrc(wallet: MyKasWallet): string | null {
+  const normalized = `${wallet.providerName || ''} ${wallet.name || ''}`
     .toLowerCase()
     .replace(/[-_]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+
+  if (
+    wallet.kind === 'cash' ||
+    normalized.includes('tunai') ||
+    normalized.includes('cash')
+  ) {
+    return CASH_WALLET_LOGO_SRC;
+  }
 
   if (!normalized) return null;
 
@@ -197,6 +210,12 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
   onBackRef.current = onBack;
 
   useEffect(() => {
+    if (!isImagePredecoded(CASH_WALLET_LOGO_SRC)) {
+      void preloadAndDecodeImage(CASH_WALLET_LOGO_SRC);
+    }
+  }, []);
+
+  useEffect(() => {
     isLeavingRef.current = false;
     return () => {
       isLeavingRef.current = false;
@@ -222,8 +241,6 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
     onBackRef.current();
   }, []);
 
-  // Prioritas 1: Lepas fokus input (tutup keyboard) dulu saat swipe-back sebelum keluar halaman
-  // (BottomSheet pemilih wallet sudah otomatis mendaftarkan useBackAction secara internal)
   useBackAction(isFieldFocused && pickerMode === null, blurActiveField);
 
   useEffect(() => {
@@ -329,14 +346,14 @@ export const TransferDanaPage: React.FC<TransferDanaPageProps> = ({
     wallet: MyKasWallet,
     logoBgClass: string = 'bg-[#FAFAFA]'
   ) => {
-    const logoSrc = resolveWalletLogoSrc(wallet.name);
+    const logoSrc = resolveWalletLogoSrc(wallet);
     const showLogo = Boolean(logoSrc && !brokenLogos[wallet.id]);
     const { bg, text, Icon: IconComp } = getWalletVisual(wallet.kind);
 
     if (showLogo && logoSrc) {
       return (
         <span
-          className={`w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-full ${logoBgClass} p-[calc(6*var(--u))] flex items-center justify-center shrink-0 overflow-hidden`}
+          className={`w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-full ${logoBgClass} p-[calc(4*var(--u))] flex items-center justify-center shrink-0 overflow-hidden`}
         >
           <img
             src={logoSrc}
