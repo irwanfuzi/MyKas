@@ -1,3 +1,5 @@
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
 export type ReceiptCategoryKey =
   | 'food_drink'
   | 'transport'
@@ -5,7 +7,7 @@ export type ReceiptCategoryKey =
   | 'bills'
   | 'health';
 
-export type ReceiptScanEngine = 'gemini' | 'tesseract';
+export type ReceiptScanEngine = 'mlkit' | 'tesseract' | 'gemini';
 
 export type ReceiptFramingStatus =
   | 'ready'
@@ -14,6 +16,18 @@ export type ReceiptFramingStatus =
   | 'not_aligned'
   | 'too_far';
 
+export interface ReceiptFieldConfidence {
+  merchant: number;
+  date: number;
+  amount: number;
+}
+
+export interface ReceiptAmountEvidence {
+  amountLabel: string;
+  amountText: string;
+  arithmeticMatched?: boolean;
+}
+
 export interface ScannedReceiptResult {
   amount: number;
   dateISO: string;
@@ -21,16 +35,28 @@ export interface ScannedReceiptResult {
   categoryKey: ReceiptCategoryKey;
   note: string;
   confidence: number;
+  fieldConfidence?: ReceiptFieldConfidence;
+  evidence?: ReceiptAmountEvidence;
+  needsReview?: boolean;
+  validationWarnings?: string[];
   engine: ReceiptScanEngine;
   previewDataUrl: string;
 }
 
 export interface ScanReceiptOptions {
   onProgress?: (
-    stage: 'preparing' | 'ai' | 'offline_ocr',
+    stage: 'preparing' | 'mlkit' | 'offline_ocr' | 'ai',
     progress: number
   ) => void;
 }
+
+interface MyKasOcrPlugin {
+  recognizeText: (options: {
+    imageBase64: string;
+  }) => Promise<{ text: string; confidence?: number }>;
+}
+
+const MyKasOcr = registerPlugin<MyKasOcrPlugin>('MyKasOcr');
 
 interface TesseractWorkerLike {
   setParameters?: (params: Record<string, string>) => Promise<void>;
@@ -48,6 +74,25 @@ declare global {
   interface Window {
     Tesseract?: TesseractGlobalLike;
   }
+}
+
+interface ParsedReceiptDraft {
+  amount: number;
+  dateISO: string;
+  merchantName: string;
+  categoryKey: ReceiptCategoryKey;
+  note: string;
+  confidence: number;
+  fieldConfidence: ReceiptFieldConfidence;
+  evidence?: ReceiptAmountEvidence;
+  hasStrongTotalLabel: boolean;
+  arithmeticMatched: boolean;
+}
+
+interface ValidationSummary {
+  isConfidentValid: boolean;
+  needsReview: boolean;
+  warnings: string[];
 }
 
 const VALID_CATEGORIES = new Set<ReceiptCategoryKey>([
@@ -145,7 +190,7 @@ async function prepareReceiptCanvases(
     throw new Error('Dimensi gambar tidak valid.');
   }
 
-  // 1. Canvas utama berwarna untuk Gemini Vision & Pratinjau UI (maks 1440px)
+  // 1. Canvas utama berwarna (maks 1440px, tanpa upscale gambar kecil)
   const aiMaxSide = 1440;
   const aiScale = Math.min(1, aiMaxSide / Math.max(sourceWidth, sourceHeight));
   const aiW = Math.max(1, Math.round(sourceWidth * aiScale));
@@ -168,9 +213,12 @@ async function prepareReceiptCanvases(
     ''
   );
 
-  // 2. Canvas khusus OCR Offline beresolusi tinggi (maks 1800px)
+  // 2. Canvas khusus OCR Offline (maks 1800px, tanpa upscale gambar kecil, grayscale + kontras)
   const ocrMaxSide = 1800;
-  const ocrScale = Math.min(1, ocrMaxSide / Math.max(sourceWidth, sourceHeight));
+  const ocrScale = Math.min(
+    1,
+    ocrMaxSide / Math.max(sourceWidth, sourceHeight)
+  );
   const ocrW = Math.max(1, Math.round(sourceWidth * ocrScale));
   const ocrH = Math.max(1, Math.round(sourceHeight * ocrScale));
 
@@ -459,6 +507,7 @@ function loadTesseractFromCdn(): Promise<TesseractGlobalLike> {
   return tesseractLoaderPromise;
 }
 
+// Koreksi karakter OCR dibatasi khusus pada kandidat token angka
 function fixOcrDigitTypos(rawNumericToken: string): string {
   return rawNumericToken
     .replace(/[OoQD\]]/g, '0')
@@ -524,7 +573,6 @@ function isValidCalendarDate(y: number, m: number, d: number): boolean {
 function extractDateFromSingleLine(line: string): string | null {
   const lower = line.toLowerCase();
 
-  // Format 1: 08 Des 2026 / 31 Oktober 2026 / 14 Des 26
   const namedMonthMatch = lower.match(
     /\b([0-9OoQD]{1,2})\s+(jan(?:uari|uary)?|feb(?:ruari|ruary)?|mar(?:et|ch)?|apr(?:il)?|mei|may|jun(?:i|e)?|jul(?:i|y)?|agu(?:stus)?|agt|aug(?:ust)?|sep(?:t|tember)?|okt(?:ober)?|oct(?:ober)?|nov(?:ember)?|des(?:ember)?|dec(?:ember)?)\s+(20[0-9OoQD]{2}|[0-9OoQD]{2})\b/
   );
@@ -539,7 +587,6 @@ function extractDateFromSingleLine(line: string): string | null {
     }
   }
 
-  // Format 2: YYYY-MM-DD atau YYYY/MM/DD
   const isoMatch = line.match(
     /\b(2[0OoQD][0-9OoQD]{2})\s*[-/.]\s*([0-9OoQDIl|!]{1,2})\s*[-/.]\s*([0-9OoQDIl|!]{1,2})\b/
   );
@@ -552,7 +599,6 @@ function extractDateFromSingleLine(line: string): string | null {
     }
   }
 
-  // Format 3: DD-MM-YYYY atau DD/MM/YYYY atau DD/MM/YY
   const dmyMatch = line.match(
     /\b([0-9OoQDIl|!]{1,2})\s*[-/.]\s*([0-9OoQDIl|!]{1,2})\s*[-/.]\s*(2[0OoQD][0-9OoQDIl|!ZzSsGB]{2}|[0-9OoQDIl|!]{2})\b/
   );
@@ -572,24 +618,28 @@ function extractDateFromSingleLine(line: string): string | null {
   return null;
 }
 
-function parseReceiptDateISO(lines: string[]): string {
+function parseReceiptDateISO(lines: string[]): {
+  dateISO: string;
+  detected: boolean;
+} {
   for (const line of lines) {
     if (/(tgl|tanggal|date|waktu|trx)/i.test(line)) {
       const found = extractDateFromSingleLine(line);
-      if (found) return found;
+      if (found) return { dateISO: found, detected: true };
     }
   }
 
   for (const line of lines) {
     const found = extractDateFromSingleLine(line);
-    if (found) return found;
+    if (found) return { dateISO: found, detected: true };
   }
 
-  return getTodayLocalISO();
+  return { dateISO: getTodayLocalISO(), detected: false };
 }
 
 interface ParsedMoneyCandidate {
   value: number;
+  rawText: string;
   hasThousandsSep: boolean;
   hasRpPrefix: boolean;
 }
@@ -621,6 +671,7 @@ function extractMoneyCandidatesFromLine(
     if (Number.isFinite(val) && val >= 500 && val <= 100_000_000) {
       results.push({
         value: val,
+        rawText: fullStr.trim(),
         hasThousandsSep: true,
         hasRpPrefix: /rp/i.test(fullStr)
       });
@@ -642,6 +693,7 @@ function extractMoneyCandidatesFromLine(
     if (Number.isFinite(val) && val >= 500 && val <= 100_000_000) {
       results.push({
         value: val,
+        rawText: match[0].trim(),
         hasThousandsSep: false,
         hasRpPrefix: true
       });
@@ -649,7 +701,6 @@ function extractMoneyCandidatesFromLine(
     }
   }
 
-  // Fallback khusus baris berlabel Total bila OCR menghilangkan titik/koma pemisah ribuan
   if (allowPlainDigits && results.length === 0) {
     const plainRegex = /\b([0-9OoQDIl|!ZzSsGB]{4,8})\b/g;
     while ((match = plainRegex.exec(sanitizedLine)) !== null) {
@@ -659,6 +710,7 @@ function extractMoneyCandidatesFromLine(
       if (Number.isFinite(val) && val >= 1000 && val <= 50_000_000) {
         results.push({
           value: val,
+          rawText: match[0].trim(),
           hasThousandsSep: false,
           hasRpPrefix: false
         });
@@ -669,119 +721,210 @@ function extractMoneyCandidatesFromLine(
   return results;
 }
 
-function pickBestCandidate(candidates: ParsedMoneyCandidate[]): number {
-  if (candidates.length === 0) return 0;
+function pickBestCandidate(
+  candidates: ParsedMoneyCandidate[]
+): ParsedMoneyCandidate | null {
+  if (candidates.length === 0) return null;
 
   const formatted = candidates.filter(
     (c) => c.hasThousandsSep || c.hasRpPrefix
   );
   if (formatted.length > 0) {
-    return formatted[formatted.length - 1].value;
+    return formatted[formatted.length - 1];
   }
 
-  return candidates[candidates.length - 1].value;
+  return candidates[candidates.length - 1];
+}
+
+interface ParsedAmountResult {
+  amount: number;
+  hasStrongTotalLabel: boolean;
+  arithmeticMatched: boolean;
+  evidence?: ReceiptAmountEvidence;
 }
 
 /**
- * Membaca nominal TOTAL akhir pembayaran (Grand Total / Total Belanja / Total Bayar / Total),
- * mengecualikan baris non-total seperti Total Item / Total Disc / Tunai / Kembalian.
+ * Parser 4 Lapisan + Validasi Aritmetika:
+ * 1. Label kuat (Grand Total / Total Bayar / Total Belanja / Jumlah Pembayaran / Net Total)
+ * 2. Baris "Total" berdiri sendiri (bukan Subtotal / Total Item / Total Disc)
+ * 3. Validasi silang Tunai - Kembalian
+ * 4. Validasi silang Subtotal + Pajak - Diskon
  */
-function parseReceiptAmount(lines: string[]): number {
+function parseReceiptAmountWithEvidence(lines: string[]): ParsedAmountResult {
   const nonTotalLinePattern =
-    /(kembalian|kembali|change|tunai|cash|debit|kredit|credit|qris|ovo|gopay|dana|shopeepay|diskon|discount|disc\.?|hemat|potongan|total\s*item|total\s*qty|total\s*barang|total\s*pcs|ppn|pajak|tax|pb1|pembulatan|rounding|dpp|voucher|poin|point|trx|receipt|no\.?\s*trans|kasir|cashier|table|meja|telp|phone|npwp|member)/i;
+    /(kembalian|kembali|change|tunai|cash|debit|kredit|credit|qris|ovo|gopay|dana|shopeepay|diskon|discount|disc\.?|hemat|potongan|total\s*item|total\s*qty|total\s*barang|total\s*pcs|total\s*sebelum|ppn|pajak|tax|pb1|pembulatan|rounding|dpp|voucher|poin|point|trx|receipt|no\.?\s*trans|kasir|cashier|table|meja|telp|phone|npwp|member)/i;
 
-  // Prioritas 1 (Tertinggi): Grand Total / Total Belanja / Total Bayar / Total Harga / Net Total
+  const subtotalPattern = /(sub\s*t[o0]tal|subt[o0]tal)/i;
+  const standaloneTotalPattern = /\bt[o0]tal\b/i;
   const grandTotalPattern =
-    /(grand\s*t[o0]tal|t[o0]tal\s*belanja|t[o0]tal\s*bayar|t[o0]tal\s*harga|t[o0]tal\s*transaksi|t[o0]tal\s*tagihan|t[o0]tal\s*akhir|jumlah\s*bayar|t[o0]tal\s*due|amount\s*due|net\s*t[o0]tal|\bnetto\b)/i;
+    /(grand\s*t[o0]tal|t[o0]tal\s*belanja|t[o0]tal\s*bayar|t[o0]tal\s*harga|t[o0]tal\s*transaksi|t[o0]tal\s*tagihan|t[o0]tal\s*akhir|t[o0]tal\s*setelah\s*diskon|jumlah\s*bayar|jumlah\s*pembayaran|t[o0]tal\s*due|amount\s*due|net\s*t[o0]tal|\bnetto\b)/i;
 
+  // Kumpulkan komponen aritmetika bila tersedia di struk
+  let cashPaid = 0;
+  let changeAmount = -1;
+  let subtotalVal = 0;
+  let taxVal = 0;
+  let discountVal = 0;
+
+  for (const line of lines) {
+    if (
+      /(tunai|cash|bayar\b)/i.test(line) &&
+      !grandTotalPattern.test(line) &&
+      !standaloneTotalPattern.test(line)
+    ) {
+      const c = pickBestCandidate(extractMoneyCandidatesFromLine(line));
+      if (c && c.value > 0) cashPaid = c.value;
+    } else if (/(kembalian|kembali|change)/i.test(line)) {
+      const c = pickBestCandidate(extractMoneyCandidatesFromLine(line));
+      if (c) changeAmount = c.value;
+    } else if (subtotalPattern.test(line)) {
+      const c = pickBestCandidate(extractMoneyCandidatesFromLine(line));
+      if (c && c.value > 0) subtotalVal = c.value;
+    } else if (/(pajak|ppn|pb1|tax)/i.test(line)) {
+      const c = pickBestCandidate(extractMoneyCandidatesFromLine(line));
+      if (c && c.value > 0) taxVal = c.value;
+    } else if (/(diskon|discount|disc\.?|hemat|potongan)/i.test(line)) {
+      const c = pickBestCandidate(extractMoneyCandidatesFromLine(line));
+      if (c && c.value > 0) discountVal = c.value;
+    }
+  }
+
+  const cashComputed =
+    cashPaid > 0 && changeAmount >= 0 && cashPaid > changeAmount
+      ? cashPaid - changeAmount
+      : 0;
+  const subtotalComputed =
+    subtotalVal > 0 ? Math.max(0, subtotalVal + taxVal - discountVal) : 0;
+
+  const checkArithmeticMatch = (val: number): boolean => {
+    if (val <= 0) return false;
+    const matchCash = cashComputed >= 500 && Math.abs(cashComputed - val) <= 100;
+    const matchSub =
+      subtotalComputed >= 500 && Math.abs(subtotalComputed - val) <= 100;
+    return matchCash || matchSub;
+  };
+
+  // Prioritas 1: Label Kuat
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i];
-    if (grandTotalPattern.test(line)) {
-      const sameLineVal = pickBestCandidate(
+    const labelMatch = line.match(grandTotalPattern);
+    if (labelMatch) {
+      const sameLine = pickBestCandidate(
         extractMoneyCandidatesFromLine(line, true)
       );
-      if (sameLineVal > 0) return sameLineVal;
+      if (sameLine && sameLine.value > 0) {
+        const arith = checkArithmeticMatch(sameLine.value);
+        return {
+          amount: sameLine.value,
+          hasStrongTotalLabel: true,
+          arithmeticMatched: arith,
+          evidence: {
+            amountLabel: labelMatch[0].toUpperCase(),
+            amountText: sameLine.rawText,
+            arithmeticMatched: arith
+          }
+        };
+      }
 
       if (i + 1 < lines.length && !nonTotalLinePattern.test(lines[i + 1])) {
-        const nextLineVal = pickBestCandidate(
+        const nextLine = pickBestCandidate(
           extractMoneyCandidatesFromLine(lines[i + 1], true)
         );
-        if (nextLineVal > 0) return nextLineVal;
+        if (nextLine && nextLine.value > 0) {
+          const arith = checkArithmeticMatch(nextLine.value);
+          return {
+            amount: nextLine.value,
+            hasStrongTotalLabel: true,
+            arithmeticMatched: arith,
+            evidence: {
+              amountLabel: labelMatch[0].toUpperCase(),
+              amountText: nextLine.rawText,
+              arithmeticMatched: arith
+            }
+          };
+        }
       }
     }
   }
 
-  // Prioritas 2: Baris "Total" berdiri sendiri (bukan Subtotal, Total Item, atau Total Disc)
-  const subtotalPattern = /(sub\s*t[o0]tal|subt[o0]tal)/i;
-  const standaloneTotalPattern = /\bt[o0]tal\b/i;
-
+  // Prioritas 2: Baris "Total" berdiri sendiri
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i];
     if (subtotalPattern.test(line)) continue;
     if (nonTotalLinePattern.test(line)) continue;
 
     if (standaloneTotalPattern.test(line)) {
-      const sameLineVal = pickBestCandidate(
+      const sameLine = pickBestCandidate(
         extractMoneyCandidatesFromLine(line, true)
       );
-      if (sameLineVal > 0) return sameLineVal;
+      if (sameLine && sameLine.value > 0) {
+        const arith = checkArithmeticMatch(sameLine.value);
+        return {
+          amount: sameLine.value,
+          hasStrongTotalLabel: true,
+          arithmeticMatched: arith,
+          evidence: {
+            amountLabel: 'TOTAL',
+            amountText: sameLine.rawText,
+            arithmeticMatched: arith
+          }
+        };
+      }
 
       if (i + 1 < lines.length && !nonTotalLinePattern.test(lines[i + 1])) {
-        const nextLineVal = pickBestCandidate(
+        const nextLine = pickBestCandidate(
           extractMoneyCandidatesFromLine(lines[i + 1], true)
         );
-        if (nextLineVal > 0) return nextLineVal;
+        if (nextLine && nextLine.value > 0) {
+          const arith = checkArithmeticMatch(nextLine.value);
+          return {
+            amount: nextLine.value,
+            hasStrongTotalLabel: true,
+            arithmeticMatched: arith,
+            evidence: {
+              amountLabel: 'TOTAL',
+              amountText: nextLine.rawText,
+              arithmeticMatched: arith
+            }
+          };
+        }
       }
     }
   }
 
-  // Prioritas 3: Hitung silang dari TUNAI/CASH dikurangi KEMBALIAN/KEMBALI
-  let cashPaid = 0;
-  let changeAmount = -1;
-  for (const line of lines) {
-    if (
-      /(tunai|cash|bayar\b)/i.test(line) &&
-      !standaloneTotalPattern.test(line)
-    ) {
-      const val = pickBestCandidate(extractMoneyCandidatesFromLine(line));
-      if (val > 0) cashPaid = val;
-    } else if (/(kembalian|kembali|change)/i.test(line)) {
-      const candidates = extractMoneyCandidatesFromLine(line);
-      if (candidates.length > 0) {
-        changeAmount = pickBestCandidate(candidates);
+  // Prioritas 3: Hitung silang Tunai - Kembalian
+  if (cashComputed >= 500) {
+    return {
+      amount: cashComputed,
+      hasStrongTotalLabel: false,
+      arithmeticMatched: true,
+      evidence: {
+        amountLabel: 'TUNAI - KEMBALIAN',
+        amountText: String(cashComputed),
+        arithmeticMatched: true
       }
-    }
-  }
-  if (cashPaid > 0 && changeAmount >= 0 && cashPaid > changeAmount) {
-    const diff = cashPaid - changeAmount;
-    if (diff >= 500) return diff;
+    };
   }
 
-  // Prioritas 4: Hitung silang dari SUBTOTAL / TOTAL ITEM + PAJAK - DISKON
-  let subtotalVal = 0;
-  let taxVal = 0;
-  let discountVal = 0;
-  for (const line of lines) {
-    if (
-      subtotalPattern.test(line) ||
-      /(total\s*item|total\s*barang)/i.test(line)
-    ) {
-      const val = pickBestCandidate(extractMoneyCandidatesFromLine(line));
-      if (val > 0) subtotalVal = val;
-    } else if (/(pajak|ppn|pb1|tax)/i.test(line)) {
-      const val = pickBestCandidate(extractMoneyCandidatesFromLine(line));
-      if (val > 0) taxVal = val;
-    } else if (/(diskon|discount|disc\.?|hemat|potongan)/i.test(line)) {
-      const val = pickBestCandidate(extractMoneyCandidatesFromLine(line));
-      if (val > 0) discountVal = val;
-    }
-  }
-  if (subtotalVal > 0) {
-    const computed = subtotalVal + taxVal - discountVal;
-    return computed >= 500 ? computed : subtotalVal;
+  // Prioritas 4: Hitung silang Subtotal + Pajak - Diskon
+  if (subtotalComputed >= 500) {
+    return {
+      amount: subtotalComputed,
+      hasStrongTotalLabel: false,
+      arithmeticMatched: true,
+      evidence: {
+        amountLabel: 'SUBTOTAL',
+        amountText: String(subtotalComputed),
+        arithmeticMatched: true
+      }
+    };
   }
 
-  return 0;
+  return {
+    amount: 0,
+    hasStrongTotalLabel: false,
+    arithmeticMatched: false
+  };
 }
 
 function isCleanMerchantHeaderLine(rawLine: string): string | null {
@@ -830,6 +973,7 @@ function isCleanMerchantHeaderLine(rawLine: string): string | null {
 
 function detectMerchantAndCategory(lines: string[]): {
   merchantName: string;
+  merchantDetected: boolean;
   categoryKey: ReceiptCategoryKey;
 } {
   const joined = lines.join(' ').toLowerCase();
@@ -907,136 +1051,132 @@ function detectMerchantAndCategory(lines: string[]): {
 
   for (const item of knownMerchants) {
     if (item.pattern.test(joined)) {
-      return { merchantName: item.name, categoryKey };
+      return { merchantName: item.name, merchantDetected: true, categoryKey };
     }
   }
 
   for (const line of lines.slice(0, 6)) {
     const cleanHeader = isCleanMerchantHeaderLine(line);
     if (cleanHeader) {
-      return { merchantName: cleanHeader, categoryKey };
+      return {
+        merchantName: cleanHeader,
+        merchantDetected: true,
+        categoryKey
+      };
     }
   }
 
-  return { merchantName: 'Struk Belanja', categoryKey };
+  return {
+    merchantName: 'Struk Belanja',
+    merchantDetected: false,
+    categoryKey
+  };
 }
 
 function parseIndonesianReceiptText(
   rawText: string,
   rawConfidence = 70
-): Omit<ScannedReceiptResult, 'engine' | 'previewDataUrl'> {
+): ParsedReceiptDraft {
   const lines = rawText
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
 
-  const amount = parseReceiptAmount(lines);
-  const dateISO = parseReceiptDateISO(lines);
-  const { merchantName, categoryKey } = detectMerchantAndCategory(lines);
-  const normalizedConf = Math.max(
-    0.25,
-    Math.min(0.95, (rawConfidence || 65) / 100)
-  );
+  const amountParsed = parseReceiptAmountWithEvidence(lines);
+  const dateParsed = parseReceiptDateISO(lines);
+  const merchantParsed = detectMerchantAndCategory(lines);
+  const baseConf = Math.max(0.25, Math.min(0.95, (rawConfidence || 65) / 100));
+
+  const amountConf =
+    amountParsed.amount <= 0
+      ? 0
+      : amountParsed.hasStrongTotalLabel && amountParsed.arithmeticMatched
+        ? 0.96
+        : amountParsed.hasStrongTotalLabel
+          ? Math.max(0.84, baseConf)
+          : amountParsed.arithmeticMatched
+            ? 0.86
+            : Math.min(0.7, baseConf);
+
+  const fieldConfidence: ReceiptFieldConfidence = {
+    merchant: merchantParsed.merchantDetected ? Math.max(0.8, baseConf) : 0.45,
+    date: dateParsed.detected ? Math.max(0.85, baseConf) : 0.5,
+    amount: amountConf
+  };
 
   return {
-    amount,
-    dateISO,
-    merchantName,
-    categoryKey,
-    note: merchantName,
-    confidence: normalizedConf
+    amount: amountParsed.amount,
+    dateISO: dateParsed.dateISO,
+    merchantName: merchantParsed.merchantName,
+    categoryKey: merchantParsed.categoryKey,
+    note: merchantParsed.merchantName,
+    confidence: Math.round(((amountConf + fieldConfidence.merchant) / 2) * 100) / 100,
+    fieldConfidence,
+    evidence: amountParsed.evidence,
+    hasStrongTotalLabel: amountParsed.hasStrongTotalLabel,
+    arithmeticMatched: amountParsed.arithmeticMatched
   };
 }
 
-async function tryGeminiReceiptApi(
+// Unified Validation Engine
+function validateParsedReceipt(draft: ParsedReceiptDraft): ValidationSummary {
+  const warnings: string[] = [];
+
+  if (draft.amount < 500 || draft.amount > 100_000_000) {
+    warnings.push('amount_missing_or_out_of_range');
+  }
+  if (!draft.hasStrongTotalLabel && !draft.arithmeticMatched) {
+    warnings.push('amount_weak_evidence');
+  }
+  if (draft.merchantName === 'Struk Belanja') {
+    warnings.push('merchant_not_detected');
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.dateISO)) {
+    warnings.push('date_invalid');
+  }
+
+  const isConfidentValid =
+    draft.amount >= 500 &&
+    (draft.hasStrongTotalLabel || draft.arithmeticMatched) &&
+    draft.fieldConfidence.amount >= 0.8;
+
+  return {
+    isConfidentValid,
+    needsReview: !isConfidentValid || warnings.length > 0,
+    warnings
+  };
+}
+
+async function tryNativeMlKitOcr(
   base64Payload: string
-): Promise<Omit<ScannedReceiptResult, 'engine' | 'previewDataUrl'> | null> {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+): Promise<ParsedReceiptDraft | null> {
+  if (!Capacitor.isNativePlatform()) {
     return null;
   }
 
-  const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), 14000);
-
   try {
-    const response = await fetch('/api/scan-receipt', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: controller.signal,
-      body: JSON.stringify({
-        imageBase64: base64Payload,
-        mimeType: 'image/jpeg'
-      })
-    });
-
-    if (!response.ok) {
-      return null;
-    }
-
-    const payload = (await response.json()) as {
-      ok?: boolean;
-      result?: {
-        amount?: number;
-        dateISO?: string;
-        merchantName?: string;
-        categoryKey?: ReceiptCategoryKey;
-        note?: string;
-        confidence?: number;
-      };
-    };
-
-    if (!payload.ok || !payload.result) {
-      return null;
-    }
-
-    const amount = Math.max(0, Math.round(Number(payload.result.amount || 0)));
-
-    const categoryKey =
-      payload.result.categoryKey &&
-      VALID_CATEGORIES.has(payload.result.categoryKey)
-        ? payload.result.categoryKey
-        : 'shopping';
-
-    const dateISO =
-      typeof payload.result.dateISO === 'string' &&
-      /^\d{4}-\d{2}-\d{2}$/.test(payload.result.dateISO)
-        ? payload.result.dateISO
-        : getTodayLocalISO();
-
-    const merchantName =
-      typeof payload.result.merchantName === 'string' &&
-      payload.result.merchantName.trim()
-        ? payload.result.merchantName.trim()
-        : 'Struk Belanja';
-
-    if (amount <= 0 && merchantName === 'Struk Belanja') {
-      return null;
-    }
-
-    // Catatan selalu menggunakan nama merchant/tempat transaksi saja
-    return {
-      amount,
-      dateISO,
-      merchantName,
-      categoryKey,
-      note: merchantName,
-      confidence:
-        typeof payload.result.confidence === 'number'
-          ? payload.result.confidence
-          : 0.9
-    };
+    const res = await MyKasOcr.recognizeText({ imageBase64: base64Payload });
+    const text = (res?.text || '').trim();
+    if (!text) return null;
+    return parseIndonesianReceiptText(text, res.confidence ?? 86);
   } catch {
+    // Plugin native belum terpasang di APK saat ini atau gagal -> lanjut ke Tesseract
     return null;
-  } finally {
-    window.clearTimeout(timeoutId);
   }
 }
 
 async function runOfflineTesseractOcr(
   ocrCanvas: HTMLCanvasElement
-): Promise<Omit<ScannedReceiptResult, 'engine' | 'previewDataUrl'>> {
+): Promise<ParsedReceiptDraft> {
   const tesseract = await loadTesseractFromCdn();
-  const worker = await tesseract.createWorker('eng');
+  let worker: TesseractWorkerLike;
+
+  try {
+    worker = await tesseract.createWorker('ind+eng');
+  } catch {
+    worker = await tesseract.createWorker('eng');
+  }
+
   try {
     if (typeof worker.setParameters === 'function') {
       await worker
@@ -1050,14 +1190,14 @@ async function runOfflineTesseractOcr(
     const firstOutput = await worker.recognize(ocrCanvas);
     const firstResult = parseIndonesianReceiptText(
       firstOutput?.data?.text || '',
-      firstOutput?.data?.confidence ?? 65
+      firstOutput?.data?.confidence ?? 68
     );
 
-    if (firstResult.amount > 0) {
+    if (firstResult.amount > 0 && firstResult.hasStrongTotalLabel) {
       return firstResult;
     }
 
-    // Pass 2 (PSM 4: kolom teks struk dengan ukuran baris bervariasi) bila pass 1 belum mendeteksi nominal
+    // Pass 2 (PSM 4: kolom teks struk) bila pass 1 belum kuat
     if (typeof worker.setParameters === 'function') {
       await worker
         .setParameters({
@@ -1068,19 +1208,20 @@ async function runOfflineTesseractOcr(
       const secondOutput = await worker.recognize(ocrCanvas);
       const secondResult = parseIndonesianReceiptText(
         secondOutput?.data?.text || '',
-        secondOutput?.data?.confidence ?? 65
+        secondOutput?.data?.confidence ?? 68
       );
-      if (secondResult.amount > 0) {
+      if (
+        secondResult.amount > 0 &&
+        (secondResult.hasStrongTotalLabel || firstResult.amount <= 0)
+      ) {
+        const bestMerchant =
+          secondResult.merchantName !== 'Struk Belanja'
+            ? secondResult.merchantName
+            : firstResult.merchantName;
         return {
           ...secondResult,
-          merchantName:
-            secondResult.merchantName !== 'Struk Belanja'
-              ? secondResult.merchantName
-              : firstResult.merchantName,
-          note:
-            secondResult.merchantName !== 'Struk Belanja'
-              ? secondResult.merchantName
-              : firstResult.merchantName
+          merchantName: bestMerchant,
+          note: bestMerchant
         };
       }
     }
@@ -1091,34 +1232,262 @@ async function runOfflineTesseractOcr(
   }
 }
 
+async function tryGeminiReceiptApi(
+  base64Payload: string
+): Promise<ParsedReceiptDraft | null> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return null;
+  }
+
+  const maxAttempts = 2; // 1x request awal + maks 1x retry error sementara
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 14000);
+
+    try {
+      const response = await fetch('/api/scan-receipt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          imageBase64: base64Payload,
+          mimeType: 'image/jpeg'
+        })
+      });
+
+      if (response.status === 429) {
+        // Kuota Gemini tercapai -> jangan retry, langsung kembali ke review lokal/manual
+        return null;
+      }
+
+      if (response.status >= 500 && attempt < maxAttempts) {
+        continue;
+      }
+
+      if (!response.ok) {
+        return null;
+      }
+
+      const payload = (await response.json()) as {
+        ok?: boolean;
+        result?: {
+          amount?: number;
+          dateISO?: string;
+          merchantName?: string;
+          categoryKey?: ReceiptCategoryKey;
+          confidence?:
+            | number
+            | { merchant?: number; date?: number; amount?: number };
+          evidence?: { amountLabel?: string; amountText?: string };
+        };
+      };
+
+      if (!payload.ok || !payload.result) {
+        return null;
+      }
+
+      const amount = Math.max(
+        0,
+        Math.round(Number(payload.result.amount || 0))
+      );
+      const categoryKey =
+        payload.result.categoryKey &&
+        VALID_CATEGORIES.has(payload.result.categoryKey)
+          ? payload.result.categoryKey
+          : 'shopping';
+
+      const dateISO =
+        typeof payload.result.dateISO === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(payload.result.dateISO)
+          ? payload.result.dateISO
+          : getTodayLocalISO();
+
+      const merchantName =
+        typeof payload.result.merchantName === 'string' &&
+        payload.result.merchantName.trim()
+          ? payload.result.merchantName.trim()
+          : 'Struk Belanja';
+
+      if (amount <= 0 && merchantName === 'Struk Belanja') {
+        return null;
+      }
+
+      const rawConf = payload.result.confidence;
+      const fieldConfidence: ReceiptFieldConfidence =
+        typeof rawConf === 'object' && rawConf !== null
+          ? {
+              merchant: Number(rawConf.merchant ?? 0.88),
+              date: Number(rawConf.date ?? 0.88),
+              amount: Number(rawConf.amount ?? (amount > 0 ? 0.9 : 0))
+            }
+          : {
+              merchant: 0.88,
+              date: 0.88,
+              amount:
+                typeof rawConf === 'number'
+                  ? rawConf
+                  : amount > 0
+                    ? 0.9
+                    : 0
+            };
+
+      const evidence: ReceiptAmountEvidence | undefined =
+        payload.result.evidence?.amountLabel ||
+        payload.result.evidence?.amountText
+          ? {
+              amountLabel: payload.result.evidence.amountLabel || 'TOTAL',
+              amountText: payload.result.evidence.amountText || String(amount)
+            }
+          : undefined;
+
+      return {
+        amount,
+        dateISO,
+        merchantName,
+        categoryKey,
+        note: merchantName,
+        confidence: fieldConfidence.amount,
+        fieldConfidence,
+        evidence,
+        hasStrongTotalLabel: Boolean(evidence?.amountLabel || amount > 0),
+        arithmeticMatched: false
+      };
+    } catch {
+      if (attempt >= maxAttempts) {
+        return null;
+      }
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
+  }
+
+  return null;
+}
+
+function finalizeResult(
+  draft: ParsedReceiptDraft,
+  engine: ReceiptScanEngine,
+  previewDataUrl: string
+): ScannedReceiptResult {
+  const validation = validateParsedReceipt(draft);
+  return {
+    amount: draft.amount,
+    dateISO: draft.dateISO,
+    merchantName: draft.merchantName,
+    categoryKey: draft.categoryKey,
+    note: draft.merchantName,
+    confidence: draft.confidence,
+    fieldConfidence: draft.fieldConfidence,
+    evidence: draft.evidence,
+    needsReview: validation.needsReview,
+    validationWarnings: validation.warnings,
+    engine,
+    previewDataUrl
+  };
+}
+
+/**
+ * Local-First Receipt Scanner:
+ * 1. Google ML Kit (Native) -> jika valid & jelas, langsung selesai tanpa panggil Gemini.
+ * 2. Tesseract.js (ind+eng, PSM 6 -> 4) -> pembanding / fallback offline.
+ * 3. Cross Validation antara ML Kit & Tesseract.
+ * 4. Gemini Flash Fallback -> hanya dipanggil jika OCR lokal gagal atau hasilnya ambigu/bentrok.
+ */
 export async function scanReceiptHybrid(
   source: File | Blob | HTMLCanvasElement | string,
   options: ScanReceiptOptions = {}
 ): Promise<ScannedReceiptResult> {
   const { onProgress } = options;
 
-  onProgress?.('preparing', 0.2);
+  onProgress?.('preparing', 0.15);
   const { previewDataUrl, base64Payload, ocrCanvas } =
     await prepareReceiptCanvases(source);
 
-  onProgress?.('ai', 0.55);
-  const geminiResult = await tryGeminiReceiptApi(base64Payload);
-  if (geminiResult) {
-    onProgress?.('ai', 1);
-    return {
-      ...geminiResult,
-      engine: 'gemini',
-      previewDataUrl
-    };
+  // 1. Coba OCR Native (Google ML Kit) terlebih dahulu
+  onProgress?.('mlkit', 0.35);
+  const mlKitDraft = await tryNativeMlKitOcr(base64Payload);
+  if (mlKitDraft) {
+    const mlValidation = validateParsedReceipt(mlKitDraft);
+    if (mlValidation.isConfidentValid) {
+      onProgress?.('mlkit', 1);
+      return finalizeResult(mlKitDraft, 'mlkit', previewDataUrl);
+    }
   }
 
-  onProgress?.('offline_ocr', 0.78);
-  const offlineResult = await runOfflineTesseractOcr(ocrCanvas);
-  onProgress?.('offline_ocr', 1);
+  // 2. Jalankan Tesseract.js (ind+eng) sebagai OCR lokal / pembanding
+  onProgress?.('offline_ocr', 0.62);
+  let tesseractDraft: ParsedReceiptDraft | null = null;
+  try {
+    tesseractDraft = await runOfflineTesseractOcr(ocrCanvas);
+  } catch {
+    tesseractDraft = null;
+  }
 
-  return {
-    ...offlineResult,
-    engine: 'tesseract',
+  // 3. Cross Validation jika keduanya tersedia
+  if (mlKitDraft && tesseractDraft) {
+    if (
+      mlKitDraft.amount >= 500 &&
+      mlKitDraft.amount === tesseractDraft.amount &&
+      (mlKitDraft.hasStrongTotalLabel ||
+        tesseractDraft.hasStrongTotalLabel ||
+        mlKitDraft.arithmeticMatched ||
+        tesseractDraft.arithmeticMatched)
+    ) {
+      onProgress?.('offline_ocr', 1);
+      return finalizeResult(
+        {
+          ...mlKitDraft,
+          merchantName:
+            mlKitDraft.merchantName !== 'Struk Belanja'
+              ? mlKitDraft.merchantName
+              : tesseractDraft.merchantName,
+          hasStrongTotalLabel: true
+        },
+        'mlkit',
+        previewDataUrl
+      );
+    }
+  }
+
+  // Jika Tesseract tunggal sudah sangat jelas & valid (tidak ada konflik dengan ML Kit)
+  const localBest =
+    tesseractDraft &&
+    (!mlKitDraft || mlKitDraft.amount <= 0) &&
+    validateParsedReceipt(tesseractDraft).isConfidentValid
+      ? tesseractDraft
+      : null;
+
+  if (localBest) {
+    onProgress?.('offline_ocr', 1);
+    return finalizeResult(localBest, 'tesseract', previewDataUrl);
+  }
+
+  // 4. Gemini Flash Fallback — hanya untuk kasus gagal baca, ambigu, atau dua OCR berbeda
+  onProgress?.('ai', 0.85);
+  const geminiDraft = await tryGeminiReceiptApi(base64Payload);
+  if (geminiDraft) {
+    onProgress?.('ai', 1);
+    return finalizeResult(geminiDraft, 'gemini', previewDataUrl);
+  }
+
+  // 5. Fallback akhir ke hasil lokal terbaik (atau nominal 0 agar pengguna isi manual)
+  const fallbackDraft = mlKitDraft ||
+    tesseractDraft || {
+      amount: 0,
+      dateISO: getTodayLocalISO(),
+      merchantName: 'Struk Belanja',
+      categoryKey: 'shopping' as ReceiptCategoryKey,
+      note: 'Struk Belanja',
+      confidence: 0,
+      fieldConfidence: { merchant: 0, date: 0, amount: 0 },
+      hasStrongTotalLabel: false,
+      arithmeticMatched: false
+    };
+
+  onProgress?.('offline_ocr', 1);
+  return finalizeResult(
+    fallbackDraft,
+    mlKitDraft ? 'mlkit' : 'tesseract',
     previewDataUrl
-  };
+  );
 }
