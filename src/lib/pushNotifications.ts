@@ -1,0 +1,257 @@
+import { Capacitor } from '@capacitor/core';
+import {
+  ActionPerformed,
+  PushNotificationSchema,
+  PushNotifications,
+  Token
+} from '@capacitor/push-notifications';
+import {
+  MyKasNotificationCategory,
+  MyKasNotificationKind
+} from '../types/finance';
+import { CreateNotificationInput } from './notifications';
+
+const FCM_TOKEN_STORAGE_KEY = 'mykas_fcm_token_v1';
+
+export interface PushNotificationTapPayload {
+  target: 'notifikasi';
+  notificationId?: string;
+  dedupeKey?: string;
+}
+
+export interface PushRegistrationCallbacks {
+  onToken?: (token: string) => void;
+  onForegroundNotification?: (incoming: CreateNotificationInput) => void;
+  onNotificationTap?: (payload: PushNotificationTapPayload) => void;
+}
+
+const VALID_CATEGORIES = new Set<MyKasNotificationCategory>([
+  'recurring_bills',
+  'budget',
+  'goals',
+  'monthly_report',
+  'security',
+  'sync'
+]);
+
+const VALID_KINDS = new Set<MyKasNotificationKind>([
+  'recurring_reminder',
+  'recurring_failed',
+  'budget_warning',
+  'budget_critical',
+  'budget_depleted',
+  'budget_exceeded',
+  'goal_approaching',
+  'goal_achieved',
+  'monthly_report_available',
+  'new_device_login',
+  'sync_success',
+  'sync_failed'
+]);
+
+function normalizeCategory(raw: unknown): MyKasNotificationCategory {
+  if (
+    typeof raw === 'string' &&
+    VALID_CATEGORIES.has(raw as MyKasNotificationCategory)
+  ) {
+    return raw as MyKasNotificationCategory;
+  }
+  return 'security';
+}
+
+function normalizeKind(
+  raw: unknown,
+  category: MyKasNotificationCategory
+): MyKasNotificationKind {
+  if (typeof raw === 'string' && VALID_KINDS.has(raw as MyKasNotificationKind)) {
+    return raw as MyKasNotificationKind;
+  }
+
+  switch (category) {
+    case 'budget':
+      return 'budget_warning';
+    case 'recurring_bills':
+      return 'recurring_reminder';
+    case 'goals':
+      return 'goal_approaching';
+    case 'monthly_report':
+      return 'monthly_report_available';
+    case 'sync':
+      return 'sync_success';
+    case 'security':
+    default:
+      return 'new_device_login';
+  }
+}
+
+export function getStoredFcmToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(FCM_TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function saveFcmTokenLocally(token: string): void {
+  if (typeof window === 'undefined' || !token) return;
+  try {
+    window.localStorage.setItem(FCM_TOKEN_STORAGE_KEY, token);
+  } catch {
+    // Abaikan jika penyimpanan lokal dibatasi
+  }
+}
+
+function mapPushToCreateInput(
+  notification: PushNotificationSchema
+): CreateNotificationInput {
+  const data = (notification.data || {}) as Record<string, unknown>;
+  const category = normalizeCategory(data.category);
+  const kind = normalizeKind(data.kind, category);
+
+  const rawTitleId =
+    typeof data.titleId === 'string' && data.titleId.trim()
+      ? data.titleId.trim()
+      : notification.title || 'Notifikasi MyKas';
+  const rawTitleEn =
+    typeof data.titleEn === 'string' && data.titleEn.trim()
+      ? data.titleEn.trim()
+      : notification.title || rawTitleId;
+
+  const rawBodyId =
+    typeof data.bodyId === 'string' && data.bodyId.trim()
+      ? data.bodyId.trim()
+      : notification.body || '';
+  const rawBodyEn =
+    typeof data.bodyEn === 'string' && data.bodyEn.trim()
+      ? data.bodyEn.trim()
+      : notification.body || rawBodyId;
+
+  const dedupeKey =
+    typeof data.dedupeKey === 'string' && data.dedupeKey.trim()
+      ? data.dedupeKey.trim()
+      : `fcm:${notification.id || Date.now()}`;
+
+  return {
+    dedupeKey,
+    category,
+    kind,
+    title: {
+      id: rawTitleId,
+      en: rawTitleEn
+    },
+    body: {
+      id: rawBodyId,
+      en: rawBodyEn
+    }
+  };
+}
+
+/**
+ * Menginisialisasi Push Notifications (FCM) pada platform Native Capacitor.
+ * Aman dipanggil saat shell aplikasi siap; otomatis no-op di Web/PWA.
+ */
+export function initNativePushNotifications(
+  callbacks: PushRegistrationCallbacks
+): () => void {
+  if (!Capacitor.isNativePlatform()) {
+    return () => {};
+  }
+
+  let disposed = false;
+  const listenerHandles: Array<{ remove: () => Promise<void> }> = [];
+
+  const registerHandle = (
+    promise: Promise<{ remove: () => Promise<void> }>
+  ) => {
+    void promise
+      .then((handle) => {
+        if (disposed) {
+          void handle.remove();
+        } else {
+          listenerHandles.push(handle);
+        }
+      })
+      .catch(() => {
+        // Abaikan jika plugin push belum tersedia di build saat ini
+      });
+  };
+
+  registerHandle(
+    PushNotifications.addListener('registration', (token: Token) => {
+      if (disposed || !token?.value) return;
+      saveFcmTokenLocally(token.value);
+      callbacks.onToken?.(token.value);
+    })
+  );
+
+  registerHandle(
+    PushNotifications.addListener('registrationError', () => {
+      // Abaikan diam-diam agar tidak mengganggu UX saat google-services.json belum terpasang
+    })
+  );
+
+  registerHandle(
+    PushNotifications.addListener(
+      'pushNotificationReceived',
+      (notification: PushNotificationSchema) => {
+        if (disposed) return;
+        const mapped = mapPushToCreateInput(notification);
+        callbacks.onForegroundNotification?.(mapped);
+      }
+    )
+  );
+
+  registerHandle(
+    PushNotifications.addListener(
+      'pushNotificationActionPerformed',
+      (action: ActionPerformed) => {
+        if (disposed) return;
+        const data = (action?.notification?.data || {}) as Record<
+          string,
+          unknown
+        >;
+        callbacks.onNotificationTap?.({
+          target: 'notifikasi',
+          notificationId:
+            typeof data.notificationId === 'string'
+              ? data.notificationId
+              : undefined,
+          dedupeKey:
+            typeof data.dedupeKey === 'string' ? data.dedupeKey : undefined
+        });
+      }
+    )
+  );
+
+  void (async () => {
+    try {
+      const perm = await PushNotifications.checkPermissions();
+      if (disposed) return;
+
+      if (perm.receive === 'granted') {
+        await PushNotifications.register();
+        return;
+      }
+
+      if (perm.receive === 'prompt') {
+        const requested = await PushNotifications.requestPermissions();
+        if (!disposed && requested.receive === 'granted') {
+          await PushNotifications.register();
+        }
+      }
+    } catch {
+      // Jangan blokir aplikasi jika izin/registrasi FCM gagal
+    }
+  })();
+
+  return () => {
+    disposed = true;
+    while (listenerHandles.length > 0) {
+      const handle = listenerHandles.pop();
+      if (handle) {
+        void handle.remove();
+      }
+    }
+  };
+}
