@@ -138,6 +138,36 @@ interface MyKasGalleryPlugin {
 
 const MyKasGallery = registerPlugin<MyKasGalleryPlugin>('MyKasGallery');
 
+interface MyKasCameraBoundsOptions {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  viewportWidth: number;
+  viewportHeight: number;
+  zoom?: number;
+}
+
+interface MyKasCameraPlugin {
+  start: (options: MyKasCameraBoundsOptions) => Promise<{
+    minZoom?: number;
+    maxZoom?: number;
+    torchSupported?: boolean;
+  }>;
+  updateBounds: (options: MyKasCameraBoundsOptions) => Promise<void>;
+  setZoom: (options: { zoom: number }) => Promise<{ appliedZoom: number }>;
+  setTorch: (options: { enabled: boolean }) => Promise<{ enabled: boolean }>;
+  focusAt: (options: {
+    x: number;
+    y: number;
+    lock: boolean;
+  }) => Promise<{ locked: boolean }>;
+  capturePhoto: () => Promise<{ dataUrl: string }>;
+  stop: () => Promise<void>;
+}
+
+const MyKasCamera = registerPlugin<MyKasCameraPlugin>('MyKasCamera');
+
 interface ExtendedMediaTrackCapabilities extends MediaTrackCapabilities {
   torch?: boolean;
   focusMode?: string[];
@@ -688,8 +718,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const longPressTriggeredRef = useRef(false);
   const focusLockedRef = useRef(false);
+  const nativeCameraActiveRef = useRef(false);
   const consumedCaptureIdRef = useRef<number | null>(null);
 
+  const [nativeCameraActive, setNativeCameraActive] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState(false);
   const [torchSupported, setTorchSupported] = useState(false);
@@ -703,6 +735,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   useEffect(() => {
     focusLockedRef.current = focusLocked;
   }, [focusLocked]);
+
+  useEffect(() => {
+    nativeCameraActiveRef.current = nativeCameraActive;
+  }, [nativeCameraActive]);
 
   const zoomPresets = useMemo(
     () =>
@@ -797,6 +833,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const [photoViewerOpen, setPhotoViewerOpen] = useState<boolean>(false);
   const [photoViewerZoomed, setPhotoViewerZoomed] = useState<boolean>(false);
 
+  const isPreviewMode = pendingPhoto !== null;
+  const isResultMode = scanResult !== null;
+
   useEffect(() => {
     if (!pendingPhoto?.previewUrl) return;
     let cancelled = false;
@@ -847,14 +886,37 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     };
   }, [tipsMascotReady]);
 
+  // Sinkronkan warna status bar & transparansi WebView saat CameraX Native aktif
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       metaTheme.setAttribute('content', '#730217');
     }
-    document.documentElement.style.backgroundColor = '#730217';
-    document.body.style.backgroundColor = '#0F172A';
+
+    const rootEl = document.getElementById('root');
+    const shouldBeTransparent =
+      nativeCameraActive &&
+      !isPreviewMode &&
+      !isResultMode &&
+      !photoViewerOpen;
+
+    if (shouldBeTransparent) {
+      document.documentElement.style.backgroundColor = 'transparent';
+      document.body.style.backgroundColor = 'transparent';
+      if (rootEl) {
+        rootEl.style.backgroundColor = 'transparent';
+      }
+    } else {
+      document.documentElement.style.backgroundColor = '#730217';
+      document.body.style.backgroundColor =
+        isPreviewMode || isResultMode || photoViewerOpen
+          ? '#FAFAFA'
+          : '#0F172A';
+      if (rootEl) {
+        rootEl.style.backgroundColor = '';
+      }
+    }
 
     return () => {
       if (metaTheme) {
@@ -862,8 +924,11 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       }
       document.documentElement.style.backgroundColor = '#FAFAFA';
       document.body.style.backgroundColor = '#FAFAFA';
+      if (rootEl) {
+        rootEl.style.backgroundColor = '';
+      }
     };
-  }, []);
+  }, [isPreviewMode, isResultMode, nativeCameraActive, photoViewerOpen]);
 
   const resetPhotoEditState = useCallback(() => {
     setRotationDeg(0);
@@ -885,6 +950,26 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     longPressOriginRef.current = null;
   }, []);
 
+  const getViewfinderBounds = useCallback(
+    (zoom?: number): MyKasCameraBoundsOptions => {
+      const el = viewfinderRef.current;
+      const rect = el?.getBoundingClientRect();
+      return {
+        x: Math.max(0, Math.round(rect?.left ?? 0)),
+        y: Math.max(0, Math.round(rect?.top ?? 0)),
+        width: Math.max(1, Math.round(rect?.width ?? window.innerWidth)),
+        height: Math.max(
+          1,
+          Math.round(rect?.height ?? Math.round(window.innerHeight * 0.72))
+        ),
+        viewportWidth: Math.max(1, Math.round(window.innerWidth)),
+        viewportHeight: Math.max(1, Math.round(window.innerHeight)),
+        ...(typeof zoom === 'number' ? { zoom } : {})
+      };
+    },
+    []
+  );
+
   const stopCameraStream = useCallback(() => {
     streamRequestIdRef.current += 1;
     clearLongPressTimer();
@@ -896,6 +981,13 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       window.clearTimeout(continuousRestoreTimerRef.current);
       continuousRestoreTimerRef.current = null;
     }
+
+    if (nativeCameraActiveRef.current) {
+      nativeCameraActiveRef.current = false;
+      setNativeCameraActive(false);
+      void MyKasCamera.stop().catch(() => {});
+    }
+
     stopMediaStreamTracks(streamRef.current);
     streamRef.current = null;
     if (videoRef.current) {
@@ -995,116 +1087,179 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     []
   );
 
-  const startCameraStream = useCallback(async () => {
-    if (
-      typeof navigator === 'undefined' ||
-      !navigator.mediaDevices ||
-      !navigator.mediaDevices.getUserMedia
-    ) {
-      if (mountedRef.current) {
+  const startWebFallbackCamera = useCallback(
+    async (currentReqId: number) => {
+      if (
+        typeof navigator === 'undefined' ||
+        !navigator.mediaDevices ||
+        !navigator.mediaDevices.getUserMedia
+      ) {
+        if (mountedRef.current && currentReqId === streamRequestIdRef.current) {
+          setCameraError(true);
+          setCameraReady(false);
+        }
+        return;
+      }
+
+      try {
+        const preSelectedId = isNativeAndroid
+          ? await findPrimaryAndroidRearCameraId()
+          : undefined;
+
+        const videoConstraints: MediaTrackConstraints = preSelectedId
+          ? {
+              deviceId: { exact: preSelectedId },
+              width: { ideal: 1920 },
+              height: { ideal: 1080 }
+            }
+          : {
+              facingMode: { ideal: 'environment' },
+              width: { ideal: 1920 },
+              height: { ideal: 1080 }
+            };
+
+        let stream = await navigator.mediaDevices.getUserMedia({
+          video: videoConstraints,
+          audio: false
+        });
+
+        if (
+          !mountedRef.current ||
+          currentReqId !== streamRequestIdRef.current
+        ) {
+          stopMediaStreamTracks(stream);
+          return;
+        }
+
+        if (isNativeAndroid && !preSelectedId) {
+          const activeTrack = stream.getVideoTracks()[0];
+          const activeDeviceId = activeTrack?.getSettings().deviceId;
+          const activeLabel = activeTrack?.label || '';
+          const alreadyPrimary = /camera2?\s*0\b/i.test(activeLabel);
+          const primaryId = await findPrimaryAndroidRearCameraId();
+
+          if (!alreadyPrimary && primaryId && primaryId !== activeDeviceId) {
+            stopMediaStreamTracks(stream);
+            await waitMs(80);
+
+            if (
+              !mountedRef.current ||
+              currentReqId !== streamRequestIdRef.current
+            ) {
+              return;
+            }
+
+            try {
+              stream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                  deviceId: { exact: primaryId },
+                  width: { ideal: 1920 },
+                  height: { ideal: 1080 }
+                },
+                audio: false
+              });
+            } catch {
+              stream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                  facingMode: { ideal: 'environment' },
+                  width: { ideal: 1920 },
+                  height: { ideal: 1080 }
+                },
+                audio: false
+              });
+            }
+          }
+        }
+
+        if (
+          !mountedRef.current ||
+          currentReqId !== streamRequestIdRef.current
+        ) {
+          stopMediaStreamTracks(stream);
+          return;
+        }
+
+        streamRef.current = stream;
+        await configureTrackCapabilities(stream, 1);
+        const played = await attachStreamAndPlay(stream);
+        if (played && currentReqId === streamRequestIdRef.current) {
+          void configureTrackCapabilities(stream, 1);
+        }
+      } catch {
+        if (
+          !mountedRef.current ||
+          currentReqId !== streamRequestIdRef.current
+        ) {
+          return;
+        }
         setCameraError(true);
         setCameraReady(false);
       }
-      return;
-    }
+    },
+    [attachStreamAndPlay, configureTrackCapabilities, isNativeAndroid]
+  );
 
+  const startCameraStream = useCallback(async () => {
     stopCameraStream();
     const currentReqId = streamRequestIdRef.current;
+
     if (mountedRef.current) {
       setCameraError(false);
       setActiveZoomPreset(1);
       setDigitalZoomScale(1);
     }
 
-    try {
-      const preSelectedId = isNativeAndroid
-        ? await findPrimaryAndroidRearCameraId()
-        : undefined;
-
-      const videoConstraints: MediaTrackConstraints = preSelectedId
-        ? {
-            deviceId: { exact: preSelectedId },
-            width: { ideal: 1920 },
-            height: { ideal: 1080 }
-          }
-        : {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 1920 },
-            height: { ideal: 1080 }
-          };
-
-      let stream = await navigator.mediaDevices.getUserMedia({
-        video: videoConstraints,
-        audio: false
-      });
-
-      if (!mountedRef.current || currentReqId !== streamRequestIdRef.current) {
-        stopMediaStreamTracks(stream);
-        return;
-      }
-
-      if (isNativeAndroid && !preSelectedId) {
-        const activeTrack = stream.getVideoTracks()[0];
-        const activeDeviceId = activeTrack?.getSettings().deviceId;
-        const activeLabel = activeTrack?.label || '';
-        const alreadyPrimary = /camera2?\s*0\b/i.test(activeLabel);
-        const primaryId = await findPrimaryAndroidRearCameraId();
-
-        if (!alreadyPrimary && primaryId && primaryId !== activeDeviceId) {
-          stopMediaStreamTracks(stream);
-          await waitMs(80);
-
-          if (
-            !mountedRef.current ||
-            currentReqId !== streamRequestIdRef.current
-          ) {
-            return;
-          }
-
-          try {
-            stream = await navigator.mediaDevices.getUserMedia({
-              video: {
-                deviceId: { exact: primaryId },
-                width: { ideal: 1920 },
-                height: { ideal: 1080 }
-              },
-              audio: false
-            });
-          } catch {
-            stream = await navigator.mediaDevices.getUserMedia({
-              video: {
-                facingMode: { ideal: 'environment' },
-                width: { ideal: 1920 },
-                height: { ideal: 1080 }
-              },
-              audio: false
-            });
-          }
+    // 1. Prioritaskan CameraX Native pada Android
+    if (isNativeAndroid) {
+      try {
+        await waitMs(40);
+        if (
+          !mountedRef.current ||
+          currentReqId !== streamRequestIdRef.current
+        ) {
+          return;
         }
-      }
+        const bounds = getViewfinderBounds(1);
+        const nativeRes = await MyKasCamera.start(bounds);
+        if (
+          !mountedRef.current ||
+          currentReqId !== streamRequestIdRef.current
+        ) {
+          void MyKasCamera.stop().catch(() => {});
+          return;
+        }
 
-      if (!mountedRef.current || currentReqId !== streamRequestIdRef.current) {
-        stopMediaStreamTracks(stream);
-        return;
-      }
+        nativeCameraActiveRef.current = true;
+        setNativeCameraActive(true);
+        setSupportsHardwareWideZoom((nativeRes?.minZoom ?? 1) <= 0.65);
+        setTorchSupported(Boolean(nativeRes?.torchSupported));
+        setCameraError(false);
+        setCameraReady(true);
 
-      streamRef.current = stream;
-      await configureTrackCapabilities(stream, 1);
-      const played = await attachStreamAndPlay(stream);
-      if (played && currentReqId === streamRequestIdRef.current) {
-        void configureTrackCapabilities(stream, 1);
-      }
-    } catch {
-      if (!mountedRef.current || currentReqId !== streamRequestIdRef.current) {
+        window.setTimeout(() => {
+          if (
+            mountedRef.current &&
+            nativeCameraActiveRef.current &&
+            currentReqId === streamRequestIdRef.current
+          ) {
+            void MyKasCamera.updateBounds(getViewfinderBounds()).catch(
+              () => {}
+            );
+          }
+        }, 120);
         return;
+      } catch {
+        nativeCameraActiveRef.current = false;
+        setNativeCameraActive(false);
+        // Fallback otomatis ke getUserMedia bila APK belum memiliki MyKasCameraPlugin
       }
-      setCameraError(true);
-      setCameraReady(false);
     }
+
+    await startWebFallbackCamera(currentReqId);
   }, [
-    attachStreamAndPlay,
-    configureTrackCapabilities,
+    getViewfinderBounds,
     isNativeAndroid,
+    startWebFallbackCamera,
     stopCameraStream
   ]);
 
@@ -1117,14 +1272,46 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     };
   }, [startCameraStream, stopCameraStream]);
 
+  // Sinkronkan posisi CameraX PreviewView saat ukuran viewfinder berubah
+  useEffect(() => {
+    if (!nativeCameraActive || isPreviewMode || isResultMode || photoViewerOpen) {
+      return;
+    }
+    const el = viewfinderRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+
+    const ro = new ResizeObserver(() => {
+      if (nativeCameraActiveRef.current) {
+        void MyKasCamera.updateBounds(getViewfinderBounds()).catch(() => {});
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [
+    getViewfinderBounds,
+    isPreviewMode,
+    isResultMode,
+    nativeCameraActive,
+    photoViewerOpen
+  ]);
+
   const ensureLiveCameraActive = useCallback(async () => {
+    if (isNativeAndroid && nativeCameraActiveRef.current) {
+      void MyKasCamera.updateBounds(getViewfinderBounds()).catch(() => {});
+      return;
+    }
     const existingStream = streamRef.current;
     if (isStreamLive(existingStream) && existingStream) {
       const ok = await attachStreamAndPlay(existingStream);
       if (ok) return;
     }
     await startCameraStream();
-  }, [attachStreamAndPlay, startCameraStream]);
+  }, [
+    attachStreamAndPlay,
+    getViewfinderBounds,
+    isNativeAndroid,
+    startCameraStream
+  ]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -1200,6 +1387,16 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           setFocusReticle(null);
           focusTimerRef.current = null;
         }, 1150);
+      }
+
+      // Gunakan CameraX FocusMeteringAction bila aktif
+      if (nativeCameraActiveRef.current) {
+        void MyKasCamera.focusAt({
+          x: normX,
+          y: normY,
+          lock: lockFocus
+        }).catch(() => {});
+        return;
       }
 
       const videoTrack = streamRef.current?.getVideoTracks()[0];
@@ -1302,9 +1499,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     (e: React.PointerEvent<HTMLDivElement>) => {
       const origin = longPressOriginRef.current;
       if (!origin) return;
-      if (
-        Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 12
-      ) {
+      if (Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 12) {
         clearLongPressTimer();
       }
     },
@@ -1357,6 +1552,17 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       }
       triggerHaptic(8);
       setWalletPickerOpen(false);
+
+      if (nativeCameraActiveRef.current) {
+        try {
+          await MyKasCamera.setZoom({ zoom: preset });
+          setActiveZoomPreset(preset);
+          setDigitalZoomScale(1);
+          return;
+        } catch {
+          // Lanjut ke fallback bila gagal
+        }
+      }
 
       const videoTrack = streamRef.current?.getVideoTracks()[0];
       if (!videoTrack) return;
@@ -1559,10 +1765,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   const handleToggleFlash = async () => {
     triggerHaptic(10);
-    const stream = streamRef.current;
-    const videoTrack = stream?.getVideoTracks()[0];
 
-    if (!videoTrack || !torchSupported) {
+    if (!torchSupported) {
       showTemporaryHint(
         language === 'id'
           ? 'Flash tidak didukung pada kamera perangkat ini'
@@ -1572,6 +1776,23 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     }
 
     const nextFlash = !flashOn;
+    if (nativeCameraActiveRef.current) {
+      try {
+        await MyKasCamera.setTorch({ enabled: nextFlash });
+        setFlashOn(nextFlash);
+      } catch {
+        showTemporaryHint(
+          language === 'id'
+            ? 'Gagal mengaktifkan lampu flash'
+            : 'Failed to toggle camera flash'
+        );
+      }
+      return;
+    }
+
+    const videoTrack = streamRef.current?.getVideoTracks()[0];
+    if (!videoTrack) return;
+
     try {
       const torchConstraint: ExtendedMediaTrackConstraintSet = {
         torch: nextFlash
@@ -1601,8 +1822,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     setScanError('');
     setIsScanning(false);
     resetPhotoEditState();
-    void ensureLiveCameraActive();
-  }, [ensureLiveCameraActive, isScanning, resetPhotoEditState]);
+    void startCameraStream();
+  }, [isScanning, resetPhotoEditState, startCameraStream]);
 
   // Global Back Handler Bertahap (Prioritas 1)
   useBackAction(photoViewerOpen, () => {
@@ -1662,6 +1883,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     void (async () => {
       const previewUrl = await readBlobPreviewDataUrl(captureFile);
       if (cancelled || !previewUrl) return;
+      stopCameraStream();
       setWalletPickerOpen(false);
       setGallerySheetOpen(false);
       setScanError('');
@@ -1673,13 +1895,40 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [initialCapture, onConsumeInitialCapture, resetPhotoEditState]);
+  }, [
+    initialCapture,
+    onConsumeInitialCapture,
+    resetPhotoEditState,
+    stopCameraStream
+  ]);
 
-  // Tangkap frame video tepat sesuai area viewfinder (WYSIWYG)
+  // Tangkap foto resolusi penuh dari CameraX Native (atau fallback video frame)
   const handleCaptureShutter = async () => {
     if (isScanning) return;
     triggerHaptic(14);
     setWalletPickerOpen(false);
+
+    if (nativeCameraActiveRef.current && cameraReady) {
+      try {
+        const res = await MyKasCamera.capturePhoto();
+        const dataUrl = normalizeBase64Image(res?.dataUrl || '');
+        if (dataUrl) {
+          stopCameraStream();
+          setScanError('');
+          setScanResult(null);
+          resetPhotoEditState();
+          setPendingPhoto({ source: dataUrl, previewUrl: dataUrl });
+          return;
+        }
+      } catch {
+        showTemporaryHint(
+          language === 'id'
+            ? 'Gagal mengambil foto dari kamera, silakan coba lagi'
+            : 'Failed to capture photo, please try again'
+        );
+        return;
+      }
+    }
 
     const videoEl = videoRef.current;
     const vfEl = viewfinderRef.current;
@@ -1697,7 +1946,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           ? vfRect.width / vfRect.height
           : vw / vh;
 
-      // Hitung area crop object-cover agar identik dengan yang tampil di viewfinder
       let baseW = vw;
       let baseH = vh;
       const videoAspect = vw / vh;
@@ -1730,6 +1978,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           canvas.height
         );
         const snapUrl = canvas.toDataURL('image/jpeg', 0.92);
+        stopCameraStream();
         setScanError('');
         setScanResult(null);
         resetPhotoEditState();
@@ -1819,6 +2068,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     setDeviceGalleryItems((prev) => [...addedItems, ...prev].slice(0, 12));
 
     if (!wasSheetOpen && addedItems.length === 1) {
+      stopCameraStream();
       setGallerySheetOpen(false);
       setScanError('');
       setScanResult(null);
@@ -1876,6 +2126,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     savePhotoToHistory(selectedGalleryItem, finalDataUrl);
 
     if (!mountedRef.current) return;
+    stopCameraStream();
     setConfirmingGalleryPhoto(false);
     setGallerySheetOpen(false);
     setScanError('');
@@ -2262,8 +2513,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           'Use Crop, Rotate, or Adjust in Photo Preview before running Scan'
         ];
 
-  const isPreviewMode = pendingPhoto !== null;
-  const isResultMode = scanResult !== null;
   const isAmountDetected = Boolean(scanResult && scanResult.amount > 0);
   const canSaveTransaction = resultAmount > 0;
 
@@ -2435,7 +2684,14 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="relative min-h-dvh w-full bg-[#0F172A] text-white flex justify-center select-none overscroll-y-none overflow-hidden"
+      className={`relative min-h-dvh w-full flex justify-center select-none overscroll-y-none overflow-hidden ${
+        nativeCameraActive &&
+        !isPreviewMode &&
+        !isResultMode &&
+        !photoViewerOpen
+          ? 'bg-transparent text-white'
+          : 'bg-[#0F172A] text-white'
+      }`}
     >
       <style>{`
         @keyframes mykasFocusPulse {
@@ -2496,7 +2752,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         className={`relative w-full max-w-[680px] min-h-dvh flex flex-col ${
           isPreviewMode || isResultMode || photoViewerOpen
             ? 'bg-[#FAFAFA] text-[#0F172A]'
-            : 'bg-[#161210] text-white'
+            : nativeCameraActive
+              ? 'bg-transparent text-white'
+              : 'bg-[#161210] text-white'
         }`}
       >
         {/* 1. Header Maroon Solid (#730217) */}
@@ -3495,9 +3753,13 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </button>
           </div>
         ) : (
-          /* 7. Mode Kamera Live — Viewfinder Terpisah dari Dock Bawah (WYSIWYG) + Long-Press Lock Fokus */
-          <div className="relative flex-1 w-full flex flex-col bg-[#161210] overflow-hidden">
-            {/* Area Viewfinder Kamera (Tidak Tertutup Dock Tombol) */}
+          /* 7. Mode Kamera Live — CameraX Native (atau Web Fallback) + Viewfinder Terpisah (WYSIWYG) + Long-Press Lock Fokus */
+          <div
+            className={`relative flex-1 w-full flex flex-col overflow-hidden ${
+              nativeCameraActive ? 'bg-transparent' : 'bg-[#161210]'
+            }`}
+          >
+            {/* Area Viewfinder Kamera */}
             <div
               ref={viewfinderRef}
               onPointerDown={handleViewfinderPointerDown}
@@ -3505,28 +3767,25 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               onPointerUp={clearLongPressTimer}
               onPointerCancel={clearLongPressTimer}
               onClick={(e) => void handleViewfinderTap(e)}
-              className="relative flex-1 w-full overflow-hidden flex flex-col justify-between"
+              className="relative flex-1 w-full overflow-hidden flex flex-col justify-between bg-transparent"
             >
-              <video
-                ref={videoRef}
-                playsInline
-                muted
-                autoPlay
-                style={{
-                  transform:
-                    digitalZoomScale > 1
-                      ? `scale(${digitalZoomScale})`
-                      : 'scale(1)'
-                }}
-                className={`absolute inset-0 w-full h-full object-cover transition-[opacity,transform] duration-[200ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] ${
-                  cameraReady ? 'opacity-100' : 'opacity-0'
-                }`}
-              />
-
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 z-[2] bg-gradient-to-b from-black/15 via-transparent to-black/30 pointer-events-none"
-              />
+              {!nativeCameraActive && (
+                <video
+                  ref={videoRef}
+                  playsInline
+                  muted
+                  autoPlay
+                  style={{
+                    transform:
+                      digitalZoomScale > 1
+                        ? `scale(${digitalZoomScale})`
+                        : 'scale(1)'
+                  }}
+                  className={`absolute inset-0 w-full h-full object-cover transition-[opacity,transform] duration-[200ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] ${
+                    cameraReady ? 'opacity-100' : 'opacity-0'
+                  }`}
+                />
+              )}
 
               {focusReticle && (
                 <div
@@ -4308,7 +4567,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         </div>
       </BottomSheet>
     </div>
-  );
+  ); 
 };
 
 export default ScanStrukPage;
