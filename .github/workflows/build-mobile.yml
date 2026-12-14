@@ -405,14 +405,18 @@ jobs:
 
           import android.graphics.Bitmap;
           import android.graphics.BitmapFactory;
+          import android.graphics.Point;
+          import android.graphics.Rect;
           import android.util.Base64;
 
+          import com.getcapacitor.JSArray;
           import com.getcapacitor.JSObject;
           import com.getcapacitor.Plugin;
           import com.getcapacitor.PluginCall;
           import com.getcapacitor.PluginMethod;
           import com.getcapacitor.annotation.CapacitorPlugin;
           import com.google.mlkit.vision.common.InputImage;
+          import com.google.mlkit.vision.text.Text;
           import com.google.mlkit.vision.text.TextRecognition;
           import com.google.mlkit.vision.text.TextRecognizer;
           import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
@@ -450,6 +454,29 @@ jobs:
                                   JSObject res = new JSObject();
                                   res.put("text", visionText != null && visionText.getText() != null ? visionText.getText() : "");
                                   res.put("confidence", 88);
+                                  // Posisi tiap baris, supaya label dan nominal bisa disejajarkan di JS
+                                  JSArray lines = new JSArray();
+                                  if (visionText != null) {{
+                                      for (Text.TextBlock block : visionText.getTextBlocks()) {{
+                                          for (Text.Line line : block.getLines()) {{
+                                              Rect box = line.getBoundingBox();
+                                              if (box == null) continue;
+                                              Point[] c = line.getCornerPoints();
+                                              double angle = c != null && c.length > 1
+                                                  ? Math.toDegrees(Math.atan2(c[1].y - c[0].y, c[1].x - c[0].x))
+                                                  : 0;
+                                              JSObject item = new JSObject();
+                                              item.put("text", line.getText());
+                                              item.put("left", box.left);
+                                              item.put("top", box.top);
+                                              item.put("width", box.width());
+                                              item.put("height", box.height());
+                                              item.put("angle", angle);
+                                              lines.put(item);
+                                          }}
+                                      }}
+                                  }}
+                                  res.put("lines", lines);
                                   call.resolve(res);
                               }} finally {{
                                   recognizer.close();
