@@ -76,6 +76,24 @@ interface PendingReceiptPhoto {
 type AdjustMetricKey = 'brightness' | 'contrast' | 'saturation' | 'sharpness';
 type ZoomPreset = 0.5 | 1 | 1.5 | 2;
 type ResultEditSheetType = 'wallet' | 'category' | 'date' | 'note' | null;
+type CropAspectPreset = 'free' | '3:4' | '4:5' | '1:1';
+type CropDragHandle =
+  | 'move'
+  | 'nw'
+  | 'ne'
+  | 'sw'
+  | 'se'
+  | 'n'
+  | 's'
+  | 'e'
+  | 'w';
+
+interface CropRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 interface PhotoAdjustmentValues {
   brightness: number;
@@ -147,6 +165,26 @@ interface WindowWithImageCapture extends Window {
 const TIPS_SCAN_MASCOT_URL = '/images/mykas/Scan/tips-scan.png';
 const CASH_WALLET_LOGO_SRC = '/images/mykas/wallets/wallet-tunai.png';
 const DEVICE_GALLERY_STORAGE_KEY = 'mykas_device_gallery_items_v1';
+
+const DEFAULT_CROP_RECT: CropRect = {
+  x: 0.06,
+  y: 0.04,
+  width: 0.88,
+  height: 0.92
+};
+
+const MIN_CROP_FRACTION = 0.16;
+
+const CROP_ASPECT_CHIPS: Array<{
+  key: CropAspectPreset;
+  labelId: string;
+  labelEn: string;
+}> = [
+  { key: 'free', labelId: 'Bebas', labelEn: 'Free' },
+  { key: '3:4', labelId: '3:4', labelEn: '3:4' },
+  { key: '4:5', labelId: '4:5', labelEn: '4:5' },
+  { key: '1:1', labelId: '1:1', labelEn: '1:1' }
+];
 
 const WIDE_ZOOM_PRESETS: Array<{ value: ZoomPreset; label: string }> = [
   { value: 0.5, label: '0.5x' },
@@ -680,12 +718,31 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     null
   );
   const [rotationDeg, setRotationDeg] = useState<number>(0);
-  const [croppedRatio, setCroppedRatio] = useState<'full' | '3:4' | '1:1'>(
-    'full'
-  );
   const [appliedAdjustments, setAppliedAdjustments] =
     useState<PhotoAdjustmentValues>(DEFAULT_ADJUSTMENTS);
 
+  // Mode Potong (Crop) Interaktif
+  const [cropModeOpen, setCropModeOpen] = useState(false);
+  const [cropAspect, setCropAspect] = useState<CropAspectPreset>('free');
+  const [cropRect, setCropRect] = useState<CropRect>(DEFAULT_CROP_RECT);
+  const [naturalDims, setNaturalDims] = useState<{ w: number; h: number }>({
+    w: 900,
+    h: 1200
+  });
+  const [cropStageSize, setCropStageSize] = useState<{ w: number; h: number }>({
+    w: 320,
+    h: 420
+  });
+  const cropStageRef = useRef<HTMLDivElement | null>(null);
+  const cropFrameRef = useRef<HTMLDivElement | null>(null);
+  const cropDragRef = useRef<{
+    handle: CropDragHandle;
+    startClientX: number;
+    startClientY: number;
+    startRect: CropRect;
+  } | null>(null);
+
+  // Mode Sesuaikan (Adjust)
   const [adjustModeOpen, setAdjustModeOpen] = useState(false);
   const [activeAdjustMetric, setActiveAdjustMetric] =
     useState<AdjustMetricKey>('brightness');
@@ -737,6 +794,44 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const [photoViewerOpen, setPhotoViewerOpen] = useState<boolean>(false);
   const [photoViewerZoomed, setPhotoViewerZoomed] = useState<boolean>(false);
 
+  // Baca dimensi asli gambar pendingPhoto untuk tata letak Crop presisi
+  useEffect(() => {
+    if (!pendingPhoto?.previewUrl) return;
+    let cancelled = false;
+    const img = new Image();
+    img.onload = () => {
+      if (cancelled) return;
+      const w = img.naturalWidth || 900;
+      const h = img.naturalHeight || 1200;
+      setNaturalDims({ w, h });
+    };
+    img.src = pendingPhoto.previewUrl;
+    return () => {
+      cancelled = true;
+    };
+  }, [pendingPhoto?.previewUrl]);
+
+  // Ukur luas panggung Crop agar bingkai foto pas 1:1 tanpa celah letterbox
+  useEffect(() => {
+    if (!cropModeOpen) return;
+    const el = cropStageRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setCropStageSize({ w: rect.width, h: rect.height });
+      }
+    };
+
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+  }, [cropModeOpen]);
+
   useEffect(() => {
     if (!isImagePredecoded(CASH_WALLET_LOGO_SRC)) {
       void preloadAndDecodeImage(CASH_WALLET_LOGO_SRC);
@@ -771,7 +866,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   const resetPhotoEditState = useCallback(() => {
     setRotationDeg(0);
-    setCroppedRatio('full');
+    setCropModeOpen(false);
+    setCropAspect('free');
+    setCropRect(DEFAULT_CROP_RECT);
     setAppliedAdjustments(DEFAULT_ADJUSTMENTS);
     setDraftAdjustments(DEFAULT_ADJUSTMENTS);
     setActiveAdjustMetric('brightness');
@@ -1098,7 +1195,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     galleryInputRef.current.click();
   }, []);
 
-  // Simpan foto beresolusi penuh ke Riwayat agar tidak pernah buram saat dipakai ulang
   const savePhotoToHistory = useCallback(
     (item: DeviceGalleryItem, highResDataUrl: string) => {
       const sharpUrl = highResDataUrl || item.dataUrl;
@@ -1411,7 +1507,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     void ensureLiveCameraActive();
   }, [ensureLiveCameraActive, isScanning, resetPhotoEditState]);
 
-  // Global Back Handler Bertahap (Prioritas 1 — Lapisan paling atas ditutup terlebih dahulu)
+  // Global Back Handler Bertahap (Prioritas 1)
   useBackAction(photoViewerOpen, () => {
     triggerHaptic(8);
     setPhotoViewerZoomed(false);
@@ -1432,6 +1528,14 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   );
 
   useBackAction(
+    cropModeOpen && pendingPhoto !== null && !isScanning && !scanResult,
+    () => {
+      triggerHaptic(8);
+      setCropModeOpen(false);
+    }
+  );
+
+  useBackAction(
     adjustModeOpen && pendingPhoto !== null && !isScanning && !scanResult,
     () => {
       triggerHaptic(8);
@@ -1441,6 +1545,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   useBackAction(
     pendingPhoto !== null &&
+      !cropModeOpen &&
       !adjustModeOpen &&
       !isScanning &&
       !scanResult &&
@@ -1679,7 +1784,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       }
     }
 
-    // Simpan foto beresolusi penuh ke Riwayat agar tidak buram saat dipakai lagi
     savePhotoToHistory(selectedGalleryItem, finalDataUrl);
 
     if (!mountedRef.current) return;
@@ -1694,13 +1798,222 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     });
   };
 
-  const handleCycleCrop = () => {
+  // Hitung ukuran kotak foto presisi untuk Mode Potong (Crop)
+  const cropFrameDims = useMemo(() => {
+    const isQuarter = rotationDeg === 90 || rotationDeg === 270;
+    const effW = isQuarter ? naturalDims.h : naturalDims.w;
+    const effH = isQuarter ? naturalDims.w : naturalDims.h;
+    const imgAspect = effW / Math.max(1, effH);
+    const stageW = Math.max(120, cropStageSize.w);
+    const stageH = Math.max(120, cropStageSize.h);
+    const stageAspect = stageW / stageH;
+
+    if (imgAspect > stageAspect) {
+      return {
+        w: stageW,
+        h: Math.max(80, Math.round(stageW / imgAspect))
+      };
+    }
+    return {
+      w: Math.max(80, Math.round(stageH * imgAspect)),
+      h: stageH
+    };
+  }, [cropStageSize.h, cropStageSize.w, naturalDims.h, naturalDims.w, rotationDeg]);
+
+  const applyAspectPresetToCropRect = useCallback(
+    (preset: CropAspectPreset) => {
+      setCropAspect(preset);
+      if (preset === 'free') {
+        setCropRect(DEFAULT_CROP_RECT);
+        return;
+      }
+
+      const targetRatio =
+        preset === '3:4' ? 3 / 4 : preset === '4:5' ? 4 / 5 : 1;
+      const frameAspect = cropFrameDims.w / Math.max(1, cropFrameDims.h);
+      const normRatio = targetRatio / frameAspect;
+
+      let w = 0.86;
+      let h = w / normRatio;
+      if (h > 0.9) {
+        h = 0.9;
+        w = h * normRatio;
+      }
+      if (w > 0.92) {
+        w = 0.92;
+        h = w / normRatio;
+      }
+      w = Math.max(MIN_CROP_FRACTION, Math.min(1, w));
+      h = Math.max(MIN_CROP_FRACTION, Math.min(1, h));
+
+      setCropRect({
+        x: Math.max(0, (1 - w) / 2),
+        y: Math.max(0, (1 - h) / 2),
+        width: w,
+        height: h
+      });
+    },
+    [cropFrameDims.h, cropFrameDims.w]
+  );
+
+  const handleOpenCropMode = () => {
     if (isScanning) return;
     triggerHaptic(8);
-    setCroppedRatio((prev) =>
-      prev === 'full' ? '3:4' : prev === '3:4' ? '1:1' : 'full'
-    );
+    setCropAspect('free');
+    setCropRect(DEFAULT_CROP_RECT);
+    setCropModeOpen(true);
   };
+
+  const handleCropPointerDown = (
+    e: React.PointerEvent<HTMLDivElement>,
+    handle: CropDragHandle
+  ) => {
+    e.stopPropagation();
+    const frameEl = cropFrameRef.current;
+    if (!frameEl) return;
+    frameEl.setPointerCapture(e.pointerId);
+    cropDragRef.current = {
+      handle,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startRect: { ...cropRect }
+    };
+  };
+
+  const handleCropPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = cropDragRef.current;
+    const frameEl = cropFrameRef.current;
+    if (!drag || !frameEl) return;
+
+    const bounds = frameEl.getBoundingClientRect();
+    if (bounds.width <= 0 || bounds.height <= 0) return;
+
+    const dx = (e.clientX - drag.startClientX) / bounds.width;
+    const dy = (e.clientY - drag.startClientY) / bounds.height;
+    const s = drag.startRect;
+
+    let left = s.x;
+    let top = s.y;
+    let right = s.x + s.width;
+    let bottom = s.y + s.height;
+
+    if (drag.handle === 'move') {
+      const nextX = Math.max(0, Math.min(1 - s.width, s.x + dx));
+      const nextY = Math.max(0, Math.min(1 - s.height, s.y + dy));
+      setCropRect({
+        x: nextX,
+        y: nextY,
+        width: s.width,
+        height: s.height
+      });
+      return;
+    }
+
+    if (drag.handle.includes('w')) {
+      left = Math.max(0, Math.min(right - MIN_CROP_FRACTION, s.x + dx));
+    }
+    if (drag.handle.includes('e')) {
+      right = Math.min(1, Math.max(left + MIN_CROP_FRACTION, right + dx));
+    }
+    if (drag.handle.includes('n')) {
+      top = Math.max(0, Math.min(bottom - MIN_CROP_FRACTION, s.y + dy));
+    }
+    if (drag.handle.includes('s')) {
+      bottom = Math.min(1, Math.max(top + MIN_CROP_FRACTION, bottom + dy));
+    }
+
+    setCropRect({
+      x: left,
+      y: top,
+      width: Math.max(MIN_CROP_FRACTION, right - left),
+      height: Math.max(MIN_CROP_FRACTION, bottom - top)
+    });
+  };
+
+  const handleCropPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    cropDragRef.current = null;
+    const frameEl = cropFrameRef.current;
+    if (frameEl && frameEl.hasPointerCapture(e.pointerId)) {
+      frameEl.releasePointerCapture(e.pointerId);
+    }
+  };
+
+  const handleApplyCrop = useCallback(async () => {
+    if (!pendingPhoto) return;
+    triggerHaptic(10);
+
+    const croppedUrl = await new Promise<string>((resolve) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        const natW = img.naturalWidth || 800;
+        const natH = img.naturalHeight || 1060;
+        const isQuarter = rotationDeg === 90 || rotationDeg === 270;
+        const rotW = isQuarter ? natH : natW;
+        const rotH = isQuarter ? natW : natH;
+
+        // 1. Render gambar dengan rotasi saat ini ke canvas penuh
+        const rotCanvas = document.createElement('canvas');
+        rotCanvas.width = rotW;
+        rotCanvas.height = rotH;
+        const rotCtx = rotCanvas.getContext('2d');
+        if (!rotCtx) {
+          resolve(pendingPhoto.previewUrl);
+          return;
+        }
+        rotCtx.save();
+        rotCtx.translate(rotW / 2, rotH / 2);
+        rotCtx.rotate((rotationDeg * Math.PI) / 180);
+        rotCtx.drawImage(img, -natW / 2, -natH / 2, natW, natH);
+        rotCtx.restore();
+
+        // 2. Potong tepat sesuai area seleksi cropRect
+        const sx = Math.max(0, Math.round(cropRect.x * rotW));
+        const sy = Math.max(0, Math.round(cropRect.y * rotH));
+        const sw = Math.max(
+          24,
+          Math.min(rotW - sx, Math.round(cropRect.width * rotW))
+        );
+        const sh = Math.max(
+          24,
+          Math.min(rotH - sy, Math.round(cropRect.height * rotH))
+        );
+
+        const maxDim = 1600;
+        const scale = Math.min(1, maxDim / Math.max(sw, sh));
+        const outCanvas = document.createElement('canvas');
+        outCanvas.width = Math.max(1, Math.round(sw * scale));
+        outCanvas.height = Math.max(1, Math.round(sh * scale));
+        const outCtx = outCanvas.getContext('2d');
+        if (!outCtx) {
+          resolve(pendingPhoto.previewUrl);
+          return;
+        }
+        outCtx.drawImage(
+          rotCanvas,
+          sx,
+          sy,
+          sw,
+          sh,
+          0,
+          0,
+          outCanvas.width,
+          outCanvas.height
+        );
+        resolve(outCanvas.toDataURL('image/jpeg', 0.92));
+      };
+      img.onerror = () => resolve(pendingPhoto.previewUrl);
+      img.src = pendingPhoto.previewUrl;
+    });
+
+    setPendingPhoto((prev) =>
+      prev ? { ...prev, previewUrl: croppedUrl } : prev
+    );
+    setRotationDeg(0);
+    setCropRect(DEFAULT_CROP_RECT);
+    setCropAspect('free');
+    setCropModeOpen(false);
+  }, [cropRect, pendingPhoto, rotationDeg]);
 
   const handleRotatePhoto = () => {
     if (isScanning) return;
@@ -1737,25 +2050,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           const natW = img.naturalWidth || 800;
           const natH = img.naturalHeight || 1060;
 
-          let cropW = natW;
-          let cropH = natH;
-          if (croppedRatio === '3:4') {
-            if (natW / natH > 3 / 4) {
-              cropW = Math.round(natH * (3 / 4));
-            } else {
-              cropH = Math.round(natW * (4 / 3));
-            }
-          } else if (croppedRatio === '1:1') {
-            const side = Math.min(natW, natH);
-            cropW = side;
-            cropH = side;
-          }
-          const sx = Math.max(0, Math.round((natW - cropW) / 2));
-          const sy = Math.max(0, Math.round((natH - cropH) / 2));
-
           const isQuarterTurn = rotationDeg === 90 || rotationDeg === 270;
-          const outW = isQuarterTurn ? cropH : cropW;
-          const outH = isQuarterTurn ? cropW : cropH;
+          const outW = isQuarterTurn ? natH : natW;
+          const outH = isQuarterTurn ? natW : natH;
 
           const maxDim = 1600;
           const scale = Math.min(1, maxDim / Math.max(outW, outH));
@@ -1778,10 +2075,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           const drawH = isQuarterTurn ? canvas.width : canvas.height;
           ctx.drawImage(
             img,
-            sx,
-            sy,
-            cropW,
-            cropH,
+            0,
+            0,
+            natW,
+            natH,
             -drawW / 2,
             -drawH / 2,
             drawW,
@@ -1795,7 +2092,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         img.src = photo.previewUrl;
       });
     },
-    [appliedAdjustments, croppedRatio, rotationDeg]
+    [appliedAdjustments, rotationDeg]
   );
 
   const handleStartProcessScan = async () => {
@@ -2133,6 +2430,11 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   resetToLiveCamera();
                   return;
                 }
+                if (cropModeOpen) {
+                  triggerHaptic(8);
+                  setCropModeOpen(false);
+                  return;
+                }
                 if (adjustModeOpen) {
                   triggerHaptic(8);
                   setAdjustModeOpen(false);
@@ -2164,21 +2466,41 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   ? language === 'id'
                     ? 'Hasil Scan Struk'
                     : 'Receipt Scan Result'
-                  : adjustModeOpen
+                  : cropModeOpen
                     ? language === 'id'
-                      ? 'Sesuaikan Foto'
-                      : 'Adjust Photo'
-                    : isPreviewMode
+                      ? 'Potong Foto'
+                      : 'Crop Photo'
+                    : adjustModeOpen
                       ? language === 'id'
-                        ? 'Pratinjau Foto'
-                        : 'Photo Preview'
-                      : language === 'id'
-                        ? 'Scan Struk'
-                        : 'Scan Receipt'}
+                        ? 'Sesuaikan Foto'
+                        : 'Adjust Photo'
+                      : isPreviewMode
+                        ? language === 'id'
+                          ? 'Pratinjau Foto'
+                          : 'Photo Preview'
+                        : language === 'id'
+                          ? 'Scan Struk'
+                          : 'Scan Receipt'}
             </h1>
           </div>
 
-          {adjustModeOpen && !isResultMode && !photoViewerOpen ? (
+          {cropModeOpen && !isResultMode && !photoViewerOpen ? (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                setCropAspect('free');
+                setCropRect(DEFAULT_CROP_RECT);
+              }}
+              className="flex items-center gap-[calc(5*var(--u))] text-white text-[calc(13*var(--u))] font-semibold transition-transform duration-200 active:scale-95 shrink-0"
+            >
+              <span>Reset</span>
+              <RotateCcw
+                className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]"
+                strokeWidth={2.1}
+              />
+            </button>
+          ) : adjustModeOpen && !isResultMode && !photoViewerOpen ? (
             <button
               type="button"
               onClick={() => {
@@ -2308,9 +2630,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         ) : isResultMode && scanResult ? (
           /* 3. Layar Hasil Scan Struk (Berhasil Dibaca vs Nominal Belum Terbaca) */
           <div className="flex-1 flex flex-col bg-[#FAFAFA] text-[#0F172A] overflow-y-auto no-scrollbar">
-            {/* Pratinjau Foto Struk di Atas + Tombol Lihat Foto */}
             <div className="px-[calc(16*var(--u))] pt-[calc(12*var(--u))] pb-[calc(12*var(--u))] shrink-0">
-              <div className="relative h-[calc(196*var(--u))] w-full rounded-[calc(12*var(--u))] overflow-hidden bg-[#1E293B] shadow-[0_1px_4px_rgba(15,23,42,0.06)]">
+              <div className="relative h-[calc(210*var(--u))] w-full rounded-[calc(12*var(--u))] overflow-hidden bg-[#1E293B] shadow-[0_1px_4px_rgba(15,23,42,0.06)]">
                 <img
                   src={scanResult.previewDataUrl}
                   alt={scanResult.merchantName}
@@ -2351,10 +2672,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 className="flex-1 bg-white rounded-t-[calc(18*var(--u))] shadow-[0_-2px_12px_rgba(15,23,42,0.05)] px-[calc(16*var(--u))] pt-[calc(10*var(--u))] flex flex-col justify-between gap-[calc(14*var(--u))]"
               >
                 <div className="space-y-[calc(14*var(--u))]">
-                  {/* Handle Pill */}
                   <div className="w-[calc(38*var(--u))] h-[calc(4*var(--u))] rounded-full bg-[#CBD5E1] mx-auto" />
 
-                  {/* Judul + Subjudul + Tombol Tutup */}
                   <div className="flex items-start justify-between gap-[calc(10*var(--u))]">
                     <div className="min-w-0">
                       <h2 className="text-[calc(17*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] leading-tight">
@@ -2390,7 +2709,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     </button>
                   </div>
 
-                  {/* Kartu Total Transaksi (Berhasil Dibaca) */}
                   <div className="rounded-[calc(12*var(--u))] bg-[#FDF2F5] px-[calc(16*var(--u))] py-[calc(14*var(--u))] flex items-center gap-[calc(14*var(--u))]">
                     <ReceiptText
                       className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] text-[#730217] shrink-0"
@@ -2419,10 +2737,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     </div>
                   </div>
 
-                  {/* 4 Baris Detail Transaksi */}
                   {renderDetailRowsCard()}
 
-                  {/* Banner Informasi */}
                   <div className="rounded-[calc(10*var(--u))] bg-[#FEF5E7] px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-start gap-[calc(10*var(--u))]">
                     <Info
                       className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#B45309] shrink-0 mt-[calc(1*var(--u))]"
@@ -2436,7 +2752,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   </div>
                 </div>
 
-                {/* Tombol Aksi Bawah */}
                 <div className="grid grid-cols-2 gap-[calc(10*var(--u))] pt-[calc(4*var(--u))]">
                   <button
                     type="button"
@@ -2475,13 +2790,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 </div>
               </div>
             ) : (
-              /* 3B. Varian Nominal Belum Terbaca (Peringatan + Input Manual + Tips) */
+              /* 3B. Varian Nominal Belum Terbaca */
               <div
                 style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
                 className="flex-1 px-[calc(16*var(--u))] flex flex-col justify-between gap-[calc(14*var(--u))]"
               >
                 <div className="space-y-[calc(12*var(--u))]">
-                  {/* Banner Peringatan Nominal Belum Terbaca */}
                   <div className="rounded-[calc(12*var(--u))] bg-[#FEF5E7] px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-start gap-[calc(12*var(--u))]">
                     <AlertTriangle
                       className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] text-[#D97706] shrink-0 mt-[calc(2*var(--u))]"
@@ -2501,7 +2815,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     </div>
                   </div>
 
-                  {/* Kartu Input Manual Total Transaksi */}
                   <div className="rounded-[calc(12*var(--u))] bg-[#FDF2F5] px-[calc(14*var(--u))] py-[calc(12*var(--u))] space-y-[calc(8*var(--u))]">
                     <label
                       htmlFor="mk-scan-manual-amount"
@@ -2558,10 +2871,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     </div>
                   </div>
 
-                  {/* 4 Baris Detail Transaksi */}
                   {renderDetailRowsCard()}
 
-                  {/* Kotak Tips Biru Lembut */}
                   <div className="rounded-[calc(10*var(--u))] bg-[#EFF6FF] px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-start gap-[calc(10*var(--u))]">
                     <Info
                       className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#0284C7] shrink-0 mt-[calc(1*var(--u))]"
@@ -2594,7 +2905,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   </div>
                 </div>
 
-                {/* Tombol Aksi Bawah */}
                 <div className="grid grid-cols-2 gap-[calc(10*var(--u))] pt-[calc(4*var(--u))]">
                   <button
                     type="button"
@@ -2634,8 +2944,165 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               </div>
             )}
           </div>
+        ) : cropModeOpen && pendingPhoto ? (
+          /* 4. Mode Potong Foto Interaktif (Freeform & Presisi) */
+          <div
+            style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
+            className="flex-1 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(12*var(--u))] gap-[calc(12*var(--u))]"
+          >
+            {/* Panggung Gambar dengan Area Seleksi Crop Interaktif */}
+            <div
+              ref={cropStageRef}
+              className="relative flex-1 min-h-[calc(280*var(--u))] w-full rounded-[calc(14*var(--u))] bg-[#161210] overflow-hidden flex items-center justify-center"
+            >
+              <div
+                ref={cropFrameRef}
+                onPointerMove={handleCropPointerMove}
+                onPointerUp={handleCropPointerUp}
+                onPointerCancel={handleCropPointerUp}
+                style={{
+                  width: `${cropFrameDims.w}px`,
+                  height: `${cropFrameDims.h}px`
+                }}
+                className="relative overflow-hidden touch-none select-none"
+              >
+                <img
+                  src={pendingPhoto.previewUrl}
+                  alt={language === 'id' ? 'Potong Foto' : 'Crop Photo'}
+                  draggable={false}
+                  style={{
+                    filter: buildPhotoCssFilter(appliedAdjustments),
+                    transform:
+                      rotationDeg % 180 !== 0
+                        ? `rotate(${rotationDeg}deg) scale(${
+                            cropFrameDims.h / Math.max(1, cropFrameDims.w)
+                          })`
+                        : `rotate(${rotationDeg}deg)`
+                  }}
+                  className="w-full h-full object-contain pointer-events-none select-none"
+                />
+
+                {/* Area Seleksi Crop + Bayangan Gelap di Luar Bingkai */}
+                <div
+                  onPointerDown={(e) => handleCropPointerDown(e, 'move')}
+                  style={{
+                    left: `${cropRect.x * 100}%`,
+                    top: `${cropRect.y * 100}%`,
+                    width: `${cropRect.width * 100}%`,
+                    height: `${cropRect.height * 100}%`,
+                    boxShadow: '0 0 0 9999px rgba(15, 23, 42, 0.56)'
+                  }}
+                  className="absolute border-2 border-white cursor-move"
+                >
+                  {/* Garis Bantu Rule-of-Thirds */}
+                  <div className="absolute inset-x-0 top-1/3 h-px bg-white/35 pointer-events-none" />
+                  <div className="absolute inset-x-0 top-2/3 h-px bg-white/35 pointer-events-none" />
+                  <div className="absolute inset-y-0 left-1/3 w-px bg-white/35 pointer-events-none" />
+                  <div className="absolute inset-y-0 left-2/3 w-px bg-white/35 pointer-events-none" />
+
+                  {/* 4 Siku Sudut yang Bisa Ditarik */}
+                  <div
+                    onPointerDown={(e) => handleCropPointerDown(e, 'nw')}
+                    className="absolute -top-[12px] -left-[12px] w-[28px] h-[28px] flex items-center justify-center cursor-nwse-resize"
+                  >
+                    <span className="w-[14px] h-[14px] border-t-[3px] border-l-[3px] border-white" />
+                  </div>
+                  <div
+                    onPointerDown={(e) => handleCropPointerDown(e, 'ne')}
+                    className="absolute -top-[12px] -right-[12px] w-[28px] h-[28px] flex items-center justify-center cursor-nesw-resize"
+                  >
+                    <span className="w-[14px] h-[14px] border-t-[3px] border-r-[3px] border-white" />
+                  </div>
+                  <div
+                    onPointerDown={(e) => handleCropPointerDown(e, 'sw')}
+                    className="absolute -bottom-[12px] -left-[12px] w-[28px] h-[28px] flex items-center justify-center cursor-nesw-resize"
+                  >
+                    <span className="w-[14px] h-[14px] border-b-[3px] border-l-[3px] border-white" />
+                  </div>
+                  <div
+                    onPointerDown={(e) => handleCropPointerDown(e, 'se')}
+                    className="absolute -bottom-[12px] -right-[12px] w-[28px] h-[28px] flex items-center justify-center cursor-nwse-resize"
+                  >
+                    <span className="w-[14px] h-[14px] border-b-[3px] border-r-[3px] border-white" />
+                  </div>
+
+                  {/* 4 Pegangan Tepi Atas / Bawah / Kiri / Kanan */}
+                  <div
+                    onPointerDown={(e) => handleCropPointerDown(e, 'n')}
+                    className="absolute -top-[10px] inset-x-[24px] h-[20px] flex items-center justify-center cursor-ns-resize"
+                  >
+                    <span className="w-[22px] h-[3px] rounded-full bg-white" />
+                  </div>
+                  <div
+                    onPointerDown={(e) => handleCropPointerDown(e, 's')}
+                    className="absolute -bottom-[10px] inset-x-[24px] h-[20px] flex items-center justify-center cursor-ns-resize"
+                  >
+                    <span className="w-[22px] h-[3px] rounded-full bg-white" />
+                  </div>
+                  <div
+                    onPointerDown={(e) => handleCropPointerDown(e, 'w')}
+                    className="absolute inset-y-[24px] -left-[10px] w-[20px] flex items-center justify-center cursor-ew-resize"
+                  >
+                    <span className="h-[22px] w-[3px] rounded-full bg-white" />
+                  </div>
+                  <div
+                    onPointerDown={(e) => handleCropPointerDown(e, 'e')}
+                    className="absolute inset-y-[24px] -right-[10px] w-[20px] flex items-center justify-center cursor-ew-resize"
+                  >
+                    <span className="h-[22px] w-[3px] rounded-full bg-white" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Pilihan Rasio Potong */}
+            <div className="grid grid-cols-4 gap-[calc(8*var(--u))]">
+              {CROP_ASPECT_CHIPS.map((chip) => {
+                const active = cropAspect === chip.key;
+                return (
+                  <button
+                    key={chip.key}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(6);
+                      applyAspectPresetToCropRect(chip.key);
+                    }}
+                    className={`h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] text-[calc(12*var(--u))] font-semibold transition-[transform,background-color,color] duration-200 active:scale-95 ${
+                      active
+                        ? 'bg-[#730217] text-white'
+                        : 'bg-[#F1F5F9] text-[#475569]'
+                    }`}
+                  >
+                    {language === 'id' ? chip.labelId : chip.labelEn}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Tombol Batal & Terapkan */}
+            <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  setCropModeOpen(false);
+                }}
+                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-200 active:scale-[0.97]"
+              >
+                {language === 'id' ? 'Batal' : 'Cancel'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleApplyCrop()}
+                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-200 active:scale-[0.97]"
+              >
+                {language === 'id' ? 'Terapkan' : 'Apply'}
+              </button>
+            </div>
+          </div>
         ) : adjustModeOpen && pendingPhoto ? (
-          /* 4. Mode Sesuaikan Foto */
+          /* 5. Mode Sesuaikan Foto */
           <div
             style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
             className="flex-1 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(14*var(--u))] gap-[calc(12*var(--u))]"
@@ -2665,7 +3132,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   );
                 }
               }}
-              className="relative flex-1 min-h-[calc(240*var(--u))] max-h-[46dvh] w-full rounded-[calc(14*var(--u))] overflow-hidden bg-white shadow-[0_1px_4px_rgba(15,23,42,0.06)] touch-none"
+              className="relative flex-1 min-h-[calc(280*var(--u))] w-full rounded-[calc(14*var(--u))] overflow-hidden bg-[#161210] shadow-[0_1px_4px_rgba(15,23,42,0.06)] touch-none"
             >
               <img
                 src={pendingPhoto.previewUrl}
@@ -2675,7 +3142,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   filter: buildPhotoCssFilter(draftAdjustments),
                   transform: `rotate(${rotationDeg}deg)`
                 }}
-                className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+                className="absolute inset-0 w-full h-full object-contain pointer-events-none"
               />
 
               <div
@@ -2692,7 +3159,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     filter: buildPhotoCssFilter(appliedAdjustments),
                     transform: `rotate(${rotationDeg}deg)`
                   }}
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-contain"
                 />
               </div>
 
@@ -2805,34 +3272,24 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </div>
           </div>
         ) : isPreviewMode && pendingPhoto ? (
-          /* 5. Mode Pratinjau Foto */
+          /* 6. Mode Pratinjau Foto — Mengisi Penuh Ruang Vertikal Tanpa Space Kosong */
           <div
             style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
-            className="relative flex-1 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(14*var(--u))] gap-[calc(12*var(--u))]"
+            className="relative flex-1 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(12*var(--u))] gap-[calc(12*var(--u))]"
           >
-            <div className="relative flex-1 min-h-[calc(240*var(--u))] max-h-[54dvh] w-full rounded-[calc(14*var(--u))] overflow-hidden bg-[#F1F5F9] shadow-[0_1px_4px_rgba(15,23,42,0.04)] flex items-center justify-center">
-              <div
-                className={`relative w-full h-full flex items-center justify-center overflow-hidden ${
-                  croppedRatio === '3:4'
-                    ? 'max-w-[76%] max-h-[96%] rounded-[calc(10*var(--u))]'
-                    : croppedRatio === '1:1'
-                      ? 'aspect-square max-w-[84%] max-h-[84%] rounded-[calc(10*var(--u))]'
-                      : 'w-full h-full'
+            <div className="relative flex-1 min-h-[calc(320*var(--u))] w-full rounded-[calc(14*var(--u))] overflow-hidden bg-[#F1F5F9] shadow-[0_1px_4px_rgba(15,23,42,0.04)] flex items-center justify-center">
+              <img
+                src={pendingPhoto.previewUrl}
+                alt={language === 'id' ? 'Pratinjau Foto' : 'Photo Preview'}
+                draggable={false}
+                style={{
+                  filter: buildPhotoCssFilter(appliedAdjustments),
+                  transform: `rotate(${rotationDeg}deg)`
+                }}
+                className={`w-full h-full object-contain pointer-events-none transition-[filter,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  isScanning ? 'blur-[3px]' : 'blur-0'
                 }`}
-              >
-                <img
-                  src={pendingPhoto.previewUrl}
-                  alt={language === 'id' ? 'Pratinjau Foto' : 'Photo Preview'}
-                  draggable={false}
-                  style={{
-                    filter: buildPhotoCssFilter(appliedAdjustments),
-                    transform: `rotate(${rotationDeg}deg)`
-                  }}
-                  className={`w-full h-full object-cover pointer-events-none transition-[filter,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                    isScanning ? 'blur-[3px]' : 'blur-0'
-                  }`}
-                />
-              </div>
+              />
 
               {isScanning && (
                 <div className="absolute inset-0 z-20 flex items-center justify-center px-[calc(24*var(--u))]">
@@ -2894,7 +3351,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               <button
                 type="button"
                 disabled={isScanning}
-                onClick={handleCycleCrop}
+                onClick={handleOpenCropMode}
                 className="rounded-[calc(10*var(--u))] bg-[#F1F5F9] active:bg-[#E2E8F0] py-[calc(10*var(--u))] px-[calc(6*var(--u))] flex flex-col items-center justify-center gap-[calc(4*var(--u))] text-[#730217] disabled:opacity-45 transition-[transform,background-color] duration-200 active:scale-95"
               >
                 <Crop
@@ -2968,7 +3425,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </button>
           </div>
         ) : (
-          /* 6. Mode Kamera Live + Kontrol Zoom + Dropup Pilih Wallet + Dock Bawah */
+          /* 7. Mode Kamera Live + Kontrol Zoom + Dropup Pilih Wallet + Dock Bawah */
           <div
             ref={viewfinderRef}
             onClick={(e) => void handleViewfinderTap(e)}
@@ -3655,8 +4112,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 onChange={(e) => setDraftNoteText(e.target.value)}
                 placeholder={
                   language === 'id'
-                    ? 'Contoh: Alfamidi'
-                    : 'e.g. Alfamidi'
+                    ? 'Contoh: Alfamart'
+                    : 'e.g. Alfamart'
                 }
                 className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
               />
