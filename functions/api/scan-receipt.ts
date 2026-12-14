@@ -9,10 +9,17 @@ interface ScanReceiptRequestBody {
 
 type ReceiptCategoryKey =
   | 'food_drink'
-  | 'transport'
+  | 'household'
   | 'shopping'
+  | 'transport'
   | 'bills'
-  | 'health';
+  | 'housing'
+  | 'health'
+  | 'entertainment'
+  | 'travel'
+  | 'education'
+  | 'social'
+  | 'other_expense';
 
 interface GeminiStructuredReceipt {
   merchantName?: string;
@@ -33,10 +40,17 @@ interface GeminiStructuredReceipt {
 
 const VALID_CATEGORIES = new Set<ReceiptCategoryKey>([
   'food_drink',
-  'transport',
+  'household',
   'shopping',
+  'transport',
   'bills',
-  'health'
+  'housing',
+  'health',
+  'entertainment',
+  'travel',
+  'education',
+  'social',
+  'other_expense'
 ]);
 
 const GEMINI_VISION_MODELS = [
@@ -142,7 +156,7 @@ const RECEIPT_RESPONSE_SCHEMA = {
     merchantName: {
       type: 'STRING',
       description:
-        'Nama singkat toko, restoran, atau tempat transaksi pada struk (contoh: "Solaria", "Alfamart", "Toko Serba Ada").'
+        'Nama singkat toko, restoran, atau tempat transaksi pada struk (contoh: "Solaria", "Alfamidi", "Toko Serba Ada").'
     },
     dateISO: {
       type: 'STRING',
@@ -159,8 +173,21 @@ const RECEIPT_RESPONSE_SCHEMA = {
     },
     categoryKey: {
       type: 'STRING',
-      enum: ['food_drink', 'transport', 'shopping', 'bills', 'health'],
-      description: 'Rekomendasi kategori transaksi MyKas.'
+      enum: [
+        'food_drink',
+        'household',
+        'shopping',
+        'transport',
+        'bills',
+        'housing',
+        'health',
+        'entertainment',
+        'travel',
+        'education',
+        'social',
+        'other_expense'
+      ],
+      description: 'Rekomendasi kategori pengeluaran resmi MyKas.'
     },
     confidence: {
       type: 'OBJECT',
@@ -177,12 +204,12 @@ const RECEIPT_RESPONSE_SCHEMA = {
         amountLabel: {
           type: 'STRING',
           description:
-            'Label teks di samping nominal total pada struk (misal: "GRAND TOTAL", "TOTAL BAYAR", "TOTAL").'
+            'Label teks di samping nominal total pada struk (misal: "GRAND TOTAL", "TOTAL BAYAR", "TOTAL BELANJA", "TOTAL").'
         },
         amountText: {
           type: 'STRING',
           description:
-            'Teks nominal persis seperti tercetak di struk (misal: "128.000").'
+            'Teks nominal persis seperti tercetak di struk (misal: "128.000" atau "19,500").'
         }
       },
       required: ['amountLabel', 'amountText']
@@ -351,8 +378,20 @@ export const onRequestPost = async (context: {
     '2. Bedakan GRAND TOTAL / TOTAL BAYAR / TOTAL BELANJA dari SUBTOTAL, DISKON, PAJAK, TUNAI, KEMBALIAN, dan TOTAL ITEM.',
     '3. Isi evidence.amountLabel dan evidence.amountText persis seperti yang tertulis pada baris total akhir di struk.',
     `4. Untuk dateISO gunakan format YYYY-MM-DD; jika tanggal tidak terbaca gunakan "${todayISO}".`,
-    '5. Untuk merchantName tulis nama toko/tempat transaksi saja secara singkat (tanpa alamat/nomor telepon).',
-    '6. Pilih categoryKey yang paling relevan: "food_drink", "transport", "shopping", "bills", atau "health".'
+    '5. Untuk merchantName tulis nama toko/tempat transaksi saja secara singkat (tanpa alamat, nomor telepon, atau daftar item).',
+    '6. Pilih categoryKey yang paling sesuai dari 12 kategori pengeluaran resmi MyKas:',
+    '   - "food_drink": makanan, minuman, restoran, warung, kafe, kopi, bakery.',
+    '   - "household": kebutuhan rumah tangga, deterjen, sabun, peralatan dapur/kebersihan.',
+    '   - "shopping": minimarket (Alfamart/Alfamidi/Indomaret), supermarket, pakaian, kosmetik, belanja umum.',
+    '   - "transport": SPBU/BBM, parkir, tol, ojek/taksi online, tiket transportasi.',
+    '   - "bills": listrik PLN, air PDAM, internet/WiFi, pulsa/paket data, BPJS, tagihan.',
+    '   - "housing": sewa rumah/kos, perbaikan hunian, perabot.',
+    '   - "health": apotek, klinik, rumah sakit, obat-obatan, vitamin.',
+    '   - "entertainment": bioskop, gim, streaming, rekreasi, hobi.',
+    '   - "travel": hotel, penginapan, tiket pesawat/kereta wisata, liburan.',
+    '   - "education": buku, alat tulis, kursus, biaya sekolah/kuliah.',
+    '   - "social": donasi, sedekah, zakat, kado/hadiah, sumbangan acara.',
+    '   - "other_expense": pengeluaran lain di luar kategori di atas.'
   ].join('\n');
 
   let parsed: GeminiStructuredReceipt | null = null;
@@ -435,7 +474,6 @@ export const onRequestPost = async (context: {
       ? parsed.evidence.amountText.trim().slice(0, 32)
       : '';
 
-  // Validasi konsistensi antara amount dan evidence.amountText
   const evidenceDigitsAmount = sanitizeAmount(evidenceText);
   const evidenceMatchesAmount =
     amount > 0 &&
