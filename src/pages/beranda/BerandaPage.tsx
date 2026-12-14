@@ -1373,7 +1373,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                       >
                         <div className="flex items-center gap-[calc(12*var(--u))] min-w-0">
                           {showCatImage && imageSrc ? (
-                            <span className="w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] p-[calc(4*var(--u))] flex items-center justify-center shrink-0 overflow-hidden">
+                            <span className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] p-0 flex items-center justify-center shrink-0 overflow-hidden">
                               <img
                                 src={imageSrc}
                                 alt={tx.categoryLabel[language]}
@@ -1385,15 +1385,15 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                                     [imageSrc]: true
                                   }))
                                 }
-                                className="w-full h-full object-contain pointer-events-none select-none"
+                                className="w-full h-full object-contain scale-[1.12] pointer-events-none select-none"
                               />
                             </span>
                           ) : (
                             <span
-                              className={`w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] ${iconBg} ${iconText} flex items-center justify-center shrink-0`}
+                              className={`w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] ${iconBg} ${iconText} flex items-center justify-center shrink-0`}
                             >
                               <IconComp
-                                className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
+                                className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
                                 strokeWidth={2.1}
                               />
                             </span>
