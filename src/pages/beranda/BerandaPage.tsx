@@ -74,6 +74,8 @@ const BERANDA_DEFAULT_QUICK_ACTIONS: BerandaQuickActionId[] = [
   'financial_report'
 ];
 
+const CASH_WALLET_LOGO_SRC = '/images/mykas/wallets/wallet-tunai.png';
+
 const PTR_MAX_PULL = 112;
 const PTR_DAMPING = 150;
 const PTR_THRESHOLD = 54;
@@ -152,6 +154,14 @@ function resolveWalletImageSrc(wallet: MyKasWallet): string | null {
     .replace(/[-_]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+
+  if (
+    wallet.kind === 'cash' ||
+    normalized.includes('tunai') ||
+    normalized.includes('cash')
+  ) {
+    return CASH_WALLET_LOGO_SRC;
+  }
 
   if (!normalized) return null;
 
@@ -477,12 +487,17 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
     useState(false);
   const [, setSecondaryAssetsTick] = useState(0);
 
-  // Pastikan logo wallet sekunder & ikon kategori transaksi ter-decode halus tanpa garis tepi <img>
+  // Pastikan logo wallet (termasuk ikon dompet tunai) & ikon kategori transaksi ter-decode halus
   useEffect(() => {
     let active = true;
+    const walletAssets = new Set<string>([CASH_WALLET_LOGO_SRC]);
     wallets.forEach((w) => {
       const src = resolveWalletImageSrc(w);
-      if (src && !isImagePredecoded(src)) {
+      if (src) walletAssets.add(src);
+    });
+
+    walletAssets.forEach((src) => {
+      if (!isImagePredecoded(src)) {
         void preloadAndDecodeImage(src).then(() => {
           if (active) setSecondaryAssetsTick((n) => n + 1);
         });
@@ -550,8 +565,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
       return;
     }
 
-    // Jika didorong balik ke atas hingga 0 atau mulai scroll, sembunyikan indikator
-    // tetapi JANGAN reset thresholdReachedRef agar refresh tetap berjalan saat jari dilepas
     if ((typeof window !== 'undefined' && window.scrollY > 2) || dy <= 0) {
       if (pullDistance > 0 || isPulling) {
         setPullDistance(0);
@@ -578,7 +591,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
     thresholdReachedRef.current = false;
     setIsPulling(false);
 
-    // Refresh tetap berjalan saat tangan dilepas jika sebelumnya sudah melewati ambang tarik
     if (shouldRefresh && !isRefreshing) {
       setIsRefreshing(true);
       setPullDistance(PTR_HOLD_DISTANCE);
@@ -731,7 +743,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
     [transactions]
   );
 
-  // Skeleton tampil saat initial load data maupun setiap kali pull-to-refresh aktif
   const showSkeleton = isLoading || isRefreshing;
   const hasWalletData = !isRefreshing && wallets.length > 0;
   const hasTransactionData = !isRefreshing && transactions.length > 0;
@@ -754,7 +765,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         className="absolute inset-x-0 -top-[120px] h-[122px] bg-[#730217] pointer-events-none"
       />
 
-      {/* Baris Top App Bar (Logo & Notifikasi) — Latar Solid Maroon Menyatu dengan Header */}
+      {/* Baris Top App Bar (Logo & Notifikasi) */}
       <div
         style={{ paddingTop: 'calc(14 * var(--u) + var(--sat))' }}
         className="relative z-20 bg-[#730217] px-[calc(16*var(--u))] text-white"
@@ -799,9 +810,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         </div>
       </div>
 
-      {/* Konten Utama (Tetap Diam di Tempat saat Floating Pull-to-Refresh) */}
+      {/* Konten Utama */}
       <div className="relative z-10">
-        {/* 1. Bagian Sapaan + Kartu Total Saldo (Overlap 2px ke Atas Anti Sub-Pixel Seam) */}
+        {/* 1. Bagian Sapaan + Kartu Total Saldo */}
         <section className="relative">
           <div className="bg-[#730217] text-white -mt-[2px] px-[calc(16*var(--u))] pt-[calc(28*var(--u)+2px)] pb-[calc(80*var(--u))]">
             <div className="pl-[2px]">
@@ -827,7 +838,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </div>
           </div>
 
-          {/* Kartu Ringkasan Saldo — Borderless, Radius 10px, Shadow Blur 4px */}
           <div className="relative px-[calc(16*var(--u))] -mt-[calc(64*var(--u))]">
             <SkeletonSection
               isLoading={showSkeleton}
@@ -890,7 +900,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   </span>
                 </div>
 
-                {/* Sub-kartu Pemasukan & Pengeluaran — Tonal Surface Separation */}
                 <div className="grid grid-cols-2 gap-[calc(10*var(--u))] mt-[calc(14*var(--u))]">
                   <div className="min-w-0 rounded-[calc(8*var(--u))] bg-[#059669]/[0.06] px-[calc(11*var(--u))] py-[calc(10*var(--u))] flex items-center gap-[calc(9*var(--u))]">
                     <span className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-full bg-[#059669]/[0.14] text-[#059669] flex items-center justify-center shrink-0">
@@ -935,9 +944,8 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           </div>
         </section>
 
-        {/* Ritme Vertikal Seragam: 24px antar-bagian, 12px judul ke konten */}
         <div className="bg-[#FAFAFA] px-[calc(16*var(--u))] pt-[calc(24*var(--u))] space-y-[calc(24*var(--u))]">
-          {/* 2. Rincian Wallet — Batas Slide Sejajar Margin Kiri/Kanan, Radius 10px, Shadow Blur 4px */}
+          {/* 2. Rincian Wallet */}
           <section>
             <div className="flex items-center justify-between mb-[calc(12*var(--u))]">
               {showSkeleton ? (
@@ -1034,7 +1042,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                                       [wallet.id]: true
                                     }))
                                   }
-                                  className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] object-contain block pointer-events-none select-none"
+                                  className="w-[calc(18*var(--u))] h-[calc(18*var(--u))] object-contain block pointer-events-none select-none"
                                 />
                               ) : (
                                 <FallbackIcon
@@ -1065,7 +1073,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   })}
                 </div>
 
-                {/* Indikator Titik Carousel */}
                 <div className="flex items-center justify-center gap-[calc(5*var(--u))] mt-[calc(10*var(--u))]">
                   {(wallets.length > 0 ? wallets : [1, 2, 3]).map((item, idx) => (
                     <span
@@ -1082,7 +1089,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </SkeletonSection>
           </section>
 
-          {/* 3. Aksi Cepat — Judul & 4 Ilustrasi Ikut Skeleton saat Loading/Refreshing Data */}
+          {/* 3. Aksi Cepat */}
           <section>
             <div className="flex items-center justify-between mb-[calc(12*var(--u))]">
               {showSkeleton ? (
@@ -1182,7 +1189,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             )}
           </section>
 
-          {/* 4. Kartu Anggaran Bulan Ini — Bold Solid Maroon, Radius 10px */}
+          {/* 4. Kartu Anggaran Bulan Ini */}
           <SkeletonSection
             isLoading={showSkeleton}
             hasData={hasBudgetData}
@@ -1231,7 +1238,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   </h2>
                 </div>
 
-                {/* Progress Bar GPU-Only (scaleX) */}
                 <div className="relative h-[calc(18*var(--u))] rounded-full bg-white/20 overflow-hidden flex items-center mt-[calc(11*var(--u))]">
                   <div
                     style={{ transform: `scaleX(${budgetPercentage / 100})` }}
@@ -1242,7 +1248,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   </span>
                 </div>
 
-                {/* Total Anggaran digeser sedikit ke kiri */}
                 <div className="flex items-center gap-[calc(4*var(--u))] mt-[calc(11*var(--u))]">
                   <div className="flex items-center gap-[calc(5*var(--u))] min-w-0 flex-1">
                     <span className="w-[calc(7.5*var(--u))] h-[calc(7.5*var(--u))] rounded-full bg-[#F28C0F] shrink-0" />
@@ -1288,7 +1293,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </section>
           </SkeletonSection>
 
-          {/* 5. Transaksi Terbaru — Judul & Konten Ikut Skeleton saat Loading/Refreshing Data */}
+          {/* 5. Transaksi Terbaru */}
           <section>
             <div className="flex items-center justify-between mb-[calc(12*var(--u))]">
               {showSkeleton ? (
@@ -1433,7 +1438,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         </div>
       </div>
 
-      {/* Indikator Floating Pull-to-Refresh Maskot MyKas (Hanya Ikon yang Turun, Tanpa Teks) */}
+      {/* Indikator Floating Pull-to-Refresh Maskot MyKas */}
       <div
         aria-hidden={!isIndicatorVisible}
         style={{
@@ -1494,7 +1499,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         </div>
       </div>
 
-      {/* Bottom Sheet Kustomisasi Aksi Cepat (Dibuka via long-press judul Aksi Cepat) */}
+      {/* Bottom Sheet Kustomisasi Aksi Cepat */}
       <CustomizeQuickActionsSheet
         open={customizeOpen}
         onClose={closeCustomizeSheet}
