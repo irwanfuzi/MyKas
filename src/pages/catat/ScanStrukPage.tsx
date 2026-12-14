@@ -1213,7 +1213,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         setDigitalZoomScale(1);
       }
 
-      // 1. Prioritaskan CameraX Native pada Android
       if (isNativeAndroid) {
         try {
           await waitMs(settleDelayMs);
@@ -1277,7 +1276,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     };
   }, [startCameraStream, stopCameraStream]);
 
-  // Sinkronkan posisi CameraX PreviewView saat ukuran viewfinder berubah
   useEffect(() => {
     if (!nativeCameraActive || isPreviewMode || isResultMode || photoViewerOpen) {
       return;
@@ -1300,7 +1298,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     photoViewerOpen
   ]);
 
-  // Inisialisasi ulang kamera secara bersih setiap kali kembali dari aplikasi lain (anti blank/maroon)
   const scheduleCameraResumeReinit = useCallback(() => {
     if (
       pendingPhoto !== null ||
@@ -1862,7 +1859,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     void startCameraStream();
   }, [isScanning, resetPhotoEditState, startCameraStream]);
 
-  // Global Back Handler Bertahap (Prioritas 1)
   useBackAction(photoViewerOpen, () => {
     triggerHaptic(8);
     setPhotoViewerZoomed(false);
@@ -1939,7 +1935,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     stopCameraStream
   ]);
 
-  // Tangkap foto resolusi penuh dari CameraX Native (atau fallback video frame)
   const handleCaptureShutter = async () => {
     if (isScanning) return;
     triggerHaptic(14);
@@ -3044,7 +3039,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </button>
           </div>
         ) : isResultMode && scanResult ? (
-          /* 3. Layar Hasil Scan Struk (Berhasil Dibaca vs Nominal Belum Terbaca) */
+          /* 3. Layar Hasil Scan Struk */
           <div className="flex-1 min-h-0 flex flex-col bg-[#FAFAFA] text-[#0F172A] overflow-y-auto no-scrollbar">
             <div className="px-[calc(16*var(--u))] pt-[calc(12*var(--u))] pb-[calc(12*var(--u))] shrink-0">
               <div className="relative h-[calc(210*var(--u))] w-full rounded-[calc(12*var(--u))] overflow-hidden bg-[#1E293B] shadow-[0_1px_4px_rgba(15,23,42,0.06)]">
@@ -3082,7 +3077,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </div>
 
             {isAmountDetected ? (
-              /* 3A. Varian Nominal Berhasil Dibaca */
+              /* 3A. Varian Nominal Terbaca */
               <div
                 style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
                 className="flex-1 bg-white rounded-t-[calc(18*var(--u))] shadow-[0_-2px_12px_rgba(15,23,42,0.05)] px-[calc(16*var(--u))] pt-[calc(10*var(--u))] flex flex-col justify-between gap-[calc(14*var(--u))]"
@@ -3110,31 +3105,18 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     </button>
                   </div>
 
-                  {/* Kartu Total Transaksi Compact dengan Badge di Kanan Atas */}
+                  {/* Kartu Total Transaksi Compact */}
                   <div className="rounded-[calc(12*var(--u))] bg-[#FDF2F5] px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center gap-[calc(12*var(--u))]">
                     <ReceiptText
                       className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] text-[#730217] shrink-0"
                       strokeWidth={1.6}
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
-                        <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
-                          {language === 'id'
-                            ? 'Total Transaksi'
-                            : 'Total Transaction'}
-                        </p>
-                        <span className="inline-flex items-center gap-[calc(3.5*var(--u))] px-[calc(8*var(--u))] py-[calc(2*var(--u))] rounded-full bg-[#FCE4EA] text-[#730217] text-[calc(10.5*var(--u))] font-semibold shrink-0">
-                          <CheckCircle2
-                            className="w-[calc(11.5*var(--u))] h-[calc(11.5*var(--u))]"
-                            strokeWidth={2.3}
-                          />
-                          <span>
-                            {language === 'id'
-                              ? 'Berhasil Dibaca'
-                              : 'Successfully Read'}
-                          </span>
-                        </span>
-                      </div>
+                      <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
+                        {language === 'id'
+                          ? 'Total Transaksi'
+                          : 'Total Transaction'}
+                      </p>
                       <p className="text-[calc(22*var(--u))] font-bold tracking-[-0.025em] text-[#730217] leading-tight tabular-nums mt-[calc(3*var(--u))] truncate">
                         {formatIDR(resultAmount)}
                       </p>
@@ -3200,7 +3182,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 className="flex-1 px-[calc(16*var(--u))] flex flex-col justify-between gap-[calc(14*var(--u))]"
               >
                 <div className="space-y-[calc(12*var(--u))]">
-                  {/* Kartu Peringatan Sejajar Vertikal & Simbol Centered */}
+                  {/* Kartu Penjelasan Nominal Belum Terbaca (Tanpa Badge) */}
                   <div className="rounded-[calc(12*var(--u))] bg-[#FEF5E7] px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center gap-[calc(12*var(--u))]">
                     <div className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-[#FDE6C4]/85 text-[#D97706] flex items-center justify-center shrink-0">
                       <AlertTriangle
@@ -3208,13 +3190,13 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                         strokeWidth={2.1}
                       />
                     </div>
-                    <div className="min-w-0 flex-1 flex flex-col items-start">
-                      <span className="inline-flex items-center px-[calc(9*var(--u))] py-[calc(2.5*var(--u))] rounded-full bg-[#FDE6C4] text-[#9A3412] text-[calc(11*var(--u))] font-bold leading-tight">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[calc(13*var(--u))] font-semibold text-[#9A3412] leading-snug">
                         {language === 'id'
                           ? 'Nominal Belum Terbaca'
                           : 'Amount Not Detected'}
-                      </span>
-                      <p className="text-[calc(12*var(--u))] text-[#475569] leading-[1.45] mt-[calc(5*var(--u))]">
+                      </p>
+                      <p className="text-[calc(12*var(--u))] text-[#475569] leading-[1.45] mt-[calc(3*var(--u))]">
                         {language === 'id'
                           ? 'Nominal transaksi tidak dapat dikenali dari foto struk ini. Silakan isi nominal secara manual.'
                           : 'The transaction amount could not be recognized from this receipt photo. Please enter it manually.'}
@@ -3672,7 +3654,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </div>
           </div>
         ) : isPreviewMode && pendingPhoto ? (
-          /* 6. Mode Pratinjau Foto — Tinggi Terkunci agar Tombol Aksi & Proses Scan Selalu Utuh */
+          /* 6. Mode Pratinjau Foto — Utuh Tanpa Terpotong (object-contain) */
           <div
             style={{ paddingBottom: 'calc(18 * var(--u) + var(--sab))' }}
             className="relative flex-1 min-h-0 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(12*var(--u))] gap-[calc(10*var(--u))] overflow-hidden"
@@ -3686,7 +3668,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   filter: buildPhotoCssFilter(appliedAdjustments),
                   transform: `rotate(${rotationDeg}deg)`
                 }}
-                className={`w-full h-full object-cover pointer-events-none transition-[filter,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                className={`w-full h-full object-contain pointer-events-none transition-[filter,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   isScanning ? 'blur-[3px]' : 'blur-0'
                 }`}
               />
@@ -4002,9 +3984,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                               ? 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease-out'
                               : 'transform 240ms cubic-bezier(0.32, 0.72, 0, 1), opacity 180ms ease-in'
                           }}
-                          className="w-full bg-black/28 px-[calc(16*var(--u))] pt-[calc(14*var(--u))] pb-[calc(10*var(--u))] will-change-[transform,opacity]"
+                          className="w-full bg-black/28 px-[calc(18*var(--u))] pt-[calc(14*var(--u))] pb-[calc(10*var(--u))] will-change-[transform,opacity]"
                         >
-                          <p className="text-[calc(11.5*var(--u))] font-semibold text-white/70 tracking-[-0.01em] px-[calc(4*var(--u))] pb-[calc(6*var(--u))]">
+                          <p className="text-[calc(11.5*var(--u))] font-semibold text-white/70 tracking-[-0.01em] px-[calc(6*var(--u))] pb-[calc(6*var(--u))]">
                             {language === 'id'
                               ? 'Pilih Wallet'
                               : 'Select Wallet'}
@@ -4059,7 +4041,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     </div>
 
                     {selectedWallet && (
-                      <div className="px-[calc(16*var(--u))] pt-[calc(12*var(--u))]">
+                      <div className="px-[calc(18*var(--u))] pt-[calc(12*var(--u))]">
                         <div className="border-b border-white/14 pb-[calc(11*var(--u))] mb-[calc(14*var(--u))]">
                           <button
                             type="button"
@@ -4068,9 +4050,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                               triggerHaptic(8);
                               setWalletPickerOpen((prev) => !prev);
                             }}
-                            className="group w-full py-[calc(4*var(--u))] px-[calc(4*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
+                            className="group w-full py-[calc(4*var(--u))] px-[calc(6*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
                           >
-                            <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+                            <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
                               <WalletLogoAvatar
                                 wallet={selectedWallet}
                                 sizeClass="w-[calc(30*var(--u))] h-[calc(30*var(--u))]"
@@ -4100,7 +4082,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 )}
 
                 <div
-                  className={`flex items-center justify-between px-[calc(24*var(--u))] ${
+                  className={`mx-auto w-full max-w-[calc(336*var(--u))] flex items-center justify-center gap-[calc(20*var(--u))] px-[calc(16*var(--u))] ${
                     sortedWallets.length === 0 ? 'pt-[calc(16*var(--u))]' : ''
                   }`}
                 >
@@ -4109,7 +4091,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     disabled={isScanning}
                     onClick={handleOpenGallerySheet}
                     aria-label={language === 'id' ? 'Galeri' : 'Gallery'}
-                    className="group w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full bg-white/[0.12] active:bg-white/[0.22] flex items-center justify-center text-white disabled:opacity-45 disabled:pointer-events-none transition-[transform,background-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.90]"
+                    className="group w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full bg-white/[0.12] active:bg-white/[0.22] flex items-center justify-center text-white shrink-0 disabled:opacity-45 disabled:pointer-events-none transition-[transform,background-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.90]"
                   >
                     <ImageIcon
                       className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-90"
@@ -4121,7 +4103,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     type="button"
                     disabled={isScanning}
                     onClick={() => void handleCaptureShutter()}
-                    className="group h-[calc(46*var(--u))] px-[calc(24*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14*var(--u))] font-semibold flex items-center justify-center gap-[calc(9*var(--u))] disabled:opacity-60 disabled:pointer-events-none transition-[transform,background-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94]"
+                    className="group h-[calc(46*var(--u))] px-[calc(24*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14*var(--u))] font-semibold flex items-center justify-center gap-[calc(9*var(--u))] shrink-0 disabled:opacity-60 disabled:pointer-events-none transition-[transform,background-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94]"
                   >
                     <Camera
                       className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-90"
@@ -4138,7 +4120,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     onClick={() => void handleToggleFlash()}
                     aria-label="Flash"
                     aria-pressed={flashOn}
-                    className={`group w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full flex items-center justify-center disabled:opacity-45 disabled:pointer-events-none transition-[transform,background-color,color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.90] ${
+                    className={`group w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full flex items-center justify-center shrink-0 disabled:opacity-45 disabled:pointer-events-none transition-[transform,background-color,color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.90] ${
                       flashOn
                         ? 'bg-[#F28C0F]/24 text-[#F28C0F] active:bg-[#F28C0F]/32'
                         : 'bg-white/[0.12] text-white active:bg-white/[0.22]'
