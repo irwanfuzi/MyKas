@@ -51,12 +51,23 @@ jobs:
       - name: Install dependencies & Ensure Capacitor Plugins
         run: |
           npm install
-          npm install --no-save @capacitor-community/media @capacitor/local-notifications
+          npm install --no-save @capacitor-community/media @capacitor/local-notifications @capacitor/push-notifications
           mkdir -p dist
           printf '<!doctype html><html><head><meta charset="utf-8"><title>MyKas</title></head><body style="margin:0;background:#730217;"></body></html>' > dist/index.html
 
       - name: Add Android platform
         run: npx cap add android
+
+      - name: Inject google-services.json for FCM (Optional Secret)
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
+            echo "Berhasil menyuntikkan android/app/google-services.json untuk FCM."
+          else
+            echo "Secret GOOGLE_SERVICES_JSON_BASE64 belum diisi. Lewati injeksi FCM sementara."
+          fi
 
       - name: Configure Status Bar Color & Android Permissions
         run: |
@@ -515,6 +526,7 @@ jobs:
           -keep class com.getcapacitor.** { *; }
           -keep class com.getcapacitor.community.media.** { *; }
           -keep class com.capacitorjs.plugins.localnotifications.** { *; }
+          -keep class com.capacitorjs.plugins.pushnotifications.** { *; }
           -keep class **MyKasGalleryPlugin { *; }
           EOF
 
@@ -623,7 +635,7 @@ jobs:
       - name: Install dependencies & Ensure Capacitor Plugins
         run: |
           npm install
-          npm install --no-save @capacitor-community/media @capacitor/local-notifications
+          npm install --no-save @capacitor-community/media @capacitor/local-notifications @capacitor/push-notifications
           mkdir -p dist
           printf '<!doctype html><html><head><meta charset="utf-8"><title>MyKas</title></head><body style="margin:0;background:#730217;"></body></html>' > dist/index.html
 
