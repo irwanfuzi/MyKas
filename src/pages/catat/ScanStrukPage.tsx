@@ -789,6 +789,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     useState<ReceiptCategoryKey>('shopping');
   const [resultDateISO, setResultDateISO] = useState<string>(getTodayISO());
   const [resultNote, setResultNote] = useState<string>('');
+  const [isResultConfirmed, setIsResultConfirmed] = useState<boolean>(false);
   const [resultEditSheet, setResultEditSheet] =
     useState<ResultEditSheetType>(null);
   const [draftNoteText, setDraftNoteText] = useState<string>('');
@@ -2173,6 +2174,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       setResultEditSheet(null);
       setIsScanning(false);
       setScanResult(result);
+      setIsResultConfirmed(false);
       triggerHaptic([12, 28, 14]);
     } catch {
       setIsScanning(false);
@@ -2224,7 +2226,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const isPreviewMode = pendingPhoto !== null;
   const isResultMode = scanResult !== null;
   const isAmountDetected = Boolean(scanResult && scanResult.amount > 0);
-  const canSaveTransaction = resultAmount > 0;
+  const canSaveTransaction =
+    resultAmount > 0 && (!scanResult?.needsReview || isResultConfirmed);
 
   const activeMetricMeta =
     ADJUST_METRICS.find((m) => m.key === activeAdjustMetric) ||
@@ -2763,15 +2766,16 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                       strokeWidth={1.6}
                     />
                     <div className="min-w-0 flex-1">
-                      <span className="inline-flex items-center gap-[calc(4*var(--u))] px-[calc(8*var(--u))] py-[calc(2.5*var(--u))] rounded-full bg-[#FCE4EA] text-[#730217] text-[calc(11*var(--u))] font-semibold">
-                        <CheckCircle2
-                          className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
-                          strokeWidth={2.3}
-                        />
+                      <span className={`inline-flex items-center gap-[calc(4*var(--u))] px-[calc(8*var(--u))] py-[calc(2.5*var(--u))] rounded-full text-[calc(11*var(--u))] font-semibold ${scanResult.needsReview ? 'bg-[#FEF3C7] text-[#92400E]' : 'bg-[#FCE4EA] text-[#730217]'}`}>
+                        {scanResult.needsReview ? (
+                          <AlertTriangle className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]" strokeWidth={2.3} />
+                        ) : (
+                          <CheckCircle2 className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]" strokeWidth={2.3} />
+                        )}
                         <span>
-                          {language === 'id'
-                            ? 'Berhasil Dibaca'
-                            : 'Successfully Read'}
+                          {scanResult.needsReview
+                            ? language === 'id' ? 'Perlu Diperiksa' : 'Needs Review'
+                            : language === 'id' ? 'Bukti Total Terverifikasi' : 'Total Evidence Verified'}
                         </span>
                       </span>
                       <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] mt-[calc(6*var(--u))]">
@@ -2787,15 +2791,37 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
                   {renderDetailRowsCard()}
 
+                  {scanResult.needsReview && (
+                    <button
+                      type="button"
+                      onClick={() => setIsResultConfirmed((value) => !value)}
+                      aria-pressed={isResultConfirmed}
+                      className="w-full flex items-start gap-[calc(9*var(--u))] rounded-[calc(9*var(--u))] border border-[#F3D7A6] bg-[#FFFBEB] px-[calc(12*var(--u))] py-[calc(10*var(--u))] text-left"
+                    >
+                      <span className={`mt-[1px] w-[calc(17*var(--u))] h-[calc(17*var(--u))] rounded-[calc(4*var(--u))] border flex items-center justify-center shrink-0 ${isResultConfirmed ? 'bg-[#730217] border-[#730217] text-white' : 'bg-white border-[#B45309] text-transparent'}`}>
+                        <Check className="w-[calc(12*var(--u))] h-[calc(12*var(--u))]" strokeWidth={2.8} />
+                      </span>
+                      <span className="text-[calc(11.5*var(--u))] leading-[1.45] text-[#78350F]">
+                        {language === 'id'
+                          ? 'Saya sudah memeriksa nominal dan memastikan nilainya sesuai dengan total pada struk.'
+                          : 'I have checked the amount and confirmed it matches the receipt total.'}
+                      </span>
+                    </button>
+                  )}
+
                   <div className="rounded-[calc(10*var(--u))] bg-[#FEF5E7] px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-start gap-[calc(10*var(--u))]">
                     <Info
                       className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#B45309] shrink-0 mt-[calc(1*var(--u))]"
                       strokeWidth={2.1}
                     />
                     <p className="text-[calc(12*var(--u))] text-[#475569] leading-[1.45]">
-                      {language === 'id'
-                        ? 'Periksa kembali total transaksi dan detail lainnya. Pastikan sudah sesuai sebelum disimpan.'
-                        : 'Double-check the total amount and other details before saving.'}
+                      {scanResult.needsReview
+                        ? language === 'id'
+                          ? 'Hasil scan belum memiliki bukti yang cukup kuat. Cocokkan nominal dengan total pada foto struk; transaksi hanya dapat disimpan setelah kamu mengonfirmasinya.'
+                          : 'The scan evidence is not strong enough. Compare the amount with the receipt photo; confirm it before saving.'
+                        : language === 'id'
+                          ? 'Periksa kembali total transaksi dan detail lainnya sebelum disimpan.'
+                          : 'Double-check the total amount and other details before saving.'}
                     </p>
                   </div>
                 </div>
@@ -2920,6 +2946,24 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   </div>
 
                   {renderDetailRowsCard()}
+
+                  {resultAmount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setIsResultConfirmed((value) => !value)}
+                      aria-pressed={isResultConfirmed}
+                      className="w-full flex items-start gap-[calc(9*var(--u))] rounded-[calc(9*var(--u))] border border-[#F3D7A6] bg-[#FFFBEB] px-[calc(12*var(--u))] py-[calc(10*var(--u))] text-left"
+                    >
+                      <span className={`mt-[1px] w-[calc(17*var(--u))] h-[calc(17*var(--u))] rounded-[calc(4*var(--u))] border flex items-center justify-center shrink-0 ${isResultConfirmed ? 'bg-[#730217] border-[#730217] text-white' : 'bg-white border-[#B45309] text-transparent'}`}>
+                        <Check className="w-[calc(12*var(--u))] h-[calc(12*var(--u))]" strokeWidth={2.8} />
+                      </span>
+                      <span className="text-[calc(11.5*var(--u))] leading-[1.45] text-[#78350F]">
+                        {language === 'id'
+                          ? 'Saya sudah memasukkan dan memeriksa nominal sesuai total pada foto struk.'
+                          : 'I have entered and checked the amount against the receipt photo.'}
+                      </span>
+                    </button>
+                  )}
 
                   <div className="rounded-[calc(10*var(--u))] bg-[#EFF6FF] px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-start gap-[calc(10*var(--u))]">
                     <Info
