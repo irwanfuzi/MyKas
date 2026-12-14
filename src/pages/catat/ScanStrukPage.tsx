@@ -21,7 +21,6 @@ import {
   ImagePlus,
   Info,
   Landmark,
-  Lock,
   ReceiptText,
   RotateCcw,
   RotateCw,
@@ -31,7 +30,6 @@ import {
   Tag,
   Trash2,
   Triangle,
-  Unlock,
   Wallet,
   X,
   Zap,
@@ -686,6 +684,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const streamRequestIdRef = useRef(0);
   const focusTimerRef = useRef<number | null>(null);
   const continuousRestoreTimerRef = useRef<number | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const longPressTriggeredRef = useRef(false);
   const focusLockedRef = useRef(false);
   const consumedCaptureIdRef = useRef<number | null>(null);
 
@@ -876,8 +877,17 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     setAdjustModeOpen(false);
   }, []);
 
+  const clearLongPressTimer = useCallback(() => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressOriginRef.current = null;
+  }, []);
+
   const stopCameraStream = useCallback(() => {
     streamRequestIdRef.current += 1;
+    clearLongPressTimer();
     if (focusTimerRef.current !== null) {
       window.clearTimeout(focusTimerRef.current);
       focusTimerRef.current = null;
@@ -897,7 +907,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     setFocusReticle(null);
     setTorchSupported(false);
     setSupportsHardwareWideZoom(false);
-  }, []);
+  }, [clearLongPressTimer]);
 
   const configureTrackCapabilities = useCallback(
     async (stream: MediaStream, targetZoom: number = 1) => {
@@ -1148,71 +1158,197 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     }, 2400);
   }, []);
 
-  const handleToggleFocusLock = useCallback(async () => {
-    if (!cameraReady || isScanning) return;
-    triggerHaptic(10);
-    setWalletPickerOpen(false);
+  const applyFocusAtClientPoint = useCallback(
+    async (clientX: number, clientY: number, lockFocus: boolean) => {
+      const container = viewfinderRef.current;
+      if (!container) return;
 
-    const nextLocked = !focusLocked;
-    setFocusLocked(nextLocked);
-
-    if (continuousRestoreTimerRef.current !== null) {
-      window.clearTimeout(continuousRestoreTimerRef.current);
-      continuousRestoreTimerRef.current = null;
-    }
-    if (focusTimerRef.current !== null) {
-      window.clearTimeout(focusTimerRef.current);
-      focusTimerRef.current = null;
-    }
-
-    const container = viewfinderRef.current;
-    if (nextLocked && container) {
       const rect = container.getBoundingClientRect();
-      setFocusReticle((prev) => ({
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const localX = Math.max(
+        24,
+        Math.min(rect.width - 24, clientX - rect.left)
+      );
+      const localY = Math.max(
+        24,
+        Math.min(rect.height - 24, clientY - rect.top)
+      );
+
+      const normX = Math.max(0.05, Math.min(0.95, localX / rect.width));
+      const normY = Math.max(0.05, Math.min(0.95, localY / rect.height));
+
+      setFocusLocked(lockFocus);
+      setFocusReticle({
         id: Date.now(),
-        x: prev ? prev.x : Math.round(rect.width / 2),
-        y: prev ? prev.y : Math.round(rect.height * 0.42),
-        locked: true
-      }));
-    } else {
-      setFocusReticle(null);
-    }
+        x: localX,
+        y: localY,
+        locked: lockFocus
+      });
 
-    const videoTrack = streamRef.current?.getVideoTracks()[0];
-    if (!videoTrack || typeof videoTrack.applyConstraints !== 'function') {
-      return;
-    }
-
-    try {
-      const caps = (
-        typeof videoTrack.getCapabilities === 'function'
-          ? videoTrack.getCapabilities()
-          : {}
-      ) as ExtendedMediaTrackCapabilities;
-      const supportedModes = Array.isArray(caps.focusMode)
-        ? caps.focusMode
-        : [];
-
-      const targetMode = nextLocked
-        ? supportedModes.includes('manual')
-          ? 'manual'
-          : supportedModes.includes('single-shot')
-            ? 'single-shot'
-            : undefined
-        : supportedModes.includes('continuous')
-          ? 'continuous'
-          : undefined;
-
-      if (targetMode) {
-        const constraint: ExtendedMediaTrackConstraintSet = {
-          focusMode: targetMode
-        };
-        await videoTrack.applyConstraints({ advanced: [constraint] });
+      if (focusTimerRef.current !== null) {
+        window.clearTimeout(focusTimerRef.current);
+        focusTimerRef.current = null;
       }
-    } catch {
-      // Tetap pertahankan status kunci fokus di UI
-    }
-  }, [cameraReady, focusLocked, isScanning]);
+      if (continuousRestoreTimerRef.current !== null) {
+        window.clearTimeout(continuousRestoreTimerRef.current);
+        continuousRestoreTimerRef.current = null;
+      }
+
+      if (!lockFocus) {
+        focusTimerRef.current = window.setTimeout(() => {
+          setFocusReticle(null);
+          focusTimerRef.current = null;
+        }, 1150);
+      }
+
+      const videoTrack = streamRef.current?.getVideoTracks()[0];
+      if (!videoTrack || typeof videoTrack.applyConstraints !== 'function') {
+        return;
+      }
+
+      try {
+        const caps = (
+          typeof videoTrack.getCapabilities === 'function'
+            ? videoTrack.getCapabilities()
+            : {}
+        ) as ExtendedMediaTrackCapabilities;
+        const supportedModes = Array.isArray(caps.focusMode)
+          ? caps.focusMode
+          : [];
+
+        const constraint: ExtendedMediaTrackConstraintSet = {
+          pointsOfInterest: [{ x: normX, y: normY }]
+        };
+
+        if (lockFocus) {
+          if (supportedModes.includes('manual')) {
+            constraint.focusMode = 'manual';
+          } else if (supportedModes.includes('single-shot')) {
+            constraint.focusMode = 'single-shot';
+          }
+        } else if (supportedModes.includes('single-shot')) {
+          constraint.focusMode = 'single-shot';
+        } else if (supportedModes.includes('continuous')) {
+          constraint.focusMode = 'continuous';
+        }
+
+        await videoTrack.applyConstraints({ advanced: [constraint] });
+
+        if (
+          !lockFocus &&
+          constraint.focusMode === 'single-shot' &&
+          supportedModes.includes('continuous')
+        ) {
+          continuousRestoreTimerRef.current = window.setTimeout(() => {
+            if (focusLockedRef.current) return;
+            const restoreConstraint: ExtendedMediaTrackConstraintSet = {
+              focusMode: 'continuous'
+            };
+            void videoTrack
+              .applyConstraints({ advanced: [restoreConstraint] })
+              .catch(() => {});
+            continuousRestoreTimerRef.current = null;
+          }, 1200);
+        }
+      } catch {
+        // Tetap tampilkan umpan balik cincin fokus
+      }
+    },
+    []
+  );
+
+  const handleViewfinderPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (
+        walletPickerOpen ||
+        !cameraReady ||
+        pendingPhoto !== null ||
+        isScanning ||
+        scanResult ||
+        helpSheetOpen ||
+        gallerySheetOpen
+      ) {
+        return;
+      }
+
+      clearLongPressTimer();
+      longPressTriggeredRef.current = false;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      longPressOriginRef.current = { x: startX, y: startY };
+
+      longPressTimerRef.current = window.setTimeout(() => {
+        longPressTimerRef.current = null;
+        longPressTriggeredRef.current = true;
+        triggerHaptic(16);
+        void applyFocusAtClientPoint(startX, startY, true);
+      }, 450);
+    },
+    [
+      applyFocusAtClientPoint,
+      cameraReady,
+      clearLongPressTimer,
+      gallerySheetOpen,
+      helpSheetOpen,
+      isScanning,
+      pendingPhoto,
+      scanResult,
+      walletPickerOpen
+    ]
+  );
+
+  const handleViewfinderPointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const origin = longPressOriginRef.current;
+      if (!origin) return;
+      if (
+        Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 12
+      ) {
+        clearLongPressTimer();
+      }
+    },
+    [clearLongPressTimer]
+  );
+
+  const handleViewfinderTap = useCallback(
+    async (e: React.MouseEvent<HTMLDivElement>) => {
+      if (longPressTriggeredRef.current) {
+        longPressTriggeredRef.current = false;
+        return;
+      }
+
+      if (walletPickerOpen) {
+        triggerHaptic(6);
+        setWalletPickerOpen(false);
+        return;
+      }
+
+      if (
+        !cameraReady ||
+        pendingPhoto !== null ||
+        isScanning ||
+        scanResult ||
+        helpSheetOpen ||
+        gallerySheetOpen
+      ) {
+        return;
+      }
+
+      triggerHaptic(8);
+      await applyFocusAtClientPoint(e.clientX, e.clientY, false);
+    },
+    [
+      applyFocusAtClientPoint,
+      cameraReady,
+      gallerySheetOpen,
+      helpSheetOpen,
+      isScanning,
+      pendingPhoto,
+      scanResult,
+      walletPickerOpen
+    ]
+  );
 
   const handleSelectZoomPreset = useCallback(
     async (preset: ZoomPreset) => {
@@ -1421,124 +1557,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     [isNativeAndroid, supportsNativeMediaGrid, triggerSystemPhotoPicker]
   );
 
-  const handleViewfinderTap = useCallback(
-    async (e: React.MouseEvent<HTMLDivElement>) => {
-      if (walletPickerOpen) {
-        triggerHaptic(6);
-        setWalletPickerOpen(false);
-        return;
-      }
-
-      if (
-        !cameraReady ||
-        pendingPhoto !== null ||
-        isScanning ||
-        scanResult ||
-        helpSheetOpen ||
-        gallerySheetOpen
-      ) {
-        return;
-      }
-
-      const container = viewfinderRef.current;
-      if (!container) return;
-
-      const rect = container.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-
-      const localX = Math.max(
-        24,
-        Math.min(rect.width - 24, e.clientX - rect.left)
-      );
-      const localY = Math.max(
-        24,
-        Math.min(rect.height - 24, e.clientY - rect.top)
-      );
-
-      const normX = Math.max(0.05, Math.min(0.95, localX / rect.width));
-      const normY = Math.max(0.05, Math.min(0.95, localY / rect.height));
-
-      triggerHaptic(8);
-      const lockedNow = focusLockedRef.current;
-      setFocusReticle({
-        id: Date.now(),
-        x: localX,
-        y: localY,
-        locked: lockedNow
-      });
-
-      if (focusTimerRef.current !== null) {
-        window.clearTimeout(focusTimerRef.current);
-        focusTimerRef.current = null;
-      }
-      if (!lockedNow) {
-        focusTimerRef.current = window.setTimeout(() => {
-          setFocusReticle(null);
-          focusTimerRef.current = null;
-        }, 1150);
-      }
-
-      const videoTrack = streamRef.current?.getVideoTracks()[0];
-      if (!videoTrack || typeof videoTrack.applyConstraints !== 'function') {
-        return;
-      }
-
-      try {
-        const caps = (
-          typeof videoTrack.getCapabilities === 'function'
-            ? videoTrack.getCapabilities()
-            : {}
-        ) as ExtendedMediaTrackCapabilities;
-        const supportedModes = Array.isArray(caps.focusMode)
-          ? caps.focusMode
-          : [];
-
-        const constraint: ExtendedMediaTrackConstraintSet = {
-          pointsOfInterest: [{ x: normX, y: normY }]
-        };
-
-        if (supportedModes.includes('single-shot')) {
-          constraint.focusMode = 'single-shot';
-        } else if (!lockedNow && supportedModes.includes('continuous')) {
-          constraint.focusMode = 'continuous';
-        }
-
-        await videoTrack.applyConstraints({ advanced: [constraint] });
-
-        if (
-          !lockedNow &&
-          constraint.focusMode === 'single-shot' &&
-          supportedModes.includes('continuous')
-        ) {
-          if (continuousRestoreTimerRef.current !== null) {
-            window.clearTimeout(continuousRestoreTimerRef.current);
-          }
-          continuousRestoreTimerRef.current = window.setTimeout(() => {
-            if (focusLockedRef.current) return;
-            const restoreConstraint: ExtendedMediaTrackConstraintSet = {
-              focusMode: 'continuous'
-            };
-            void videoTrack
-              .applyConstraints({ advanced: [restoreConstraint] })
-              .catch(() => {});
-            continuousRestoreTimerRef.current = null;
-          }, 1200);
-        }
-      } catch {
-        // Tetap tampilkan umpan balik cincin fokus
-      }
-    },
-    [
-      cameraReady,
-      gallerySheetOpen,
-      helpSheetOpen,
-      isScanning,
-      pendingPhoto,
-      scanResult,
-      walletPickerOpen
-    ]
-  );
-
   const handleToggleFlash = async () => {
     triggerHaptic(10);
     const stream = streamRef.current;
@@ -1657,24 +1675,43 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     };
   }, [initialCapture, onConsumeInitialCapture, resetPhotoEditState]);
 
-  // Tangkap frame video langsung agar ukuran & framing pratinjau 100% seragam di semua level zoom (0.5x, 1x, 1.5x, 2x)
+  // Tangkap frame video tepat sesuai area viewfinder (WYSIWYG)
   const handleCaptureShutter = async () => {
     if (isScanning) return;
     triggerHaptic(14);
     setWalletPickerOpen(false);
 
     const videoEl = videoRef.current;
+    const vfEl = viewfinderRef.current;
     if (
       cameraReady &&
       videoEl &&
       videoEl.videoWidth > 0 &&
       videoEl.videoHeight > 0
     ) {
+      const vw = videoEl.videoWidth;
+      const vh = videoEl.videoHeight;
+      const vfRect = vfEl?.getBoundingClientRect();
+      const targetAspect =
+        vfRect && vfRect.width > 0 && vfRect.height > 0
+          ? vfRect.width / vfRect.height
+          : vw / vh;
+
+      // Hitung area crop object-cover agar identik dengan yang tampil di viewfinder
+      let baseW = vw;
+      let baseH = vh;
+      const videoAspect = vw / vh;
+      if (videoAspect > targetAspect) {
+        baseW = vh * targetAspect;
+      } else {
+        baseH = vw / targetAspect;
+      }
+
       const zoomFactor = Math.max(1, digitalZoomScale);
-      const srcW = videoEl.videoWidth / zoomFactor;
-      const srcH = videoEl.videoHeight / zoomFactor;
-      const sx = (videoEl.videoWidth - srcW) / 2;
-      const sy = (videoEl.videoHeight - srcH) / 2;
+      const srcW = baseW / zoomFactor;
+      const srcH = baseH / zoomFactor;
+      const sx = (vw - srcW) / 2;
+      const sy = (vh - srcH) / 2;
 
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(srcW));
@@ -2216,12 +2253,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     language === 'id'
       ? [
           'Pilih wallet pembayaran terlebih dahulu di bagian bawah layar kamera',
-          'Arahkan kamera agar seluruh bagian struk terlihat jelas tanpa terpotong',
+          'Tekan lama pada layar kamera untuk mengunci fokus agar teks struk tajam',
           'Gunakan Potong, Putar, atau Sesuaikan di Pratinjau Foto sebelum Proses Scan'
         ]
       : [
           'Select your payment wallet first at the bottom of the camera screen',
-          'Point the camera so the entire receipt is clearly visible without cutoffs',
+          'Long-press on the camera screen to lock focus for sharper receipt text',
           'Use Crop, Rotate, or Adjust in Photo Preview before running Scan'
         ];
 
@@ -2726,27 +2763,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 <div className="space-y-[calc(14*var(--u))]">
                   <div className="w-[calc(38*var(--u))] h-[calc(4*var(--u))] rounded-full bg-[#CBD5E1] mx-auto" />
 
-                  <div className="flex items-start justify-between gap-[calc(10*var(--u))]">
-                    <div className="min-w-0">
-                      <h2 className="text-[calc(17*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] leading-tight">
-                        {language === 'id'
-                          ? 'Hasil Scan Struk'
-                          : 'Receipt Scan Result'}
-                      </h2>
-                      <p className="text-[calc(12*var(--u))] text-[#64748B] mt-[calc(3*var(--u))]">
-                        {scanResult.engine === 'gemini'
-                          ? language === 'id'
-                            ? 'Dibaca otomatis dengan Gemini Vision AI'
-                            : 'Extracted automatically with Gemini Vision AI'
-                          : scanResult.engine === 'mlkit'
-                            ? language === 'id'
-                              ? 'Dibaca langsung di perangkat (ML Kit)'
-                              : 'Extracted on-device with ML Kit OCR'
-                            : language === 'id'
-                              ? 'Dibaca dengan OCR Offline di perangkat'
-                              : 'Extracted with on-device Offline OCR'}
-                      </p>
-                    </div>
+                  <div className="flex items-center justify-between gap-[calc(10*var(--u))]">
+                    <h2 className="text-[calc(17*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] leading-tight truncate">
+                      {language === 'id'
+                        ? 'Hasil Scan Struk'
+                        : 'Receipt Scan Result'}
+                    </h2>
 
                     <button
                       type="button"
@@ -2761,29 +2783,32 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     </button>
                   </div>
 
-                  <div className="rounded-[calc(12*var(--u))] bg-[#FDF2F5] px-[calc(16*var(--u))] py-[calc(14*var(--u))] flex items-center gap-[calc(14*var(--u))]">
+                  {/* Kartu Total Transaksi Compact dengan Badge di Kanan Atas */}
+                  <div className="rounded-[calc(12*var(--u))] bg-[#FDF2F5] px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center gap-[calc(12*var(--u))]">
                     <ReceiptText
-                      className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] text-[#730217] shrink-0"
+                      className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] text-[#730217] shrink-0"
                       strokeWidth={1.6}
                     />
                     <div className="min-w-0 flex-1">
-                      <span className="inline-flex items-center gap-[calc(4*var(--u))] px-[calc(8*var(--u))] py-[calc(2.5*var(--u))] rounded-full bg-[#FCE4EA] text-[#730217] text-[calc(11*var(--u))] font-semibold">
-                        <CheckCircle2
-                          className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
-                          strokeWidth={2.3}
-                        />
-                        <span>
+                      <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
+                        <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
                           {language === 'id'
-                            ? 'Berhasil Dibaca'
-                            : 'Successfully Read'}
+                            ? 'Total Transaksi'
+                            : 'Total Transaction'}
+                        </p>
+                        <span className="inline-flex items-center gap-[calc(3.5*var(--u))] px-[calc(8*var(--u))] py-[calc(2*var(--u))] rounded-full bg-[#FCE4EA] text-[#730217] text-[calc(10.5*var(--u))] font-semibold shrink-0">
+                          <CheckCircle2
+                            className="w-[calc(11.5*var(--u))] h-[calc(11.5*var(--u))]"
+                            strokeWidth={2.3}
+                          />
+                          <span>
+                            {language === 'id'
+                              ? 'Berhasil Dibaca'
+                              : 'Successfully Read'}
+                          </span>
                         </span>
-                      </span>
-                      <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] mt-[calc(6*var(--u))]">
-                        {language === 'id'
-                          ? 'Total Transaksi'
-                          : 'Total Transaction'}
-                      </p>
-                      <p className="text-[calc(22*var(--u))] font-bold tracking-[-0.025em] text-[#730217] leading-tight tabular-nums mt-[calc(1*var(--u))] truncate">
+                      </div>
+                      <p className="text-[calc(22*var(--u))] font-bold tracking-[-0.025em] text-[#730217] leading-tight tabular-nums mt-[calc(3*var(--u))] truncate">
                         {formatIDR(resultAmount)}
                       </p>
                     </div>
@@ -3317,7 +3342,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </div>
           </div>
         ) : isPreviewMode && pendingPhoto ? (
-          /* 6. Mode Pratinjau Foto — Ukuran Seragam di Semua Zoom Tanpa Space Kosong */
+          /* 6. Mode Pratinjau Foto */
           <div
             style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
             className="relative flex-1 flex flex-col justify-between bg-[#FAFAFA] text-[#0F172A] px-[calc(16*var(--u))] pt-[calc(12*var(--u))] gap-[calc(12*var(--u))]"
@@ -3331,7 +3356,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   filter: buildPhotoCssFilter(appliedAdjustments),
                   transform: `rotate(${rotationDeg}deg)`
                 }}
-                className={`w-full h-full object-cover pointer-events-none transition-[filter,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                className={`w-full h-full object-contain pointer-events-none transition-[filter,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   isScanning ? 'blur-[3px]' : 'blur-0'
                 }`}
               />
@@ -3470,94 +3495,99 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </button>
           </div>
         ) : (
-          /* 7. Mode Kamera Live + Lock Fokus + Kontrol Zoom + Dropup Pilih Wallet + Dock Bawah */
-          <div
-            ref={viewfinderRef}
-            onClick={(e) => void handleViewfinderTap(e)}
-            className="relative flex-1 w-full overflow-hidden flex flex-col justify-between"
-          >
-            <video
-              ref={videoRef}
-              playsInline
-              muted
-              autoPlay
-              style={{
-                transform:
-                  digitalZoomScale > 1
-                    ? `scale(${digitalZoomScale})`
-                    : 'scale(1)'
-              }}
-              className={`absolute inset-0 w-full h-full object-cover transition-[opacity,transform] duration-[200ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] ${
-                cameraReady ? 'opacity-100' : 'opacity-0'
-              }`}
-            />
-
+          /* 7. Mode Kamera Live — Viewfinder Terpisah dari Dock Bawah (WYSIWYG) + Long-Press Lock Fokus */
+          <div className="relative flex-1 w-full flex flex-col bg-[#161210] overflow-hidden">
+            {/* Area Viewfinder Kamera (Tidak Tertutup Dock Tombol) */}
             <div
-              aria-hidden="true"
-              className="absolute inset-0 z-[2] bg-gradient-to-b from-black/20 via-transparent to-black/50 pointer-events-none"
-            />
-
-            {focusReticle && (
-              <div
-                key={focusReticle.id}
-                aria-hidden="true"
+              ref={viewfinderRef}
+              onPointerDown={handleViewfinderPointerDown}
+              onPointerMove={handleViewfinderPointerMove}
+              onPointerUp={clearLongPressTimer}
+              onPointerCancel={clearLongPressTimer}
+              onClick={(e) => void handleViewfinderTap(e)}
+              className="relative flex-1 w-full overflow-hidden flex flex-col justify-between"
+            >
+              <video
+                ref={videoRef}
+                playsInline
+                muted
+                autoPlay
                 style={{
-                  left: `${focusReticle.x}px`,
-                  top: `${focusReticle.y}px`
+                  transform:
+                    digitalZoomScale > 1
+                      ? `scale(${digitalZoomScale})`
+                      : 'scale(1)'
                 }}
-                className={`${
-                  focusReticle.locked
-                    ? '-translate-x-1/2 -translate-y-1/2 opacity-95'
-                    : 'mykas-focus-ring'
-                } pointer-events-none absolute z-[15] w-[calc(62*var(--u))] h-[calc(62*var(--u))] rounded-full border-[calc(2*var(--u))] border-[#F28C0F] shadow-[0_0_14px_rgba(242,140,15,0.55)] will-change-[transform,opacity] flex items-center justify-center`}
-              >
-                <span className="w-[calc(6*var(--u))] h-[calc(6*var(--u))] rounded-full bg-[#F28C0F]" />
-                {focusReticle.locked && (
-                  <span className="absolute -bottom-[calc(20*var(--u))] px-[calc(7*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#F28C0F] text-[#0F172A] text-[calc(9*var(--u))] font-bold tracking-tight whitespace-nowrap">
-                    {language === 'id' ? 'AF Terkunci' : 'AF Locked'}
-                  </span>
-                )}
-              </div>
-            )}
+                className={`absolute inset-0 w-full h-full object-cover transition-[opacity,transform] duration-[200ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] ${
+                  cameraReady ? 'opacity-100' : 'opacity-0'
+                }`}
+              />
 
-            {cameraError && (
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 z-[2] bg-gradient-to-b from-black/15 via-transparent to-black/30 pointer-events-none"
+              />
+
+              {focusReticle && (
+                <div
+                  key={focusReticle.id}
+                  aria-hidden="true"
+                  style={{
+                    left: `${focusReticle.x}px`,
+                    top: `${focusReticle.y}px`
+                  }}
+                  className={`${
+                    focusReticle.locked
+                      ? '-translate-x-1/2 -translate-y-1/2 opacity-95'
+                      : 'mykas-focus-ring'
+                  } pointer-events-none absolute z-[15] w-[calc(62*var(--u))] h-[calc(62*var(--u))] rounded-full border-[calc(2*var(--u))] border-[#F28C0F] shadow-[0_0_14px_rgba(242,140,15,0.55)] will-change-[transform,opacity] flex items-center justify-center`}
+                >
+                  <span className="w-[calc(6*var(--u))] h-[calc(6*var(--u))] rounded-full bg-[#F28C0F]" />
+                  {focusReticle.locked && (
+                    <span className="absolute -bottom-[calc(20*var(--u))] px-[calc(7*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#F28C0F] text-[#0F172A] text-[calc(9*var(--u))] font-bold tracking-tight whitespace-nowrap">
+                      {language === 'id' ? 'AF Terkunci' : 'AF Locked'}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {cameraError && (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="relative z-10 my-auto mx-auto px-[calc(24*var(--u))] text-center max-w-[calc(310*var(--u))]"
+                >
+                  <div className="w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full bg-white/12 text-white flex items-center justify-center mx-auto mb-[calc(10*var(--u))]">
+                    <Camera
+                      className="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
+                      strokeWidth={2}
+                    />
+                  </div>
+                  <p className="text-[calc(14*var(--u))] font-semibold text-white">
+                    {language === 'id'
+                      ? 'Izin Kamera Belum Aktif'
+                      : 'Camera Access Required'}
+                  </p>
+                  <p className="text-[calc(11.5*var(--u))] text-white/75 mt-[calc(4*var(--u))] leading-relaxed">
+                    {language === 'id'
+                      ? 'Izinkan akses kamera pada perangkat atau pilih foto struk dari Galeri di bawah.'
+                      : 'Allow camera access on your device or choose a receipt photo from Gallery below.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void startCameraStream()}
+                    className="mt-[calc(12*var(--u))] h-[calc(38*var(--u))] px-[calc(16*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold transition-transform duration-200 active:scale-95"
+                  >
+                    {language === 'id' ? 'Aktifkan Kamera' : 'Enable Camera'}
+                  </button>
+                </div>
+              )}
+
+              {/* Toast & Kontrol Zoom Melayang di Tepi Bawah Viewfinder */}
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="relative z-10 my-auto mx-auto px-[calc(24*var(--u))] text-center max-w-[calc(310*var(--u))]"
+                className="relative z-20 mt-auto px-[calc(16*var(--u))] pb-[calc(12*var(--u))] flex flex-col items-center gap-[calc(8*var(--u))]"
               >
-                <div className="w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full bg-white/12 text-white flex items-center justify-center mx-auto mb-[calc(10*var(--u))]">
-                  <Camera
-                    className="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
-                    strokeWidth={2}
-                  />
-                </div>
-                <p className="text-[calc(14*var(--u))] font-semibold text-white">
-                  {language === 'id'
-                    ? 'Izin Kamera Belum Aktif'
-                    : 'Camera Access Required'}
-                </p>
-                <p className="text-[calc(11.5*var(--u))] text-white/75 mt-[calc(4*var(--u))] leading-relaxed">
-                  {language === 'id'
-                    ? 'Izinkan akses kamera pada perangkat atau pilih foto struk dari Galeri di bawah.'
-                    : 'Allow camera access on your device or choose a receipt photo from Gallery below.'}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void startCameraStream()}
-                  className="mt-[calc(12*var(--u))] h-[calc(38*var(--u))] px-[calc(16*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold transition-transform duration-200 active:scale-95"
-                >
-                  {language === 'id' ? 'Aktifkan Kamera' : 'Enable Camera'}
-                </button>
-              </div>
-            )}
-
-            <div
-              onClick={(e) => e.stopPropagation()}
-              style={{ paddingBottom: 'calc(23 * var(--u) + var(--sab))' }}
-              className="relative z-20 mt-auto px-[calc(16*var(--u))] pt-[calc(4*var(--u))] flex flex-col gap-[calc(10*var(--u))]"
-            >
-              {(toastHint || scanError) && !isScanning && (
-                <div className="px-[calc(4*var(--u))] flex justify-center">
+                {(toastHint || scanError) && !isScanning && (
                   <div
                     className={`px-[calc(14*var(--u))] py-[calc(8*var(--u))] rounded-[calc(10*var(--u))] backdrop-blur-md text-[calc(11.5*var(--u))] font-medium flex items-center gap-[calc(7*var(--u))] ${
                       scanError
@@ -3568,89 +3598,62 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     <AlertCircle className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))] shrink-0" />
                     <span>{scanError || toastHint}</span>
                   </div>
-                </div>
-              )}
+                )}
 
-              {/* Kontrol Zoom + Lock Fokus Kamera */}
-              {cameraReady && !cameraError && (
-                <div
-                  aria-hidden={walletPickerOpen}
-                  style={{
-                    transform: walletPickerOpen
-                      ? 'translate3d(0, 8px, 0) scale(0.95)'
-                      : 'translate3d(0, 0, 0) scale(1)',
-                    opacity: walletPickerOpen ? 0 : 1
-                  }}
-                  className={`flex items-center justify-center gap-[calc(8*var(--u))] transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] ${
-                    walletPickerOpen ? 'pointer-events-none' : ''
-                  }`}
-                >
+                {cameraReady && !cameraError && (
                   <div
-                    role="group"
-                    aria-label={
-                      language === 'id' ? 'Zoom Kamera' : 'Camera Zoom'
-                    }
-                    className="inline-flex items-center gap-[calc(4*var(--u))] p-[calc(4*var(--u))] rounded-full bg-[#231915]/78 backdrop-blur-md shadow-[0_4px_16px_rgba(0,0,0,0.26)]"
-                  >
-                    {zoomPresets.map((preset) => {
-                      const isActive = activeZoomPreset === preset.value;
-                      return (
-                        <button
-                          key={preset.value}
-                          type="button"
-                          disabled={isScanning}
-                          aria-pressed={isActive}
-                          onClick={() =>
-                            void handleSelectZoomPreset(preset.value)
-                          }
-                          className={`min-w-[calc(38*var(--u))] h-[calc(28*var(--u))] px-[calc(9*var(--u))] rounded-full text-[calc(11.5*var(--u))] font-semibold tabular-nums flex items-center justify-center transition-[transform,background-color,color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 disabled:opacity-60 ${
-                            isActive
-                              ? 'bg-[#730217] text-white'
-                              : 'bg-transparent text-white/80 active:bg-white/15'
-                          }`}
-                        >
-                          {preset.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={isScanning}
-                    aria-pressed={focusLocked}
-                    onClick={() => void handleToggleFocusLock()}
-                    className={`h-[calc(36*var(--u))] px-[calc(12*var(--u))] rounded-full backdrop-blur-md shadow-[0_4px_16px_rgba(0,0,0,0.26)] text-[calc(11.5*var(--u))] font-semibold flex items-center gap-[calc(5*var(--u))] transition-[transform,background-color,color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 disabled:opacity-60 ${
-                      focusLocked
-                        ? 'bg-[#F28C0F] text-[#0F172A]'
-                        : 'bg-[#231915]/78 text-white/90 active:bg-white/15'
+                    aria-hidden={walletPickerOpen}
+                    style={{
+                      transform: walletPickerOpen
+                        ? 'translate3d(0, 8px, 0) scale(0.95)'
+                        : 'translate3d(0, 0, 0) scale(1)',
+                      opacity: walletPickerOpen ? 0 : 1
+                    }}
+                    className={`flex items-center justify-center transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] ${
+                      walletPickerOpen ? 'pointer-events-none' : ''
                     }`}
                   >
-                    {focusLocked ? (
-                      <Lock
-                        className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
-                        strokeWidth={2.4}
-                      />
-                    ) : (
-                      <Unlock
-                        className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
-                        strokeWidth={2.2}
-                      />
-                    )}
-                    <span>
-                      {focusLocked
-                        ? language === 'id'
-                          ? 'Fokus Terkunci'
-                          : 'Focus Locked'
-                        : language === 'id'
-                          ? 'Kunci Fokus'
-                          : 'Lock Focus'}
-                    </span>
-                  </button>
-                </div>
-              )}
+                    <div
+                      role="group"
+                      aria-label={
+                        language === 'id' ? 'Zoom Kamera' : 'Camera Zoom'
+                      }
+                      className="inline-flex items-center gap-[calc(4*var(--u))] p-[calc(4*var(--u))] rounded-full bg-[#231915]/78 backdrop-blur-md shadow-[0_4px_16px_rgba(0,0,0,0.26)]"
+                    >
+                      {zoomPresets.map((preset) => {
+                        const isActive = activeZoomPreset === preset.value;
+                        return (
+                          <button
+                            key={preset.value}
+                            type="button"
+                            disabled={isScanning}
+                            aria-pressed={isActive}
+                            onClick={() =>
+                              void handleSelectZoomPreset(preset.value)
+                            }
+                            className={`min-w-[calc(38*var(--u))] h-[calc(28*var(--u))] px-[calc(9*var(--u))] rounded-full text-[calc(11.5*var(--u))] font-semibold tabular-nums flex items-center justify-center transition-[transform,background-color,color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 disabled:opacity-60 ${
+                              isActive
+                                ? 'bg-[#730217] text-white'
+                                : 'bg-transparent text-white/80 active:bg-white/15'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
 
-              <div className="mx-auto w-full max-w-[calc(420*var(--u))] rounded-[calc(20*var(--u))] bg-[#231915]/84 backdrop-blur-md overflow-hidden pb-[calc(14*var(--u))] shadow-[0_8px_28px_rgba(0,0,0,0.32)]">
+            {/* Dock Bawah Terpisah (Wallet + Galeri / Ambil Foto / Flash) */}
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{ paddingBottom: 'calc(18 * var(--u) + var(--sab))' }}
+              className="relative z-20 shrink-0 bg-[#161210] px-[calc(16*var(--u))] pt-[calc(10*var(--u))]"
+            >
+              <div className="mx-auto w-full max-w-[calc(420*var(--u))] rounded-[calc(20*var(--u))] bg-[#231915] overflow-hidden pb-[calc(14*var(--u))] shadow-[0_8px_28px_rgba(0,0,0,0.32)]">
                 {sortedWallets.length > 0 && (
                   <>
                     <div
