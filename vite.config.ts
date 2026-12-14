@@ -32,11 +32,7 @@ export default defineConfig({
     emitVersionJsonPlugin(BUILD_ID),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: [
-        'favicon.ico',
-        'apple-touch-icon.png',
-        'images/mykas/**/*'
-      ],
+      includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
       manifest: {
         name: 'MyKas - Own Your Money',
         short_name: 'MyKas',
@@ -71,8 +67,8 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         clientsClaim: false,
         skipWaiting: false,
-        globPatterns: ['**/*.{js,css,html,ico,svg,woff2}'],
-        globIgnores: ['**/version.json'],
+        globPatterns: ['**/*.{js,css,html,ico,woff2}'],
+        globIgnores: ['**/version.json', '**/images/mykas/**'],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.pathname.startsWith('/images/mykas/'),
@@ -80,7 +76,7 @@ export default defineConfig({
             options: {
               cacheName: 'mykas-static-images-v1',
               expiration: {
-                maxEntries: 120,
+                maxEntries: 200,
                 maxAgeSeconds: 60 * 60 * 24 * 365
               },
               cacheableResponse: {
