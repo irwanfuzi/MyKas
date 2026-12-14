@@ -48,10 +48,10 @@ jobs:
           }
           EOF
 
-      - name: Install dependencies & Ensure Capacitor Media Plugin
+      - name: Install dependencies & Ensure Capacitor Plugins
         run: |
           npm install
-          npm install --no-save @capacitor-community/media
+          npm install --no-save @capacitor-community/media @capacitor/local-notifications
           mkdir -p dist
           printf '<!doctype html><html><head><meta charset="utf-8"><title>MyKas</title></head><body style="margin:0;background:#730217;"></body></html>' > dist/index.html
 
@@ -61,7 +61,7 @@ jobs:
       - name: Configure Status Bar Color & Android Permissions
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          sed -i '/<manifest/a \    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />' "$MANIFEST"
+          sed -i '/<manifest/a \    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />' "$MANIFEST"
 
           mkdir -p android/app/src/main/res/values
           cat << 'EOF' > android/app/src/main/res/values/mykas_status_bar.xml
@@ -432,6 +432,7 @@ jobs:
           cat << 'EOF' >> android/app/proguard-rules.pro
           -keep class com.getcapacitor.** { *; }
           -keep class com.getcapacitor.community.media.** { *; }
+          -keep class com.capacitorjs.plugins.localnotifications.** { *; }
           -keep class **MyKasGalleryPlugin { *; }
           EOF
 
@@ -537,10 +538,10 @@ jobs:
         with:
           node-version: 20
 
-      - name: Install dependencies & Ensure Capacitor Media Plugin
+      - name: Install dependencies & Ensure Capacitor Plugins
         run: |
           npm install
-          npm install --no-save @capacitor-community/media
+          npm install --no-save @capacitor-community/media @capacitor/local-notifications
           mkdir -p dist
           printf '<!doctype html><html><head><meta charset="utf-8"><title>MyKas</title></head><body style="margin:0;background:#730217;"></body></html>' > dist/index.html
 
