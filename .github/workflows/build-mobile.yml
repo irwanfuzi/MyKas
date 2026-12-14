@@ -69,10 +69,30 @@ jobs:
             echo "Secret GOOGLE_SERVICES_JSON_BASE64 belum diisi. Lewati injeksi FCM sementara."
           fi
 
-      - name: Configure Status Bar Color & Android Permissions
+      - name: Configure Status Bar Color, FCM Notification Icon & Android Permissions
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           sed -i '/<manifest/a \    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />' "$MANIFEST"
+
+          python3 - << 'PYEOF'
+          from pathlib import Path
+
+          manifest_path = Path("android/app/src/main/AndroidManifest.xml")
+          txt = manifest_path.read_text(encoding="utf-8")
+
+          fcm_meta = (
+              '        <meta-data\n'
+              '            android:name="com.google.firebase.messaging.default_notification_icon"\n'
+              '            android:resource="@mipmap/ic_stat_mykas" />\n'
+              '        <meta-data\n'
+              '            android:name="com.google.firebase.messaging.default_notification_color"\n'
+              '            android:resource="@color/mykas_maroon" />\n'
+          )
+
+          if "com.google.firebase.messaging.default_notification_icon" not in txt and "</application>" in txt:
+              txt = txt.replace("</application>", fcm_meta + "    </application>", 1)
+              manifest_path.write_text(txt, encoding="utf-8")
+          PYEOF
 
           mkdir -p android/app/src/main/res/values
           cat << 'EOF' > android/app/src/main/res/values/mykas_status_bar.xml
@@ -533,7 +553,7 @@ jobs:
       - name: Sync Capacitor Android
         run: npx cap sync android
 
-      - name: Generate & Enforce App Icon Directly (Android)
+      - name: Generate & Enforce App Icon & Notification Small Icon Directly (Android)
         run: |
           python3 -c "import PIL" 2>/dev/null || pip3 install --break-system-packages --quiet pillow
           rm -f android/app/src/main/res/drawable/ic_launcher_foreground.xml
@@ -552,11 +572,11 @@ jobs:
           res_root = Path("android/app/src/main/res")
 
           densities = {
-              "mipmap-mdpi": (48, 108),
-              "mipmap-hdpi": (72, 162),
-              "mipmap-xhdpi": (96, 216),
-              "mipmap-xxhdpi": (144, 324),
-              "mipmap-xxxhdpi": (192, 432),
+              "mipmap-mdpi": (48, 108, 24),
+              "mipmap-hdpi": (72, 162, 36),
+              "mipmap-xhdpi": (96, 216, 48),
+              "mipmap-xxhdpi": (144, 324, 72),
+              "mipmap-xxxhdpi": (192, 432, 96),
           }
 
           def fit_logo(img, box_size):
@@ -564,7 +584,7 @@ jobs:
               copy.thumbnail((box_size, box_size), Image.Resampling.LANCZOS)
               return copy
 
-          for folder, (legacy_size, fg_size) in densities.items():
+          for folder, (legacy_size, fg_size, stat_size) in densities.items():
               out_dir = res_root / folder
               out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -580,6 +600,23 @@ jobs:
               offset_fg = ((fg_size - logo_fg.width) // 2, (fg_size - logo_fg.height) // 2)
               fg.alpha_composite(logo_fg, offset_fg)
               fg.save(out_dir / "ic_launcher_foreground.png")
+
+              # Small icon notifikasi: gunakan area 82% agar tampak lebih proporsional & tidak terlalu kecil di status bar
+              stat = Image.new("RGBA", (stat_size, stat_size), (0, 0, 0, 0))
+              logo_stat = fit_logo(src, int(stat_size * 0.82))
+              offset_stat = ((stat_size - logo_stat.width) // 2, (stat_size - logo_stat.height) // 2)
+              stat.alpha_composite(logo_stat, offset_stat)
+              stat.save(out_dir / "ic_stat_mykas.png")
+
+          drawable_dir = res_root / "drawable"
+          drawable_dir.mkdir(parents=True, exist_ok=True)
+          stat_fallback = Image.new("RGBA", (96, 96), (0, 0, 0, 0))
+          logo_fallback = fit_logo(src, int(96 * 0.82))
+          stat_fallback.alpha_composite(
+              logo_fallback,
+              ((96 - logo_fallback.width) // 2, (96 - logo_fallback.height) // 2)
+          )
+          stat_fallback.save(drawable_dir / "ic_stat_mykas.png")
 
           values_dir = res_root / "values"
           values_dir.mkdir(parents=True, exist_ok=True)
@@ -602,7 +639,7 @@ jobs:
           )
           (anydpi_dir / "ic_launcher.xml").write_text(adaptive_xml, encoding="utf-8")
           (anydpi_dir / "ic_launcher_round.xml").write_text(adaptive_xml, encoding="utf-8")
-          print("Berhasil menimpa seluruh ikon Android MyKas.")
+          print("Berhasil menimpa seluruh ikon Android & small icon notifikasi MyKas.")
           PYEOF
 
       - name: Build Optimized Release APK
