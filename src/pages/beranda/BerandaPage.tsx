@@ -224,7 +224,7 @@ function getQuickActionMeta(actionId: BerandaQuickActionId): {
       };
     case 'recurring_transaction':
       return {
-        label: { id: 'Transaksi Berulang', en: 'Recurring' },
+        label: { id: 'Pos Rutin', en: 'Routine' },
         imageSrc: '/images/mykas/beranda/aksicepat-transaksi-berulang.png',
         FallbackIcon: Repeat
       };
@@ -236,7 +236,7 @@ function getQuickActionMeta(actionId: BerandaQuickActionId): {
       };
     case 'financial_report':
       return {
-        label: { id: 'Laporan Keuangan', en: 'Finance Report' },
+        label: { id: 'Laporan', en: 'Report' },
         imageSrc: '/images/mykas/beranda/aksicepat-laporan-keuangan.png',
         FallbackIcon: BarChart3
       };
