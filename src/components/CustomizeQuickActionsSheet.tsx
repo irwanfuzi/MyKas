@@ -58,7 +58,7 @@ export const ALL_QUICK_ACTIONS: ReadonlyArray<QuickActionDefinition> = [
   },
   {
     id: 'financial_report',
-    label: { id: 'Laporan Keuangan', en: 'Financial Report' },
+    label: { id: 'Laporan', en: 'Report' },
     description: {
       id: 'Ringkasan arus kas dan grafik pengeluaran',
       en: 'Cash flow summary and expense breakdown'
