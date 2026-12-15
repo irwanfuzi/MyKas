@@ -842,11 +842,18 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const resultSheetStartYRef = useRef<number | null>(null);
   const resultSheetDragRef = useRef<number>(0);
 
-  // Pengukuran tinggi stage foto & sheet untuk interpolasi GPU 100% presisi
+  // Pengukuran dimensi stage foto, gambar hasil scan & sheet untuk interpolasi GPU 60fps
   const resultPhotoStageRef = useRef<HTMLDivElement | null>(null);
   const resultCollapsedSlotRef = useRef<HTMLDivElement | null>(null);
   const resultSheetContainerRef = useRef<HTMLDivElement | null>(null);
-  const [resultPhotoStageH, setResultPhotoStageH] = useState<number>(480);
+  const [resultPhotoStageSize, setResultPhotoStageSize] = useState<{
+    w: number;
+    h: number;
+  }>({ w: 328, h: 480 });
+  const [resultImgDims, setResultImgDims] = useState<{ w: number; h: number }>({
+    w: 900,
+    h: 1200
+  });
   const [resultCollapsedSlotH, setResultCollapsedSlotH] = useState<number>(210);
   const [resultSheetH, setResultSheetH] = useState<number>(460);
 
@@ -857,8 +864,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     if (!isResultMode) return;
     const measure = () => {
       const stageRect = resultPhotoStageRef.current?.getBoundingClientRect();
-      if (stageRect && stageRect.height > 0) {
-        setResultPhotoStageH(stageRect.height);
+      if (stageRect && stageRect.width > 0 && stageRect.height > 0) {
+        setResultPhotoStageSize({ w: stageRect.width, h: stageRect.height });
       }
       const slotRect = resultCollapsedSlotRef.current?.getBoundingClientRect();
       if (slotRect && slotRect.height > 0) {
@@ -898,26 +905,54 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     resultSheetDragging
   ]);
 
-  // Kalkulasi GPU transform foto (scale + translateY) agar 100% presisi dari slot atas ke layar penuh
+  // Kalkulasi GPU transform foto: penuh selebar kartu (object-cover) saat tertutup -> utuh (object-contain) saat dibuka
   const photoStageTransform = useMemo(() => {
     if (photoViewerOpen && photoViewerZoomed && !resultSheetDragging) {
       return 'translate3d(0, 0, 0) scale(1.85)';
     }
-    const safeStageH = Math.max(120, resultPhotoStageH);
-    const safeSlotH = Math.max(100, Math.min(safeStageH, resultCollapsedSlotH));
-    const minScale = Math.min(1, safeSlotH / safeStageH);
-    const currentScale = minScale + (1 - minScale) * photoExpandProgress;
-    const collapsedOffsetY = safeSlotH / 2 - safeStageH / 2;
+    const stageW = Math.max(120, resultPhotoStageSize.w);
+    const stageH = Math.max(120, resultPhotoStageSize.h);
+    const slotH = Math.max(100, Math.min(stageH, resultCollapsedSlotH));
+
+    const imgAspect =
+      Math.max(1, resultImgDims.w) / Math.max(1, resultImgDims.h);
+    const stageAspect = stageW / stageH;
+
+    const containedW = imgAspect >= stageAspect ? stageW : stageH * imgAspect;
+    const containedH = imgAspect >= stageAspect ? stageW / imgAspect : stageH;
+
+    const collapsedScale = Math.max(
+      stageW / Math.max(1, containedW),
+      slotH / Math.max(1, containedH)
+    );
+    const currentScale =
+      collapsedScale + (1 - collapsedScale) * photoExpandProgress;
+    const collapsedOffsetY = slotH / 2 - stageH / 2;
     const currentOffsetY = collapsedOffsetY * (1 - photoExpandProgress);
+
     return `translate3d(0, ${currentOffsetY.toFixed(2)}px, 0) scale(${currentScale.toFixed(4)})`;
   }, [
     photoExpandProgress,
     photoViewerOpen,
     photoViewerZoomed,
     resultCollapsedSlotH,
-    resultPhotoStageH,
+    resultImgDims.h,
+    resultImgDims.w,
+    resultPhotoStageSize.h,
+    resultPhotoStageSize.w,
     resultSheetDragging
   ]);
+
+  // Clip-path inset GPU untuk memotong bingkai foto mulus 1:1 tanpa animasi height
+  const photoStageClipPath = useMemo(() => {
+    const stageH = Math.max(120, resultPhotoStageSize.h);
+    const slotH = Math.max(100, Math.min(stageH, resultCollapsedSlotH));
+    const bottomClip = Math.max(
+      0,
+      (stageH - slotH) * (1 - photoExpandProgress)
+    );
+    return `inset(0px 0px ${bottomClip.toFixed(1)}px 0px round 12px)`;
+  }, [photoExpandProgress, resultCollapsedSlotH, resultPhotoStageSize.h]);
 
   const sheetTranslateY = useMemo(() => {
     if (resultSheetDragging) return resultSheetDragY;
@@ -3113,14 +3148,20 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               className="pointer-events-none absolute inset-x-[calc(16*var(--u))] top-[calc(12*var(--u))] h-[calc(210*var(--u))]"
             />
 
-            {/* Lapisan 1: Stage Foto Penuh (Selalu Mounted, Murni Transform GPU) */}
+            {/* Lapisan 1: Stage Foto Penuh (Selalu Mounted, Murni Transform + Clip-Path GPU) */}
             <div
               style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
               className="absolute inset-0 flex flex-col px-[calc(16*var(--u))] pt-[calc(12*var(--u))] gap-[calc(12*var(--u))]"
             >
               <div
                 ref={resultPhotoStageRef}
-                className="relative flex-1 min-h-0 w-full rounded-[calc(14*var(--u))] bg-[#FAFAFA] overflow-hidden flex items-center justify-center"
+                style={{
+                  clipPath: photoStageClipPath,
+                  transition: resultSheetDragging
+                    ? 'none'
+                    : 'clip-path 360ms cubic-bezier(0.22, 1, 0.36, 1)'
+                }}
+                className="relative flex-1 min-h-0 w-full rounded-[calc(12*var(--u))] bg-[#FAFAFA] overflow-hidden flex items-center justify-center will-change-[clip-path]"
               >
                 <div
                   onClick={() => {
@@ -3144,7 +3185,16 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     alt={scanResult.merchantName || 'Struk'}
                     draggable={false}
                     decoding="sync"
-                    className="w-full h-full object-contain rounded-[calc(12*var(--u))] pointer-events-none select-none"
+                    onLoad={(e) => {
+                      const img = e.currentTarget;
+                      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                        setResultImgDims({
+                          w: img.naturalWidth,
+                          h: img.naturalHeight
+                        });
+                      }
+                    }}
+                    className="max-w-full max-h-full w-auto h-auto object-contain rounded-[calc(12*var(--u))] pointer-events-none select-none"
                   />
                 </div>
 
@@ -3249,7 +3299,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   ? 'none'
                   : 'opacity 220ms ease-out, transform 240ms cubic-bezier(0.22, 1, 0.36, 1)'
               }}
-              className={`absolute top-[calc(182*var(--u))] right-[calc(24*var(--u))] z-20 h-[calc(30*var(--u))] px-[calc(11*var(--u))] rounded-full bg-black/68 backdrop-blur-sm text-white text-[calc(11.5*var(--u))] font-semibold flex items-center gap-[calc(5*var(--u))] active:scale-95 ${
+              className={`absolute top-[calc(182*var(--u))] right-[calc(26*var(--u))] z-20 h-[calc(30*var(--u))] px-[calc(11*var(--u))] rounded-full bg-black/68 backdrop-blur-sm text-white text-[calc(11.5*var(--u))] font-semibold flex items-center gap-[calc(5*var(--u))] active:scale-95 ${
                 photoViewerOpen ? 'pointer-events-none' : ''
               }`}
             >
@@ -3861,6 +3911,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 src={pendingPhoto.previewUrl}
                 alt={language === 'id' ? 'Pratinjau Foto' : 'Photo Preview'}
                 draggable={false}
+                decoding="sync"
                 style={{
                   filter: buildPhotoCssFilter(appliedAdjustments),
                   transform: `rotate(${rotationDeg}deg)`
@@ -4462,6 +4513,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                         src={item.dataUrl}
                         alt={item.fileName}
                         draggable={false}
+                        decoding="sync"
                         className="w-full h-full object-cover pointer-events-none"
                       />
                       {isPicked && (
@@ -4518,6 +4570,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   src={selectedGalleryItem.dataUrl}
                   alt=""
                   draggable={false}
+                  decoding="sync"
                   className="w-[calc(34*var(--u))] h-[calc(42*var(--u))] rounded-[calc(6*var(--u))] object-cover bg-[#F1F5F9] shrink-0 pointer-events-none"
                 />
               )}
