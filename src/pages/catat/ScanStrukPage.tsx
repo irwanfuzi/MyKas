@@ -929,6 +929,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     resultSheetDragging
   ]);
 
+  // Kontrol Lihat Foto hanya tampil setelah sheet benar-benar tertutup penuh (anti tabrakan saat drag)
+  const showPhotoViewerControls = photoViewerOpen && !resultSheetDragging;
+
   const openPhotoViewerSmooth = useCallback(() => {
     triggerHaptic(8);
     setPhotoViewerZoomed(false);
@@ -3145,7 +3148,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   />
                 </div>
 
-                {/* Tombol Perbesar / Perkecil (Muncul Mulus saat Mode Lihat Foto) */}
+                {/* Tombol Perbesar / Perkecil (Hanya Muncul Setelah Sheet Tertutup Penuh) */}
                 <button
                   type="button"
                   onClick={(e) => {
@@ -3154,14 +3157,16 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     setPhotoViewerZoomed((prev) => !prev);
                   }}
                   style={{
-                    opacity: Math.max(0, (photoExpandProgress - 0.55) / 0.45),
-                    transform: `translate3d(0, ${((1 - photoExpandProgress) * 10).toFixed(1)}px, 0)`,
-                    transition: resultSheetDragging
-                      ? 'none'
-                      : 'opacity 280ms cubic-bezier(0.22, 1, 0.36, 1), transform 320ms cubic-bezier(0.22, 1, 0.36, 1)'
+                    opacity: showPhotoViewerControls ? 1 : 0,
+                    transform: showPhotoViewerControls
+                      ? 'translate3d(0, 0, 0)'
+                      : 'translate3d(0, 10px, 0)',
+                    transition: showPhotoViewerControls
+                      ? 'opacity 240ms cubic-bezier(0.22, 1, 0.36, 1) 140ms, transform 280ms cubic-bezier(0.22, 1, 0.36, 1) 140ms'
+                      : 'opacity 140ms ease-out, transform 180ms ease-out'
                   }}
                   className={`absolute bottom-[calc(12*var(--u))] right-[calc(12*var(--u))] z-10 h-[calc(32*var(--u))] px-[calc(12*var(--u))] rounded-full bg-black/68 backdrop-blur-sm text-white text-[calc(11.5*var(--u))] font-semibold flex items-center gap-[calc(6*var(--u))] active:scale-95 ${
-                    photoViewerOpen ? '' : 'pointer-events-none'
+                    showPhotoViewerControls ? '' : 'pointer-events-none'
                   }`}
                 >
                   {photoViewerZoomed ? (
@@ -3187,17 +3192,19 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 </button>
               </div>
 
-              {/* Kontrol Bawah Mode Lihat Foto (Muncul Mulus saat Sheet Turun) */}
+              {/* Kontrol Bawah Mode Lihat Foto (Hanya Muncul Setelah Sheet Tertutup Penuh) */}
               <div
                 style={{
-                  opacity: Math.max(0, (photoExpandProgress - 0.35) / 0.65),
-                  transform: `translate3d(0, ${((1 - photoExpandProgress) * 18).toFixed(1)}px, 0)`,
-                  transition: resultSheetDragging
-                    ? 'none'
-                    : 'opacity 300ms cubic-bezier(0.22, 1, 0.36, 1), transform 360ms cubic-bezier(0.22, 1, 0.36, 1)'
+                  opacity: showPhotoViewerControls ? 1 : 0,
+                  transform: showPhotoViewerControls
+                    ? 'translate3d(0, 0, 0)'
+                    : 'translate3d(0, 18px, 0)',
+                  transition: showPhotoViewerControls
+                    ? 'opacity 260ms cubic-bezier(0.22, 1, 0.36, 1) 140ms, transform 320ms cubic-bezier(0.22, 1, 0.36, 1) 140ms'
+                    : 'opacity 140ms ease-out, transform 180ms ease-out'
                 }}
                 className={`shrink-0 space-y-[calc(10*var(--u))] will-change-[transform,opacity] ${
-                  photoViewerOpen ? '' : 'pointer-events-none'
+                  showPhotoViewerControls ? '' : 'pointer-events-none'
                 }`}
               >
                 <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(14*var(--u))] py-[calc(11*var(--u))] flex items-center gap-[calc(11*var(--u))]">
@@ -3231,7 +3238,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               </div>
             </div>
 
-            {/* Tombol Lihat Foto di Pojok Bawah Slot Foto (Menghilang Mulus saat Sheet Digeser Turun) */}
+            {/* Tombol Lihat Foto di Pojok Bawah Slot Foto */}
             <button
               type="button"
               onClick={openPhotoViewerSmooth}
@@ -3997,7 +4004,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </button>
           </div>
         ) : (
-          /* 6. Mode Kamera Live — Batas Kamera Menutup Sudut Lengkung Dock + Edge-to-Edge Dock Solid */
+          /* 6. Mode Kamera Live — Tinggi Kamera Konstan (Dropup Wallet Mengambang agar Rasio Foto Selalu Sama) */
           <div
             ref={viewfinderRef}
             onPointerDown={handleViewfinderPointerDown}
@@ -4009,7 +4016,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               nativeCameraActive ? 'bg-transparent' : 'bg-[#161210]'
             }`}
           >
-            {/* Area Batas Kamera */}
+            {/* Area Batas Kamera (Konstan, Tidak Ikut Menyusut Saat Dropup Wallet Dibuka) */}
             <div
               ref={cameraBoundsRef}
               className="relative flex-1 min-h-0 w-full overflow-hidden flex flex-col justify-between bg-transparent"
@@ -4153,18 +4160,19 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               </div>
             </div>
 
-            {/* Edge-to-Edge Dock Solid */}
+            {/* Edge-to-Edge Dock Solid (Dropup Wallet Mengambang di Atas Dock agar Tinggi Kamera Tetap Konstan) */}
             <div
               onClick={(e) => e.stopPropagation()}
               onPointerDown={(e) => e.stopPropagation()}
               style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
-              className="relative z-20 shrink-0 -mt-[calc(20*var(--u))] w-full rounded-t-[calc(20*var(--u))] bg-[#231915] overflow-hidden shadow-[0_-4px_24px_rgba(0,0,0,0.28)]"
+              className="relative z-20 shrink-0 -mt-[calc(20*var(--u))] w-full rounded-t-[calc(20*var(--u))] bg-[#231915] shadow-[0_-4px_24px_rgba(0,0,0,0.28)]"
             >
               {sortedWallets.length > 0 && (
                 <>
+                  {/* Dropup Wallet Mengambang */}
                   <div
                     aria-hidden={!walletPickerOpen}
-                    className={`grid transition-[grid-template-rows] ${
+                    className={`absolute inset-x-0 bottom-full -mb-[calc(20*var(--u))] z-10 grid transition-[grid-template-rows] ${
                       walletPickerOpen
                         ? 'grid-rows-[1fr] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)]'
                         : 'grid-rows-[0fr] duration-[240ms] ease-[cubic-bezier(0.32,0.72,0,1)] pointer-events-none'
@@ -4182,7 +4190,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                             ? 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease-out'
                             : 'transform 240ms cubic-bezier(0.32, 0.72, 0, 1), opacity 180ms ease-in'
                         }}
-                        className="w-full bg-black/28 px-[calc(18*var(--u))] pt-[calc(14*var(--u))] pb-[calc(10*var(--u))] will-change-[transform,opacity]"
+                        className="w-full rounded-t-[calc(20*var(--u))] bg-[#1B1310] px-[calc(18*var(--u))] pt-[calc(14*var(--u))] pb-[calc(26*var(--u))] shadow-[0_-6px_24px_rgba(0,0,0,0.34)] will-change-[transform,opacity]"
                       >
                         <p className="text-[calc(11.5*var(--u))] font-semibold text-white/70 tracking-[-0.01em] px-[calc(6*var(--u))] pb-[calc(6*var(--u))]">
                           {language === 'id'
@@ -4239,7 +4247,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   </div>
 
                   {selectedWallet && (
-                    <div className="px-[calc(18*var(--u))] pt-[calc(12*var(--u))]">
+                    <div className="relative z-20 rounded-t-[calc(20*var(--u))] bg-[#231915] px-[calc(18*var(--u))] pt-[calc(12*var(--u))]">
                       <div className="border-b border-white/14 pb-[calc(11*var(--u))] mb-[calc(14*var(--u))]">
                         <button
                           type="button"
@@ -4280,7 +4288,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               )}
 
               <div
-                className={`mx-auto w-full max-w-[calc(336*var(--u))] flex items-center justify-center gap-[calc(20*var(--u))] px-[calc(16*var(--u))] ${
+                className={`relative z-20 mx-auto w-full max-w-[calc(336*var(--u))] flex items-center justify-center gap-[calc(20*var(--u))] px-[calc(16*var(--u))] ${
                   sortedWallets.length === 0 ? 'pt-[calc(16*var(--u))]' : ''
                 }`}
               >
