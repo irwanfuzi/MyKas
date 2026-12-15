@@ -957,7 +957,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
               alt={prefillReceipt.merchantName || 'Struk'}
               draggable={false}
               decoding="sync"
-              className="w-[calc(40*var(--u))] h-[calc(48*var(--u))] rounded-[calc(6*var(--u))] object-cover bg-[#FAFAFA] shrink-0 pointer-events-none"
+              className="w-[calc(40*var(--u))] h-[calc(48*var(--u))] rounded-[calc(6*var(--u))] object-cover bg-[#FAFAFA] shrink-0 pointer-events-none select-none"
             />
             <div className="min-w-0 flex-1">
               <p className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] truncate">
@@ -966,8 +966,8 @@ export const CatatPage: React.FC<CatatPageProps> = ({
               </p>
               <p className="text-[calc(11*var(--u))] text-[#64748B] truncate mt-[calc(2*var(--u))]">
                 {language === 'id'
-                  ? 'Periksa kembali rincian sebelum menyimpan.'
-                  : 'Review details before saving.'}
+                  ? 'Periksa sebelum disimpan'
+                  : 'Review before saving'}
               </p>
             </div>
           </div>
@@ -1621,9 +1621,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
       <BottomSheet
         open={cancelConfirmSheetOpen}
         onClose={() => setCancelConfirmSheetOpen(false)}
-        title={
-          language === 'id' ? 'Batalkan Pencatatan?' : 'Discard Recording?'
-        }
+        title={language === 'id' ? 'Konfirmasi' : 'Confirmation'}
         ariaLabel={
           language === 'id' ? 'Batalkan Pencatatan?' : 'Discard Recording?'
         }
