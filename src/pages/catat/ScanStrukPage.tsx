@@ -16,20 +16,32 @@ import {
   Crop,
   Droplets,
   FileText,
+  Film,
+  Fuel,
+  GraduationCap,
+  Heart,
+  HeartPulse,
   HelpCircle,
+  Home,
   Image as ImageIcon,
   ImagePlus,
   Info,
   Landmark,
+  MoreHorizontal,
+  Plane,
+  Receipt,
   ReceiptText,
   RotateCcw,
   RotateCw,
+  ShoppingBag,
+  ShoppingCart,
   SlidersHorizontal,
   Smartphone,
   Sun,
   Tag,
   Trash2,
   Triangle,
+  Utensils,
   Wallet,
   X,
   Zap,
@@ -40,6 +52,7 @@ import BottomSheet from '../../components/BottomSheet';
 import { useBackAction } from '../../lib/back';
 import { triggerHaptic } from '../../lib/context';
 import {
+  MYKAS_TRANSACTION_CATEGORY_ASSETS,
   isImagePredecoded,
   preloadAndDecodeImage
 } from '../../lib/imagePreload';
@@ -72,6 +85,15 @@ export interface ScanStrukPageProps {
 interface PendingReceiptPhoto {
   source: File | Blob | HTMLCanvasElement | string;
   previewUrl: string;
+}
+
+interface ScanCategoryOption {
+  key: ReceiptCategoryKey;
+  label: Record<AppLanguage, string>;
+  imageSrc: string;
+  iconBg: string;
+  iconText: string;
+  Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
 }
 
 type AdjustMetricKey = 'brightness' | 'contrast' | 'saturation' | 'sharpness';
@@ -266,41 +288,104 @@ const ADJUST_METRICS: Array<{
   }
 ];
 
-const CATEGORY_OPTIONS: ReadonlyArray<{
-  key: ReceiptCategoryKey;
-  label: Record<AppLanguage, string>;
-}> = [
-  { key: 'food_drink', label: { id: 'Konsumsi', en: 'Food' } },
-  { key: 'household', label: { id: 'Rumah Tangga', en: 'Household' } },
-  { key: 'shopping', label: { id: 'Belanja', en: 'Shopping' } },
-  { key: 'transport', label: { id: 'Transportasi', en: 'Transport' } },
-  { key: 'bills', label: { id: 'Tagihan', en: 'Bills' } },
-  { key: 'housing', label: { id: 'Hunian', en: 'Housing' } },
-  { key: 'health', label: { id: 'Kesehatan', en: 'Healthcare' } },
-  { key: 'entertainment', label: { id: 'Hiburan', en: 'Entertainment' } },
-  { key: 'travel', label: { id: 'Travel', en: 'Travel' } },
-  { key: 'education', label: { id: 'Pendidikan', en: 'Education' } },
-  { key: 'social', label: { id: 'Sosial', en: 'Social' } },
-  { key: 'other_expense', label: { id: 'Lainnya', en: 'Others' } }
-];
-
-const CATEGORY_LABELS: Record<
-  ReceiptCategoryKey,
-  { id: string; en: string }
-> = {
-  food_drink: { id: 'Konsumsi', en: 'Food' },
-  household: { id: 'Rumah Tangga', en: 'Household' },
-  shopping: { id: 'Belanja', en: 'Shopping' },
-  transport: { id: 'Transportasi', en: 'Transport' },
-  bills: { id: 'Tagihan', en: 'Bills' },
-  housing: { id: 'Hunian', en: 'Housing' },
-  health: { id: 'Kesehatan', en: 'Healthcare' },
-  entertainment: { id: 'Hiburan', en: 'Entertainment' },
-  travel: { id: 'Travel', en: 'Travel' },
-  education: { id: 'Pendidikan', en: 'Education' },
-  social: { id: 'Sosial', en: 'Social' },
-  other_expense: { id: 'Lainnya', en: 'Others' }
-};
+const CATEGORY_OPTIONS: ReadonlyArray<ScanCategoryOption> = [
+  {
+    key: 'food_drink',
+    label: { id: 'Konsumsi', en: 'Food' },
+    imageSrc: '/images/mykas/transaksi/pengeluaran-konsumsi.png',
+    iconBg: 'bg-[#059669]/10',
+    iconText: 'text-[#059669]',
+    Icon: Utensils
+  },
+  {
+    key: 'household',
+    label: { id: 'Rumah Tangga', en: 'Household' },
+    imageSrc: '/images/mykas/transaksi/pengeluaran-rumah-tangga.png',
+    iconBg: 'bg-[#0284C7]/10',
+    iconText: 'text-[#0284C7]',
+    Icon: ShoppingCart
+  },
+  {
+    key: 'shopping',
+    label: { id: 'Belanja', en: 'Shopping' },
+    imageSrc: '/images/mykas/transaksi/pengeluaran-belanja.png',
+    iconBg: 'bg-[#BF0B2C]/10',
+    iconText: 'text-[#BF0B2C]',
+    Icon: ShoppingBag
+  },
+  {
+    key: 'transport',
+    label: { id: 'Transportasi', en: 'Transport' },
+    imageSrc: '/images/mykas/transaksi/pengeluaran-transportasi.png',
+    iconBg: 'bg-[#730217]/10',
+    iconText: 'text-[#730217]',
+    Icon: Fuel
+  },
+  {
+    key: 'bills',
+    label: { id: 'Tagihan', en: 'Bills' },
+    imageSrc: '/images/mykas/transaksi/pengeluaran-tagihan.png',
+    iconBg: 'bg-[#F28C0F]/15',
+    iconText: 'text-[#D97706]',
+    Icon: Receipt
+  },
+  {
+    key: 'housing',
+    label: { id: 'Hunian', en: 'Housing' },
+    imageSrc: '/images/mykas/transaksi/pengeluaran-hunian.png',
+    iconBg: 'bg-[#730217]/10',
+    iconText: 'text-[#730217]',
+    Icon: Home
+  },
+  {
+    key: 'health',
+    label: { id: 'Kesehatan', en: 'Healthcare' },
+    imageSrc: '/images/mykas/transaksi/pengeluaran-kesehatan.png',
+    iconBg: 'bg-[#059669]/10',
+    iconText: 'text-[#059669]',
+    Icon: HeartPulse
+  },
+  {
+    key: 'entertainment',
+    label: { id: 'Hiburan', en: 'Entertainment' },
+    imageSrc: '/images/mykas/transaksi/pengeluaran-hiburan.png',
+    iconBg: 'bg-[#9333EA]/10',
+    iconText: 'text-[#9333EA]',
+    Icon: Film
+  },
+  {
+    key: 'travel',
+    label: { id: 'Travel', en: 'Travel' },
+    imageSrc: '/images/mykas/transaksi/pengeluaran-travel.png',
+    iconBg: 'bg-[#0284C7]/10',
+    iconText: 'text-[#0284C7]',
+    Icon: Plane
+  },
+  {
+    key: 'education',
+    label: { id: 'Pendidikan', en: 'Education' },
+    imageSrc: '/images/mykas/transaksi/pengeluaran-pendidikan.png',
+    iconBg: 'bg-[#F28C0F]/15',
+    iconText: 'text-[#D97706]',
+    Icon: GraduationCap
+  },
+  {
+    key: 'social',
+    label: { id: 'Sosial', en: 'Social' },
+    imageSrc: '/images/mykas/transaksi/pengeluaran-sosial.png',
+    iconBg: 'bg-[#BF0B2C]/10',
+    iconText: 'text-[#BF0B2C]',
+    Icon: Heart
+  },
+  {
+    key: 'other_expense',
+    label: { id: 'Lainnya', en: 'Others' },
+    imageSrc: '/images/mykas/transaksi/pengeluaran-lainnya.png',
+    iconBg: 'bg-[#64748B]/10',
+    iconText: 'text-[#64748B]',
+    Icon: MoreHorizontal
+  }
+] as const;
 
 const WALLET_LOGO_MATCHERS: Array<{ keywords: string[]; file: string }> = [
   { keywords: ['bca syariah', 'bcasyariah'], file: 'bank-bca-syariah.svg' },
@@ -820,6 +905,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     isImagePredecoded(TIPS_SCAN_MASCOT_URL)
   );
   const [tipsMascotError, setTipsMascotError] = useState(false);
+  const [brokenCategoryIcons, setBrokenCategoryIcons] = useState<
+    Record<string, boolean>
+  >({});
+  const [, setCategoryAssetTick] = useState(0);
 
   // State Hasil Scan Struk Terpadu (GPU-Only Drag & Lihat Foto 60fps Tanpa Flash)
   const [scanResult, setScanResult] = useState<ScannedReceiptResult | null>(
@@ -859,6 +948,11 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   const isPreviewMode = pendingPhoto !== null;
   const isResultMode = scanResult !== null;
+
+  const selectedCategoryObj = useMemo(
+    () => CATEGORY_OPTIONS.find((c) => c.key === resultCategoryKey) || null,
+    [resultCategoryKey]
+  );
 
   useEffect(() => {
     if (!isResultMode) return;
@@ -1064,14 +1158,23 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     }
   }, [cropModeOpen]);
 
+  // Pre-decode ikon dompet tunai, maskot tips, dan seluruh ikon kategori PNG agar instan tanpa pop-in
   useEffect(() => {
+    let active = true;
     if (!isImagePredecoded(CASH_WALLET_LOGO_SRC)) {
       void preloadAndDecodeImage(CASH_WALLET_LOGO_SRC);
     }
-    if (tipsMascotReady) return;
-    let active = true;
-    void preloadAndDecodeImage(TIPS_SCAN_MASCOT_URL).then(() => {
-      if (active) setTipsMascotReady(true);
+    if (!tipsMascotReady) {
+      void preloadAndDecodeImage(TIPS_SCAN_MASCOT_URL).then(() => {
+        if (active) setTipsMascotReady(true);
+      });
+    }
+    MYKAS_TRANSACTION_CATEGORY_ASSETS.forEach((src) => {
+      if (!isImagePredecoded(src)) {
+        void preloadAndDecodeImage(src).then(() => {
+          if (active) setCategoryAssetTick((n) => n + 1);
+        });
+      }
     });
     return () => {
       active = false;
@@ -2056,7 +2159,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   useBackAction(photoViewerOpen, closePhotoViewerSmooth);
 
   useBackAction(
-    scanResult !== null && !photoViewerOpen && resultEditSheet === null,
+    scanResult !== null &&
+      !photoViewerOpen &&
+      resultEditSheet === null &&
+      !helpSheetOpen,
     resetToLiveCamera
   );
 
@@ -2738,21 +2844,33 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     onApplyReceipt?.(finalResult, chosenWalletId);
   };
 
-  const scanTipsList =
-    language === 'id'
-      ? [
-          'Pilih wallet pembayaran terlebih dahulu di bagian bawah layar kamera',
-          'Tekan lama pada layar kamera untuk mengunci fokus agar teks struk tajam',
-          'Gunakan Potong, Putar, atau Sesuaikan di Pratinjau Foto sebelum Proses Scan'
-        ]
-      : [
-          'Select your payment wallet first at the bottom of the camera screen',
-          'Long-press on the camera screen to lock focus for sharper receipt text',
-          'Use Crop, Rotate, or Adjust in Photo Preview before running Scan'
-        ];
-
   const isAmountDetected = Boolean(scanResult && scanResult.amount > 0);
   const canSaveTransaction = resultAmount > 0 && resultCategoryKey !== '';
+
+  const scanTipsList =
+    isResultMode && !isAmountDetected
+      ? language === 'id'
+        ? [
+            'Pastikan foto struk terlihat jelas, tajam, dan tidak blur',
+            'Gunakan pencahayaan yang cukup agar angka total mudah dikenali',
+            'Pastikan seluruh bagian struk masuk utuh di dalam bingkai foto'
+          ]
+        : [
+            'Make sure the receipt photo is clear, sharp, and not blurry',
+            'Use sufficient lighting so total numbers are easy to recognize',
+            'Ensure the entire receipt fits fully inside the photo frame'
+          ]
+      : language === 'id'
+        ? [
+            'Pilih wallet pembayaran terlebih dahulu di bagian bawah layar kamera',
+            'Tekan lama pada layar kamera untuk mengunci fokus agar teks struk tajam',
+            'Gunakan Potong, Putar, atau Sesuaikan di Pratinjau Foto sebelum Proses Scan'
+          ]
+        : [
+            'Select your payment wallet first at the bottom of the camera screen',
+            'Long-press on the camera screen to lock focus for sharper receipt text',
+            'Use Crop, Rotate, or Adjust in Photo Preview before running Scan'
+          ];
 
   const activeMetricMeta =
     ADJUST_METRICS.find((m) => m.key === activeAdjustMetric) ||
@@ -2789,6 +2907,47 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     ],
     [language]
   );
+
+  const renderCategoryIcon = (
+    cat: ScanCategoryOption,
+    sizeClass: string = 'w-[calc(42*var(--u))] h-[calc(42*var(--u))]',
+    bgClass: string = 'bg-white',
+    fallbackIconClass: string = 'w-[calc(19*var(--u))] h-[calc(19*var(--u))]'
+  ) => {
+    const showImage =
+      !brokenCategoryIcons[cat.key] && isImagePredecoded(cat.imageSrc);
+    const IconComp = cat.Icon;
+
+    if (showImage) {
+      return (
+        <span
+          className={`${sizeClass} rounded-[calc(8*var(--u))] ${bgClass} p-0 flex items-center justify-center shrink-0 overflow-hidden`}
+        >
+          <img
+            src={cat.imageSrc}
+            alt={cat.label[language]}
+            draggable={false}
+            decoding="sync"
+            onError={() =>
+              setBrokenCategoryIcons((prev) => ({
+                ...prev,
+                [cat.key]: true
+              }))
+            }
+            className="w-full h-full object-contain scale-[1.12] pointer-events-none select-none"
+          />
+        </span>
+      );
+    }
+
+    return (
+      <span
+        className={`${sizeClass} rounded-[calc(8*var(--u))] ${cat.iconBg} ${cat.iconText} flex items-center justify-center shrink-0`}
+      >
+        <IconComp className={fallbackIconClass} strokeWidth={2} />
+      </span>
+    );
+  };
 
   const renderDetailRowsCard = () => (
     <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] overflow-hidden divide-y divide-[#F1F5F9]">
@@ -2847,17 +3006,24 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           </span>
         </div>
         <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+          {selectedCategoryObj &&
+            renderCategoryIcon(
+              selectedCategoryObj,
+              'w-[calc(24*var(--u))] h-[calc(24*var(--u))]',
+              'bg-[#FAFAFA]',
+              'w-[calc(13*var(--u))] h-[calc(13*var(--u))]'
+            )}
           <span
             className={`text-[calc(13*var(--u))] truncate ${
-              resultCategoryKey
+              selectedCategoryObj
                 ? 'font-semibold text-[#0F172A]'
                 : resultAmount > 0
                   ? 'font-semibold text-[#730217]'
                   : 'font-medium text-[#94A3B8]'
             }`}
           >
-            {resultCategoryKey
-              ? CATEGORY_LABELS[resultCategoryKey][language]
+            {selectedCategoryObj
+              ? selectedCategoryObj.label[language]
               : language === 'id'
                 ? 'Pilih kategori'
                 : 'Select category'}
@@ -3117,7 +3283,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 strokeWidth={2.1}
               />
             </button>
-          ) : !isResultMode && !photoViewerOpen ? (
+          ) : !photoViewerOpen ? (
             <button
               type="button"
               disabled={isScanning}
@@ -3332,7 +3498,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 onPointerMove={handleResultHandlePointerMove}
                 onPointerUp={finishResultHandleDrag}
                 onPointerCancel={finishResultHandleDrag}
-                className="shrink-0 px-[calc(16*var(--u))] pt-[calc(10*var(--u))] pb-[calc(6*var(--u))] flex flex-col gap-[calc(10*var(--u))] touch-none cursor-grab active:cursor-grabbing"
+                className="shrink-0 px-[calc(16*var(--u))] pt-[calc(10*var(--u))] pb-[calc(8*var(--u))] flex flex-col gap-[calc(10*var(--u))] touch-none cursor-grab active:cursor-grabbing"
               >
                 <div className="w-[calc(38*var(--u))] h-[calc(4*var(--u))] rounded-full bg-[#CBD5E1] mx-auto" />
                 {isAmountDetected && (
@@ -3346,201 +3512,174 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
               {isAmountDetected ? (
                 /* 2A. Konten Varian Nominal Terbaca */
-                <div
-                  style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
-                  className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-[calc(16*var(--u))] flex flex-col justify-between gap-[calc(14*var(--u))]"
-                >
-                  <div className="space-y-[calc(14*var(--u))]">
-                    {/* Kartu Total Transaksi Compact */}
-                    <div className="rounded-[calc(12*var(--u))] bg-[#FDF2F5] px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center gap-[calc(12*var(--u))]">
-                      <ReceiptText
-                        className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] text-[#730217] shrink-0"
-                        strokeWidth={1.6}
+                <>
+                  <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-[calc(16*var(--u))] pt-[calc(2*var(--u))] pb-[calc(12*var(--u))]">
+                    <div className="space-y-[calc(14*var(--u))]">
+                      {/* Kartu Total Transaksi Compact */}
+                      <div className="rounded-[calc(12*var(--u))] bg-[#FDF2F5] px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center gap-[calc(12*var(--u))]">
+                        <ReceiptText
+                          className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] text-[#730217] shrink-0"
+                          strokeWidth={1.6}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
+                            {language === 'id'
+                              ? 'Total Transaksi'
+                              : 'Total Transaction'}
+                          </p>
+                          <p className="text-[calc(22*var(--u))] font-bold tracking-[-0.025em] text-[#730217] leading-tight tabular-nums mt-[calc(3*var(--u))] truncate">
+                            {formatIDR(resultAmount)}
+                          </p>
+                        </div>
+                      </div>
+
+                      {renderDetailRowsCard()}
+
+                      <div className="rounded-[calc(10*var(--u))] bg-[#FEF5E7] px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-start gap-[calc(10*var(--u))]">
+                        <Info
+                          className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#B45309] shrink-0 mt-[calc(1*var(--u))]"
+                          strokeWidth={2.1}
+                        />
+                        <p className="text-[calc(12*var(--u))] text-[#475569] leading-[1.45]">
+                          {language === 'id'
+                            ? 'Periksa kembali total transaksi dan detail lainnya. Pastikan sudah sesuai sebelum disimpan.'
+                            : 'Double-check the total amount and other details before saving.'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div
+                    style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
+                    className="shrink-0 bg-white px-[calc(16*var(--u))] pt-[calc(10*var(--u))] grid grid-cols-2 gap-[calc(10*var(--u))]"
+                  >
+                    <button
+                      type="button"
+                      onClick={resetToLiveCamera}
+                      className="h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] transition-[transform,background-color] duration-200 active:scale-[0.97]"
+                    >
+                      <RotateCw
+                        className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]"
+                        strokeWidth={2.2}
                       />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
+                      <span>
+                        {language === 'id' ? 'Scan Ulang' : 'Scan Again'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={!canSaveTransaction}
+                      onClick={handleSaveScannedTransaction}
+                      className={`h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] transition-[transform,background-color] duration-200 ${
+                        canSaveTransaction
+                          ? 'bg-[#730217] active:bg-[#BF0B2C] text-white active:scale-[0.97]'
+                          : 'bg-[#CBD5E1] text-white cursor-not-allowed'
+                      }`}
+                    >
+                      <CheckCircle2
+                        className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]"
+                        strokeWidth={2.2}
+                      />
+                      <span>
+                        {language === 'id'
+                          ? 'Simpan Transaksi'
+                          : 'Save Transaction'}
+                      </span>
+                    </button>
+                  </div>
+                </>
+              ) : (
+                /* 2B. Konten Varian Nominal Belum Terbaca (Tips Dipindah ke Tombol ? Header agar Bebas Overflow & Clipping) */
+                <>
+                  <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-[calc(16*var(--u))] pt-[calc(2*var(--u))] pb-[calc(12*var(--u))]">
+                    <div className="space-y-[calc(12*var(--u))]">
+                      {/* Kartu Penjelasan Nominal Belum Terbaca */}
+                      <div className="rounded-[calc(12*var(--u))] bg-[#FEF5E7] px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center gap-[calc(12*var(--u))]">
+                        <div className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-[#FDE6C4]/85 text-[#D97706] flex items-center justify-center shrink-0">
+                          <AlertTriangle
+                            className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]"
+                            strokeWidth={2.1}
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[calc(13*var(--u))] font-semibold text-[#9A3412] leading-snug">
+                            {language === 'id'
+                              ? 'Nominal Belum Terbaca'
+                              : 'Amount Not Detected'}
+                          </p>
+                          <p className="text-[calc(12*var(--u))] text-[#475569] leading-[1.45] mt-[calc(3*var(--u))]">
+                            {language === 'id'
+                              ? 'Nominal transaksi tidak dapat dikenali dari foto struk ini. Silakan isi nominal secara manual.'
+                              : 'The transaction amount could not be recognized from this receipt photo. Please enter it manually.'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="rounded-[calc(12*var(--u))] bg-[#FDF2F5] px-[calc(14*var(--u))] py-[calc(12*var(--u))] space-y-[calc(8*var(--u))]">
+                        <label
+                          htmlFor="mk-scan-manual-amount"
+                          className="block text-[calc(12.5*var(--u))] font-semibold text-[#0F172A]"
+                        >
                           {language === 'id'
                             ? 'Total Transaksi'
                             : 'Total Transaction'}
-                        </p>
-                        <p className="text-[calc(22*var(--u))] font-bold tracking-[-0.025em] text-[#730217] leading-tight tabular-nums mt-[calc(3*var(--u))] truncate">
-                          {formatIDR(resultAmount)}
-                        </p>
-                      </div>
-                    </div>
+                        </label>
 
-                    {renderDetailRowsCard()}
-
-                    <div className="rounded-[calc(10*var(--u))] bg-[#FEF5E7] px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-start gap-[calc(10*var(--u))]">
-                      <Info
-                        className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#B45309] shrink-0 mt-[calc(1*var(--u))]"
-                        strokeWidth={2.1}
-                      />
-                      <p className="text-[calc(12*var(--u))] text-[#475569] leading-[1.45]">
-                        {language === 'id'
-                          ? 'Periksa kembali total transaksi dan detail lainnya. Pastikan sudah sesuai sebelum disimpan.'
-                          : 'Double-check the total amount and other details before saving.'}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="shrink-0 grid grid-cols-2 gap-[calc(10*var(--u))] pt-[calc(4*var(--u))]">
-                    <button
-                      type="button"
-                      onClick={resetToLiveCamera}
-                      className="h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] transition-[transform,background-color] duration-200 active:scale-[0.97]"
-                    >
-                      <RotateCw
-                        className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]"
-                        strokeWidth={2.2}
-                      />
-                      <span>
-                        {language === 'id' ? 'Scan Ulang' : 'Scan Again'}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={!canSaveTransaction}
-                      onClick={handleSaveScannedTransaction}
-                      className={`h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] transition-[transform,background-color] duration-200 ${
-                        canSaveTransaction
-                          ? 'bg-[#730217] active:bg-[#BF0B2C] text-white active:scale-[0.97]'
-                          : 'bg-[#CBD5E1] text-white cursor-not-allowed'
-                      }`}
-                    >
-                      <CheckCircle2
-                        className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]"
-                        strokeWidth={2.2}
-                      />
-                      <span>
-                        {language === 'id'
-                          ? 'Simpan Transaksi'
-                          : 'Save Transaction'}
-                      </span>
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                /* 2B. Konten Varian Nominal Belum Terbaca */
-                <div
-                  style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
-                  className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-[calc(16*var(--u))] flex flex-col justify-between gap-[calc(14*var(--u))]"
-                >
-                  <div className="space-y-[calc(12*var(--u))]">
-                    {/* Kartu Penjelasan Nominal Belum Terbaca */}
-                    <div className="rounded-[calc(12*var(--u))] bg-[#FEF5E7] px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center gap-[calc(12*var(--u))]">
-                      <div className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-[#FDE6C4]/85 text-[#D97706] flex items-center justify-center shrink-0">
-                        <AlertTriangle
-                          className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]"
-                          strokeWidth={2.1}
-                        />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[calc(13*var(--u))] font-semibold text-[#9A3412] leading-snug">
-                          {language === 'id'
-                            ? 'Nominal Belum Terbaca'
-                            : 'Amount Not Detected'}
-                        </p>
-                        <p className="text-[calc(12*var(--u))] text-[#475569] leading-[1.45] mt-[calc(3*var(--u))]">
-                          {language === 'id'
-                            ? 'Nominal transaksi tidak dapat dikenali dari foto struk ini. Silakan isi nominal secara manual.'
-                            : 'The transaction amount could not be recognized from this receipt photo. Please enter it manually.'}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="rounded-[calc(12*var(--u))] bg-[#FDF2F5] px-[calc(14*var(--u))] py-[calc(12*var(--u))] space-y-[calc(8*var(--u))]">
-                      <label
-                        htmlFor="mk-scan-manual-amount"
-                        className="block text-[calc(12.5*var(--u))] font-semibold text-[#0F172A]"
-                      >
-                        {language === 'id'
-                          ? 'Total Transaksi'
-                          : 'Total Transaction'}
-                      </label>
-
-                      <div className="h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-white border border-[#E2E8F0] focus-within:border-[#730217] flex items-center overflow-hidden transition-colors duration-200">
-                        <span className="h-full px-[calc(14*var(--u))] bg-[#FCECEF] text-[#730217] text-[calc(15*var(--u))] font-bold flex items-center justify-center shrink-0">
-                          Rp
-                        </span>
-                        <input
-                          id="mk-scan-manual-amount"
-                          type="text"
-                          inputMode="numeric"
-                          value={formatNumberID(resultAmount)}
-                          onChange={(e) => {
-                            const digits = e.target.value.replace(/\D/g, '');
-                            const num = digits ? Number(digits) : 0;
-                            if (num <= 999_999_999_999) {
-                              setResultAmount(num);
-                            }
-                          }}
-                          placeholder={
-                            language === 'id'
-                              ? 'Masukkan nominal transaksi'
-                              : 'Enter transaction amount'
-                          }
-                          className="w-full h-full px-[calc(12*var(--u))] bg-transparent text-[calc(15*var(--u))] font-bold text-[#0F172A] placeholder:text-[#94A3B8] placeholder:font-normal tabular-nums outline-none focus:outline-none select-text"
-                        />
-                        {resultAmount > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              triggerHaptic(8);
-                              setResultAmount(0);
+                        <div className="h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-white border border-[#E2E8F0] focus-within:border-[#730217] flex items-center overflow-hidden transition-colors duration-200">
+                          <span className="h-full px-[calc(14*var(--u))] bg-[#FCECEF] text-[#730217] text-[calc(15*var(--u))] font-bold flex items-center justify-center shrink-0">
+                            Rp
+                          </span>
+                          <input
+                            id="mk-scan-manual-amount"
+                            type="text"
+                            inputMode="numeric"
+                            value={formatNumberID(resultAmount)}
+                            onChange={(e) => {
+                              const digits = e.target.value.replace(/\D/g, '');
+                              const num = digits ? Number(digits) : 0;
+                              if (num <= 999_999_999_999) {
+                                setResultAmount(num);
+                              }
                             }}
-                            aria-label={
+                            placeholder={
                               language === 'id'
-                                ? 'Hapus nominal'
-                                : 'Clear amount'
+                                ? 'Masukkan nominal transaksi'
+                                : 'Enter transaction amount'
                             }
-                            className="mr-[calc(8*var(--u))] w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-[#FAFAFA] text-[#64748B] flex items-center justify-center shrink-0 active:scale-90 transition-transform"
-                          >
-                            <X
-                              className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
-                              strokeWidth={2.4}
-                            />
-                          </button>
-                        )}
+                            className="w-full h-full px-[calc(12*var(--u))] bg-transparent text-[calc(15*var(--u))] font-bold text-[#0F172A] placeholder:text-[#94A3B8] placeholder:font-normal tabular-nums outline-none focus:outline-none select-text"
+                          />
+                          {resultAmount > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic(8);
+                                setResultAmount(0);
+                              }}
+                              aria-label={
+                                language === 'id'
+                                  ? 'Hapus nominal'
+                                  : 'Clear amount'
+                              }
+                              className="mr-[calc(8*var(--u))] w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-[#FAFAFA] text-[#64748B] flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                            >
+                              <X
+                                className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
+                                strokeWidth={2.4}
+                              />
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
 
-                    {renderDetailRowsCard()}
-
-                    <div className="rounded-[calc(10*var(--u))] bg-[#EFF6FF] px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-start gap-[calc(10*var(--u))]">
-                      <Info
-                        className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#0284C7] shrink-0 mt-[calc(1*var(--u))]"
-                        strokeWidth={2.1}
-                      />
-                      <div className="min-w-0 flex-1 space-y-[calc(4*var(--u))]">
-                        <p className="text-[calc(12*var(--u))] font-bold text-[#0C4A6E]">
-                          {language === 'id'
-                            ? 'Tips agar nominal terbaca dengan baik:'
-                            : 'Tips for better amount detection:'}
-                        </p>
-                        <ul className="pl-[calc(14*var(--u))] list-disc space-y-[calc(2*var(--u))] text-[calc(11.5*var(--u))] text-[#334155] leading-[1.4]">
-                          <li>
-                            {language === 'id'
-                              ? 'Pastikan foto struk terlihat jelas dan tidak blur.'
-                              : 'Make sure the receipt photo is sharp and not blurry.'}
-                          </li>
-                          <li>
-                            {language === 'id'
-                              ? 'Gunakan pencahayaan yang cukup.'
-                              : 'Use sufficient lighting.'}
-                          </li>
-                          <li>
-                            {language === 'id'
-                              ? 'Pastikan seluruh bagian struk masuk dalam foto.'
-                              : 'Ensure the entire receipt fits inside the frame.'}
-                          </li>
-                        </ul>
-                      </div>
+                      {renderDetailRowsCard()}
                     </div>
                   </div>
 
-                  <div className="shrink-0 grid grid-cols-2 gap-[calc(10*var(--u))] pt-[calc(4*var(--u))]">
+                  <div
+                    style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
+                    className="shrink-0 bg-[#FAFAFA] px-[calc(16*var(--u))] pt-[calc(10*var(--u))] grid grid-cols-2 gap-[calc(10*var(--u))]"
+                  >
                     <button
                       type="button"
                       onClick={resetToLiveCamera}
@@ -3576,7 +3715,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                       </span>
                     </button>
                   </div>
-                </div>
+                </>
               )}
             </div>
           </div>
@@ -4691,17 +4830,24 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                       setResultCategoryKey(cat.key);
                       setResultEditSheet(null);
                     }}
-                    className={`w-full px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors active:opacity-80 ${
+                    className={`w-full px-[calc(13*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:opacity-80 ${
                       isSelected ? 'bg-[#F1F5F9]' : 'bg-[#FAFAFA]'
                     }`}
                   >
-                    <span
-                      className={`text-[calc(13.5*var(--u))] font-semibold ${
-                        isSelected ? 'text-[#730217]' : 'text-[#0F172A]'
-                      }`}
-                    >
-                      {cat.label[language]}
-                    </span>
+                    <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
+                      {renderCategoryIcon(
+                        cat,
+                        'w-[calc(42*var(--u))] h-[calc(42*var(--u))]',
+                        'bg-white'
+                      )}
+                      <span
+                        className={`text-[calc(13.5*var(--u))] font-semibold leading-snug truncate ${
+                          isSelected ? 'text-[#730217]' : 'text-[#0F172A]'
+                        }`}
+                      >
+                        {cat.label[language]}
+                      </span>
+                    </div>
                     {isSelected && (
                       <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
                         <Check
