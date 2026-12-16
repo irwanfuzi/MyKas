@@ -7,13 +7,17 @@ import {
   ArrowUpRight,
   Briefcase,
   Calendar,
+  Car,
   Check,
   CheckCircle2,
   ChevronRight,
+  Coffee,
   CreditCard,
+  Dumbbell,
   FileText,
   Film,
   Fuel,
+  Gamepad2,
   Gift,
   GraduationCap,
   Heart,
@@ -21,17 +25,22 @@ import {
   Home,
   Landmark,
   MoreHorizontal,
+  Music,
+  PawPrint,
   Plane,
   Receipt,
   ScanLine,
   Search,
+  Shield,
   ShoppingBag,
   ShoppingCart,
   Smartphone,
   Sparkles,
+  Tag,
   TrendingUp,
   Utensils,
   Wallet,
+  Wrench,
   X
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
@@ -49,6 +58,11 @@ import {
 } from '../../lib/context';
 import { ScannedReceiptResult } from '../../lib/receiptScanner';
 import {
+  CustomCategoryColorKey,
+  CustomCategoryIconKey,
+  CustomCategoryItem
+} from '../kategori/KelolaKategoriPage';
+import {
   MyKasWallet,
   NewTransactionInput,
   TransactionKind
@@ -63,12 +77,15 @@ export interface CategoryOption {
   imageSrc: string;
   iconBg: string;
   iconText: string;
+  isCustom?: boolean;
   Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
 }
 
 export interface CatatPageProps {
   initialType?: TransactionTypeKey;
   wallets: MyKasWallet[];
+  customCategories?: CustomCategoryItem[];
+  hiddenCategoryKeys?: string[];
   prefillReceipt?: ScannedReceiptResult | null;
   onClearPrefillReceipt?: () => void;
   onOpenScanReceipt?: () => void;
@@ -85,6 +102,41 @@ export interface CatatPageProps {
 const CASH_WALLET_LOGO_SRC = '/images/mykas/wallets/wallet-tunai.png';
 const CANCEL_CONFIRM_ILLUSTRATION_SRC =
   '/images/mykas/transaksi/konfirmasi-batal-transaksi.png';
+
+const CUSTOM_ICON_MAP: Record<
+  CustomCategoryIconKey,
+  React.ComponentType<{ className?: string; strokeWidth?: number }>
+> = {
+  tag: Tag,
+  coffee: Coffee,
+  car: Car,
+  dumbbell: Dumbbell,
+  gamepad: Gamepad2,
+  music: Music,
+  paw: PawPrint,
+  wrench: Wrench,
+  shield: Shield,
+  wallet: Wallet,
+  briefcase: Briefcase,
+  gift: Gift,
+  heart: Heart,
+  home: Home,
+  sparkles: Sparkles,
+  shopping_bag: ShoppingBag
+};
+
+const CUSTOM_COLOR_MAP: Record<
+  CustomCategoryColorKey,
+  { iconBg: string; iconText: string }
+> = {
+  maroon: { iconBg: 'bg-[#730217]/[0.10]', iconText: 'text-[#730217]' },
+  crimson: { iconBg: 'bg-[#BF0B2C]/[0.10]', iconText: 'text-[#BF0B2C]' },
+  amber: { iconBg: 'bg-[#F28C0F]/[0.15]', iconText: 'text-[#B45309]' },
+  emerald: { iconBg: 'bg-[#059669]/[0.11]', iconText: 'text-[#059669]' },
+  sky: { iconBg: 'bg-[#0284C7]/[0.11]', iconText: 'text-[#0284C7]' },
+  violet: { iconBg: 'bg-[#7C3AED]/[0.11]', iconText: 'text-[#7C3AED]' },
+  slate: { iconBg: 'bg-[#64748B]/[0.12]', iconText: 'text-[#475569]' }
+};
 
 const WALLET_LOGO_MATCHERS: Array<{ keywords: string[]; file: string }> = [
   { keywords: ['bca syariah', 'bcasyariah'], file: 'bank-bca-syariah.svg' },
@@ -419,6 +471,8 @@ function getWalletVisual(kind: MyKasWallet['kind']) {
 export const CatatPage: React.FC<CatatPageProps> = ({
   initialType = 'expense',
   wallets,
+  customCategories: controlledCustomCategories,
+  hiddenCategoryKeys: controlledHiddenKeys,
   prefillReceipt = null,
   onClearPrefillReceipt,
   onOpenScanReceipt,
@@ -433,6 +487,25 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   );
 
   const primaryWalletId = sortedWallets[0]?.id ?? null;
+
+  const customCategories = useMemo(
+    () =>
+      controlledCustomCategories ??
+      readContextPreference<CustomCategoryItem[]>(
+        'mykas_custom_categories_v1',
+        []
+      ),
+    [controlledCustomCategories]
+  );
+
+  const hiddenKeySet = useMemo(
+    () =>
+      new Set(
+        controlledHiddenKeys ??
+          readContextPreference<string[]>('mykas_hidden_category_keys_v1', [])
+      ),
+    [controlledHiddenKeys]
+  );
 
   const [txType, setTxType] = useState<TransactionTypeKey>(() =>
     prefillReceipt ? 'expense' : initialType
@@ -486,6 +559,47 @@ export const CatatPage: React.FC<CatatPageProps> = ({
 
   const formRef = useRef<HTMLFormElement | null>(null);
   const categorySearchInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Gabungkan kategori kustom + kategori bawaan sesuai jenis transaksi & filter yang disembunyikan
+  const allCategoriesForType = useMemo<CategoryOption[]>(() => {
+    const targetType = txType === 'income' ? 'income' : 'expense';
+    const mappedCustom: CategoryOption[] = customCategories
+      .filter((c) => c.type === targetType)
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .map((c) => {
+        const colorStyle =
+          CUSTOM_COLOR_MAP[c.colorKey] || CUSTOM_COLOR_MAP.maroon;
+        const IconComp = CUSTOM_ICON_MAP[c.iconKey] || Tag;
+        return {
+          key: c.key,
+          type: c.type,
+          label: { id: c.name, en: c.name },
+          imageSrc: '',
+          iconBg: colorStyle.iconBg,
+          iconText: colorStyle.iconText,
+          isCustom: true,
+          Icon: IconComp
+        };
+      });
+
+    const systemList = SYSTEM_CATEGORIES.filter((c) => c.type === targetType);
+    return [...mappedCustom, ...systemList];
+  }, [customCategories, txType]);
+
+  const availableCategories = useMemo<CategoryOption[]>(() => {
+    const visible = allCategoriesForType.filter(
+      (c) => !hiddenKeySet.has(c.key)
+    );
+    return visible.length > 0 ? visible : allCategoriesForType;
+  }, [allCategoriesForType, hiddenKeySet]);
+
+  // Pastikan kategori terpilih selalu valid (tidak tersembunyi / terhapus)
+  useEffect(() => {
+    if (txType === 'transfer' || availableCategories.length === 0) return;
+    if (!availableCategories.some((c) => c.key === selectedCategoryKey)) {
+      setSelectedCategoryKey(availableCategories[0].key);
+    }
+  }, [availableCategories, selectedCategoryKey, txType]);
 
   // Pre-decode logo wallet (termasuk ikon dompet tunai) & seluruh ikon kategori/ilustrasi transaksi
   useEffect(() => {
@@ -617,19 +731,9 @@ export const CatatPage: React.FC<CatatPageProps> = ({
       onClearPrefillReceipt?.();
     }
     if (nextType === 'income') {
-      const currentCat = SYSTEM_CATEGORIES.find(
-        (c) => c.key === selectedCategoryKey
-      );
-      if (!currentCat || currentCat.type !== 'income') {
-        setSelectedCategoryKey('salary');
-      }
+      setSelectedCategoryKey('salary');
     } else if (nextType === 'expense') {
-      const currentCat = SYSTEM_CATEGORIES.find(
-        (c) => c.key === selectedCategoryKey
-      );
-      if (!currentCat || currentCat.type !== 'expense') {
-        setSelectedCategoryKey('food_drink');
-      }
+      setSelectedCategoryKey('food_drink');
     }
   };
 
@@ -647,11 +751,6 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     setSubmitError('');
     setAmountValue((prev) => Math.min(999_999_999_999, prev + delta));
   };
-
-  const availableCategories = useMemo(() => {
-    const targetType = txType === 'income' ? 'income' : 'expense';
-    return SYSTEM_CATEGORIES.filter((c) => c.type === targetType);
-  }, [txType]);
 
   const filteredCategories = useMemo(() => {
     const q = categoryQuery.trim().toLowerCase();
@@ -751,7 +850,9 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     bgClass: string = 'bg-[#FAFAFA]'
   ) => {
     const showImage =
-      !brokenCategoryIcons[cat.key] && isImagePredecoded(cat.imageSrc);
+      Boolean(cat.imageSrc) &&
+      !brokenCategoryIcons[cat.key] &&
+      isImagePredecoded(cat.imageSrc);
     const IconComp = cat.Icon;
 
     if (showImage) {
@@ -1140,7 +1241,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
 
       {/* 3. Detail Kategori, Wallet & Tanggal */}
       <section className="bg-white rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] py-[calc(4*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] divide-y divide-[#F1F5F9]">
-        {txType !== 'transfer' && (
+        {txType !== 'transfer' && activeCategory && (
           <button
             type="button"
             onClick={() => {
@@ -1157,9 +1258,16 @@ export const CatatPage: React.FC<CatatPageProps> = ({
                 <p className="text-[calc(11*var(--u))] font-medium text-[#64748B]">
                   {t.catat.category}
                 </p>
-                <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate">
-                  {activeCategory.label[language]}
-                </p>
+                <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+                  <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate">
+                    {activeCategory.label[language]}
+                  </p>
+                  {activeCategory.isCustom && (
+                    <span className="px-[calc(6*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0">
+                      {language === 'id' ? 'Kustom' : 'Custom'}
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
             <ChevronRight className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] shrink-0" />
@@ -1438,7 +1546,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
           <div className="pb-[calc(4*var(--u))]">
             <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60">
               {filteredCategories.map((cat) => {
-                const selected = cat.key === activeCategory.key;
+                const selected = cat.key === activeCategory?.key;
                 return (
                   <button
                     key={cat.key}
@@ -1458,16 +1566,23 @@ export const CatatPage: React.FC<CatatPageProps> = ({
                         'w-[calc(42*var(--u))] h-[calc(42*var(--u))]',
                         'bg-white'
                       )}
-                      <span
-                        className={`text-[calc(13.5*var(--u))] font-semibold leading-snug truncate ${
-                          selected ? 'text-[#730217]' : 'text-[#0F172A]'
-                        }`}
-                      >
-                        {renderHighlightedText(
-                          cat.label[language],
-                          categoryQuery
+                      <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+                        <span
+                          className={`text-[calc(13.5*var(--u))] font-semibold leading-snug truncate ${
+                            selected ? 'text-[#730217]' : 'text-[#0F172A]'
+                          }`}
+                        >
+                          {renderHighlightedText(
+                            cat.label[language],
+                            categoryQuery
+                          )}
+                        </span>
+                        {cat.isCustom && (
+                          <span className="px-[calc(6*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-white text-[#730217] text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0">
+                            {language === 'id' ? 'Kustom' : 'Custom'}
+                          </span>
                         )}
-                      </span>
+                      </div>
                     </div>
                     {selected && (
                       <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
