@@ -21,9 +21,12 @@ import PosRutinPage, {
   RoutineHistoryEntry,
   RoutineItem
 } from './pages/rutin/PosRutinPage';
+import KelolaKategoriPage, {
+  CustomCategoryItem
+} from './pages/kategori/KelolaKategoriPage';
 import LockScreen from './pages/auth/LockScreen';
 import LoginPage from './pages/auth/LoginPage';
-import { 
+import {
   hasActiveBackAction,
   pushBackGuardNow,
   useScreenBack
@@ -94,6 +97,7 @@ export type SubpageRoute =
     }
   | { id: 'scan-receipt'; returnTo?: 'beranda' | 'catat' }
   | { id: 'pos-rutin' }
+  | { id: 'kelola-kategori' }
   | { id: 'notifications' }
   | null;
 
@@ -243,6 +247,17 @@ export default function App() {
         []
       )
   );
+  const [customCategories, setCustomCategories] = useState<
+    CustomCategoryItem[]
+  >(() =>
+    readContextPreference<CustomCategoryItem[]>(
+      'mykas_custom_categories_v1',
+      []
+    )
+  );
+  const [hiddenCategoryKeys, setHiddenCategoryKeys] = useState<string[]>(() =>
+    readContextPreference<string[]>('mykas_hidden_category_keys_v1', [])
+  );
   const [monthlyBudget, setMonthlyBudget] =
     useState<MonthlyBudgetPlan | null>(null);
   const [profileData, setProfileData] = useState<UserProfileData>(() =>
@@ -332,9 +347,11 @@ export default function App() {
   const isTransferSubpage = subpage?.id === 'transfer-dana';
   const isScanReceiptSubpage = subpage?.id === 'scan-receipt';
   const isPosRutinSubpage = subpage?.id === 'pos-rutin';
+  const isKelolaKategoriSubpage = subpage?.id === 'kelola-kategori';
   const isFullScreenSubpage =
     isScanReceiptSubpage ||
     isPosRutinSubpage ||
+    isKelolaKategoriSubpage ||
     isNotificationsSubpage ||
     isTransferSubpage ||
     isWalletSubpage;
@@ -415,7 +432,8 @@ export default function App() {
       isWalletSubpage ||
       isTransferSubpage ||
       isScanReceiptSubpage ||
-      isPosRutinSubpage
+      isPosRutinSubpage ||
+      isKelolaKategoriSubpage
         ? '#730217'
         : '#FAFAFA';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
@@ -430,7 +448,8 @@ export default function App() {
     isWalletSubpage,
     isTransferSubpage,
     isScanReceiptSubpage,
-    isPosRutinSubpage
+    isPosRutinSubpage,
+    isKelolaKategoriSubpage
   ]);
 
   // Simpan notifikasi secara persisten, evaluasi aturan ambang anggaran & picu Local Notification hanya untuk item baru
@@ -741,6 +760,53 @@ export default function App() {
       });
     },
     [handleCreateTransaction, wallets]
+  );
+
+  // Handler Kelola Kategori (Sembunyikan/Tampilkan & Tambah/Ubah/Hapus Kategori Kustom)
+  const handleToggleHiddenCategoryKey = useCallback(
+    (categoryKey: string, nextHidden: boolean) => {
+      setHiddenCategoryKeys((prev) => {
+        const next = nextHidden
+          ? Array.from(new Set([...prev, categoryKey]))
+          : prev.filter((k) => k !== categoryKey);
+        writeContextPreference('mykas_hidden_category_keys_v1', next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleSaveCustomCategory = useCallback(
+    (category: CustomCategoryItem, isNew: boolean) => {
+      setCustomCategories((prev) => {
+        const next = isNew
+          ? [category, ...prev]
+          : prev.map((it) => (it.id === category.id ? category : it));
+        writeContextPreference('mykas_custom_categories_v1', next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleDeleteCustomCategory = useCallback(
+    (categoryId: string) => {
+      const target = customCategories.find((it) => it.id === categoryId);
+      setCustomCategories((prev) => {
+        const next = prev.filter((it) => it.id !== categoryId);
+        writeContextPreference('mykas_custom_categories_v1', next);
+        return next;
+      });
+      if (target) {
+        setHiddenCategoryKeys((prev) => {
+          if (!prev.includes(target.key)) return prev;
+          const next = prev.filter((k) => k !== target.key);
+          writeContextPreference('mykas_hidden_category_keys_v1', next);
+          return next;
+        });
+      }
+    },
+    [customCategories]
   );
 
   // Handler Hapus Transaksi (tidak memicu notifikasi rutin)
@@ -1141,6 +1207,17 @@ export default function App() {
         />
       )}
 
+      {isKelolaKategoriSubpage && (
+        <KelolaKategoriPage
+          customCategories={customCategories}
+          hiddenCategoryKeys={hiddenCategoryKeys}
+          onBack={stepBackSubpage}
+          onToggleHiddenKey={handleToggleHiddenCategoryKey}
+          onSaveCustomCategory={handleSaveCustomCategory}
+          onDeleteCustomCategory={handleDeleteCustomCategory}
+        />
+      )}
+
       {isNotificationsSubpage && (
         <NotifikasiPage
           notifications={notifications}
@@ -1292,6 +1369,8 @@ export default function App() {
                     handleOpenScanReceiptFlow('beranda');
                   } else if (actionId === 'recurring_transaction') {
                     openSubpage({ id: 'pos-rutin' });
+                  } else if (actionId === 'manage_categories') {
+                    openSubpage({ id: 'kelola-kategori' });
                   } else if (
                     actionId === 'record_transaction' ||
                     actionId === 'record_expense' ||
@@ -1303,8 +1382,6 @@ export default function App() {
                     handleSelectTab('catat');
                   } else if (actionId === 'manage_wallets') {
                     openSubpage({ id: 'wallets-all' });
-                  } else if (actionId === 'manage_categories') {
-                    handleSelectTab('profil');
                   } else if (
                     actionId === 'financial_report' ||
                     actionId === 'manage_budget'
