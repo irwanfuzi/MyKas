@@ -121,6 +121,7 @@ export interface KelolaKategoriPageProps {
 
 const CUSTOM_CATEGORIES_PREF_KEY = 'mykas_custom_categories_v1';
 const HIDDEN_CATEGORIES_PREF_KEY = 'mykas_hidden_category_keys_v1';
+const BANNER_ILLUSTRATION_SRC = '/images/mykas/transaksi/kelola-kategori.png';
 
 const SYSTEM_CATEGORIES_LIST: ReadonlyArray<SystemCategoryDefinition> = [
   // 12 Kategori Pengeluaran Utama
@@ -422,6 +423,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
   const [infoSheetOpen, setInfoSheetOpen] = useState(false);
 
   // Asset pre-decode states
+  const [bannerImgBroken, setBannerImgBroken] = useState(false);
   const [brokenSystemImages, setBrokenSystemImages] = useState<
     Record<string, boolean>
   >({});
@@ -442,10 +444,14 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     };
   }, []);
 
-  // Pre-decode seluruh 18 aset kategori transaksi PNG
+  // Pre-decode banner Kelola Kategori & seluruh 18 aset kategori transaksi PNG
   useEffect(() => {
     let active = true;
-    MYKAS_TRANSACTION_CATEGORY_ASSETS.forEach((src) => {
+    const assets = [
+      BANNER_ILLUSTRATION_SRC,
+      ...MYKAS_TRANSACTION_CATEGORY_ASSETS
+    ];
+    assets.forEach((src) => {
       if (!isImagePredecoded(src)) {
         void preloadAndDecodeImage(src).then(() => {
           if (active) setAssetTick((n) => n + 1);
@@ -801,6 +807,9 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
   const PreviewIconComp = getCustomIconComponent(formIconKey);
   const previewColorMeta = getCustomColorMeta(formColorKey);
 
+  const showBannerImg =
+    !bannerImgBroken && isImagePredecoded(BANNER_ILLUSTRATION_SRC);
+
   const hasNoSearchResults =
     normalizedQuery.length > 0 &&
     filteredCustomCategories.length === 0 &&
@@ -983,17 +992,17 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
           className="flex-1 px-[calc(16*var(--u))] pt-[calc(14*var(--u))] space-y-[calc(20*var(--u))]"
         >
           {/* Banner Kelola Kategori */}
-          <section className="relative overflow-hidden rounded-[calc(10*var(--u))] bg-[#730217] text-white px-[calc(16*var(--u))] py-[calc(15*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center justify-between gap-[calc(12*var(--u))]">
-            <div className="relative z-10 min-w-0 flex-1 space-y-[calc(4*var(--u))]">
+          <section className="relative overflow-hidden rounded-[calc(10*var(--u))] bg-[#730217] text-white pl-[calc(16*var(--u))] pr-[calc(104*var(--u))] py-[calc(15*var(--u))] min-h-[calc(86*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center">
+            <div className="relative z-10 min-w-0 space-y-[calc(4*var(--u))]">
               <div className="flex items-center gap-[calc(6*var(--u))]">
-                <h2 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-white leading-tight truncate">
+                <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-white leading-tight whitespace-nowrap">
                   {activeKind === 'expense'
                     ? language === 'id'
-                      ? 'Atur Kategori Pengeluaran'
-                      : 'Manage Expense Categories'
+                      ? 'Kategori Pengeluaran'
+                      : 'Expense Categories'
                     : language === 'id'
-                      ? 'Atur Kategori Pemasukan'
-                      : 'Manage Income Categories'}
+                      ? 'Kategori Pemasukan'
+                      : 'Income Categories'}
                 </h2>
                 <button
                   type="button"
@@ -1019,15 +1028,27 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
               </p>
             </div>
 
-            <div
-              aria-hidden="true"
-              className="relative z-10 w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-[calc(12*var(--u))] bg-white/[0.14] flex items-center justify-center shrink-0"
-            >
-              <LayoutGrid
-                className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] text-[#F28C0F]"
-                strokeWidth={1.9}
+            {showBannerImg ? (
+              <img
+                src={BANNER_ILLUSTRATION_SRC}
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+                decoding="sync"
+                onError={() => setBannerImgBroken(true)}
+                className="absolute right-[calc(4*var(--u))] top-1/2 -translate-y-1/2 w-[calc(94*var(--u))] h-[calc(94*var(--u))] object-contain pointer-events-none select-none z-0"
               />
-            </div>
+            ) : (
+              <div
+                aria-hidden="true"
+                className="absolute right-[calc(14*var(--u))] top-1/2 -translate-y-1/2 w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-[calc(12*var(--u))] bg-white/[0.14] flex items-center justify-center pointer-events-none z-0"
+              >
+                <LayoutGrid
+                  className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] text-[#F28C0F]"
+                  strokeWidth={1.9}
+                />
+              </div>
+            )}
           </section>
 
           {hasNoSearchResults ? (
