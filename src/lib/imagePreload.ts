@@ -117,7 +117,8 @@ export const MYKAS_TRANSACTION_CATEGORY_ASSETS: ReadonlyArray<string> = [
   '/images/mykas/transaksi/pemasukan-hadiah.png',
   '/images/mykas/transaksi/pemasukan-lainnya.png',
 
-  // Ilustrasi Konfirmasi Batal Transaksi
+  // Banner Kelola Kategori & Ilustrasi Konfirmasi Batal Transaksi
+  '/images/mykas/transaksi/kelola-kategori.png',
   '/images/mykas/transaksi/konfirmasi-batal-transaksi.png'
 ];
 
