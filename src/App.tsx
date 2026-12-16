@@ -23,7 +23,7 @@ import PosRutinPage, {
 } from './pages/rutin/PosRutinPage';
 import LockScreen from './pages/auth/LockScreen';
 import LoginPage from './pages/auth/LoginPage';
-import {
+import { 
   hasActiveBackAction,
   pushBackGuardNow,
   useScreenBack
