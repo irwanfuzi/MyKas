@@ -707,10 +707,14 @@ export default function App() {
         (a, b) => (a.order ?? 0) - (b.order ?? 0)
       );
       const targetWallet =
-        sorted.find((w) => w.id === (payload.walletId || payload.item.walletId)) ||
-        sorted[0];
+        sorted.find(
+          (w) => w.id === (payload.walletId || payload.item.walletId)
+        ) || sorted[0];
 
-      const matchedCategory = SYSTEM_CATEGORIES.find(
+      const matchedSystemCategory = SYSTEM_CATEGORIES.find(
+        (c) => c.key === payload.item.categoryKey
+      );
+      const matchedCustomCategory = customCategories.find(
         (c) => c.key === payload.item.categoryKey
       );
 
@@ -719,9 +723,14 @@ export default function App() {
           type: 'expense',
           amount: payload.amount,
           categoryKey: payload.item.categoryKey,
-          categoryLabel: matchedCategory
-            ? matchedCategory.label
-            : { id: 'Lainnya', en: 'Others' },
+          categoryLabel: matchedSystemCategory
+            ? matchedSystemCategory.label
+            : matchedCustomCategory
+              ? {
+                  id: matchedCustomCategory.name,
+                  en: matchedCustomCategory.name
+                }
+              : { id: 'Lainnya', en: 'Others' },
           walletId: targetWallet.id,
           walletName: targetWallet.name,
           dateISO: payload.dateISO,
@@ -759,7 +768,7 @@ export default function App() {
         return next;
       });
     },
-    [handleCreateTransaction, wallets]
+    [customCategories, handleCreateTransaction, wallets]
   );
 
   // Handler Kelola Kategori (Sembunyikan/Tampilkan & Tambah/Ubah/Hapus Kategori Kustom)
@@ -1339,7 +1348,9 @@ export default function App() {
 
           <main className="flex-1">
             {/* BerandaPage selalu tetap mounted agar ilustrasi tidak pernah render ulang saat pindah tab */}
-            <div className={!isSubpageOpen && activeTab === 'beranda' ? '' : 'hidden'}>
+            <div
+              className={!isSubpageOpen && activeTab === 'beranda' ? '' : 'hidden'}
+            >
               <BerandaPage
                 userName={profileData.fullName}
                 wallets={wallets}
@@ -1411,6 +1422,8 @@ export default function App() {
               <CatatPage
                 initialType={catatInitialType}
                 wallets={catatWallets}
+                customCategories={customCategories}
+                hiddenCategoryKeys={hiddenCategoryKeys}
                 prefillReceipt={scannedReceiptPrefill}
                 onClearPrefillReceipt={() => {
                   setScannedReceiptPrefill(null);
