@@ -10,7 +10,6 @@ import {
   Coffee,
   CreditCard,
   Dumbbell,
-  EyeOff,
   Film,
   Fuel,
   Gamepad2,
@@ -20,7 +19,7 @@ import {
   HeartPulse,
   Home,
   Info,
-  Lock,
+  LayoutGrid,
   MoreHorizontal,
   Music,
   PawPrint,
@@ -56,7 +55,6 @@ import {
 import { AppLanguage, useAppLanguage } from '../../lib/language';
 
 export type ManagedCategoryKind = 'expense' | 'income';
-export type CategoryVisibilityFilter = 'all' | 'active' | 'hidden';
 
 export type CustomCategoryIconKey =
   | 'tag'
@@ -110,7 +108,10 @@ export interface KelolaKategoriPageProps {
   customCategories?: CustomCategoryItem[];
   hiddenCategoryKeys?: string[];
   onBack?: () => void;
-  onToggleHiddenKey?: (categoryKey: string, nextHidden: boolean) => Promise<void> | void;
+  onToggleHiddenKey?: (
+    categoryKey: string,
+    nextHidden: boolean
+  ) => Promise<void> | void;
   onSaveCustomCategory?: (
     category: CustomCategoryItem,
     isNew: boolean
@@ -122,7 +123,7 @@ const CUSTOM_CATEGORIES_PREF_KEY = 'mykas_custom_categories_v1';
 const HIDDEN_CATEGORIES_PREF_KEY = 'mykas_hidden_category_keys_v1';
 
 const SYSTEM_CATEGORIES_LIST: ReadonlyArray<SystemCategoryDefinition> = [
-  // 12 Kategori Pengeluaran Bawaan
+  // 12 Kategori Pengeluaran Utama
   {
     key: 'food_drink',
     type: 'expense',
@@ -232,7 +233,7 @@ const SYSTEM_CATEGORIES_LIST: ReadonlyArray<SystemCategoryDefinition> = [
     Icon: MoreHorizontal
   },
 
-  // 6 Kategori Pemasukan Bawaan
+  // 6 Kategori Pemasukan Utama
   {
     key: 'salary',
     type: 'income',
@@ -362,9 +363,7 @@ const CUSTOM_COLOR_OPTIONS: ReadonlyArray<{
 ];
 
 function getCustomIconComponent(key: CustomCategoryIconKey) {
-  return (
-    CUSTOM_ICON_OPTIONS.find((item) => item.key === key)?.Icon || Tag
-  );
+  return CUSTOM_ICON_OPTIONS.find((item) => item.key === key)?.Icon || Tag;
 }
 
 function getCustomColorMeta(key: CustomCategoryColorKey) {
@@ -384,7 +383,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
 }) => {
   const { language } = useAppLanguage();
 
-  // State lokal fallback agar halaman langsung interaktif sebelum disambung ke App.tsx
+  // State lokal fallback agar halaman tetap interaktif di semua mode
   const [localCustomCategories, setLocalCustomCategories] = useState<
     CustomCategoryItem[]
   >(() =>
@@ -399,8 +398,6 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
   const hiddenSet = useMemo(() => new Set(activeHiddenKeys), [activeHiddenKeys]);
 
   const [activeKind, setActiveKind] = useState<ManagedCategoryKind>('expense');
-  const [visibilityFilter, setVisibilityFilter] =
-    useState<CategoryVisibilityFilter>('all');
 
   // Pencarian header collapsible
   const [searchOpen, setSearchOpen] = useState(false);
@@ -421,7 +418,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     useState<CustomCategoryColorKey>('maroon');
   const [deleteConfirmStep, setDeleteConfirmStep] = useState(false);
 
-  // Info Sheet aturan kategori bawaan
+  // Info Sheet aturan kategori
   const [infoSheetOpen, setInfoSheetOpen] = useState(false);
 
   // Asset pre-decode states
@@ -509,47 +506,24 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     [activeCustomCategories, activeKind]
   );
 
-  // Statistik per jenis aktif
-  const kindStats = useMemo(() => {
-    const allKeys = [
-      ...systemCategoriesOfKind.map((c) => c.key),
-      ...customCategoriesOfKind.map((c) => c.key)
-    ];
-    const hiddenCount = allKeys.filter((k) => hiddenSet.has(k)).length;
-    const activeCount = allKeys.length - hiddenCount;
-    return {
-      totalCount: allKeys.length,
-      activeCount,
-      hiddenCount,
-      customCount: customCategoriesOfKind.length
-    };
-  }, [customCategoriesOfKind, hiddenSet, systemCategoriesOfKind]);
-
-  // Filter pencarian & status visibilitas
+  // Filter pencarian
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
   const filteredCustomCategories = useMemo(() => {
-    return customCategoriesOfKind.filter((item) => {
-      const isHidden = hiddenSet.has(item.key);
-      if (visibilityFilter === 'active' && isHidden) return false;
-      if (visibilityFilter === 'hidden' && !isHidden) return false;
-      if (!normalizedQuery) return true;
-      return item.name.toLowerCase().includes(normalizedQuery);
-    });
-  }, [customCategoriesOfKind, hiddenSet, normalizedQuery, visibilityFilter]);
+    if (!normalizedQuery) return customCategoriesOfKind;
+    return customCategoriesOfKind.filter((item) =>
+      item.name.toLowerCase().includes(normalizedQuery)
+    );
+  }, [customCategoriesOfKind, normalizedQuery]);
 
   const filteredSystemCategories = useMemo(() => {
-    return systemCategoriesOfKind.filter((item) => {
-      const isHidden = hiddenSet.has(item.key);
-      if (visibilityFilter === 'active' && isHidden) return false;
-      if (visibilityFilter === 'hidden' && !isHidden) return false;
-      if (!normalizedQuery) return true;
-      return (
+    if (!normalizedQuery) return systemCategoriesOfKind;
+    return systemCategoriesOfKind.filter(
+      (item) =>
         item.label.id.toLowerCase().includes(normalizedQuery) ||
         item.label.en.toLowerCase().includes(normalizedQuery)
-      );
-    });
-  }, [hiddenSet, normalizedQuery, systemCategoriesOfKind, visibilityFilter]);
+    );
+  }, [normalizedQuery, systemCategoriesOfKind]);
 
   const handleToggleVisibility = async (
     categoryKey: string,
@@ -639,8 +613,8 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     );
     if (duplicateSystem) {
       return language === 'id'
-        ? 'Nama sudah digunakan oleh kategori bawaan.'
-        : 'This name is already used by a default category.';
+        ? 'Nama sudah digunakan oleh kategori utama.'
+        : 'This name is already used by a main category.';
     }
 
     const duplicateCustom = activeCustomCategories.some(
@@ -715,7 +689,6 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     const target = activeCustomCategories.find((c) => c.id === editingCustomId);
     if (!target) return;
 
-    // Pastikan jika kategori ini satu-satunya yang aktif, tidak boleh dihapus sebelum ada yang lain aktif
     const kindAllKeys = [
       ...SYSTEM_CATEGORIES_LIST.filter((c) => c.type === target.type).map(
         (c) => c.key
@@ -968,17 +941,15 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                 {
                   key: 'expense',
                   label: language === 'id' ? 'Pengeluaran' : 'Expense',
-                  Icon: ArrowUpRight,
-                  activeClass: 'bg-[#730217] text-white'
+                  Icon: ArrowUpRight
                 },
                 {
                   key: 'income',
                   label: language === 'id' ? 'Pemasukan' : 'Income',
-                  Icon: ArrowDownLeft,
-                  activeClass: 'bg-[#730217] text-white'
+                  Icon: ArrowDownLeft
                 }
               ] as const
-            ).map(({ key, label, Icon, activeClass }) => {
+            ).map(({ key, label, Icon }) => {
               const active = activeKind === key;
               return (
                 <button
@@ -988,11 +959,10 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                     if (activeKind === key) return;
                     triggerHaptic(8);
                     setActiveKind(key);
-                    setVisibilityFilter('all');
                   }}
                   className={`h-[calc(36*var(--u))] px-[calc(10*var(--u))] rounded-full flex items-center justify-center gap-[calc(6*var(--u))] text-[calc(12.5*var(--u))] font-semibold transition-[transform,background-color,color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] ${
                     active
-                      ? activeClass
+                      ? 'bg-[#730217] text-white'
                       : 'bg-[#FAFAFA] text-[#475569] active:bg-[#F1F5F9]'
                   }`}
                 >
@@ -1012,90 +982,53 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
           style={{ paddingBottom: 'calc(28 * var(--u) + var(--sab))' }}
           className="flex-1 px-[calc(16*var(--u))] pt-[calc(14*var(--u))] space-y-[calc(20*var(--u))]"
         >
-          {/* Ringkasan Kategori 3 Kolom + Filter Status */}
-          <div className="space-y-[calc(10*var(--u))]">
-            <section className="rounded-[calc(10*var(--u))] bg-[#FDF2F5] px-[calc(10*var(--u))] py-[calc(11*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] grid grid-cols-3 divide-x divide-[#730217]/[0.10]">
-              <div className="px-[calc(6*var(--u))] text-center">
-                <p className="text-[calc(10*var(--u))] font-medium text-[#64748B]">
-                  {language === 'id' ? 'Aktif' : 'Active'}
-                </p>
-                <p className="text-[calc(15*var(--u))] font-bold text-[#0F172A] tabular-nums mt-[calc(2*var(--u))]">
-                  {kindStats.activeCount}
-                </p>
+          {/* Banner Kelola Kategori */}
+          <section className="relative overflow-hidden rounded-[calc(10*var(--u))] bg-[#730217] text-white px-[calc(16*var(--u))] py-[calc(15*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center justify-between gap-[calc(12*var(--u))]">
+            <div className="relative z-10 min-w-0 flex-1 space-y-[calc(4*var(--u))]">
+              <div className="flex items-center gap-[calc(6*var(--u))]">
+                <h2 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-white leading-tight truncate">
+                  {activeKind === 'expense'
+                    ? language === 'id'
+                      ? 'Atur Kategori Pengeluaran'
+                      : 'Manage Expense Categories'
+                    : language === 'id'
+                      ? 'Atur Kategori Pemasukan'
+                      : 'Manage Income Categories'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    setInfoSheetOpen(true);
+                  }}
+                  aria-label={
+                    language === 'id' ? 'Info Kategori' : 'Category Info'
+                  }
+                  className="text-white/85 active:opacity-60 transition-opacity shrink-0"
+                >
+                  <Info
+                    className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]"
+                    strokeWidth={2}
+                  />
+                </button>
               </div>
-              <div className="px-[calc(6*var(--u))] text-center">
-                <p className="text-[calc(10*var(--u))] font-medium text-[#64748B]">
-                  {language === 'id' ? 'Disembunyikan' : 'Hidden'}
-                </p>
-                <p className="text-[calc(15*var(--u))] font-bold text-[#0F172A] tabular-nums mt-[calc(2*var(--u))]">
-                  {kindStats.hiddenCount}
-                </p>
-              </div>
-              <div className="px-[calc(6*var(--u))] text-center">
-                <p className="text-[calc(10*var(--u))] font-medium text-[#64748B]">
-                  {language === 'id' ? 'Kustom' : 'Custom'}
-                </p>
-                <p className="text-[calc(15*var(--u))] font-bold text-[#730217] tabular-nums mt-[calc(2*var(--u))]">
-                  {kindStats.customCount}
-                </p>
-              </div>
-            </section>
-
-            {/* Filter Chip Status */}
-            <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
-              <div className="flex items-center gap-[calc(6*var(--u))] overflow-x-auto no-scrollbar">
-                {(
-                  [
-                    { key: 'all', label: language === 'id' ? 'Semua' : 'All' },
-                    {
-                      key: 'active',
-                      label: language === 'id' ? 'Aktif' : 'Active'
-                    },
-                    {
-                      key: 'hidden',
-                      label: language === 'id' ? 'Disembunyikan' : 'Hidden'
-                    }
-                  ] as const
-                ).map((chip) => {
-                  const active = visibilityFilter === chip.key;
-                  return (
-                    <button
-                      key={chip.key}
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic(6);
-                        setVisibilityFilter(chip.key);
-                      }}
-                      className={`h-[calc(30*var(--u))] px-[calc(12*var(--u))] rounded-full text-[calc(11.5*var(--u))] font-semibold shrink-0 transition-[transform,background-color,color] duration-200 active:scale-95 ${
-                        active
-                          ? 'bg-[#730217] text-white'
-                          : 'bg-white text-[#475569] shadow-[0_1px_4px_rgba(15,23,42,0.03)]'
-                      }`}
-                    >
-                      {chip.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic(8);
-                  setInfoSheetOpen(true);
-                }}
-                aria-label={
-                  language === 'id' ? 'Info Kategori' : 'Category Info'
-                }
-                className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[#64748B] flex items-center justify-center shrink-0 active:scale-90 transition-transform"
-              >
-                <Info
-                  className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
-                  strokeWidth={2}
-                />
-              </button>
+              <p className="text-[calc(11.5*var(--u))] text-white/85 leading-[1.4]">
+                {language === 'id'
+                  ? 'Sembunyikan kategori yang jarang dipakai atau buat kategori kustom sesuai kebutuhanmu.'
+                  : 'Hide categories you rarely use or create custom categories tailored to your needs.'}
+              </p>
             </div>
-          </div>
+
+            <div
+              aria-hidden="true"
+              className="relative z-10 w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-[calc(12*var(--u))] bg-white/[0.14] flex items-center justify-center shrink-0"
+            >
+              <LayoutGrid
+                className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] text-[#F28C0F]"
+                strokeWidth={1.9}
+              />
+            </div>
+          </section>
 
           {hasNoSearchResults ? (
             <div className="py-[calc(36*var(--u))] px-[calc(16*var(--u))] text-center space-y-[calc(6*var(--u))]">
@@ -1114,7 +1047,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
             </div>
           ) : (
             <>
-              {/* 3A. Bagian Kategori Kustom (Bisa Tambah, Ubah, Hapus & Sembunyikan) */}
+              {/* 3A. Bagian Kategori Kustom */}
               <section>
                 <div className="flex items-center justify-between gap-[calc(10*var(--u))] mb-[calc(10*var(--u))]">
                   <h2 className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
@@ -1122,59 +1055,39 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                       ? 'Kategori Kustom'
                       : 'Custom Categories'}
                   </h2>
-                  <button
-                    type="button"
-                    onClick={openCreateCustomSheet}
-                    className="inline-flex items-center gap-[calc(4*var(--u))] text-[calc(12*var(--u))] font-semibold text-[#730217] active:opacity-65 transition-opacity"
-                  >
-                    <Plus
-                      className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]"
-                      strokeWidth={2.4}
-                    />
-                    <span>{language === 'id' ? 'Tambah' : 'Add'}</span>
-                  </button>
+                  <span className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] tabular-nums">
+                    {filteredCustomCategories.length}{' '}
+                    {language === 'id' ? 'kategori' : 'items'}
+                  </span>
                 </div>
 
                 {filteredCustomCategories.length === 0 ? (
-                  visibilityFilter === 'all' && !normalizedQuery ? (
-                    <button
-                      type="button"
-                      onClick={openCreateCustomSheet}
-                      className="w-full bg-white rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] py-[calc(14*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
-                    >
-                      <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
-                        <span className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-[calc(8*var(--u))] bg-[#FCECEF] text-[#730217] flex items-center justify-center shrink-0">
-                          <Plus
-                            className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
-                            strokeWidth={2.2}
-                          />
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] truncate">
-                            {language === 'id'
-                              ? 'Buat Kategori Kustom'
-                              : 'Create Custom Category'}
-                          </p>
-                          <p className="text-[calc(11.5*var(--u))] text-[#64748B] truncate mt-[calc(2*var(--u))]">
-                            {language === 'id'
-                              ? 'Sesuaikan kebutuhan transaksimu sendiri.'
-                              : 'Tailor categories to your own spending.'}
-                          </p>
-                        </div>
-                      </div>
-                      <span className="px-[calc(10*var(--u))] h-[calc(30*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] text-white text-[calc(11.5*var(--u))] font-semibold flex items-center justify-center shrink-0">
-                        {language === 'id' ? 'Buat' : 'Create'}
-                      </span>
-                    </button>
-                  ) : (
-                    <div className="bg-white rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] py-[calc(14*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-center">
-                      <p className="text-[calc(12*var(--u))] text-[#64748B]">
-                        {language === 'id'
-                          ? 'Tidak ada kategori kustom pada filter ini.'
-                          : 'No custom categories in this filter.'}
+                  <div className="bg-white rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] py-[calc(16*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center gap-[calc(11*var(--u))]">
+                    <span className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-[calc(8*var(--u))] bg-[#FCECEF] text-[#730217] flex items-center justify-center shrink-0">
+                      <Tag
+                        className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
+                        strokeWidth={2}
+                      />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[calc(13*var(--u))] font-semibold text-[#0F172A]">
+                        {normalizedQuery
+                          ? language === 'id'
+                            ? 'Tidak ada kategori kustom yang cocok'
+                            : 'No matching custom categories'
+                          : language === 'id'
+                            ? 'Belum ada kategori kustom'
+                            : 'No custom categories yet'}
+                      </p>
+                      <p className="text-[calc(11.5*var(--u))] text-[#64748B] mt-[calc(2*var(--u))] leading-snug">
+                        {normalizedQuery
+                          ? searchQuery
+                          : language === 'id'
+                            ? 'Ketuk ikon + di kanan atas untuk menambahkan kategori baru.'
+                            : 'Tap the + icon at the top right to add a new category.'}
                       </p>
                     </div>
-                  )
+                  </div>
                 ) : (
                   <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] overflow-hidden divide-y divide-[#F1F5F9]">
                     {filteredCustomCategories.map((cat) => {
@@ -1194,11 +1107,11 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                               openEditCustomSheet(cat);
                             }
                           }}
-                          className="w-full px-[calc(14*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left cursor-pointer transition-colors active:bg-[#FAFAFA]"
+                          className="w-full px-[calc(14*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left cursor-pointer transition-colors active:bg-[#FAFAFA]"
                         >
                           <div
                             className={`flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1 transition-opacity duration-200 ${
-                              isHidden ? 'opacity-50' : 'opacity-100'
+                              isHidden ? 'opacity-45' : 'opacity-100'
                             }`}
                           >
                             <span
@@ -1209,25 +1122,9 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                                 strokeWidth={2}
                               />
                             </span>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
-                                <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] truncate">
-                                  {cat.name}
-                                </p>
-                                <span className="px-[calc(6*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0">
-                                  {language === 'id' ? 'Kustom' : 'Custom'}
-                                </span>
-                              </div>
-                              <p className="text-[calc(11*var(--u))] text-[#64748B] mt-[calc(2*var(--u))] truncate">
-                                {isHidden
-                                  ? language === 'id'
-                                    ? 'Disembunyikan dari pilihan catat'
-                                    : 'Hidden from transaction form'
-                                  : language === 'id'
-                                    ? 'Ketuk untuk ubah atau hapus'
-                                    : 'Tap to edit or delete'}
-                              </p>
-                            </div>
+                            <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-snug truncate">
+                              {cat.name}
+                            </p>
                           </div>
 
                           <div className="flex items-center gap-[calc(10*var(--u))] shrink-0">
@@ -1255,11 +1152,11 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                               `${cat.name} ${
                                 isHidden
                                   ? language === 'id'
-                                    ? 'tampilkan'
-                                    : 'show'
+                                    ? 'aktifkan'
+                                    : 'enable'
                                   : language === 'id'
-                                    ? 'sembunyikan'
-                                    : 'hide'
+                                    ? 'nonaktifkan'
+                                    : 'disable'
                               }`,
                               () => void handleToggleVisibility(cat.key, cat.type)
                             )}
@@ -1271,54 +1168,29 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                 )}
               </section>
 
-              {/* 3B. Bagian Kategori Bawaan (18 Aset PNG — Hanya Bisa Disembunyikan, Tidak Boleh Diubah) */}
-              <section>
-                <div className="flex items-center justify-between gap-[calc(10*var(--u))] mb-[calc(10*var(--u))]">
-                  <div className="flex items-center gap-[calc(6*var(--u))]">
+              {/* 3B. Bagian Kategori Utama (18 Aset PNG — Hanya Bisa Disembunyikan, Tidak Boleh Diubah) */}
+              {filteredSystemCategories.length > 0 && (
+                <section>
+                  <div className="flex items-center justify-between gap-[calc(10*var(--u))] mb-[calc(10*var(--u))]">
                     <h2 className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
                       {language === 'id'
-                        ? 'Kategori Bawaan'
-                        : 'Default Categories'}
+                        ? 'Kategori Utama'
+                        : 'Main Categories'}
                     </h2>
-                    <span className="inline-flex items-center gap-[calc(3*var(--u))] px-[calc(7*var(--u))] py-[calc(2*var(--u))] rounded-full bg-[#F1F5F9] text-[#64748B] text-[calc(10*var(--u))] font-medium leading-none">
-                      <Lock
-                        className="w-[calc(10*var(--u))] h-[calc(10*var(--u))]"
-                        strokeWidth={2.2}
-                      />
-                      <span>{language === 'id' ? 'Tetap' : 'Fixed'}</span>
+
+                    <span className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] tabular-nums">
+                      {filteredSystemCategories.length}{' '}
+                      {language === 'id' ? 'kategori' : 'items'}
                     </span>
                   </div>
 
-                  <span className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] tabular-nums">
-                    {filteredSystemCategories.length}{' '}
-                    {language === 'id' ? 'kategori' : 'items'}
-                  </span>
-                </div>
-
-                {filteredSystemCategories.length === 0 ? (
-                  <div className="bg-white rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] py-[calc(18*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-center space-y-[calc(4*var(--u))]">
-                    <EyeOff
-                      className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] text-[#94A3B8] mx-auto"
-                      strokeWidth={1.8}
-                    />
-                    <p className="text-[calc(12.5*var(--u))] font-medium text-[#64748B]">
-                      {visibilityFilter === 'hidden'
-                        ? language === 'id'
-                          ? 'Belum ada kategori bawaan yang disembunyikan.'
-                          : 'No default categories are hidden.'
-                        : language === 'id'
-                          ? 'Tidak ada kategori bawaan pada filter ini.'
-                          : 'No default categories in this filter.'}
-                    </p>
-                  </div>
-                ) : (
                   <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] overflow-hidden divide-y divide-[#F1F5F9]">
                     {filteredSystemCategories.map((cat) => {
                       const isHidden = hiddenSet.has(cat.key);
                       return (
                         <div
                           key={cat.key}
-                          className="w-full px-[calc(14*var(--u))] py-[calc(10.5*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]"
+                          className="w-full px-[calc(14*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]"
                         >
                           <div
                             className={`flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1 transition-opacity duration-200 ${
@@ -1326,20 +1198,9 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                             }`}
                           >
                             {renderSystemCategoryIcon(cat)}
-                            <div className="min-w-0 flex-1">
-                              <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] truncate">
-                                {cat.label[language]}
-                              </p>
-                              <p className="text-[calc(11*var(--u))] text-[#64748B] mt-[calc(2*var(--u))] truncate">
-                                {isHidden
-                                  ? language === 'id'
-                                    ? 'Disembunyikan'
-                                    : 'Hidden'
-                                  : language === 'id'
-                                    ? 'Aktif di daftar transaksi'
-                                    : 'Active in transaction list'}
-                              </p>
-                            </div>
+                            <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-snug truncate">
+                              {cat.label[language]}
+                            </p>
                           </div>
 
                           {renderToggleSwitch(
@@ -1347,11 +1208,11 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                             `${cat.label[language]} ${
                               isHidden
                                 ? language === 'id'
-                                  ? 'tampilkan'
-                                  : 'show'
+                                  ? 'aktifkan'
+                                  : 'enable'
                                 : language === 'id'
-                                  ? 'sembunyikan'
-                                  : 'hide'
+                                  ? 'nonaktifkan'
+                                  : 'disable'
                             }`,
                             () => void handleToggleVisibility(cat.key, cat.type)
                           )}
@@ -1359,8 +1220,8 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                       );
                     })}
                   </div>
-                )}
-              </section>
+                </section>
+              )}
             </>
           )}
         </div>
@@ -1376,7 +1237,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
             : 'translate3d(0, 18px, 0)',
           opacity: noticeText ? 1 : 0
         }}
-        className={`fixed inset-x-0 z-40 flex justify-center px-[calc(16*var(--u))] transition-[transform,opacity] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] pointer-events-none`}
+        className="fixed inset-x-0 z-40 flex justify-center px-[calc(16*var(--u))] transition-[transform,opacity] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] pointer-events-none"
       >
         <div className="w-full max-w-[calc(380*var(--u))] rounded-[calc(10*var(--u))] bg-[#0F172A] text-white px-[calc(14*var(--u))] py-[calc(11*var(--u))] shadow-[0_8px_24px_rgba(15,23,42,0.22)] flex items-center gap-[calc(9*var(--u))]">
           <AlertCircle
@@ -1706,7 +1567,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
           <div className="rounded-[calc(10*var(--u))] bg-[#FAFAFA] p-[calc(14*var(--u))] space-y-[calc(8*var(--u))] text-[calc(12.5*var(--u))] text-[#475569] leading-[1.5]">
             <p>
               <strong className="text-[#0F172A]">
-                {language === 'id' ? 'Kategori Bawaan:' : 'Default Categories:'}
+                {language === 'id' ? 'Kategori Utama:' : 'Main Categories:'}
               </strong>{' '}
               {language === 'id'
                 ? 'Tidak dapat diubah nama atau dihapus agar analisis keuangan tetap konsisten, namun bisa disembunyikan kapan saja.'
