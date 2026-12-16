@@ -28,6 +28,7 @@ export const MYKAS_CORE_IMAGE_ASSETS: ReadonlyArray<string> = [
   // Banner & Logo Wallet Utama
   '/images/mykas/wallets/banner-wallet.png',
   '/images/mykas/wallets/banner-transfer-dana.png',
+  '/images/mykas/wallets/wallet-tunai.png',
   '/images/mykas/wallets/bank-bca.svg',
   '/images/mykas/wallets/bank-mandiri.svg',
   '/images/mykas/wallets/bank-bri.svg',
@@ -120,6 +121,10 @@ export const MYKAS_TRANSACTION_CATEGORY_ASSETS: ReadonlyArray<string> = [
   '/images/mykas/transaksi/konfirmasi-batal-transaksi.png'
 ];
 
+export const MYKAS_ROUTINE_ASSETS: ReadonlyArray<string> = [
+  '/images/mykas/rutin/estimasi-bulanan.png'
+];
+
 const decodedImageSet = new Set<string>();
 const failedImageSet = new Set<string>();
 const inFlightImageMap = new Map<string, Promise<void>>();
@@ -195,6 +200,9 @@ export function warmSecondaryMyKasAssets(): void {
     void preloadAndDecodeImage(url);
   });
   MYKAS_TRANSACTION_CATEGORY_ASSETS.forEach((url) => {
+    void preloadAndDecodeImage(url);
+  });
+  MYKAS_ROUTINE_ASSETS.forEach((url) => {
     void preloadAndDecodeImage(url);
   });
 }
