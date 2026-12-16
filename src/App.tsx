@@ -6,7 +6,10 @@ import MkPullToRefresh from './components/MkPullToRefresh';
 import BottomSheet from './components/BottomSheet';
 import UpdateSnackbar from './components/UpdateSnackbar';
 import BerandaPage from './pages/beranda/BerandaPage';
-import CatatPage, { TransactionTypeKey } from './pages/catat/CatatPage';
+import CatatPage, {
+  SYSTEM_CATEGORIES,
+  TransactionTypeKey
+} from './pages/catat/CatatPage';
 import ScanStrukPage from './pages/catat/ScanStrukPage';
 import AnalisisPage from './pages/analisis/AnalisisPage';
 import RiwayatPage from './pages/riwayat/RiwayatPage';
@@ -14,6 +17,10 @@ import ProfilPage, { UserProfileData } from './pages/profil/ProfilPage';
 import NotifikasiPage from './pages/notifikasi/NotifikasiPage';
 import RincianWalletPage from './pages/wallet/RincianWalletPage';
 import TransferDanaPage from './pages/wallet/TransferDanaPage';
+import PosRutinPage, {
+  RoutineHistoryEntry,
+  RoutineItem
+} from './pages/rutin/PosRutinPage';
 import LockScreen from './pages/auth/LockScreen';
 import LoginPage from './pages/auth/LoginPage';
 import {
@@ -86,6 +93,7 @@ export type SubpageRoute =
       returnTo?: 'wallets-all' | 'beranda';
     }
   | { id: 'scan-receipt'; returnTo?: 'beranda' | 'catat' }
+  | { id: 'pos-rutin' }
   | { id: 'notifications' }
   | null;
 
@@ -127,6 +135,53 @@ const LOCAL_FALLBACK_WALLETS: MyKasWallet[] = [
     order: 3,
     createdAt: '2026-12-01T00:00:00.000Z',
     updatedAt: '2026-12-01T00:00:00.000Z'
+  }
+];
+
+const LOCAL_FALLBACK_ROUTINE_ITEMS: RoutineItem[] = [
+  {
+    id: 'rutin-makan',
+    name: 'Makan',
+    categoryKey: 'food_drink',
+    frequency: 'daily',
+    amountPerCycle: 46500,
+    spentThisMonth: 945000,
+    walletId: 'wallet-gopay',
+    recordedThisPeriod: false,
+    createdAt: 4
+  },
+  {
+    id: 'rutin-bensin',
+    name: 'Bensin',
+    categoryKey: 'transport',
+    frequency: 'weekly',
+    amountPerCycle: 35000,
+    spentThisMonth: 105000,
+    walletId: 'wallet-cash',
+    recordedThisPeriod: true,
+    createdAt: 3
+  },
+  {
+    id: 'rutin-listrik',
+    name: 'Token Listrik',
+    categoryKey: 'bills',
+    frequency: 'biweekly',
+    amountPerCycle: 100000,
+    spentThisMonth: 100000,
+    walletId: 'wallet-bca',
+    recordedThisPeriod: false,
+    createdAt: 2
+  },
+  {
+    id: 'rutin-kos',
+    name: 'Bayar Kos',
+    categoryKey: 'housing',
+    frequency: 'monthly',
+    amountPerCycle: 1500000,
+    spentThisMonth: 1500000,
+    walletId: 'wallet-bca',
+    recordedThisPeriod: true,
+    createdAt: 1
   }
 ];
 
@@ -174,6 +229,19 @@ export default function App() {
   );
   const [transactions, setTransactions] = useState<MyKasTransaction[]>(() =>
     readContextPreference<MyKasTransaction[]>('local_transactions_v1', [])
+  );
+  const [routineItems, setRoutineItems] = useState<RoutineItem[]>(() =>
+    readContextPreference<RoutineItem[]>(
+      'mykas_routine_items_v1',
+      LOCAL_FALLBACK_ROUTINE_ITEMS
+    )
+  );
+  const [routineHistory, setRoutineHistory] = useState<RoutineHistoryEntry[]>(
+    () =>
+      readContextPreference<RoutineHistoryEntry[]>(
+        'mykas_routine_history_v1',
+        []
+      )
   );
   const [monthlyBudget, setMonthlyBudget] =
     useState<MonthlyBudgetPlan | null>(null);
@@ -263,8 +331,10 @@ export default function App() {
     subpage?.id === 'wallets-all' || subpage?.id === 'wallet-detail';
   const isTransferSubpage = subpage?.id === 'transfer-dana';
   const isScanReceiptSubpage = subpage?.id === 'scan-receipt';
+  const isPosRutinSubpage = subpage?.id === 'pos-rutin';
   const isFullScreenSubpage =
     isScanReceiptSubpage ||
+    isPosRutinSubpage ||
     isNotificationsSubpage ||
     isTransferSubpage ||
     isWalletSubpage;
@@ -344,7 +414,8 @@ export default function App() {
       isNotificationsSubpage ||
       isWalletSubpage ||
       isTransferSubpage ||
-      isScanReceiptSubpage
+      isScanReceiptSubpage ||
+      isPosRutinSubpage
         ? '#730217'
         : '#FAFAFA';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
@@ -358,7 +429,8 @@ export default function App() {
     isNotificationsSubpage,
     isWalletSubpage,
     isTransferSubpage,
-    isScanReceiptSubpage
+    isScanReceiptSubpage,
+    isPosRutinSubpage
   ]);
 
   // Simpan notifikasi secara persisten, evaluasi aturan ambang anggaran & picu Local Notification hanya untuk item baru
@@ -581,6 +653,94 @@ export default function App() {
       });
     },
     [firebaseUser]
+  );
+
+  // Handler Pos Rutin (Simpan, Hapus & Catat Cepat Terhubung ke Transaksi MyKas)
+  const handleSaveRoutineItem = useCallback(
+    (item: RoutineItem, isNew: boolean) => {
+      setRoutineItems((prev) => {
+        const next = isNew
+          ? [item, ...prev]
+          : prev.map((it) => (it.id === item.id ? item : it));
+        writeContextPreference('mykas_routine_items_v1', next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleDeleteRoutineItem = useCallback((itemId: string) => {
+    setRoutineItems((prev) => {
+      const next = prev.filter((it) => it.id !== itemId);
+      writeContextPreference('mykas_routine_items_v1', next);
+      return next;
+    });
+  }, []);
+
+  const handleRecordRoutineTransaction = useCallback(
+    async (payload: {
+      item: RoutineItem;
+      amount: number;
+      walletId?: string;
+      dateISO: string;
+    }) => {
+      const sorted = [...wallets].sort(
+        (a, b) => (a.order ?? 0) - (b.order ?? 0)
+      );
+      const targetWallet =
+        sorted.find((w) => w.id === (payload.walletId || payload.item.walletId)) ||
+        sorted[0];
+
+      const matchedCategory = SYSTEM_CATEGORIES.find(
+        (c) => c.key === payload.item.categoryKey
+      );
+
+      if (targetWallet) {
+        await handleCreateTransaction({
+          type: 'expense',
+          amount: payload.amount,
+          categoryKey: payload.item.categoryKey,
+          categoryLabel: matchedCategory
+            ? matchedCategory.label
+            : { id: 'Lainnya', en: 'Others' },
+          walletId: targetWallet.id,
+          walletName: targetWallet.name,
+          dateISO: payload.dateISO,
+          note: payload.item.name
+        });
+      }
+
+      setRoutineItems((prev) => {
+        const next = prev.map((it) =>
+          it.id === payload.item.id
+            ? {
+                ...it,
+                spentThisMonth: it.spentThisMonth + payload.amount,
+                recordedThisPeriod: true
+              }
+            : it
+        );
+        writeContextPreference('mykas_routine_items_v1', next);
+        return next;
+      });
+
+      setRoutineHistory((prev) => {
+        const entry: RoutineHistoryEntry = {
+          id: `rh-${Date.now()}`,
+          routineId: payload.item.id,
+          routineName: payload.item.name,
+          categoryKey: payload.item.categoryKey,
+          amount: payload.amount,
+          walletName: targetWallet?.name || 'Tunai',
+          dateISO: payload.dateISO,
+          createdAt: Date.now()
+        };
+        const next = [entry, ...prev].slice(0, 60);
+        writeContextPreference('mykas_routine_history_v1', next);
+        return next;
+      });
+    },
+    [handleCreateTransaction, wallets]
   );
 
   // Handler Hapus Transaksi (tidak memicu notifikasi rutin)
@@ -968,6 +1128,19 @@ export default function App() {
         />
       )}
 
+      {isPosRutinSubpage && (
+        <PosRutinPage
+          items={routineItems}
+          history={routineHistory}
+          wallets={wallets}
+          transactions={transactions}
+          onBack={stepBackSubpage}
+          onSaveItem={handleSaveRoutineItem}
+          onDeleteItem={handleDeleteRoutineItem}
+          onRecordRoutineTx={handleRecordRoutineTransaction}
+        />
+      )}
+
       {isNotificationsSubpage && (
         <NotifikasiPage
           notifications={notifications}
@@ -1117,11 +1290,12 @@ export default function App() {
                     });
                   } else if (actionId === 'scan_receipt') {
                     handleOpenScanReceiptFlow('beranda');
+                  } else if (actionId === 'recurring_transaction') {
+                    openSubpage({ id: 'pos-rutin' });
                   } else if (
                     actionId === 'record_transaction' ||
                     actionId === 'record_expense' ||
-                    actionId === 'pay_bills' ||
-                    actionId === 'recurring_transaction'
+                    actionId === 'pay_bills'
                   ) {
                     setCatatInitialType('expense');
                     setScannedReceiptPrefill(null);
