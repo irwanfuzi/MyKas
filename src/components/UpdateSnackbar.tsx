@@ -548,6 +548,53 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
     </>
   );
 
+  const renderLeftIcon = () => {
+    if (stage === 'available' || stage === 'preparing') {
+      return (
+        <CloudDownload
+          className="mykas-cloud-float w-[calc(19*var(--u))] h-[calc(19*var(--u))] will-change-transform"
+          strokeWidth={2.2}
+        />
+      );
+    }
+    if (stage === 'downloading') {
+      return (
+        <FileDown
+          className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
+          strokeWidth={2.1}
+        />
+      );
+    }
+    if (stage === 'installing') {
+      return (
+        <Settings
+          className="mykas-spin-gear w-[calc(19*var(--u))] h-[calc(19*var(--u))] will-change-transform"
+          strokeWidth={2.1}
+        />
+      );
+    }
+    return (
+      <Check
+        className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
+        strokeWidth={2.6}
+      />
+    );
+  };
+
+  const renderCloseButton = (label: string, onClick: () => void, extra = '') => (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className={`${CLOSE_BTN_CLS} ${extra}`.trim()}
+    >
+      <X
+        className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
+        strokeWidth={2.2}
+      />
+    </button>
+  );
+
   return (
     <>
       <style>{`
@@ -594,27 +641,7 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
         >
           {/* Ikon Kiri per Tahap */}
           <span className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-[calc(9*var(--u))] bg-white/[0.14] text-white flex items-center justify-center shrink-0">
-            {stage === 'available' || stage === 'preparing' ? (
-              <CloudDownload
-                className="mykas-cloud-float w-[calc(19*var(--u))] h-[calc(19*var(--u))] will-change-transform"
-                strokeWidth={2.2}
-              />
-            ) : stage === 'downloading' ? (
-              <FileDown
-                className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
-                strokeWidth={2.1}
-              />
-            ) : stage === 'installing' ? (
-              <Settings
-                className="mykas-spin-gear w-[calc(19*var(--u))] h-[calc(19*var(--u))] will-change-transform"
-                strokeWidth={2.1}
-              />
-            ) : (
-              <Check
-                className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
-                strokeWidth={2.6}
-              />
-            )}
+            {renderLeftIcon()}
           </span>
 
           {/* Garis Pemisah Vertikal */}
@@ -679,17 +706,7 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
               >
                 {isID ? 'Perbarui' : 'Update'}
               </button>
-              <button
-                type="button"
-                onClick={handleDismiss}
-                aria-label={isID ? 'Tutup' : 'Dismiss'}
-                className={CLOSE_BTN_CLS}
-              >
-                <X
-                  className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
-                  strokeWidth={2.2}
-                />
-              </button>
+              {renderCloseButton(isID ? 'Tutup' : 'Dismiss', handleDismiss)}
             </div>
           )}
 
@@ -700,19 +717,12 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
             />
           )}
 
-          {stage === 'downloading' && (
-            <button
-              type="button"
-              onClick={handleCancelDownload}
-              aria-label={isID ? 'Batalkan unduhan' : 'Cancel download'}
-              className={`${CLOSE_BTN_CLS} shrink-0`}
-            >
-              <X
-                className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
-                strokeWidth={2.2}
-              />
-            </button>
-          )}
+          {stage === 'downloading' &&
+            renderCloseButton(
+              isID ? 'Batalkan unduhan' : 'Cancel download',
+              handleCancelDownload,
+              'shrink-0'
+            )}
 
           {stage === 'completed' && (
             <div className="flex items-center gap-[calc(8*var(--u))] shrink-0">
@@ -723,17 +733,7 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
               >
                 {isID ? 'Mulai Gunakan' : 'Start Using'}
               </button>
-              <button
-                type="button"
-                onClick={handleDismiss}
-                aria-label={isID ? 'Tutup' : 'Dismiss'}
-                className={CLOSE_BTN_CLS}
-              >
-                <X
-                  className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
-                  strokeWidth={2.2}
-                />
-              </button>
+              {renderCloseButton(isID ? 'Tutup' : 'Dismiss', handleDismiss)}
             </div>
           )}
         </div>
