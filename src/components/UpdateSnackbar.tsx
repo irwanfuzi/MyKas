@@ -12,7 +12,7 @@ export interface UpdateSnackbarProps {
    */
   hasBottomNav?: boolean;
   /**
-   * Interval pengecekan ketersediaan update di latar belakang dalam milidetik (default: 5 menit).
+   * Interval pengecekan ketersediaan update di latar belakang dalam milidetik (default: 2 menit).
    * Pembaruan hanya diunduh & diterapkan secara manual saat pengguna menekan tombol Perbarui.
    */
   checkIntervalMs?: number;
@@ -30,10 +30,20 @@ const PRESERVED_CACHE_PREFIXES = [
   'mykas-google-fonts-'
 ];
 
+const NO_CACHE_INIT: RequestInit = {
+  cache: 'no-store',
+  headers: {
+    'Cache-Control': 'no-cache, no-store, must-revalidate',
+    Pragma: 'no-cache'
+  }
+};
+
+const CLOSE_BTN_CLS =
+  'p-[calc(3*var(--u))] -mr-[calc(2*var(--u))] text-white/90 active:text-white transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:opacity-75';
+
 function extractEntryScriptUrls(html: string): string[] {
   const matches = html.match(/\/assets\/[^"'\s>]+\.js/g);
-  if (!matches || matches.length === 0) return [];
-  return Array.from(new Set(matches)).sort();
+  return matches?.length ? Array.from(new Set(matches)).sort() : [];
 }
 
 function getCurrentPageScriptSignature(): string | null {
@@ -41,24 +51,14 @@ function getCurrentPageScriptSignature(): string | null {
   const scripts = Array.from(document.querySelectorAll('script[src]'))
     .map((el) => el.getAttribute('src') || '')
     .filter((src) => src.includes('/assets/') && src.endsWith('.js'));
-  if (scripts.length === 0) return null;
-  return Array.from(new Set(scripts)).sort().join('|');
+  return scripts.length ? Array.from(new Set(scripts)).sort().join('|') : null;
 }
 
-function formatBytesMB(bytes: number, language: 'id' | 'en'): string {
-  const mb = Math.max(0.1, bytes / (1024 * 1024));
-  const formatted = mb.toFixed(1);
-  return `${language === 'id' ? formatted.replace('.', ',') : formatted} MB`;
-}
-
-function formatSpeedMBps(
-  bytesPerSec: number,
-  language: 'id' | 'en'
-): string {
-  const mbps = Math.max(0.1, bytesPerSec / (1024 * 1024));
-  const formatted = mbps.toFixed(1);
-  const unit = language === 'id' ? 'MB/detik' : 'MB/s';
-  return `${language === 'id' ? formatted.replace('.', ',') : formatted} ${unit}`;
+function formatMB(bytes: number, lang: 'id' | 'en', perSec = false): string {
+  const raw = Math.max(0.1, bytes / (1024 * 1024)).toFixed(1);
+  const num = lang === 'id' ? raw.replace('.', ',') : raw;
+  const unit = perSec ? (lang === 'id' ? 'MB/detik' : 'MB/s') : 'MB';
+  return `${num} ${unit}`;
 }
 
 function waitMs(ms: number, signal?: AbortSignal): Promise<void> {
@@ -109,26 +109,20 @@ function waitForWaitingWorker(
       installing.addEventListener('statechange', onStateChange);
     };
 
-    const onUpdateFound = () => {
-      watchInstalling(reg.installing);
-    };
-
-    const timer = window.setTimeout(() => {
-      finish(reg.waiting || null);
-    }, timeoutMs);
+    const onUpdateFound = () => watchInstalling(reg.installing);
+    const timer = window.setTimeout(() => finish(reg.waiting || null), timeoutMs);
 
     reg.addEventListener('updatefound', onUpdateFound);
-    if (reg.installing) {
-      watchInstalling(reg.installing);
-    }
+    if (reg.installing) watchInstalling(reg.installing);
   });
 }
 
 export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
   hasBottomNav = false,
-  checkIntervalMs = 5 * 60 * 1000
+  checkIntervalMs = 2 * 60 * 1000
 }) => {
   const { language } = useAppLanguage();
+  const isID = language === 'id';
 
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [dismissed, setDismissed] = useState(false);
@@ -141,123 +135,179 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
 
   const latestScriptUrlsRef = useRef<string[]>([]);
   const initialSignatureRef = useRef<string | null>(null);
+  const detectedVersionRef = useRef<string | null>(null);
+  const dismissedVersionRef = useRef<string | null>(null);
+  const lastSuccessCheckAtRef = useRef<number>(0);
+  const retryTimerRef = useRef<number | null>(null);
   const checkingRef = useRef(false);
   const abortControllerRef = useRef<AbortController | null>(null);
   const isBusyRef = useRef(false);
 
   const isFlowActive =
-    stage === 'preparing' ||
-    stage === 'downloading' ||
-    stage === 'installing';
-  const shouldShowSnackbar =
-    updateAvailable && (!dismissed || isFlowActive);
+    stage === 'preparing' || stage === 'downloading' || stage === 'installing';
+  const shouldShowSnackbar = updateAvailable && (!dismissed || isFlowActive);
 
   useEffect(() => {
     if (shouldShowSnackbar) {
       setMounted(true);
       return;
     }
-    const timer = window.setTimeout(() => {
-      setMounted(false);
-    }, 340);
+    const timer = window.setTimeout(() => setMounted(false), 340);
     return () => window.clearTimeout(timer);
   }, [shouldShowSnackbar]);
 
-  const checkForNewBuild = useCallback(async () => {
-    if (
-      typeof window === 'undefined' ||
-      checkingRef.current ||
-      isBusyRef.current
-    ) {
-      return;
-    }
-    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-
-    checkingRef.current = true;
-    try {
-      const currentBuildId =
-        typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : null;
-
-      // 1. Cek ringan via /version.json tanpa memanggil reg.update()
-      // agar Service Worker baru tidak ikut terunduh/aktif otomatis saat aplikasi ditutup total.
-      if (currentBuildId && currentBuildId !== 'dev') {
-        const versionRes = await fetch(`/version.json?t=${Date.now()}`, {
-          cache: 'no-store',
-          headers: {
-            'Cache-Control': 'no-cache, no-store, must-revalidate',
-            Pragma: 'no-cache'
-          }
-        });
-
-        if (versionRes.ok) {
-          const data = (await versionRes.json()) as { buildId?: string };
-          if (data?.buildId && data.buildId !== currentBuildId) {
-            setUpdateAvailable(true);
-            return;
-          }
-          return;
-        }
-      }
-
-      // 2. Fallback: cek signature bundle JS terbaru di index.html
-      if (!initialSignatureRef.current) {
-        initialSignatureRef.current = getCurrentPageScriptSignature();
-      }
-      const currentSig = initialSignatureRef.current;
-      if (!currentSig) return;
-
-      const res = await fetch(`/index.html?t=${Date.now()}`, {
-        cache: 'no-store',
-        headers: {
-          'Cache-Control': 'no-cache, no-store, must-revalidate',
-          Pragma: 'no-cache'
-        }
-      });
-      if (!res.ok) return;
-
-      const html = await res.text();
-      const latestUrls = extractEntryScriptUrls(html);
-      const latestSig = latestUrls.length > 0 ? latestUrls.join('|') : null;
-      if (latestSig && latestSig !== currentSig) {
-        latestScriptUrlsRef.current = latestUrls;
-        setUpdateAvailable(true);
-      }
-    } catch {
-      // Abaikan jika jaringan sedang tidak stabil
-    } finally {
-      checkingRef.current = false;
+  const markUpdateDetected = useCallback((versionKey: string) => {
+    detectedVersionRef.current = versionKey;
+    setUpdateAvailable(true);
+    if (dismissedVersionRef.current !== versionKey) {
+      setDismissed(false);
     }
   }, []);
+
+  const checkForNewBuild = useCallback(
+    async (force = false): Promise<boolean> => {
+      if (
+        typeof window === 'undefined' ||
+        checkingRef.current ||
+        isBusyRef.current
+      ) {
+        return false;
+      }
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
+      if (!force && Date.now() - lastSuccessCheckAtRef.current < 4000) {
+        return true;
+      }
+
+      checkingRef.current = true;
+      let checkedOk = false;
+
+      try {
+        const currentBuildId =
+          typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : null;
+
+        // 1. Cek ringan via /version.json tanpa memanggil reg.update()
+        // agar Service Worker baru tidak terunduh/aktif otomatis saat aplikasi ditutup total.
+        if (currentBuildId && currentBuildId !== 'dev') {
+          try {
+            const versionRes = await fetch(
+              `/version.json?t=${Date.now()}`,
+              NO_CACHE_INIT
+            );
+            const contentType = versionRes.headers.get('content-type') || '';
+            if (versionRes.ok && contentType.includes('json')) {
+              const data = (await versionRes.json()) as { buildId?: string };
+              if (typeof data?.buildId === 'string' && data.buildId.trim()) {
+                checkedOk = true;
+                lastSuccessCheckAtRef.current = Date.now();
+                if (data.buildId !== currentBuildId) {
+                  markUpdateDetected(`build:${data.buildId}`);
+                }
+                return true;
+              }
+            }
+          } catch {
+            // Lanjut ke fallback index.html jika /version.json gagal/terblokir sementara
+          }
+        }
+
+        // 2. Fallback: cek signature bundle JS terbaru di index.html
+        if (!initialSignatureRef.current) {
+          initialSignatureRef.current = getCurrentPageScriptSignature();
+        }
+        const currentSig = initialSignatureRef.current;
+
+        if (currentSig) {
+          try {
+            const res = await fetch(
+              `/index.html?t=${Date.now()}`,
+              NO_CACHE_INIT
+            );
+            if (res.ok) {
+              const html = await res.text();
+              const latestUrls = extractEntryScriptUrls(html);
+              const latestSig = latestUrls.length ? latestUrls.join('|') : null;
+              if (latestSig) {
+                checkedOk = true;
+                lastSuccessCheckAtRef.current = Date.now();
+                if (latestSig !== currentSig) {
+                  latestScriptUrlsRef.current = latestUrls;
+                  markUpdateDetected(`sig:${latestSig}`);
+                }
+                return true;
+              }
+            }
+          } catch {
+            // Lanjut ke pengecekan read-only waiting worker
+          }
+        }
+
+        // 3. Fallback pasif (read-only, tanpa reg.update): deteksi waiting worker yang sudah ada
+        if ('serviceWorker' in navigator) {
+          try {
+            const reg = await navigator.serviceWorker.getRegistration();
+            if (reg?.waiting) {
+              markUpdateDetected(`sw:${reg.waiting.scriptURL}`);
+              return true;
+            }
+          } catch {
+            // Abaikan
+          }
+        }
+
+        return checkedOk;
+      } finally {
+        checkingRef.current = false;
+      }
+    },
+    [markUpdateDetected]
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     initialSignatureRef.current = getCurrentPageScriptSignature();
 
-    const initialCheckTimer = window.setTimeout(() => {
-      void checkForNewBuild();
-    }, 3000);
+    const triggerCheckWithRetry = (force = false) => {
+      void checkForNewBuild(force).then((ok) => {
+        if (!ok && retryTimerRef.current === null) {
+          retryTimerRef.current = window.setTimeout(() => {
+            retryTimerRef.current = null;
+            void checkForNewBuild(true);
+          }, 8000);
+        }
+      });
+    };
 
-    const intervalId = window.setInterval(() => {
-      void checkForNewBuild();
-    }, checkIntervalMs);
+    const initialCheckTimer = window.setTimeout(
+      () => triggerCheckWithRetry(true),
+      1500
+    );
+    const intervalId = window.setInterval(
+      () => void checkForNewBuild(true),
+      checkIntervalMs
+    );
 
-    const handleVisibilityChange = () => {
+    const handleResume = () => {
       if (document.visibilityState === 'visible') {
-        void checkForNewBuild();
+        triggerCheckWithRetry(false);
       }
     };
+    const handleOnline = () => triggerCheckWithRetry(true);
 
-    const handleOnline = () => {
-      void checkForNewBuild();
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
+    document.addEventListener('visibilitychange', handleResume);
+    window.addEventListener('focus', handleResume);
+    window.addEventListener('pageshow', handleResume);
     window.addEventListener('online', handleOnline);
 
     return () => {
       window.clearTimeout(initialCheckTimer);
       window.clearInterval(intervalId);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (retryTimerRef.current !== null) {
+        window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+      document.removeEventListener('visibilitychange', handleResume);
+      window.removeEventListener('focus', handleResume);
+      window.removeEventListener('pageshow', handleResume);
       window.removeEventListener('online', handleOnline);
       abortControllerRef.current?.abort();
     };
@@ -287,19 +337,18 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
     const { signal } = controller;
 
     try {
-      // Proses 1: Persiapan (memeriksa daftar aset & versi terbaru)
+      // Proses 1: Persiapan
       setStage('preparing');
       setProgress(0);
 
       let urlsToDownload = latestScriptUrlsRef.current;
       if (urlsToDownload.length === 0) {
         const htmlRes = await fetch(`/index.html?t=${Date.now()}`, {
-          cache: 'no-store',
+          ...NO_CACHE_INIT,
           signal
         });
         if (htmlRes.ok) {
-          const html = await htmlRes.text();
-          urlsToDownload = extractEntryScriptUrls(html);
+          urlsToDownload = extractEntryScriptUrls(await htmlRes.text());
           latestScriptUrlsRef.current = urlsToDownload;
         }
       }
@@ -317,73 +366,51 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
       let accumulatedBytes = 0;
       let knownTotalBytes = 0;
 
+      const pushDownloadMetrics = (pctOverride?: number) => {
+        const elapsedSec = Math.max(0.15, (performance.now() - startedAt) / 1000);
+        const effectiveTotal = Math.max(
+          knownTotalBytes || fallbackTotal,
+          accumulatedBytes
+        );
+        setDownloadedBytes(accumulatedBytes);
+        setTotalBytes(effectiveTotal);
+        setSpeedBytesPerSec(accumulatedBytes / elapsedSec);
+        setProgress(
+          pctOverride ??
+            Math.min(
+              60,
+              Math.max(12, Math.round((accumulatedBytes / effectiveTotal) * 60))
+            )
+        );
+      };
+
       if (urlsToDownload.length > 0) {
         for (let i = 0; i < urlsToDownload.length; i++) {
-          if (signal.aborted) {
-            throw new DOMException('Aborted', 'AbortError');
-          }
-          const url = urlsToDownload[i];
-          const res = await fetch(url, { cache: 'reload', signal });
+          if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+          const res = await fetch(urlsToDownload[i], { cache: 'reload', signal });
           const headerLen = Number(res.headers.get('content-length') || 0);
-          if (headerLen > 0) {
-            knownTotalBytes += headerLen;
-          }
+          if (headerLen > 0) knownTotalBytes += headerLen;
 
           if (res.body && typeof res.body.getReader === 'function') {
             const reader = res.body.getReader();
-            let doneReading = false;
-            while (!doneReading) {
+            while (true) {
               if (signal.aborted) {
                 await reader.cancel().catch(() => {});
                 throw new DOMException('Aborted', 'AbortError');
               }
               const { done, value } = await reader.read();
-              if (done) {
-                doneReading = true;
-                break;
-              }
+              if (done) break;
               if (value) {
                 accumulatedBytes += value.byteLength;
-                const elapsedSec = Math.max(
-                  0.15,
-                  (performance.now() - startedAt) / 1000
-                );
-                const effectiveTotal = Math.max(
-                  knownTotalBytes || fallbackTotal,
-                  accumulatedBytes
-                );
-                setDownloadedBytes(accumulatedBytes);
-                setTotalBytes(effectiveTotal);
-                setSpeedBytesPerSec(accumulatedBytes / elapsedSec);
-                const pct = Math.min(
-                  60,
-                  Math.max(
-                    12,
-                    Math.round((accumulatedBytes / effectiveTotal) * 60)
-                  )
-                );
-                setProgress(pct);
+                pushDownloadMetrics();
               }
             }
           } else {
             const blob = await res.blob();
             accumulatedBytes += blob.size;
-            const elapsedSec = Math.max(
-              0.15,
-              (performance.now() - startedAt) / 1000
+            pushDownloadMetrics(
+              Math.min(60, Math.round(((i + 1) / urlsToDownload.length) * 60))
             );
-            const effectiveTotal = Math.max(
-              knownTotalBytes || fallbackTotal,
-              accumulatedBytes
-            );
-            setDownloadedBytes(accumulatedBytes);
-            setTotalBytes(effectiveTotal);
-            setSpeedBytesPerSec(accumulatedBytes / elapsedSec);
-            const pct = Math.min(
-              60,
-              Math.round(((i + 1) / urlsToDownload.length) * 60)
-            );
-            setProgress(pct);
           }
         }
       } else {
@@ -396,11 +423,9 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
         setProgress(60);
       }
 
-      if (signal.aborted) {
-        throw new DOMException('Aborted', 'AbortError');
-      }
+      if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
 
-      // Proses 3: Pasang (tanpa tombol tutup / pembatalan)
+      // Proses 3: Pasang (tanpa tombol tutup/pembatalan)
       abortControllerRef.current = null;
       setStage('installing');
       setProgress(68);
@@ -444,17 +469,9 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
       triggerHaptic([12, 26, 14]);
       isBusyRef.current = false;
       setStage('completed');
-    } catch (err) {
-      const isAbort =
-        err instanceof DOMException && err.name === 'AbortError';
+    } catch {
       isBusyRef.current = false;
       abortControllerRef.current = null;
-      if (isAbort) {
-        setStage('available');
-        setProgress(0);
-        return;
-      }
-      // Jika gagal jaringan di tengah jalan, kembalikan ke status tersedia agar bisa dicoba ulang
       setStage('available');
       setProgress(0);
     }
@@ -467,11 +484,9 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
 
   const handleDismiss = () => {
     if (stage === 'installing' || stage === 'preparing') return;
-    if (stage === 'downloading') {
-      handleCancelDownload();
-      return;
-    }
+    if (stage === 'downloading') return handleCancelDownload();
     triggerHaptic(6);
+    dismissedVersionRef.current = detectedVersionRef.current;
     setDismissed(true);
   };
 
@@ -479,50 +494,76 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
 
   const downloadSubtitle =
     totalBytes > 0
-      ? `${formatBytesMB(downloadedBytes, language)} / ${formatBytesMB(totalBytes, language)}${
+      ? `${formatMB(downloadedBytes, language)} / ${formatMB(totalBytes, language)}${
           speedBytesPerSec > 0
-            ? `  •  ${formatSpeedMBps(speedBytesPerSec, language)}`
+            ? `  •  ${formatMB(speedBytesPerSec, language, true)}`
             : ''
         }`
-      : language === 'id'
+      : isID
         ? 'Mengunduh berkas terbaru...'
         : 'Downloading latest files...';
+
+  const renderProgressBlock = (
+    title: string,
+    subtitle: string,
+    barClass: string,
+    minScale: number,
+    tabularSubtitle = false
+  ) => (
+    <div className="space-y-[calc(6*var(--u))]">
+      <div className="flex items-start justify-between gap-[calc(8*var(--u))]">
+        <div className="min-w-0">
+          <p className="text-[calc(13*var(--u))] font-bold tracking-[-0.01em] text-white leading-tight truncate">
+            {title}
+          </p>
+          <p
+            className={`text-[calc(10.5*var(--u))] font-normal text-white/90 leading-tight mt-[calc(2*var(--u))] truncate ${
+              tabularSubtitle ? 'tabular-nums' : ''
+            }`}
+          >
+            {subtitle}
+          </p>
+        </div>
+        <span className="text-[calc(12.5*var(--u))] font-bold text-white tabular-nums leading-tight shrink-0 pt-[calc(1*var(--u))]">
+          {progress}%
+        </span>
+      </div>
+      <div className="h-[calc(4.5*var(--u))] w-full rounded-full bg-white/25 overflow-hidden">
+        <div
+          style={{ transform: `scaleX(${Math.max(minScale, progress / 100)})` }}
+          className={`h-full w-full origin-left rounded-full ${barClass} transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform`}
+        />
+      </div>
+    </div>
+  );
+
+  const renderTextBlock = (title: string, subtitle: string) => (
+    <>
+      <p className="text-[calc(13*var(--u))] font-bold tracking-[-0.01em] text-white leading-tight truncate">
+        {title}
+      </p>
+      <p className="text-[calc(11*var(--u))] font-normal text-white/90 leading-tight mt-[calc(2.5*var(--u))] truncate">
+        {subtitle}
+      </p>
+    </>
+  );
 
   return (
     <>
       <style>{`
         @keyframes mykasCloudFloat {
-          0%, 100% {
-            transform: translate3d(0, 0, 0);
-          }
-          50% {
-            transform: translate3d(0, 1.5px, 0);
-          }
+          0%, 100% { transform: translate3d(0, 0, 0); }
+          50% { transform: translate3d(0, 1.5px, 0); }
         }
         @keyframes mykasSpinSlow {
-          from {
-            transform: rotate(0deg);
-          }
-          to {
-            transform: rotate(360deg);
-          }
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
         }
-        .mykas-cloud-float {
-          animation: mykasCloudFloat 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-        }
-        .mykas-spin-ring {
-          animation: mykasSpinSlow 0.9s linear infinite;
-        }
-        .mykas-spin-gear {
-          animation: mykasSpinSlow 2.6s linear infinite;
-        }
+        .mykas-cloud-float { animation: mykasCloudFloat 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+        .mykas-spin-ring { animation: mykasSpinSlow 0.9s linear infinite; }
+        .mykas-spin-gear { animation: mykasSpinSlow 2.6s linear infinite; }
         @media (prefers-reduced-motion: reduce) {
-          .mykas-cloud-float,
-          .mykas-spin-ring,
-          .mykas-spin-gear {
-            animation: none;
-            transform: none;
-          }
+          .mykas-cloud-float, .mykas-spin-ring, .mykas-spin-gear { animation: none; transform: none; }
         }
       `}</style>
 
@@ -584,110 +625,48 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
 
           {/* Konten Tengah */}
           <div className="min-w-0 flex-1">
-            {stage === 'available' && (
-              <>
-                <p className="text-[calc(13*var(--u))] font-bold tracking-[-0.01em] text-white leading-tight truncate">
-                  {language === 'id'
-                    ? 'Pembaruan MyKas tersedia'
-                    : 'MyKas update available'}
-                </p>
-                <p className="text-[calc(11*var(--u))] font-normal text-white/90 leading-tight mt-[calc(2.5*var(--u))] truncate">
-                  {language === 'id'
-                    ? 'Versi terbaru sudah siap diunduh.'
-                    : 'The latest version is ready to download.'}
-                </p>
-              </>
-            )}
+            {stage === 'available' &&
+              renderTextBlock(
+                isID ? 'Pembaruan MyKas tersedia' : 'MyKas update available',
+                isID
+                  ? 'Versi terbaru sudah siap diunduh.'
+                  : 'The latest version is ready to download.'
+              )}
 
-            {stage === 'preparing' && (
-              <>
-                <p className="text-[calc(13*var(--u))] font-bold tracking-[-0.01em] text-white leading-tight truncate">
-                  {language === 'id'
-                    ? 'Menyiapkan pembaruan...'
-                    : 'Preparing update...'}
-                </p>
-                <p className="text-[calc(11*var(--u))] font-normal text-white/90 leading-tight mt-[calc(2.5*var(--u))] truncate">
-                  {language === 'id'
-                    ? 'Sedang memeriksa versi terbaru MyKas.'
-                    : 'Checking the latest MyKas version.'}
-                </p>
-              </>
-            )}
+            {stage === 'preparing' &&
+              renderTextBlock(
+                isID ? 'Menyiapkan pembaruan...' : 'Preparing update...',
+                isID
+                  ? 'Sedang memeriksa versi terbaru MyKas.'
+                  : 'Checking the latest MyKas version.'
+              )}
 
-            {stage === 'downloading' && (
-              <div className="space-y-[calc(6*var(--u))]">
-                <div className="flex items-start justify-between gap-[calc(8*var(--u))]">
-                  <div className="min-w-0">
-                    <p className="text-[calc(13*var(--u))] font-bold tracking-[-0.01em] text-white leading-tight truncate">
-                      {language === 'id'
-                        ? 'Mengunduh pembaruan...'
-                        : 'Downloading update...'}
-                    </p>
-                    <p className="text-[calc(10.5*var(--u))] font-normal text-white/90 tabular-nums leading-tight mt-[calc(2*var(--u))] truncate">
-                      {downloadSubtitle}
-                    </p>
-                  </div>
-                  <span className="text-[calc(12.5*var(--u))] font-bold text-white tabular-nums leading-tight shrink-0 pt-[calc(1*var(--u))]">
-                    {progress}%
-                  </span>
-                </div>
+            {stage === 'downloading' &&
+              renderProgressBlock(
+                isID ? 'Mengunduh pembaruan...' : 'Downloading update...',
+                downloadSubtitle,
+                'bg-white',
+                0.05,
+                true
+              )}
 
-                <div className="h-[calc(4.5*var(--u))] w-full rounded-full bg-white/25 overflow-hidden">
-                  <div
-                    style={{
-                      transform: `scaleX(${Math.max(0.05, progress / 100)})`
-                    }}
-                    className="h-full w-full origin-left rounded-full bg-white transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
-                  />
-                </div>
-              </div>
-            )}
+            {stage === 'installing' &&
+              renderProgressBlock(
+                isID ? 'Memasang pembaruan...' : 'Installing update...',
+                isID
+                  ? 'Sedang menerapkan versi terbaru MyKas.'
+                  : 'Applying the latest version of MyKas.',
+                'bg-gradient-to-r from-white via-[#FDE68A] to-[#F28C0F]',
+                0.08
+              )}
 
-            {stage === 'installing' && (
-              <div className="space-y-[calc(6*var(--u))]">
-                <div className="flex items-start justify-between gap-[calc(8*var(--u))]">
-                  <div className="min-w-0">
-                    <p className="text-[calc(13*var(--u))] font-bold tracking-[-0.01em] text-white leading-tight truncate">
-                      {language === 'id'
-                        ? 'Memasang pembaruan...'
-                        : 'Installing update...'}
-                    </p>
-                    <p className="text-[calc(10.5*var(--u))] font-normal text-white/90 leading-tight mt-[calc(2*var(--u))] truncate">
-                      {language === 'id'
-                        ? 'Sedang menerapkan versi terbaru MyKas.'
-                        : 'Applying the latest version of MyKas.'}
-                    </p>
-                  </div>
-                  <span className="text-[calc(12.5*var(--u))] font-bold text-white tabular-nums leading-tight shrink-0 pt-[calc(1*var(--u))]">
-                    {progress}%
-                  </span>
-                </div>
-
-                <div className="h-[calc(4.5*var(--u))] w-full rounded-full bg-white/25 overflow-hidden">
-                  <div
-                    style={{
-                      transform: `scaleX(${Math.max(0.08, progress / 100)})`
-                    }}
-                    className="h-full w-full origin-left rounded-full bg-gradient-to-r from-white via-[#FDE68A] to-[#F28C0F] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
-                  />
-                </div>
-              </div>
-            )}
-
-            {stage === 'completed' && (
-              <>
-                <p className="text-[calc(13*var(--u))] font-bold tracking-[-0.01em] text-white leading-tight truncate">
-                  {language === 'id'
-                    ? 'Pembaruan berhasil!'
-                    : 'Update complete!'}
-                </p>
-                <p className="text-[calc(11*var(--u))] font-normal text-white/90 leading-tight mt-[calc(2.5*var(--u))] truncate">
-                  {language === 'id'
-                    ? 'MyKas telah diperbarui ke versi terbaru.'
-                    : 'MyKas has been updated to the latest version.'}
-                </p>
-              </>
-            )}
+            {stage === 'completed' &&
+              renderTextBlock(
+                isID ? 'Pembaruan berhasil!' : 'Update complete!',
+                isID
+                  ? 'MyKas telah diperbarui ke versi terbaru.'
+                  : 'MyKas has been updated to the latest version.'
+              )}
           </div>
 
           {/* Aksi / Indikator Kanan */}
@@ -698,14 +677,13 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
                 onClick={() => void handleStartUpdate()}
                 className="h-[calc(32*var(--u))] px-[calc(13*var(--u))] rounded-[calc(8*var(--u))] bg-white active:bg-[#F1F5F9] text-[#730217] text-[calc(12*var(--u))] font-bold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
               >
-                {language === 'id' ? 'Perbarui' : 'Update'}
+                {isID ? 'Perbarui' : 'Update'}
               </button>
-
               <button
                 type="button"
                 onClick={handleDismiss}
-                aria-label={language === 'id' ? 'Tutup' : 'Dismiss'}
-                className="p-[calc(3*var(--u))] -mr-[calc(2*var(--u))] text-white/90 active:text-white transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:opacity-75"
+                aria-label={isID ? 'Tutup' : 'Dismiss'}
+                className={CLOSE_BTN_CLS}
               >
                 <X
                   className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
@@ -726,10 +704,8 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
             <button
               type="button"
               onClick={handleCancelDownload}
-              aria-label={
-                language === 'id' ? 'Batalkan unduhan' : 'Cancel download'
-              }
-              className="p-[calc(3*var(--u))] -mr-[calc(2*var(--u))] text-white/90 active:text-white transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:opacity-75 shrink-0"
+              aria-label={isID ? 'Batalkan unduhan' : 'Cancel download'}
+              className={`${CLOSE_BTN_CLS} shrink-0`}
             >
               <X
                 className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
@@ -738,8 +714,6 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
             </button>
           )}
 
-          {/* Proses 3 (installing): sengaja tanpa tombol tutup/pembatalan */}
-
           {stage === 'completed' && (
             <div className="flex items-center gap-[calc(8*var(--u))] shrink-0">
               <button
@@ -747,14 +721,13 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
                 onClick={handleStartUsing}
                 className="h-[calc(32*var(--u))] px-[calc(13*var(--u))] rounded-full bg-white active:bg-[#F1F5F9] text-[#730217] text-[calc(11.5*var(--u))] font-bold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
               >
-                {language === 'id' ? 'Mulai Gunakan' : 'Start Using'}
+                {isID ? 'Mulai Gunakan' : 'Start Using'}
               </button>
-
               <button
                 type="button"
                 onClick={handleDismiss}
-                aria-label={language === 'id' ? 'Tutup' : 'Dismiss'}
-                className="p-[calc(3*var(--u))] -mr-[calc(2*var(--u))] text-white/90 active:text-white transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:opacity-75"
+                aria-label={isID ? 'Tutup' : 'Dismiss'}
+                className={CLOSE_BTN_CLS}
               >
                 <X
                   className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
