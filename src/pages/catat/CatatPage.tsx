@@ -6,13 +6,16 @@ import {
   ArrowLeftRight,
   ArrowUpRight,
   Briefcase,
+  Bus,
   Calendar,
   Car,
   Check,
   CheckCircle2,
   ChevronRight,
   Coffee,
+  Coins,
   CreditCard,
+  Droplet,
   Dumbbell,
   FileText,
   Film,
@@ -38,10 +41,14 @@ import {
   Sparkles,
   Tag,
   TrendingUp,
+  Umbrella,
+  Users,
   Utensils,
   Wallet,
+  Wifi,
   Wrench,
-  X
+  X,
+  Zap
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
 import { useBackAction } from '../../lib/back';
@@ -115,18 +122,33 @@ const SHEET_LIST_CLS =
 const CUSTOM_ICON_MAP: Record<CustomCategoryIconKey, IconCompType> = {
   tag: Tag,
   coffee: Coffee,
+  utensils: Utensils,
+  shopping_cart: ShoppingCart,
   car: Car,
+  bus: Bus,
+  fuel: Fuel,
+  home: Home,
+  zap: Zap,
+  droplet: Droplet,
+  wifi: Wifi,
+  health: HeartPulse,
+  education: GraduationCap,
   dumbbell: Dumbbell,
   gamepad: Gamepad2,
+  film: Film,
+  plane: Plane,
+  umbrella: Umbrella,
+  heart: Heart,
+  users: Users,
+  gift: Gift,
+  coins: Coins,
+  wallet: Wallet,
+  more: MoreHorizontal,
   music: Music,
   paw: PawPrint,
   wrench: Wrench,
   shield: Shield,
-  wallet: Wallet,
   briefcase: Briefcase,
-  gift: Gift,
-  heart: Heart,
-  home: Home,
   sparkles: Sparkles,
   shopping_bag: ShoppingBag
 };
@@ -137,8 +159,9 @@ const CUSTOM_COLOR_MAP: Record<
 > = {
   maroon: { iconBg: 'bg-[#730217]/[0.10]', iconText: 'text-[#730217]' },
   crimson: { iconBg: 'bg-[#BF0B2C]/[0.10]', iconText: 'text-[#BF0B2C]' },
-  amber: { iconBg: 'bg-[#F28C0F]/[0.15]', iconText: 'text-[#B45309]' },
-  emerald: { iconBg: 'bg-[#059669]/[0.11]', iconText: 'text-[#059669]' },
+  orange: { iconBg: 'bg-[#F97316]/[0.12]', iconText: 'text-[#EA580C]' },
+  amber: { iconBg: 'bg-[#F28C0F]/[0.14]', iconText: 'text-[#D97706]' },
+  emerald: { iconBg: 'bg-[#10B981]/[0.11]', iconText: 'text-[#059669]' },
   sky: { iconBg: 'bg-[#0284C7]/[0.11]', iconText: 'text-[#0284C7]' },
   violet: { iconBg: 'bg-[#7C3AED]/[0.11]', iconText: 'text-[#7C3AED]' },
   slate: { iconBg: 'bg-[#64748B]/[0.12]', iconText: 'text-[#475569]' }
@@ -1496,4 +1519,4 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   );
 };
 
-export default CatatPage; 
+export default CatatPage;
