@@ -126,17 +126,70 @@ export const MYKAS_ROUTINE_ASSETS: ReadonlyArray<string> = [
   '/images/mykas/rutin/estimasi-bulanan.png'
 ];
 
+const WARMED_ASSETS_STORAGE_KEY = 'mykas_warmed_assets_v1';
+const MAX_CONCURRENT_DECODES = 6;
+
 const decodedImageSet = new Set<string>();
 const failedImageSet = new Set<string>();
 const inFlightImageMap = new Map<string, Promise<void>>();
 // Simpan referensi kuat HTMLImageElement agar bitmap tetap hangat di memori (anti GC & anti render ulang)
 const retainedImageMap = new Map<string, HTMLImageElement>();
 
-export function isImagePredecoded(url: string): boolean {
-  return decodedImageSet.has(url) || failedImageSet.has(url);
+function readPersistedWarmedSet(): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = window.localStorage.getItem(WARMED_ASSETS_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((item): item is string => typeof item === 'string'))
+      : new Set();
+  } catch {
+    return new Set();
+  }
 }
 
-export function preloadAndDecodeImage(url: string): Promise<void> {
+// Hidrasi instan saat module dimuat agar setelah reload UpdateSnackbar tidak fallback ke ikon Lucide
+const persistedReadySet = readPersistedWarmedSet();
+let persistTimer: number | null = null;
+
+function schedulePersistWarmedSet(): void {
+  if (typeof window === 'undefined' || persistTimer !== null) return;
+  persistTimer = window.setTimeout(() => {
+    persistTimer = null;
+    try {
+      window.localStorage.setItem(
+        WARMED_ASSETS_STORAGE_KEY,
+        JSON.stringify(Array.from(persistedReadySet))
+      );
+    } catch {
+      // Abaikan jika kuota storage penuh
+    }
+  }, 250);
+}
+
+interface DecodeQueueTask {
+  url: string;
+  run: () => void;
+}
+
+const highPriorityQueue: DecodeQueueTask[] = [];
+const lowPriorityQueue: DecodeQueueTask[] = [];
+let activeDecodeCount = 0;
+
+function pumpDecodeQueue(): void {
+  while (activeDecodeCount < MAX_CONCURRENT_DECODES) {
+    const nextTask = highPriorityQueue.shift() ?? lowPriorityQueue.shift();
+    if (!nextTask) break;
+    activeDecodeCount += 1;
+    nextTask.run();
+  }
+}
+
+function enqueueImageDecode(
+  url: string,
+  priority: boolean = true
+): Promise<void> {
   if (!url || typeof window === 'undefined') {
     return Promise.resolve();
   }
@@ -147,64 +200,106 @@ export function preloadAndDecodeImage(url: string): Promise<void> {
 
   const existing = inFlightImageMap.get(url);
   if (existing) {
+    // Jika sebelumnya berada di antrean prioritas rendah, naikkan ke prioritas tinggi
+    if (priority) {
+      const lowIdx = lowPriorityQueue.findIndex((t) => t.url === url);
+      if (lowIdx >= 0) {
+        const [promoted] = lowPriorityQueue.splice(lowIdx, 1);
+        highPriorityQueue.push(promoted);
+      }
+    }
     return existing;
   }
 
-  const task = new Promise<void>((resolve) => {
-    const img = new Image();
-    img.decoding = 'sync';
+  const taskPromise = new Promise<void>((resolve) => {
+    const startDecode = () => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        activeDecodeCount = Math.max(0, activeDecodeCount - 1);
+        inFlightImageMap.delete(url);
+        resolve();
+        pumpDecodeQueue();
+      };
 
-    const finishSuccess = () => {
-      retainedImageMap.set(url, img);
-      decodedImageSet.add(url);
-      inFlightImageMap.delete(url);
-      resolve();
-    };
+      const img = new Image();
+      img.decoding = 'sync';
 
-    const finishError = () => {
-      failedImageSet.add(url);
-      inFlightImageMap.delete(url);
-      resolve();
-    };
+      const finishSuccess = () => {
+        retainedImageMap.set(url, img);
+        decodedImageSet.add(url);
+        if (!persistedReadySet.has(url)) {
+          persistedReadySet.add(url);
+          schedulePersistWarmedSet();
+        }
+        done();
+      };
 
-    const decodeAndFinish = () => {
-      if (typeof img.decode === 'function') {
-        img.decode().then(finishSuccess).catch(finishSuccess);
-      } else {
-        finishSuccess();
+      const finishError = () => {
+        failedImageSet.add(url);
+        if (persistedReadySet.delete(url)) {
+          schedulePersistWarmedSet();
+        }
+        done();
+      };
+
+      const decodeAndFinish = () => {
+        if (typeof img.decode === 'function') {
+          img.decode().then(finishSuccess).catch(finishSuccess);
+        } else {
+          finishSuccess();
+        }
+      };
+
+      img.onload = decodeAndFinish;
+      img.onerror = finishError;
+      img.src = url;
+
+      if (img.complete) {
+        if (img.naturalWidth > 0) {
+          decodeAndFinish();
+        } else {
+          finishError();
+        }
       }
     };
 
-    img.onload = decodeAndFinish;
-    img.onerror = finishError;
-    img.src = url;
-
-    if (img.complete) {
-      if (img.naturalWidth > 0) {
-        decodeAndFinish();
-      } else {
-        finishError();
-      }
-    }
+    const queue = priority ? highPriorityQueue : lowPriorityQueue;
+    queue.push({ url, run: startDecode });
+    pumpDecodeQueue();
   });
 
-  inFlightImageMap.set(url, task);
-  return task;
+  inFlightImageMap.set(url, taskPromise);
+  return taskPromise;
+}
+
+export function isImagePredecoded(url: string): boolean {
+  return (
+    decodedImageSet.has(url) ||
+    persistedReadySet.has(url) ||
+    failedImageSet.has(url)
+  );
+}
+
+export function preloadAndDecodeImage(url: string): Promise<void> {
+  return enqueueImageDecode(url, true);
 }
 
 export function warmSecondaryMyKasAssets(): void {
   if (typeof window === 'undefined') return;
-  MYKAS_SECONDARY_WALLET_LOGOS.forEach((url) => {
-    void preloadAndDecodeImage(url);
-  });
-  MYKAS_NOTIFICATION_ASSETS.forEach((url) => {
-    void preloadAndDecodeImage(url);
-  });
+  // Prioritaskan ikon kategori transaksi & pos rutin lebih dulu sebelum aset latar lainnya
   MYKAS_TRANSACTION_CATEGORY_ASSETS.forEach((url) => {
-    void preloadAndDecodeImage(url);
+    void enqueueImageDecode(url, false);
   });
   MYKAS_ROUTINE_ASSETS.forEach((url) => {
-    void preloadAndDecodeImage(url);
+    void enqueueImageDecode(url, false);
+  });
+  MYKAS_SECONDARY_WALLET_LOGOS.forEach((url) => {
+    void enqueueImageDecode(url, false);
+  });
+  MYKAS_NOTIFICATION_ASSETS.forEach((url) => {
+    void enqueueImageDecode(url, false);
   });
 }
 
@@ -252,6 +347,10 @@ export function useMyKasAssetsReady(
     if (targetUrls.every((url) => isImagePredecoded(url))) {
       setAssetsReady(true);
       setLoadedCount(targetUrls.length);
+      // Tetap hangatkan kembali bitmap ke retainedImageMap setelah reload
+      targetUrls.forEach((url) => {
+        void enqueueImageDecode(url, true);
+      });
       warmSecondaryMyKasAssets();
       return;
     }
@@ -267,7 +366,7 @@ export function useMyKasAssetsReady(
 
     Promise.all(
       targetUrls.map((url) =>
-        preloadAndDecodeImage(url).then(() => {
+        enqueueImageDecode(url, true).then(() => {
           if (cancelled) return;
           completed += 1;
           setLoadedCount(completed);
