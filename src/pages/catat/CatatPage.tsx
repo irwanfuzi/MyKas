@@ -1496,4 +1496,4 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   );
 };
 
-export default CatatPage;
+export default CatatPage; 
