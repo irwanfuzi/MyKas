@@ -62,8 +62,10 @@ import {
   markNotificationAsRead
 } from './lib/notifications';
 import {
+  addUserRoutineHistoryEntry,
   createAtomicTransaction,
   deleteAtomicTransaction,
+  deleteUserRoutineItem,
   isFirebaseConfigured,
   logoutMyKas,
   removeCustomWallet,
@@ -71,9 +73,12 @@ import {
   subscribeAuthUser,
   subscribeMonthlyBudget,
   subscribeUserProfile,
+  subscribeUserRoutineHistory,
+  subscribeUserRoutineItems,
   subscribeUserTransactions,
   subscribeUserWallets,
   updateUserProfileData,
+  upsertUserRoutineItem,
   upsertUserWallet
 } from './lib/firebase';
 import {
@@ -578,11 +583,26 @@ export default function App() {
       setMonthlyBudget
     );
 
+    const unsubRoutineItems = subscribeUserRoutineItems(uid, (cloudItems) => {
+      setRoutineItems(cloudItems);
+      writeContextPreference('mykas_routine_items_v1', cloudItems);
+    });
+
+    const unsubRoutineHistory = subscribeUserRoutineHistory(
+      uid,
+      (cloudHistory) => {
+        setRoutineHistory(cloudHistory);
+        writeContextPreference('mykas_routine_history_v1', cloudHistory);
+      }
+    );
+
     return () => {
       unsubProfile();
       unsubWallets();
       unsubTx();
       unsubBudget();
+      unsubRoutineItems();
+      unsubRoutineHistory();
     };
   }, [firebaseUser, currentPeriodKey]);
 
@@ -645,9 +665,9 @@ export default function App() {
     [firebaseUser]
   );
 
-  // Handler Pos Rutin
+  // Handler Pos Rutin (Cloud Firestore + Lokal Fallback)
   const handleSaveRoutineItem = useCallback(
-    (item: RoutineItem, isNew: boolean) => {
+    async (item: RoutineItem, isNew: boolean) => {
       setRoutineItems((prev) => {
         const next = isNew
           ? [item, ...prev]
@@ -655,17 +675,28 @@ export default function App() {
         writeContextPreference('mykas_routine_items_v1', next);
         return next;
       });
+
+      if (firebaseUser) {
+        await upsertUserRoutineItem(firebaseUser.uid, item);
+      }
     },
-    []
+    [firebaseUser]
   );
 
-  const handleDeleteRoutineItem = useCallback((itemId: string) => {
-    setRoutineItems((prev) => {
-      const next = prev.filter((it) => it.id !== itemId);
-      writeContextPreference('mykas_routine_items_v1', next);
-      return next;
-    });
-  }, []);
+  const handleDeleteRoutineItem = useCallback(
+    async (itemId: string) => {
+      setRoutineItems((prev) => {
+        const next = prev.filter((it) => it.id !== itemId);
+        writeContextPreference('mykas_routine_items_v1', next);
+        return next;
+      });
+
+      if (firebaseUser) {
+        await deleteUserRoutineItem(firebaseUser.uid, itemId);
+      }
+    },
+    [firebaseUser]
+  );
 
   const handleRecordRoutineTransaction = useCallback(
     async (payload: {
@@ -709,37 +740,45 @@ export default function App() {
         });
       }
 
+      const updatedItem: RoutineItem = {
+        ...payload.item,
+        spentThisMonth: payload.item.spentThisMonth + payload.amount,
+        recordedThisPeriod: true
+      };
+
       setRoutineItems((prev) => {
         const next = prev.map((it) =>
-          it.id === payload.item.id
-            ? {
-                ...it,
-                spentThisMonth: it.spentThisMonth + payload.amount,
-                recordedThisPeriod: true
-              }
-            : it
+          it.id === payload.item.id ? updatedItem : it
         );
         writeContextPreference('mykas_routine_items_v1', next);
         return next;
       });
 
+      const entry: RoutineHistoryEntry = {
+        id: `rh-${Date.now()}`,
+        routineId: payload.item.id,
+        routineName: payload.item.name,
+        categoryKey: payload.item.categoryKey,
+        amount: payload.amount,
+        walletName: targetWallet?.name || 'Tunai',
+        dateISO: payload.dateISO,
+        createdAt: Date.now()
+      };
+
       setRoutineHistory((prev) => {
-        const entry: RoutineHistoryEntry = {
-          id: `rh-${Date.now()}`,
-          routineId: payload.item.id,
-          routineName: payload.item.name,
-          categoryKey: payload.item.categoryKey,
-          amount: payload.amount,
-          walletName: targetWallet?.name || 'Tunai',
-          dateISO: payload.dateISO,
-          createdAt: Date.now()
-        };
         const next = [entry, ...prev].slice(0, 60);
         writeContextPreference('mykas_routine_history_v1', next);
         return next;
       });
+
+      if (firebaseUser) {
+        await Promise.all([
+          upsertUserRoutineItem(firebaseUser.uid, updatedItem),
+          addUserRoutineHistoryEntry(firebaseUser.uid, entry)
+        ]);
+      }
     },
-    [customCategories, handleCreateTransaction, wallets]
+    [customCategories, firebaseUser, handleCreateTransaction, wallets]
   );
 
   // Handler Kelola Kategori
