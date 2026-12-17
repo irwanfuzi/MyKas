@@ -48,12 +48,17 @@ jobs:
           }
           EOF
 
-      - name: Install dependencies & Ensure Capacitor Plugins
+      - name: Install dependencies, Ensure Capacitor Plugins & Bundle Offline MyKas Assets
         run: |
           npm install
           npm install --no-save @capacitor-community/media @capacitor/local-notifications @capacitor/push-notifications
           mkdir -p dist
           printf '<!doctype html><html><head><meta charset="utf-8"><title>MyKas</title></head><body style="margin:0;background:#730217;"></body></html>' > dist/index.html
+          if [ -d "public/images/mykas" ]; then
+            mkdir -p dist/images
+            cp -r public/images/mykas dist/images/
+            echo "Berhasil menyalin aset offline public/images/mykas ke dist/images/mykas."
+          fi
 
       - name: Add Android platform
         run: npx cap add android
@@ -72,7 +77,7 @@ jobs:
       - name: Configure Status Bar Color, FCM Notification Icon & Android Permissions
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          sed -i '/<manifest/a \    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />' "$MANIFEST"
+          sed -i '/<manifest/a \    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />' "$MANIFEST"
 
           python3 - << 'PYEOF'
           from pathlib import Path
@@ -122,7 +127,7 @@ jobs:
           '
           fi
 
-      - name: Inject Native MyKasCameraPlugin (CameraX), MyKasGalleryPlugin, MyKasOcrPlugin (ML Kit), Notification Channels, Back Handler & Hide WebView Scrollbars (Android)
+      - name: Inject Native Plugins, Offline Asset Interceptor, Notification Channels, Back Handler & Hide WebView Scrollbars (Android)
         run: |
           python3 - << 'PYEOF'
           from pathlib import Path
@@ -1079,19 +1084,60 @@ jobs:
           import android.Manifest;
           import android.app.NotificationChannel;
           import android.app.NotificationManager;
+          import android.content.Context;
           import android.content.pm.PackageManager;
           import android.graphics.Color;
+          import android.net.ConnectivityManager;
+          import android.net.NetworkCapabilities;
+          import android.net.Uri;
           import android.os.Build;
           import android.os.Bundle;
           import android.view.View;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebResourceResponse;
+          import android.webkit.WebSettings;
           import android.webkit.WebView;
           import androidx.activity.OnBackPressedCallback;
           import androidx.core.app.ActivityCompat;
           import androidx.core.content.ContextCompat;
           import com.getcapacitor.BridgeActivity;
+          import com.getcapacitor.BridgeWebViewClient;
+
+          import java.io.IOException;
+          import java.io.InputStream;
+          import java.util.HashMap;
+          import java.util.Locale;
+          import java.util.Map;
 
           public class MainActivity extends BridgeActivity {{
               private static final int REQ_POST_NOTIFICATIONS = 1001;
+
+              private boolean isNetworkAvailable() {{
+                  try {{
+                      ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+                      if (cm == null) return true;
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {{
+                          NetworkCapabilities caps = cm.getNetworkCapabilities(cm.getActiveNetwork());
+                          return caps != null && (
+                              caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                              caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
+                              caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                          );
+                      }}
+                      return cm.getActiveNetworkInfo() != null && cm.getActiveNetworkInfo().isConnected();
+                  }} catch (Throwable ignored) {{
+                      return true;
+                  }}
+              }}
+
+              private String resolveImageMimeType(String path) {{
+                  String lower = path.toLowerCase(Locale.ROOT);
+                  if (lower.endsWith(".svg")) return "image/svg+xml";
+                  if (lower.endsWith(".webp")) return "image/webp";
+                  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+                  if (lower.endsWith(".ico")) return "image/x-icon";
+                  return "image/png";
+              }}
 
               private void createMyKasNotificationChannels() {{
                   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {{
@@ -1177,6 +1223,40 @@ jobs:
                       initialWebView.setVerticalScrollBarEnabled(false);
                       initialWebView.setHorizontalScrollBarEnabled(false);
                       initialWebView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+                      initialWebView.getSettings().setCacheMode(
+                          isNetworkAvailable()
+                              ? WebSettings.LOAD_DEFAULT
+                              : WebSettings.LOAD_CACHE_ELSE_NETWORK
+                      );
+
+                      getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {{
+                          @Override
+                          public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {{
+                              try {{
+                                  Uri uri = request != null ? request.getUrl() : null;
+                                  String path = uri != null ? uri.getPath() : null;
+                                  if (path != null && path.startsWith("/images/mykas/") && !path.contains("..")) {{
+                                      String assetPath = "public/" + path.substring(1);
+                                      InputStream stream = getAssets().open(assetPath);
+                                      Map<String, String> headers = new HashMap<>();
+                                      headers.put("Access-Control-Allow-Origin", "*");
+                                      headers.put("Cache-Control", "public, max-age=31536000, immutable");
+                                      return new WebResourceResponse(
+                                          resolveImageMimeType(path),
+                                          "UTF-8",
+                                          200,
+                                          "OK",
+                                          headers,
+                                          stream
+                                      );
+                                  }}
+                              }} catch (IOException ignored) {{
+                                  // Aset baru belum ada di bundel APK -> fallback ambil dari Live URL
+                              }} catch (Throwable ignored) {{
+                              }}
+                              return super.shouldInterceptRequest(view, request);
+                          }}
+                      }});
                   }}
 
                   getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {{
@@ -1210,7 +1290,7 @@ jobs:
           '''
 
           main_activity.write_text(main_code, encoding="utf-8")
-          print(f"Berhasil menyuntikkan MyKasCameraPlugin (CameraX), MyKasGalleryPlugin, MyKasOcrPlugin (ML Kit), 5 Notification Channels, Back Handler & Hide Scrollbars ke package {pkg}")
+          print(f"Berhasil menyuntikkan MyKasCameraPlugin, MyKasGalleryPlugin, MyKasOcrPlugin, Offline Asset Interceptor, 5 Notification Channels, Back Handler & Hide Scrollbars ke package {pkg}")
           PYEOF
 
       - name: Configure CameraX & Google ML Kit Dependencies, R8 Minify, Resource Shrinking & Release Signing
@@ -1369,12 +1449,16 @@ jobs:
         with:
           node-version: 20
 
-      - name: Install dependencies & Ensure Capacitor Plugins
+      - name: Install dependencies, Ensure Capacitor Plugins & Bundle Offline MyKas Assets
         run: |
           npm install
           npm install --no-save @capacitor-community/media @capacitor/local-notifications @capacitor/push-notifications
           mkdir -p dist
           printf '<!doctype html><html><head><meta charset="utf-8"><title>MyKas</title></head><body style="margin:0;background:#730217;"></body></html>' > dist/index.html
+          if [ -d "public/images/mykas" ]; then
+            mkdir -p dist/images
+            cp -r public/images/mykas dist/images/
+          fi
 
       - name: Add iOS platform
         run: npx cap add ios
