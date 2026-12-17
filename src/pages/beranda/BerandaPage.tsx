@@ -7,7 +7,7 @@ import {
   Bell,
   Briefcase,
   Eye,
-  EyeOff,
+  EyeOff, 
   Film,
   Fuel,
   Gift,
@@ -191,7 +191,7 @@ const QUICK_ACTION_META: Record<
     FallbackIcon: Target
   }
 };
-
+ 
 const DEFAULT_QUICK_ACTION = {
   label: { id: 'Catat Transaksi', en: 'Record Tx' },
   file: 'catat-transaksi.png',
