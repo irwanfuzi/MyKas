@@ -44,6 +44,19 @@ import {
 } from '../../lib/context';
 import { MonthlyBudgetPlan, MyKasTransaction } from '../../types/finance';
 
+type IconCompType = React.ComponentType<{
+  className?: string;
+  strokeWidth?: number;
+}>;
+
+interface CategoryStyleMeta {
+  imageSrc: string;
+  barColor: string;
+  iconBg: string;
+  iconText: string;
+  Icon: IconCompType;
+}
+
 export interface AnalisisPageProps {
   transactions: MyKasTransaction[];
   monthlyBudget: MonthlyBudgetPlan | null;
@@ -58,138 +71,66 @@ export interface AnalisisPageProps {
   ) => void;
 }
 
+const EXPENSE_ICON_DIR = '/images/mykas/transaksi/pengeluaran/';
+const OUTLINE_BTN_CLS =
+  'h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]';
+
+const EXPENSE_CATEGORY_STYLES: Record<
+  string,
+  [string, string, string, string, IconCompType]
+> = {
+  food_drink: ['konsumsi.png', 'bg-[#059669]', 'bg-[#059669]/[0.09]', 'text-[#059669]', Utensils],
+  household: ['rumah-tangga.png', 'bg-[#0284C7]', 'bg-[#0284C7]/[0.09]', 'text-[#0284C7]', ShoppingCart],
+  shopping: ['belanja.png', 'bg-[#BF0B2C]', 'bg-[#BF0B2C]/[0.08]', 'text-[#BF0B2C]', ShoppingBag],
+  transport: ['transportasi.png', 'bg-[#730217]', 'bg-[#730217]/[0.08]', 'text-[#730217]', Fuel],
+  bills: ['tagihan.png', 'bg-[#F28C0F]', 'bg-[#F28C0F]/[0.12]', 'text-[#D97706]', Receipt],
+  housing: ['hunian.png', 'bg-[#730217]/80', 'bg-[#730217]/[0.08]', 'text-[#730217]', Home],
+  health: ['kesehatan.png', 'bg-[#059669]', 'bg-[#059669]/[0.09]', 'text-[#059669]', HeartPulse],
+  entertainment: ['hiburan.png', 'bg-[#9333EA]', 'bg-[#9333EA]/[0.09]', 'text-[#9333EA]', Film],
+  travel: ['travel.png', 'bg-[#0284C7]', 'bg-[#0284C7]/[0.09]', 'text-[#0284C7]', Plane],
+  education: ['pendidikan.png', 'bg-[#F28C0F]', 'bg-[#F28C0F]/[0.12]', 'text-[#D97706]', GraduationCap],
+  social: ['sosial.png', 'bg-[#BF0B2C]', 'bg-[#BF0B2C]/[0.08]', 'text-[#BF0B2C]', Heart],
+  other_expense: ['lainnya.png', 'bg-[#64748B]', 'bg-[#64748B]/[0.09]', 'text-[#64748B]', MoreHorizontal]
+};
+
+const formatIDR = (val: number): string =>
+  `Rp ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(val)}`;
+
 function getRecentMonths(lang: AppLanguage): Array<{
   key: string;
   label: string;
 }> {
-  const results: Array<{ key: string; label: string }> = [];
   const base = new Date();
-  for (let i = 0; i < 6; i++) {
+  return Array.from({ length: 6 }, (_, i) => {
     const dt = new Date(base.getFullYear(), base.getMonth() - i, 1);
-    const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
-    const label = dt.toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', {
-      month: 'long',
-      year: 'numeric'
-    });
-    results.push({ key, label });
-  }
-  return results;
+    return {
+      key: `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`,
+      label: dt.toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', {
+        month: 'long',
+        year: 'numeric'
+      })
+    };
+  });
 }
 
-function formatIDR(val: number): string {
-  return (
-    'Rp ' +
-    new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(val)
-  );
-}
-
-function getCategoryStyle(categoryKey: string) {
-  switch (categoryKey) {
-    case 'food_drink':
-      return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran/konsumsi.png',
-        barColor: 'bg-[#059669]',
-        iconBg: 'bg-[#059669]/[0.09]',
-        iconText: 'text-[#059669]',
-        Icon: Utensils
-      };
-    case 'household':
-      return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran/rumah-tangga.png',
-        barColor: 'bg-[#0284C7]',
-        iconBg: 'bg-[#0284C7]/[0.09]',
-        iconText: 'text-[#0284C7]',
-        Icon: ShoppingCart
-      };
-    case 'shopping':
-      return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran/belanja.png',
-        barColor: 'bg-[#BF0B2C]',
-        iconBg: 'bg-[#BF0B2C]/[0.08]',
-        iconText: 'text-[#BF0B2C]',
-        Icon: ShoppingBag
-      };
-    case 'transport':
-      return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran/transportasi.png',
-        barColor: 'bg-[#730217]',
-        iconBg: 'bg-[#730217]/[0.08]',
-        iconText: 'text-[#730217]',
-        Icon: Fuel
-      };
-    case 'bills':
-      return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran/tagihan.png',
-        barColor: 'bg-[#F28C0F]',
-        iconBg: 'bg-[#F28C0F]/[0.12]',
-        iconText: 'text-[#D97706]',
-        Icon: Receipt
-      };
-    case 'housing':
-      return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran/hunian.png',
-        barColor: 'bg-[#730217]/80',
-        iconBg: 'bg-[#730217]/[0.08]',
-        iconText: 'text-[#730217]',
-        Icon: Home
-      };
-    case 'health':
-      return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran/kesehatan.png',
-        barColor: 'bg-[#059669]',
-        iconBg: 'bg-[#059669]/[0.09]',
-        iconText: 'text-[#059669]',
-        Icon: HeartPulse
-      };
-    case 'entertainment':
-      return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran/hiburan.png',
-        barColor: 'bg-[#9333EA]',
-        iconBg: 'bg-[#9333EA]/[0.09]',
-        iconText: 'text-[#9333EA]',
-        Icon: Film
-      };
-    case 'travel':
-      return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran/travel.png',
-        barColor: 'bg-[#0284C7]',
-        iconBg: 'bg-[#0284C7]/[0.09]',
-        iconText: 'text-[#0284C7]',
-        Icon: Plane
-      };
-    case 'education':
-      return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran/pendidikan.png',
-        barColor: 'bg-[#F28C0F]',
-        iconBg: 'bg-[#F28C0F]/[0.12]',
-        iconText: 'text-[#D97706]',
-        Icon: GraduationCap
-      };
-    case 'social':
-      return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran/sosial.png',
-        barColor: 'bg-[#BF0B2C]',
-        iconBg: 'bg-[#BF0B2C]/[0.08]',
-        iconText: 'text-[#BF0B2C]',
-        Icon: Heart
-      };
-    case 'other_expense':
-      return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran/lainnya.png',
-        barColor: 'bg-[#64748B]',
-        iconBg: 'bg-[#64748B]/[0.09]',
-        iconText: 'text-[#64748B]',
-        Icon: MoreHorizontal
-      };
-    default:
-      return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran/lainnya.png',
-        barColor: 'bg-[#730217]',
-        iconBg: 'bg-[#730217]/[0.08]',
-        iconText: 'text-[#730217]',
-        Icon: Receipt
-      };
+function getCategoryStyle(categoryKey: string): CategoryStyleMeta {
+  const hit = EXPENSE_CATEGORY_STYLES[categoryKey];
+  if (hit) {
+    return {
+      imageSrc: `${EXPENSE_ICON_DIR}${hit[0]}`,
+      barColor: hit[1],
+      iconBg: hit[2],
+      iconText: hit[3],
+      Icon: hit[4]
+    };
   }
+  return {
+    imageSrc: `${EXPENSE_ICON_DIR}lainnya.png`,
+    barColor: 'bg-[#730217]',
+    iconBg: 'bg-[#730217]/[0.08]',
+    iconText: 'text-[#730217]',
+    Icon: Receipt
+  };
 }
 
 export const AnalisisPage: React.FC<AnalisisPageProps> = ({
@@ -200,6 +141,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   onSaveBudgetLimit
 }) => {
   const { language, t } = useAppLanguage();
+  const isID = language === 'id';
 
   const periodOptions = useMemo(() => getRecentMonths(language), [language]);
   const defaultPeriodKey = periodOptions[0].key;
@@ -209,7 +151,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   );
   const [periodSheetOpen, setPeriodSheetOpen] = useState(false);
 
-  // Sheet edit batas anggaran bulanan (back handling sheet otomatis via BottomSheet -> useBackAction)
   const [editBudgetSheetOpen, setEditBudgetSheetOpen] = useState(false);
   const [budgetLimitInput, setBudgetLimitInput] = useState<number>(12000000);
   const [savingBudget, setSavingBudget] = useState(false);
@@ -249,16 +190,13 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   }, []);
 
   // Lepas fokus input (tutup keyboard) dulu saat swipe-back sebelum menutup BottomSheet anggaran
-  useBackAction(
-    editBudgetSheetOpen && isBudgetInputFocused,
-    blurBudgetInput
-  );
+  useBackAction(editBudgetSheetOpen && isBudgetInputFocused, blurBudgetInput);
 
-  const activePeriod = useMemo(() => {
-    return (
-      periodOptions.find((p) => p.key === selectedPeriodKey) || periodOptions[0]
-    );
-  }, [periodOptions, selectedPeriodKey]);
+  const activePeriod = useMemo(
+    () =>
+      periodOptions.find((p) => p.key === selectedPeriodKey) || periodOptions[0],
+    [periodOptions, selectedPeriodKey]
+  );
 
   const { income, expense, categoryBreakdown } = useMemo(() => {
     let totalInc = 0;
@@ -291,14 +229,12 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       }
     });
 
-    const sortedCats = Array.from(catMap.values()).sort(
-      (a, b) => b.spent - a.spent
-    );
-
     return {
       income: totalInc,
       expense: totalExp,
-      categoryBreakdown: sortedCats
+      categoryBreakdown: Array.from(catMap.values()).sort(
+        (a, b) => b.spent - a.spent
+      )
     };
   }, [transactions, activePeriod.key]);
 
@@ -354,12 +290,31 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     }
   };
 
+  const cashflowItems = [
+    {
+      key: 'income',
+      label: t.common.income,
+      amount: income,
+      cardBg: 'bg-[#059669]/[0.06]',
+      accentText: 'text-[#059669]',
+      Icon: ArrowDownLeft
+    },
+    {
+      key: 'expense',
+      label: t.common.expense,
+      amount: expense,
+      cardBg: 'bg-[#BF0B2C]/[0.06]',
+      accentText: 'text-[#BF0B2C]',
+      Icon: ArrowUpRight
+    }
+  ] as const;
+
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
       className="space-y-[calc(24*var(--u))] pb-[calc(16*var(--u))] select-none"
     >
-      {/* 1. Header Periode — Ikut Skeleton Shimmer Penuh saat Loading/Refreshing */}
+      {/* 1. Header Periode */}
       <div className="flex items-center justify-between gap-[calc(10*var(--u))]">
         {showSkeleton ? (
           <>
@@ -399,7 +354,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         )}
       </div>
 
-      {/* 2. Kartu Budget & Anggaran Bulan Ini — Solid Primary Maroon, Radius 10px, Progress GPU-Only */}
+      {/* 2. Kartu Budget & Anggaran Bulan Ini */}
       <SkeletonSection
         isLoading={showSkeleton}
         hasData={hasBudgetData}
@@ -430,7 +385,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                 strokeWidth={2.2}
               />
               <h3 className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] truncate">
-                {language === 'id' ? 'Status Anggaran' : 'Budget Status'}
+                {isID ? 'Status Anggaran' : 'Budget Status'}
               </h3>
             </div>
 
@@ -439,7 +394,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                 <button
                   type="button"
                   onClick={openBudgetSheet}
-                  aria-label={language === 'id' ? 'Atur Anggaran' : 'Edit Budget'}
+                  aria-label={isID ? 'Atur Anggaran' : 'Edit Budget'}
                   className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-[calc(8*var(--u))] bg-white/15 text-white flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
                 >
                   <Edit3 className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]" />
@@ -459,29 +414,35 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
           </div>
 
           <div className="grid grid-cols-2 gap-[calc(10*var(--u))] pt-[calc(2*var(--u))]">
-            <div className="rounded-[calc(8*var(--u))] bg-white/12 p-[calc(11*var(--u))] min-w-0">
-              <p className="text-[calc(10*var(--u))] font-medium text-white/80 truncate leading-none">
-                {language === 'id' ? 'Terpakai' : 'Spent'}
-              </p>
-              <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.02em] mt-[calc(5*var(--u))] truncate tabular-nums">
-                {formatIDR(expense)}
-              </p>
-            </div>
-            <div className="rounded-[calc(8*var(--u))] bg-white/12 p-[calc(11*var(--u))] min-w-0">
-              <p className="text-[calc(10*var(--u))] font-medium text-white/80 truncate leading-none">
-                {language === 'id'
+            {[
+              {
+                label: isID ? 'Terpakai' : 'Spent',
+                amount: expense
+              },
+              {
+                label: isID
                   ? `Sisa dari ${formatIDR(totalBudget)}`
-                  : `Left of ${formatIDR(totalBudget)}`}
-              </p>
-              <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.02em] mt-[calc(5*var(--u))] truncate tabular-nums">
-                {formatIDR(remainingBudget)}
-              </p>
-            </div>
+                  : `Left of ${formatIDR(totalBudget)}`,
+                amount: remainingBudget
+              }
+            ].map((stat, idx) => (
+              <div
+                key={idx}
+                className="rounded-[calc(8*var(--u))] bg-white/12 p-[calc(11*var(--u))] min-w-0"
+              >
+                <p className="text-[calc(10*var(--u))] font-medium text-white/80 truncate leading-none">
+                  {stat.label}
+                </p>
+                <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.02em] mt-[calc(5*var(--u))] truncate tabular-nums">
+                  {formatIDR(stat.amount)}
+                </p>
+              </div>
+            ))}
           </div>
         </section>
       </SkeletonSection>
 
-      {/* 3. Kartu Ringkasan Arus Kas & Rasio Tabungan — Judul & Konten Ikut Skeleton */}
+      {/* 3. Kartu Ringkasan Arus Kas & Rasio Tabungan */}
       <section>
         <div className="flex items-center justify-between gap-[calc(8*var(--u))] mb-[calc(12*var(--u))]">
           {showSkeleton ? (
@@ -521,37 +482,33 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         >
           <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(14*var(--u))]">
             <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
-              <div className="p-[calc(11*var(--u))] rounded-[calc(8*var(--u))] bg-[#059669]/[0.06] space-y-[calc(4*var(--u))] min-w-0">
-                <div className="flex items-center gap-[calc(5*var(--u))] text-[#059669] text-[calc(10.5*var(--u))] font-medium">
-                  <ArrowDownLeft
-                    className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] shrink-0"
-                    strokeWidth={2.3}
-                  />
-                  <span className="truncate">{t.common.income}</span>
-                </div>
-                <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.02em] text-[#0F172A] truncate tabular-nums">
-                  {formatIDR(income)}
-                </p>
-              </div>
-
-              <div className="p-[calc(11*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C]/[0.06] space-y-[calc(4*var(--u))] min-w-0">
-                <div className="flex items-center gap-[calc(5*var(--u))] text-[#BF0B2C] text-[calc(10.5*var(--u))] font-medium">
-                  <ArrowUpRight
-                    className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] shrink-0"
-                    strokeWidth={2.3}
-                  />
-                  <span className="truncate">{t.common.expense}</span>
-                </div>
-                <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.02em] text-[#0F172A] truncate tabular-nums">
-                  {formatIDR(expense)}
-                </p>
-              </div>
+              {cashflowItems.map(
+                ({ key, label, amount, cardBg, accentText, Icon }) => (
+                  <div
+                    key={key}
+                    className={`p-[calc(11*var(--u))] rounded-[calc(8*var(--u))] ${cardBg} space-y-[calc(4*var(--u))] min-w-0`}
+                  >
+                    <div
+                      className={`flex items-center gap-[calc(5*var(--u))] ${accentText} text-[calc(10.5*var(--u))] font-medium`}
+                    >
+                      <Icon
+                        className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] shrink-0"
+                        strokeWidth={2.3}
+                      />
+                      <span className="truncate">{label}</span>
+                    </div>
+                    <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.02em] text-[#0F172A] truncate tabular-nums">
+                      {formatIDR(amount)}
+                    </p>
+                  </div>
+                )
+              )}
             </div>
           </div>
         </SkeletonSection>
       </section>
 
-      {/* 4. Rincian Pengeluaran per Kategori — Judul & Konten Ikut Skeleton */}
+      {/* 4. Rincian Pengeluaran per Kategori */}
       <section>
         <div className="mb-[calc(12*var(--u))]">
           {showSkeleton ? (
@@ -577,12 +534,10 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                 />
               </span>
               <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#64748B]">
-                {language === 'id'
-                  ? 'Belum Ada Pengeluaran'
-                  : 'No Expenses Yet'}
+                {isID ? 'Belum Ada Pengeluaran' : 'No Expenses Yet'}
               </p>
               <p className="mt-[calc(3*var(--u))] text-[calc(11*var(--u))] font-normal text-[#94A3B8] max-w-[calc(230*var(--u))] leading-snug">
-                {language === 'id'
+                {isID
                   ? 'Belum ada pengeluaran tercatat pada periode ini.'
                   : 'No expenses recorded in this period.'}
               </p>
@@ -601,17 +556,15 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   expense > 0
                     ? Math.min(100, Math.round((cat.spent / expense) * 100))
                     : 0;
-                const showCatImage = Boolean(
-                  imageSrc &&
-                    !failedCategoryImages[imageSrc] &&
-                    isImagePredecoded(imageSrc)
-                );
+                const showCatImage =
+                  !failedCategoryImages[imageSrc] &&
+                  isImagePredecoded(imageSrc);
 
                 return (
                   <div key={cat.key} className="space-y-[calc(7*var(--u))]">
                     <div className="flex items-center justify-between gap-[calc(10*var(--u))]">
                       <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
-                        {showCatImage && imageSrc ? (
+                        {showCatImage ? (
                           <span className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] p-0 flex items-center justify-center shrink-0 overflow-hidden">
                             <img
                               src={imageSrc}
@@ -715,7 +668,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         open={editBudgetSheetOpen}
         onClose={closeBudgetSheet}
         title={
-          language === 'id'
+          isID
             ? 'Atur Total Anggaran Bulanan'
             : 'Set Monthly Budget Limit'
         }
@@ -757,9 +710,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   triggerHaptic(8);
                   setBudgetLimitInput(0);
                 }}
-                aria-label={
-                  language === 'id' ? 'Batalkan nominal' : 'Clear amount'
-                }
+                aria-label={isID ? 'Batalkan nominal' : 'Clear amount'}
                 className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-white active:bg-[#F1F5F9] text-[#64748B] flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
               >
                 <X
@@ -777,7 +728,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                 triggerHaptic(8);
                 closeBudgetSheet();
               }}
-              className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+              className={OUTLINE_BTN_CLS}
             >
               {t.common.cancel}
             </button>
