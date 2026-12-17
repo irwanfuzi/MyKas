@@ -134,6 +134,7 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
   const [mounted, setMounted] = useState(false);
 
   const latestScriptUrlsRef = useRef<string[]>([]);
+  const versionTotalBytesRef = useRef<number>(0);
   const initialSignatureRef = useRef<string | null>(null);
   const detectedVersionRef = useRef<string | null>(null);
   const dismissedVersionRef = useRef<string | null>(null);
@@ -195,7 +196,13 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
             );
             const contentType = versionRes.headers.get('content-type') || '';
             if (versionRes.ok && contentType.includes('json')) {
-              const data = (await versionRes.json()) as { buildId?: string };
+              const data = (await versionRes.json()) as {
+                buildId?: string;
+                totalBytes?: number;
+              };
+              if (typeof data?.totalBytes === 'number' && data.totalBytes > 0) {
+                versionTotalBytesRef.current = data.totalBytes;
+              }
               if (typeof data?.buildId === 'string' && data.buildId.trim()) {
                 checkedOk = true;
                 lastSuccessCheckAtRef.current = Date.now();
@@ -341,6 +348,24 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
       setStage('preparing');
       setProgress(0);
 
+      if (versionTotalBytesRef.current <= 0) {
+        try {
+          const versionRes = await fetch(`/version.json?t=${Date.now()}`, {
+            ...NO_CACHE_INIT,
+            signal
+          });
+          const contentType = versionRes.headers.get('content-type') || '';
+          if (versionRes.ok && contentType.includes('json')) {
+            const data = (await versionRes.json()) as { totalBytes?: number };
+            if (typeof data?.totalBytes === 'number' && data.totalBytes > 0) {
+              versionTotalBytesRef.current = data.totalBytes;
+            }
+          }
+        } catch {
+          // Abaikan jika gagal mengambil metadata ukuran
+        }
+      }
+
       let urlsToDownload = latestScriptUrlsRef.current;
       if (urlsToDownload.length === 0) {
         const htmlRes = await fetch(`/index.html?t=${Date.now()}`, {
@@ -356,7 +381,11 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
 
       // Proses 2: Unduh (dapat dibatalkan via tombol X)
       setStage('downloading');
-      const fallbackTotal = Math.max(1, urlsToDownload.length) * 650 * 1024;
+      const versionTotal = versionTotalBytesRef.current;
+      const fallbackTotal =
+        versionTotal > 0
+          ? versionTotal
+          : Math.max(1, urlsToDownload.length) * 650 * 1024;
       setTotalBytes(fallbackTotal);
       setDownloadedBytes(0);
       setSpeedBytesPerSec(0);
@@ -364,12 +393,12 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
 
       const startedAt = performance.now();
       let accumulatedBytes = 0;
-      let knownTotalBytes = 0;
+      let headerTotalBytes = 0;
 
       const pushDownloadMetrics = (pctOverride?: number) => {
         const elapsedSec = Math.max(0.15, (performance.now() - startedAt) / 1000);
         const effectiveTotal = Math.max(
-          knownTotalBytes || fallbackTotal,
+          versionTotal || headerTotalBytes || fallbackTotal,
           accumulatedBytes
         );
         setDownloadedBytes(accumulatedBytes);
@@ -389,7 +418,7 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
           if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
           const res = await fetch(urlsToDownload[i], { cache: 'reload', signal });
           const headerLen = Number(res.headers.get('content-length') || 0);
-          if (headerLen > 0) knownTotalBytes += headerLen;
+          if (headerLen > 0) headerTotalBytes += headerLen;
 
           if (res.body && typeof res.body.getReader === 'function') {
             const reader = res.body.getReader();
