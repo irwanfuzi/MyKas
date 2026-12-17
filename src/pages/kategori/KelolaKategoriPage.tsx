@@ -992,7 +992,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
           className="flex-1 px-[calc(16*var(--u))] pt-[calc(14*var(--u))] space-y-[calc(20*var(--u))]"
         >
           {/* Banner Kelola Kategori */}
-          <section className="relative overflow-hidden rounded-[calc(10*var(--u))] bg-[#730217] text-white pl-[calc(16*var(--u))] pr-[calc(104*var(--u))] py-[calc(15*var(--u))] min-h-[calc(86*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center">
+          <section className="relative overflow-hidden rounded-[calc(10*var(--u))] bg-[#730217] text-white pl-[calc(16*var(--u))] pr-[calc(112*var(--u))] py-[calc(14*var(--u))] min-h-[calc(88*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center">
             <div className="relative z-10 min-w-0 space-y-[calc(4*var(--u))]">
               <div className="flex items-center gap-[calc(6*var(--u))]">
                 <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-white leading-tight whitespace-nowrap">
@@ -1021,10 +1021,10 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                   />
                 </button>
               </div>
-              <p className="text-[calc(11.5*var(--u))] text-white/85 leading-[1.4]">
+              <p className="text-[calc(11.5*var(--u))] text-white/85 leading-[1.35] line-clamp-2">
                 {language === 'id'
-                  ? 'Sembunyikan kategori yang jarang dipakai atau buat kategori kustom sesuai kebutuhanmu.'
-                  : 'Hide categories you rarely use or create custom categories tailored to your needs.'}
+                  ? 'Sembunyikan atau tambah kategori sesuai kebutuhanmu.'
+                  : 'Hide or add custom categories to match your needs.'}
               </p>
             </div>
 
@@ -1036,7 +1036,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                 draggable={false}
                 decoding="sync"
                 onError={() => setBannerImgBroken(true)}
-                className="absolute right-[calc(4*var(--u))] top-1/2 -translate-y-1/2 w-[calc(94*var(--u))] h-[calc(94*var(--u))] object-contain pointer-events-none select-none z-0"
+                className="absolute right-0 top-1/2 -translate-y-1/2 w-[calc(114*var(--u))] h-[calc(114*var(--u))] p-0 object-contain object-right scale-[1.12] pointer-events-none select-none z-0"
               />
             ) : (
               <div
