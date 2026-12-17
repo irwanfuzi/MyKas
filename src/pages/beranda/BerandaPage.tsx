@@ -152,7 +152,8 @@ const WALLET_FALLBACK_ICONS: Record<MyKasWallet['kind'], IconCompType> = {
   bank: Landmark,
   ewallet: Smartphone,
   investment: TrendingUp,
-  cash: Wallet
+  cash: Wallet,
+  other: Wallet
 };
 
 const QUICK_ACTION_META: Record<
