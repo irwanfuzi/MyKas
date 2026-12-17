@@ -65,19 +65,24 @@ import {
   addUserRoutineHistoryEntry,
   createAtomicTransaction,
   deleteAtomicTransaction,
+  deleteUserCustomCategory,
   deleteUserRoutineItem,
   isFirebaseConfigured,
   logoutMyKas,
   removeCustomWallet,
   saveMonthlyBudget,
+  saveUserHiddenCategoryKeys,
   subscribeAuthUser,
   subscribeMonthlyBudget,
+  subscribeUserCustomCategories,
+  subscribeUserHiddenCategoryKeys,
   subscribeUserProfile,
   subscribeUserRoutineHistory,
   subscribeUserRoutineItems,
   subscribeUserTransactions,
   subscribeUserWallets,
   updateUserProfileData,
+  upsertUserCustomCategory,
   upsertUserRoutineItem,
   upsertUserWallet
 } from './lib/firebase';
@@ -596,6 +601,22 @@ export default function App() {
       }
     );
 
+    const unsubCustomCategories = subscribeUserCustomCategories(
+      uid,
+      (cloudCategories) => {
+        setCustomCategories(cloudCategories);
+        writeContextPreference('mykas_custom_categories_v1', cloudCategories);
+      }
+    );
+
+    const unsubHiddenCategoryKeys = subscribeUserHiddenCategoryKeys(
+      uid,
+      (cloudHiddenKeys) => {
+        setHiddenCategoryKeys(cloudHiddenKeys);
+        writeContextPreference('mykas_hidden_category_keys_v1', cloudHiddenKeys);
+      }
+    );
+
     return () => {
       unsubProfile();
       unsubWallets();
@@ -603,6 +624,8 @@ export default function App() {
       unsubBudget();
       unsubRoutineItems();
       unsubRoutineHistory();
+      unsubCustomCategories();
+      unsubHiddenCategoryKeys();
     };
   }, [firebaseUser, currentPeriodKey]);
 
@@ -781,22 +804,25 @@ export default function App() {
     [customCategories, firebaseUser, handleCreateTransaction, wallets]
   );
 
-  // Handler Kelola Kategori
+  // Handler Kelola Kategori (Cloud Firestore + Lokal Fallback)
   const handleToggleHiddenCategoryKey = useCallback(
-    (categoryKey: string, nextHidden: boolean) => {
-      setHiddenCategoryKeys((prev) => {
-        const next = nextHidden
-          ? Array.from(new Set([...prev, categoryKey]))
-          : prev.filter((k) => k !== categoryKey);
-        writeContextPreference('mykas_hidden_category_keys_v1', next);
-        return next;
-      });
+    async (categoryKey: string, nextHidden: boolean) => {
+      const nextKeys = nextHidden
+        ? Array.from(new Set([...hiddenCategoryKeys, categoryKey]))
+        : hiddenCategoryKeys.filter((k) => k !== categoryKey);
+
+      setHiddenCategoryKeys(nextKeys);
+      writeContextPreference('mykas_hidden_category_keys_v1', nextKeys);
+
+      if (firebaseUser) {
+        await saveUserHiddenCategoryKeys(firebaseUser.uid, nextKeys);
+      }
     },
-    []
+    [firebaseUser, hiddenCategoryKeys]
   );
 
   const handleSaveCustomCategory = useCallback(
-    (category: CustomCategoryItem, isNew: boolean) => {
+    async (category: CustomCategoryItem, isNew: boolean) => {
       setCustomCategories((prev) => {
         const next = isNew
           ? [category, ...prev]
@@ -804,28 +830,43 @@ export default function App() {
         writeContextPreference('mykas_custom_categories_v1', next);
         return next;
       });
+
+      if (firebaseUser) {
+        await upsertUserCustomCategory(firebaseUser.uid, category);
+      }
     },
-    []
+    [firebaseUser]
   );
 
   const handleDeleteCustomCategory = useCallback(
-    (categoryId: string) => {
+    async (categoryId: string) => {
       const target = customCategories.find((it) => it.id === categoryId);
       setCustomCategories((prev) => {
         const next = prev.filter((it) => it.id !== categoryId);
         writeContextPreference('mykas_custom_categories_v1', next);
         return next;
       });
-      if (target) {
-        setHiddenCategoryKeys((prev) => {
-          if (!prev.includes(target.key)) return prev;
-          const next = prev.filter((k) => k !== target.key);
-          writeContextPreference('mykas_hidden_category_keys_v1', next);
-          return next;
-        });
+
+      const nextHidden =
+        target && hiddenCategoryKeys.includes(target.key)
+          ? hiddenCategoryKeys.filter((k) => k !== target.key)
+          : null;
+
+      if (nextHidden) {
+        setHiddenCategoryKeys(nextHidden);
+        writeContextPreference('mykas_hidden_category_keys_v1', nextHidden);
+      }
+
+      if (firebaseUser) {
+        await Promise.all([
+          deleteUserCustomCategory(firebaseUser.uid, categoryId),
+          ...(nextHidden
+            ? [saveUserHiddenCategoryKeys(firebaseUser.uid, nextHidden)]
+            : [])
+        ]);
       }
     },
-    [customCategories]
+    [customCategories, firebaseUser, hiddenCategoryKeys]
   );
 
   // Handler Hapus Transaksi
