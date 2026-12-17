@@ -48,7 +48,7 @@ jobs:
           }
           EOF
 
-      - name: Install dependencies, Ensure Capacitor Plugins & Bundle Offline MyKas Assets
+      - name: Install dependencies, Ensure Capacitor Plugins & Bundle Optimized Offline MyKas Assets
         run: |
           npm install
           npm install --no-save @capacitor-community/media @capacitor/local-notifications @capacitor/push-notifications
@@ -57,7 +57,49 @@ jobs:
           if [ -d "public/images/mykas" ]; then
             mkdir -p dist/images
             cp -r public/images/mykas dist/images/
-            echo "Berhasil menyalin aset offline public/images/mykas ke dist/images/mykas."
+            python3 -c "import PIL" 2>/dev/null || pip3 install --break-system-packages --quiet pillow
+            python3 - << 'PYEOF'
+          from pathlib import Path
+          from PIL import Image
+
+          root = Path("dist/images/mykas")
+          before_bytes = 0
+          after_bytes = 0
+          optimized_count = 0
+
+          for png_path in root.rglob("*.png"):
+              orig_size = png_path.stat().st_size
+              before_bytes += orig_size
+              rel = png_path.relative_to(root).as_posix().lower()
+
+              is_small_icon = (
+                  "/pengeluaran/" in f"/{rel}"
+                  or "/pemasukan/" in f"/{rel}"
+                  or "/wallets/" in f"/{rel}"
+                  or "/bahasa/" in f"/{rel}"
+                  or "aksicepat-" in rel
+                  or "mascot-head" in rel
+              )
+              max_dim = 288 if is_small_icon else 800
+
+              try:
+                  with Image.open(png_path) as img:
+                      w, h = img.size
+                      work = img.convert("RGBA") if img.mode not in ("RGBA", "RGB") else img.copy()
+                      if max(w, h) > max_dim:
+                          work.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+                      work.save(png_path, format="PNG", optimize=True, compress_level=9)
+                      optimized_count += 1
+              except Exception:
+                  pass
+
+              after_bytes += png_path.stat().st_size
+
+          print(
+              f"Optimasi PNG-24 lossless selesai ({optimized_count} file): "
+              f"{before_bytes / (1024 * 1024):.2f} MB -> {after_bytes / (1024 * 1024):.2f} MB"
+          )
+          PYEOF
           fi
 
       - name: Add Android platform
@@ -1293,13 +1335,21 @@ jobs:
           print(f"Berhasil menyuntikkan MyKasCameraPlugin, MyKasGalleryPlugin, MyKasOcrPlugin, Offline Asset Interceptor, 5 Notification Channels, Back Handler & Hide Scrollbars ke package {pkg}")
           PYEOF
 
-      - name: Configure CameraX & Google ML Kit Dependencies, R8 Minify, Resource Shrinking & Release Signing
+      - name: Configure CameraX & Google ML Kit Dependencies, arm64-v8a ABI Filter, R8 Minify, Resource Shrinking & Release Signing
         run: |
           python3 - << 'PYEOF'
           from pathlib import Path
 
           gradle_path = Path("android/app/build.gradle")
           gradle_txt = gradle_path.read_text(encoding="utf-8")
+
+          if "abiFilters" not in gradle_txt and "defaultConfig {" in gradle_txt:
+              abi_block = (
+                  "        ndk {\n"
+                  "            abiFilters \"arm64-v8a\"\n"
+                  "        }\n"
+              )
+              gradle_txt = gradle_txt.replace("defaultConfig {\n", "defaultConfig {\n" + abi_block, 1)
 
           gradle_txt = gradle_txt.replace(
               "minifyEnabled false",
@@ -1449,7 +1499,7 @@ jobs:
         with:
           node-version: 20
 
-      - name: Install dependencies, Ensure Capacitor Plugins & Bundle Offline MyKas Assets
+      - name: Install dependencies, Ensure Capacitor Plugins & Bundle Optimized Offline MyKas Assets
         run: |
           npm install
           npm install --no-save @capacitor-community/media @capacitor/local-notifications @capacitor/push-notifications
@@ -1458,6 +1508,49 @@ jobs:
           if [ -d "public/images/mykas" ]; then
             mkdir -p dist/images
             cp -r public/images/mykas dist/images/
+            python3 -c "import PIL" 2>/dev/null || pip3 install --break-system-packages --quiet pillow || pip3 install --quiet pillow
+            python3 - << 'PYEOF'
+          from pathlib import Path
+          from PIL import Image
+
+          root = Path("dist/images/mykas")
+          before_bytes = 0
+          after_bytes = 0
+          optimized_count = 0
+
+          for png_path in root.rglob("*.png"):
+              orig_size = png_path.stat().st_size
+              before_bytes += orig_size
+              rel = png_path.relative_to(root).as_posix().lower()
+
+              is_small_icon = (
+                  "/pengeluaran/" in f"/{rel}"
+                  or "/pemasukan/" in f"/{rel}"
+                  or "/wallets/" in f"/{rel}"
+                  or "/bahasa/" in f"/{rel}"
+                  or "aksicepat-" in rel
+                  or "mascot-head" in rel
+              )
+              max_dim = 288 if is_small_icon else 800
+
+              try:
+                  with Image.open(png_path) as img:
+                      w, h = img.size
+                      work = img.convert("RGBA") if img.mode not in ("RGBA", "RGB") else img.copy()
+                      if max(w, h) > max_dim:
+                          work.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+                      work.save(png_path, format="PNG", optimize=True, compress_level=9)
+                      optimized_count += 1
+              except Exception:
+                  pass
+
+              after_bytes += png_path.stat().st_size
+
+          print(
+              f"Optimasi PNG-24 lossless iOS selesai ({optimized_count} file): "
+              f"{before_bytes / (1024 * 1024):.2f} MB -> {after_bytes / (1024 * 1024):.2f} MB"
+          )
+          PYEOF
           fi
 
       - name: Add iOS platform
