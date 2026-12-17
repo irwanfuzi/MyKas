@@ -87,7 +87,7 @@ function getCategoryStyle(categoryKey: string) {
   switch (categoryKey) {
     case 'food_drink':
       return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran-konsumsi.png',
+        imageSrc: '/images/mykas/transaksi/pengeluaran/konsumsi.png',
         barColor: 'bg-[#059669]',
         iconBg: 'bg-[#059669]/[0.09]',
         iconText: 'text-[#059669]',
@@ -95,7 +95,7 @@ function getCategoryStyle(categoryKey: string) {
       };
     case 'household':
       return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran-rumah-tangga.png',
+        imageSrc: '/images/mykas/transaksi/pengeluaran/rumah-tangga.png',
         barColor: 'bg-[#0284C7]',
         iconBg: 'bg-[#0284C7]/[0.09]',
         iconText: 'text-[#0284C7]',
@@ -103,7 +103,7 @@ function getCategoryStyle(categoryKey: string) {
       };
     case 'shopping':
       return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran-belanja.png',
+        imageSrc: '/images/mykas/transaksi/pengeluaran/belanja.png',
         barColor: 'bg-[#BF0B2C]',
         iconBg: 'bg-[#BF0B2C]/[0.08]',
         iconText: 'text-[#BF0B2C]',
@@ -111,7 +111,7 @@ function getCategoryStyle(categoryKey: string) {
       };
     case 'transport':
       return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran-transportasi.png',
+        imageSrc: '/images/mykas/transaksi/pengeluaran/transportasi.png',
         barColor: 'bg-[#730217]',
         iconBg: 'bg-[#730217]/[0.08]',
         iconText: 'text-[#730217]',
@@ -119,7 +119,7 @@ function getCategoryStyle(categoryKey: string) {
       };
     case 'bills':
       return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran-tagihan.png',
+        imageSrc: '/images/mykas/transaksi/pengeluaran/tagihan.png',
         barColor: 'bg-[#F28C0F]',
         iconBg: 'bg-[#F28C0F]/[0.12]',
         iconText: 'text-[#D97706]',
@@ -127,7 +127,7 @@ function getCategoryStyle(categoryKey: string) {
       };
     case 'housing':
       return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran-hunian.png',
+        imageSrc: '/images/mykas/transaksi/pengeluaran/hunian.png',
         barColor: 'bg-[#730217]/80',
         iconBg: 'bg-[#730217]/[0.08]',
         iconText: 'text-[#730217]',
@@ -135,7 +135,7 @@ function getCategoryStyle(categoryKey: string) {
       };
     case 'health':
       return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran-kesehatan.png',
+        imageSrc: '/images/mykas/transaksi/pengeluaran/kesehatan.png',
         barColor: 'bg-[#059669]',
         iconBg: 'bg-[#059669]/[0.09]',
         iconText: 'text-[#059669]',
@@ -143,7 +143,7 @@ function getCategoryStyle(categoryKey: string) {
       };
     case 'entertainment':
       return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran-hiburan.png',
+        imageSrc: '/images/mykas/transaksi/pengeluaran/hiburan.png',
         barColor: 'bg-[#9333EA]',
         iconBg: 'bg-[#9333EA]/[0.09]',
         iconText: 'text-[#9333EA]',
@@ -151,7 +151,7 @@ function getCategoryStyle(categoryKey: string) {
       };
     case 'travel':
       return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran-travel.png',
+        imageSrc: '/images/mykas/transaksi/pengeluaran/travel.png',
         barColor: 'bg-[#0284C7]',
         iconBg: 'bg-[#0284C7]/[0.09]',
         iconText: 'text-[#0284C7]',
@@ -159,7 +159,7 @@ function getCategoryStyle(categoryKey: string) {
       };
     case 'education':
       return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran-pendidikan.png',
+        imageSrc: '/images/mykas/transaksi/pengeluaran/pendidikan.png',
         barColor: 'bg-[#F28C0F]',
         iconBg: 'bg-[#F28C0F]/[0.12]',
         iconText: 'text-[#D97706]',
@@ -167,7 +167,7 @@ function getCategoryStyle(categoryKey: string) {
       };
     case 'social':
       return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran-sosial.png',
+        imageSrc: '/images/mykas/transaksi/pengeluaran/sosial.png',
         barColor: 'bg-[#BF0B2C]',
         iconBg: 'bg-[#BF0B2C]/[0.08]',
         iconText: 'text-[#BF0B2C]',
@@ -175,7 +175,7 @@ function getCategoryStyle(categoryKey: string) {
       };
     case 'other_expense':
       return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran-lainnya.png',
+        imageSrc: '/images/mykas/transaksi/pengeluaran/lainnya.png',
         barColor: 'bg-[#64748B]',
         iconBg: 'bg-[#64748B]/[0.09]',
         iconText: 'text-[#64748B]',
@@ -183,7 +183,7 @@ function getCategoryStyle(categoryKey: string) {
       };
     default:
       return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran-lainnya.png',
+        imageSrc: '/images/mykas/transaksi/pengeluaran/lainnya.png',
         barColor: 'bg-[#730217]',
         iconBg: 'bg-[#730217]/[0.08]',
         iconText: 'text-[#730217]',
