@@ -1078,37 +1078,45 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                   </h2>
                   <span className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] tabular-nums">
                     {filteredCustomCategories.length}{' '}
-                    {language === 'id' ? 'kategori' : 'items'}
+                    {language === 'id' ? 'Kategori' : 'Categories'}
                   </span>
                 </div>
 
                 {filteredCustomCategories.length === 0 ? (
-                  <div className="bg-white rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] py-[calc(16*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center gap-[calc(11*var(--u))]">
-                    <span className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-[calc(8*var(--u))] bg-[#FCECEF] text-[#730217] flex items-center justify-center shrink-0">
-                      <Tag
-                        className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
-                        strokeWidth={2}
-                      />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[calc(13*var(--u))] font-semibold text-[#0F172A]">
-                        {normalizedQuery
-                          ? language === 'id'
-                            ? 'Tidak ada kategori kustom yang cocok'
-                            : 'No matching custom categories'
-                          : language === 'id'
-                            ? 'Belum ada kategori kustom'
-                            : 'No custom categories yet'}
-                      </p>
-                      <p className="text-[calc(11.5*var(--u))] text-[#64748B] mt-[calc(2*var(--u))] leading-snug">
-                        {normalizedQuery
-                          ? searchQuery
-                          : language === 'id'
-                            ? 'Ketuk ikon + di kanan atas untuk menambahkan kategori baru.'
-                            : 'Tap the + icon at the top right to add a new category.'}
+                  normalizedQuery ? (
+                    <div className="bg-white rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] py-[calc(14*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-center">
+                      <p className="text-[calc(12.5*var(--u))] font-medium text-[#64748B]">
+                        {language === 'id'
+                          ? 'Tidak ada kategori kustom yang cocok'
+                          : 'No matching custom categories'}
                       </p>
                     </div>
-                  </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={openCreateCustomSheet}
+                      className="w-full rounded-[calc(10*var(--u))] border-[1.5px] border-dashed border-[#CBD5E1] bg-white active:bg-[#FAFAFA] px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center gap-[calc(13*var(--u))] text-left transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
+                    >
+                      <span className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-[calc(10*var(--u))] bg-[#FCECEF] text-[#730217] flex items-center justify-center shrink-0">
+                        <Plus
+                          className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
+                          strokeWidth={2.1}
+                        />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[calc(14*var(--u))] font-bold tracking-[-0.015em] text-[#730217] leading-snug">
+                          {language === 'id'
+                            ? 'Buat Kategori Kustom'
+                            : 'Create Custom Category'}
+                        </p>
+                        <p className="text-[calc(12*var(--u))] text-[#475569] leading-snug mt-[calc(2*var(--u))]">
+                          {language === 'id'
+                            ? 'Tambahkan kategori sesuai kebutuhanmu.'
+                            : 'Add categories tailored to your needs.'}
+                        </p>
+                      </div>
+                    </button>
+                  )
                 ) : (
                   <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] overflow-hidden divide-y divide-[#F1F5F9]">
                     {filteredCustomCategories.map((cat) => {
@@ -1201,7 +1209,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
 
                     <span className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] tabular-nums">
                       {filteredSystemCategories.length}{' '}
-                      {language === 'id' ? 'kategori' : 'items'}
+                      {language === 'id' ? 'Kategori' : 'Categories'}
                     </span>
                   </div>
 
