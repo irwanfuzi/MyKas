@@ -151,7 +151,8 @@ const WALLET_VISUAL_MAP: Record<
   bank: { bg: 'bg-[#FEF3E2]', text: 'text-[#C26A0A]', Icon: Landmark },
   ewallet: { bg: 'bg-[#E6F4FE]', text: 'text-[#0284C7]', Icon: Smartphone },
   investment: { bg: 'bg-[#E8F8F0]', text: 'text-[#059669]', Icon: TrendingUp },
-  cash: { bg: 'bg-[#FCECEF]', text: 'text-[#730217]', Icon: Wallet }
+  cash: { bg: 'bg-[#FCECEF]', text: 'text-[#730217]', Icon: Wallet },
+  other: { bg: 'bg-[#FCECEF]', text: 'text-[#730217]', Icon: Wallet }
 };
 
 const WALLET_LOGO_MATCHERS: ReadonlyArray<[string[], string]> = [
