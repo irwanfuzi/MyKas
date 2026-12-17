@@ -82,20 +82,10 @@ export interface ScanStrukPageProps {
   ) => void;
 }
 
-interface PendingReceiptPhoto {
-  source: File | Blob | HTMLCanvasElement | string;
-  previewUrl: string;
-}
-
-interface ScanCategoryOption {
-  key: ReceiptCategoryKey;
-  label: Record<AppLanguage, string>;
-  imageSrc: string;
-  iconBg: string;
-  iconText: string;
-  Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
-}
-
+type IconCompType = React.ComponentType<{
+  className?: string;
+  strokeWidth?: number;
+}>;
 type AdjustMetricKey = 'brightness' | 'contrast' | 'saturation' | 'sharpness';
 type ZoomPreset = 0.5 | 1 | 1.5 | 2;
 type ResultEditSheetType = 'wallet' | 'category' | 'date' | 'note' | null;
@@ -110,6 +100,20 @@ type CropDragHandle =
   | 's'
   | 'e'
   | 'w';
+
+interface PendingReceiptPhoto {
+  source: File | Blob | HTMLCanvasElement | string;
+  previewUrl: string;
+}
+
+interface ScanCategoryOption {
+  key: ReceiptCategoryKey;
+  label: Record<AppLanguage, string>;
+  imageSrc: string;
+  iconBg: string;
+  iconText: string;
+  Icon: IconCompType;
+}
 
 interface CropRect {
   x: number;
@@ -158,8 +162,6 @@ interface MyKasGalleryPlugin {
   getFullPhoto: (options: { id: string }) => Promise<{ dataUrl: string }>;
 }
 
-const MyKasGallery = registerPlugin<MyKasGalleryPlugin>('MyKasGallery');
-
 interface MyKasCameraBoundsOptions {
   x: number;
   y: number;
@@ -188,16 +190,10 @@ interface MyKasCameraPlugin {
   stop: () => Promise<void>;
 }
 
-const MyKasCamera = registerPlugin<MyKasCameraPlugin>('MyKasCamera');
-
 interface ExtendedMediaTrackCapabilities extends MediaTrackCapabilities {
   torch?: boolean;
   focusMode?: string[];
-  zoom?: {
-    min: number;
-    max: number;
-    step?: number;
-  };
+  zoom?: { min: number; max: number; step?: number };
 }
 
 interface ExtendedMediaTrackConstraintSet extends MediaTrackConstraintSet {
@@ -207,332 +203,258 @@ interface ExtendedMediaTrackConstraintSet extends MediaTrackConstraintSet {
   pointsOfInterest?: Array<{ x: number; y: number }>;
 }
 
+const MyKasGallery = registerPlugin<MyKasGalleryPlugin>('MyKasGallery');
+const MyKasCamera = registerPlugin<MyKasCameraPlugin>('MyKasCamera');
+
 const TIPS_SCAN_MASCOT_URL = '/images/mykas/Scan/tips-scan.png';
 const CASH_WALLET_LOGO_SRC = '/images/mykas/wallets/wallet-tunai.png';
+const EXPENSE_ICON_DIR = '/images/mykas/transaksi/pengeluaran/';
 const DEVICE_GALLERY_STORAGE_KEY = 'mykas_device_gallery_items_v1';
 
-const DEFAULT_CROP_RECT: CropRect = {
-  x: 0.06,
-  y: 0.04,
-  width: 0.88,
-  height: 0.92
-};
-
-const MIN_CROP_FRACTION = 0.16;
-const RESULT_SHEET_SLIDE_THRESHOLD_PX = 88;
-
-const CROP_ASPECT_CHIPS: Array<{
-  key: CropAspectPreset;
-  labelId: string;
-  labelEn: string;
-}> = [
-  { key: 'free', labelId: 'Bebas', labelEn: 'Free' },
-  { key: '3:4', labelId: '3:4', labelEn: '3:4' },
-  { key: '4:5', labelId: '4:5', labelEn: '4:5' },
-  { key: '1:1', labelId: '1:1', labelEn: '1:1' }
-];
-
-const WIDE_ZOOM_PRESETS: Array<{ value: ZoomPreset; label: string }> = [
-  { value: 0.5, label: '0.5x' },
-  { value: 1, label: '1x' },
-  { value: 2, label: '2x' }
-];
-
-const STANDARD_ZOOM_PRESETS: Array<{ value: ZoomPreset; label: string }> = [
-  { value: 1, label: '1x' },
-  { value: 1.5, label: '1.5x' },
-  { value: 2, label: '2x' }
-];
-
+const DEFAULT_CROP_RECT: CropRect = { x: 0.06, y: 0.04, width: 0.88, height: 0.92 };
 const DEFAULT_ADJUSTMENTS: PhotoAdjustmentValues = {
   brightness: 0,
   contrast: 0,
   saturation: 0,
   sharpness: 0
 };
+const MIN_CROP_FRACTION = 0.16;
+const RESULT_SHEET_SLIDE_THRESHOLD_PX = 88;
+const NON_PRIMARY_LENS_PATTERN =
+  /(ultra|0\.5|0\.6|\bwide\b|macro|tele|depth|bokeh|mono|aux|ir\b)/i;
 
-const ADJUST_METRICS: Array<{
-  key: AdjustMetricKey;
-  labelId: string;
-  labelEn: string;
-  min: number;
-  max: number;
+const SHEET_LIST_CLS =
+  'rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60';
+const BTN_OUTLINE_CLS =
+  'rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-200 active:scale-[0.97]';
+const BTN_PRIMARY_CLS =
+  'rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-200 active:scale-[0.97]';
+
+const CROP_ASPECT_CHIPS: ReadonlyArray<{
+  key: CropAspectPreset;
+  id: string;
+  en: string;
+}> = [
+  { key: 'free', id: 'Bebas', en: 'Free' },
+  { key: '3:4', id: '3:4', en: '3:4' },
+  { key: '4:5', id: '4:5', en: '4:5' },
+  { key: '1:1', id: '1:1', en: '1:1' }
+];
+
+const CROP_HANDLES: ReadonlyArray<{
+  handle: Exclude<CropDragHandle, 'move'>;
+  boxCls: string;
+  barCls: string;
 }> = [
   {
-    key: 'brightness',
-    labelId: 'Kecerahan',
-    labelEn: 'Brightness',
-    min: -50,
-    max: 50
+    handle: 'nw',
+    boxCls: '-top-[12px] -left-[12px] w-[28px] h-[28px] cursor-nwse-resize',
+    barCls: 'w-[14px] h-[14px] border-t-[3px] border-l-[3px] border-white'
   },
   {
-    key: 'contrast',
-    labelId: 'Kontras',
-    labelEn: 'Contrast',
-    min: -50,
-    max: 50
+    handle: 'ne',
+    boxCls: '-top-[12px] -right-[12px] w-[28px] h-[28px] cursor-nesw-resize',
+    barCls: 'w-[14px] h-[14px] border-t-[3px] border-r-[3px] border-white'
   },
   {
-    key: 'saturation',
-    labelId: 'Saturasi',
-    labelEn: 'Saturation',
-    min: -50,
-    max: 50
+    handle: 'sw',
+    boxCls: '-bottom-[12px] -left-[12px] w-[28px] h-[28px] cursor-nesw-resize',
+    barCls: 'w-[14px] h-[14px] border-b-[3px] border-l-[3px] border-white'
   },
   {
-    key: 'sharpness',
-    labelId: 'Ketajaman',
-    labelEn: 'Sharpness',
-    min: 0,
-    max: 100
+    handle: 'se',
+    boxCls: '-bottom-[12px] -right-[12px] w-[28px] h-[28px] cursor-nwse-resize',
+    barCls: 'w-[14px] h-[14px] border-b-[3px] border-r-[3px] border-white'
+  },
+  {
+    handle: 'n',
+    boxCls: '-top-[10px] inset-x-[24px] h-[20px] cursor-ns-resize',
+    barCls: 'w-[22px] h-[3px] rounded-full bg-white'
+  },
+  {
+    handle: 's',
+    boxCls: '-bottom-[10px] inset-x-[24px] h-[20px] cursor-ns-resize',
+    barCls: 'w-[22px] h-[3px] rounded-full bg-white'
+  },
+  {
+    handle: 'w',
+    boxCls: 'inset-y-[24px] -left-[10px] w-[20px] cursor-ew-resize',
+    barCls: 'h-[22px] w-[3px] rounded-full bg-white'
+  },
+  {
+    handle: 'e',
+    boxCls: 'inset-y-[24px] -right-[10px] w-[20px] cursor-ew-resize',
+    barCls: 'h-[22px] w-[3px] rounded-full bg-white'
   }
 ];
 
-const CATEGORY_OPTIONS: ReadonlyArray<ScanCategoryOption> = [
-  {
-    key: 'food_drink',
-    label: { id: 'Konsumsi', en: 'Food' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran/konsumsi.png',
-    iconBg: 'bg-[#059669]/10',
-    iconText: 'text-[#059669]',
-    Icon: Utensils
-  },
-  {
-    key: 'household',
-    label: { id: 'Rumah Tangga', en: 'Household' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran/rumah-tangga.png',
-    iconBg: 'bg-[#0284C7]/10',
-    iconText: 'text-[#0284C7]',
-    Icon: ShoppingCart
-  },
-  {
-    key: 'shopping',
-    label: { id: 'Belanja', en: 'Shopping' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran/belanja.png',
-    iconBg: 'bg-[#BF0B2C]/10',
-    iconText: 'text-[#BF0B2C]',
-    Icon: ShoppingBag
-  },
-  {
-    key: 'transport',
-    label: { id: 'Transportasi', en: 'Transport' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran/transportasi.png',
-    iconBg: 'bg-[#730217]/10',
-    iconText: 'text-[#730217]',
-    Icon: Fuel
-  },
-  {
-    key: 'bills',
-    label: { id: 'Tagihan', en: 'Bills' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran/tagihan.png',
-    iconBg: 'bg-[#F28C0F]/15',
-    iconText: 'text-[#D97706]',
-    Icon: Receipt
-  },
-  {
-    key: 'housing',
-    label: { id: 'Hunian', en: 'Housing' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran/hunian.png',
-    iconBg: 'bg-[#730217]/10',
-    iconText: 'text-[#730217]',
-    Icon: Home
-  },
-  {
-    key: 'health',
-    label: { id: 'Kesehatan', en: 'Healthcare' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran/kesehatan.png',
-    iconBg: 'bg-[#059669]/10',
-    iconText: 'text-[#059669]',
-    Icon: HeartPulse
-  },
-  {
-    key: 'entertainment',
-    label: { id: 'Hiburan', en: 'Entertainment' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran/hiburan.png',
-    iconBg: 'bg-[#9333EA]/10',
-    iconText: 'text-[#9333EA]',
-    Icon: Film
-  },
-  {
-    key: 'travel',
-    label: { id: 'Travel', en: 'Travel' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran/travel.png',
-    iconBg: 'bg-[#0284C7]/10',
-    iconText: 'text-[#0284C7]',
-    Icon: Plane
-  },
-  {
-    key: 'education',
-    label: { id: 'Pendidikan', en: 'Education' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran/pendidikan.png',
-    iconBg: 'bg-[#F28C0F]/15',
-    iconText: 'text-[#D97706]',
-    Icon: GraduationCap
-  },
-  {
-    key: 'social',
-    label: { id: 'Sosial', en: 'Social' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran/sosial.png',
-    iconBg: 'bg-[#BF0B2C]/10',
-    iconText: 'text-[#BF0B2C]',
-    Icon: Heart
-  },
-  {
-    key: 'other_expense',
-    label: { id: 'Lainnya', en: 'Others' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran/lainnya.png',
-    iconBg: 'bg-[#64748B]/10',
-    iconText: 'text-[#64748B]',
-    Icon: MoreHorizontal
-  }
-] as const;
-
-const WALLET_LOGO_MATCHERS: Array<{ keywords: string[]; file: string }> = [
-  { keywords: ['bca syariah', 'bcasyariah'], file: 'bank-bca-syariah.svg' },
-  { keywords: ['bjb syariah', 'bjbsyariah'], file: 'bank-bjb-syariah.svg' },
-  { keywords: ['allo bank', 'allobank', 'allo'], file: 'allo-bank.svg' },
-  { keywords: ['nanobank', 'nano bank'], file: 'nanobank-syariah.svg' },
-  { keywords: ['bank jakarta', 'bank dki', 'dki'], file: 'bank-jakarta.svg' },
-  { keywords: ['shopee pay', 'shopeepay', 'spay'], file: 'shopee-pay.svg' },
-  { keywords: ['link aja', 'linkaja'], file: 'link-aja.svg' },
-  { keywords: ['bank saqu', 'saqu'], file: 'bank-saqu.svg' },
-  { keywords: ['neobank', 'neo bank', 'neo', 'bnc'], file: 'neobank.svg' },
-  { keywords: ['seabank', 'sea bank'], file: 'seabank.svg' },
-  { keywords: ['maybank'], file: 'bank-maybank.svg' },
-  { keywords: ['muamalat'], file: 'bank-muamalat.svg' },
-  { keywords: ['danamon'], file: 'bank-danamon.svg' },
-  { keywords: ['citibank', 'citi'], file: 'bank-citibank.svg' },
-  { keywords: ['mandiri', 'livin'], file: 'bank-mandiri.svg' },
-  { keywords: ['permata'], file: 'bank-permata.svg' },
-  { keywords: ['cimb', 'niaga', 'octo'], file: 'bank-cimb.svg' },
-  { keywords: ['ocbc', 'nisp'], file: 'bank-ocbc.svg' },
-  { keywords: ['panin'], file: 'bank-panin.svg' },
-  { keywords: ['mega'], file: 'bank-mega.svg' },
-  { keywords: ['uob', 'tmrw'], file: 'bank-uob.svg' },
-  { keywords: ['bca'], file: 'bank-bca.svg' },
-  { keywords: ['bjb'], file: 'bank-bjb.svg' },
-  { keywords: ['bni', 'wondr'], file: 'bank-bni.svg' },
-  { keywords: ['bri', 'brimo'], file: 'bank-bri.svg' },
-  { keywords: ['bsi', 'byond'], file: 'bank-bsi.svg' },
-  { keywords: ['btn'], file: 'bank-btn.svg' },
-  { keywords: ['blu'], file: 'blu.svg' },
-  { keywords: ['dana'], file: 'dana.svg' },
-  { keywords: ['doku'], file: 'doku.svg' },
-  { keywords: ['gopay', 'go-pay', 'go pay'], file: 'gopay.svg' },
-  { keywords: ['jago'], file: 'jago.svg' },
-  { keywords: ['jenius'], file: 'jenius.svg' },
-  { keywords: ['krom'], file: 'krom.svg' },
-  { keywords: ['ovo'], file: 'ovo.svg' }
+const WIDE_ZOOM_PRESETS: ReadonlyArray<{ value: ZoomPreset; label: string }> = [
+  { value: 0.5, label: '0.5x' },
+  { value: 1, label: '1x' },
+  { value: 2, label: '2x' }
 ];
 
-function resolveWalletLogoSrc(wallet: MyKasWallet): string | null {
-  const normalized = `${wallet.providerName || ''} ${wallet.name || ''}`
-    .toLowerCase()
-    .replace(/[-_]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+const STANDARD_ZOOM_PRESETS: ReadonlyArray<{ value: ZoomPreset; label: string }> =
+  [
+    { value: 1, label: '1x' },
+    { value: 1.5, label: '1.5x' },
+    { value: 2, label: '2x' }
+  ];
 
-  if (
-    wallet.kind === 'cash' ||
-    normalized.includes('tunai') ||
-    normalized.includes('cash')
-  ) {
-    return CASH_WALLET_LOGO_SRC;
-  }
+const ADJUST_METRICS: ReadonlyArray<{
+  key: AdjustMetricKey;
+  id: string;
+  en: string;
+  min: number;
+  max: number;
+  Icon: IconCompType;
+}> = [
+  { key: 'brightness', id: 'Kecerahan', en: 'Brightness', min: -50, max: 50, Icon: Sun },
+  { key: 'contrast', id: 'Kontras', en: 'Contrast', min: -50, max: 50, Icon: Contrast },
+  { key: 'saturation', id: 'Saturasi', en: 'Saturation', min: -50, max: 50, Icon: Droplets },
+  { key: 'sharpness', id: 'Ketajaman', en: 'Sharpness', min: 0, max: 100, Icon: Triangle }
+];
 
-  if (!normalized) return null;
+const CATEGORY_SPECS: ReadonlyArray<
+  [ReceiptCategoryKey, string, string, string, string, string, IconCompType]
+> = [
+  ['food_drink', 'Konsumsi', 'Food', 'konsumsi.png', 'bg-[#059669]/10', 'text-[#059669]', Utensils],
+  ['household', 'Rumah Tangga', 'Household', 'rumah-tangga.png', 'bg-[#0284C7]/10', 'text-[#0284C7]', ShoppingCart],
+  ['shopping', 'Belanja', 'Shopping', 'belanja.png', 'bg-[#BF0B2C]/10', 'text-[#BF0B2C]', ShoppingBag],
+  ['transport', 'Transportasi', 'Transport', 'transportasi.png', 'bg-[#730217]/10', 'text-[#730217]', Fuel],
+  ['bills', 'Tagihan', 'Bills', 'tagihan.png', 'bg-[#F28C0F]/15', 'text-[#D97706]', Receipt],
+  ['housing', 'Hunian', 'Housing', 'hunian.png', 'bg-[#730217]/10', 'text-[#730217]', Home],
+  ['health', 'Kesehatan', 'Healthcare', 'kesehatan.png', 'bg-[#059669]/10', 'text-[#059669]', HeartPulse],
+  ['entertainment', 'Hiburan', 'Entertainment', 'hiburan.png', 'bg-[#9333EA]/10', 'text-[#9333EA]', Film],
+  ['travel', 'Travel', 'Travel', 'travel.png', 'bg-[#0284C7]/10', 'text-[#0284C7]', Plane],
+  ['education', 'Pendidikan', 'Education', 'pendidikan.png', 'bg-[#F28C0F]/15', 'text-[#D97706]', GraduationCap],
+  ['social', 'Sosial', 'Social', 'sosial.png', 'bg-[#BF0B2C]/10', 'text-[#BF0B2C]', Heart],
+  ['other_expense', 'Lainnya', 'Others', 'lainnya.png', 'bg-[#64748B]/10', 'text-[#64748B]', MoreHorizontal]
+];
 
-  for (const matcher of WALLET_LOGO_MATCHERS) {
-    if (matcher.keywords.some((kw) => normalized.includes(kw))) {
-      return `/images/mykas/wallets/${matcher.file}`;
-    }
-  }
+const CATEGORY_OPTIONS: ReadonlyArray<ScanCategoryOption> = CATEGORY_SPECS.map(
+  ([key, id, en, file, iconBg, iconText, Icon]) => ({
+    key,
+    label: { id, en },
+    imageSrc: `${EXPENSE_ICON_DIR}${file}`,
+    iconBg,
+    iconText,
+    Icon
+  })
+);
 
-  return null;
-}
+const WALLET_LOGO_MATCHERS: ReadonlyArray<[string[], string]> = [
+  [['bca syariah', 'bcasyariah'], 'bank-bca-syariah.svg'],
+  [['bjb syariah', 'bjbsyariah'], 'bank-bjb-syariah.svg'],
+  [['allo bank', 'allobank', 'allo'], 'allo-bank.svg'],
+  [['nanobank', 'nano bank'], 'nanobank-syariah.svg'],
+  [['bank jakarta', 'bank dki', 'dki'], 'bank-jakarta.svg'],
+  [['shopee pay', 'shopeepay', 'spay'], 'shopee-pay.svg'],
+  [['link aja', 'linkaja'], 'link-aja.svg'],
+  [['bank saqu', 'saqu'], 'bank-saqu.svg'],
+  [['neobank', 'neo bank', 'neo', 'bnc'], 'neobank.svg'],
+  [['seabank', 'sea bank'], 'seabank.svg'],
+  [['maybank'], 'bank-maybank.svg'],
+  [['muamalat'], 'bank-muamalat.svg'],
+  [['danamon'], 'bank-danamon.svg'],
+  [['citibank', 'citi'], 'bank-citibank.svg'],
+  [['mandiri', 'livin'], 'bank-mandiri.svg'],
+  [['permata'], 'bank-permata.svg'],
+  [['cimb', 'niaga', 'octo'], 'bank-cimb.svg'],
+  [['ocbc', 'nisp'], 'bank-ocbc.svg'],
+  [['panin'], 'bank-panin.svg'],
+  [['mega'], 'bank-mega.svg'],
+  [['uob', 'tmrw'], 'bank-uob.svg'],
+  [['bca'], 'bank-bca.svg'],
+  [['bjb'], 'bank-bjb.svg'],
+  [['bni', 'wondr'], 'bank-bni.svg'],
+  [['bri', 'brimo'], 'bank-bri.svg'],
+  [['bsi', 'byond'], 'bank-bsi.svg'],
+  [['btn'], 'bank-btn.svg'],
+  [['blu'], 'blu.svg'],
+  [['dana'], 'dana.svg'],
+  [['doku'], 'doku.svg'],
+  [['gopay', 'go-pay', 'go pay'], 'gopay.svg'],
+  [['jago'], 'jago.svg'],
+  [['jenius'], 'jenius.svg'],
+  [['krom'], 'krom.svg'],
+  [['ovo'], 'ovo.svg']
+];
 
-function formatIDR(amount: number): string {
-  return (
-    'Rp ' +
-    new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(amount)
-  );
-}
+const formatNumberID = (num: number): string =>
+  num ? new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(num) : '';
+const formatIDR = (amount: number): string =>
+  `Rp ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(amount)}`;
+const formatSignedNumber = (val: number): string => (val > 0 ? `+${val}` : `${val}`);
+const waitMs = (ms: number): Promise<void> =>
+  new Promise((resolve) => window.setTimeout(resolve, ms));
 
-function formatNumberID(num: number): string {
-  if (!num) return '';
-  return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(num);
-}
-
-function formatSignedNumber(val: number): string {
-  return val > 0 ? `+${val}` : `${val}`;
-}
-
-function getTodayISO(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function getRelativeDateISO(offsetDays: number): string {
+function getRelativeDateISO(offsetDays = 0): string {
   const dt = new Date();
   dt.setDate(dt.getDate() + offsetDays);
-  const y = dt.getFullYear();
-  const m = String(dt.getMonth() + 1).padStart(2, '0');
-  const d = String(dt.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 }
 
 function formatReceiptDateDisplay(iso: string, lang: AppLanguage): string {
   const [y, m, d] = (iso || '').split('-').map(Number);
   if (!y || !m || !d) return iso || '-';
-  const dateObj = new Date(y, m - 1, d);
-  return dateObj.toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric'
-  });
+  return new Date(y, m - 1, d).toLocaleDateString(
+    lang === 'id' ? 'id-ID' : 'en-US',
+    { day: 'numeric', month: 'short', year: 'numeric' }
+  );
+}
+
+function resolveWalletLogoSrc(wallet: MyKasWallet): string | null {
+  const norm = `${wallet.providerName || ''} ${wallet.name || ''}`
+    .toLowerCase()
+    .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (wallet.kind === 'cash' || norm.includes('tunai') || norm.includes('cash')) {
+    return CASH_WALLET_LOGO_SRC;
+  }
+  if (!norm) return null;
+  const hit = WALLET_LOGO_MATCHERS.find(([kws]) => kws.some((kw) => norm.includes(kw)));
+  return hit ? `/images/mykas/wallets/${hit[1]}` : null;
 }
 
 function buildPhotoCssFilter(adj: PhotoAdjustmentValues): string {
-  const brightnessPct = Math.max(0.45, 1 + adj.brightness * 0.008);
-  const contrastPct = Math.max(0.5, 1 + adj.contrast * 0.01);
-  const saturatePct = Math.max(0, 1 + adj.saturation * 0.012);
-  return `brightness(${brightnessPct.toFixed(3)}) contrast(${contrastPct.toFixed(3)}) saturate(${saturatePct.toFixed(3)})`;
+  const b = Math.max(0.45, 1 + adj.brightness * 0.008).toFixed(3);
+  const c = Math.max(0.5, 1 + adj.contrast * 0.01).toFixed(3);
+  const s = Math.max(0, 1 + adj.saturation * 0.012).toFixed(3);
+  return `brightness(${b}) contrast(${c}) saturate(${s})`;
 }
 
 function normalizeBase64Image(raw: string): string {
-  const trimmed = (raw || '').trim();
-  if (!trimmed) return '';
-  if (trimmed.startsWith('data:image/')) return trimmed;
-  return `data:image/jpeg;base64,${trimmed}`;
+  const t = (raw || '').trim();
+  return !t ? '' : t.startsWith('data:image/') ? t : `data:image/jpeg;base64,${t}`;
 }
 
 function isUnimplementedMediaError(err: unknown): boolean {
-  const message =
+  const msg =
     err instanceof Error
       ? err.message
       : typeof err === 'object' && err !== null && 'message' in err
         ? String((err as { message?: unknown }).message ?? '')
         : String(err ?? '');
-  return /unimplemented|not implemented/i.test(message);
+  return /unimplemented|not implemented/i.test(msg);
 }
 
 function readStoredDeviceGallery(): DeviceGalleryItem[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = window.localStorage.getItem(DEVICE_GALLERY_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (it): it is DeviceGalleryItem =>
-        Boolean(it) &&
-        typeof (it as DeviceGalleryItem).id === 'string' &&
-        typeof (it as DeviceGalleryItem).dataUrl === 'string' &&
-        (it as DeviceGalleryItem).dataUrl.startsWith('data:image/')
-    );
+    const parsed = JSON.parse(
+      window.localStorage.getItem(DEVICE_GALLERY_STORAGE_KEY) || '[]'
+    ) as unknown;
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (it): it is DeviceGalleryItem =>
+            Boolean(it) &&
+            typeof (it as DeviceGalleryItem).id === 'string' &&
+            typeof (it as DeviceGalleryItem).dataUrl === 'string' &&
+            (it as DeviceGalleryItem).dataUrl.startsWith('data:image/')
+        )
+      : [];
   } catch {
     return [];
   }
@@ -540,74 +462,61 @@ function readStoredDeviceGallery(): DeviceGalleryItem[] {
 
 function persistDeviceGallery(items: DeviceGalleryItem[]): void {
   if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(
-      DEVICE_GALLERY_STORAGE_KEY,
-      JSON.stringify(items.slice(0, 12))
-    );
-  } catch {
+  for (const limit of [12, 5, 2]) {
     try {
       window.localStorage.setItem(
         DEVICE_GALLERY_STORAGE_KEY,
-        JSON.stringify(items.slice(0, 5))
+        JSON.stringify(items.slice(0, limit))
       );
+      return;
     } catch {
-      try {
-        window.localStorage.setItem(
-          DEVICE_GALLERY_STORAGE_KEY,
-          JSON.stringify(items.slice(0, 2))
-        );
-      } catch {
-        // Abaikan jika penyimpanan browser penuh
-      }
+      // Coba simpan lebih sedikit jika kuota penuh
     }
   }
 }
 
-function compressFileToDataUrl(file: File): Promise<string | null> {
+function readBlobAsDataUrl(blob: Blob): Promise<string | null> {
   return new Promise((resolve) => {
     const reader = new FileReader();
-    reader.onload = () => {
-      const rawUrl = typeof reader.result === 'string' ? reader.result : null;
-      if (!rawUrl || typeof document === 'undefined') {
-        resolve(rawUrl);
-        return;
-      }
-
-      const img = new Image();
-      img.onload = () => {
-        const maxSide = 1440;
-        const w = img.naturalWidth || 800;
-        const h = img.naturalHeight || 1060;
-        const scale = Math.min(1, maxSide / Math.max(w, h));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(w * scale));
-        canvas.height = Math.max(1, Math.round(h * scale));
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(rawUrl);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/jpeg', 0.86));
-      };
-      img.onerror = () => resolve(rawUrl);
-      img.src = rawUrl;
-    };
+    reader.onload = () =>
+      resolve(typeof reader.result === 'string' ? reader.result : null);
     reader.onerror = () => resolve(null);
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(blob);
   });
 }
 
-function isStreamLive(stream: MediaStream | null): boolean {
-  if (!stream || !stream.active) return false;
-  const tracks = stream.getVideoTracks();
-  return tracks.length > 0 && tracks.some((track) => track.readyState === 'live');
+function loadHtmlImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
 }
 
+async function compressFileToDataUrl(file: File): Promise<string | null> {
+  const rawUrl = await readBlobAsDataUrl(file);
+  if (!rawUrl || typeof document === 'undefined') return rawUrl;
+  const img = await loadHtmlImage(rawUrl);
+  if (!img) return rawUrl;
+  const w = img.naturalWidth || 800;
+  const h = img.naturalHeight || 1060;
+  const scale = Math.min(1, 1440 / Math.max(w, h));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(w * scale));
+  canvas.height = Math.max(1, Math.round(h * scale));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return rawUrl;
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.86);
+}
+
+const isStreamLive = (stream: MediaStream | null): boolean =>
+  Boolean(stream?.active && stream.getVideoTracks().some((t) => t.readyState === 'live'));
+
 function stopMediaStreamTracks(stream: MediaStream | null): void {
-  if (!stream) return;
-  stream.getTracks().forEach((track) => {
+  stream?.getTracks().forEach((track) => {
     try {
       track.stop();
     } catch {
@@ -616,63 +525,44 @@ function stopMediaStreamTracks(stream: MediaStream | null): void {
   });
 }
 
-function waitMs(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    window.setTimeout(resolve, ms);
-  });
-}
-
-function readBlobPreviewDataUrl(blob: Blob): Promise<string | null> {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      resolve(typeof reader.result === 'string' ? reader.result : null);
-    };
-    reader.onerror = () => resolve(null);
-    reader.readAsDataURL(blob);
-  });
-}
-
-const NON_PRIMARY_LENS_PATTERN =
-  /(ultra|0\.5|0\.6|\bwide\b|macro|tele|depth|bokeh|mono|aux|ir\b)/i;
-
 async function findPrimaryAndroidRearCameraId(): Promise<string | undefined> {
   if (
     typeof navigator === 'undefined' ||
-    !navigator.mediaDevices ||
-    typeof navigator.mediaDevices.enumerateDevices !== 'function'
+    !navigator.mediaDevices?.enumerateDevices
   ) {
     return undefined;
   }
-
   try {
-    const devices = await navigator.mediaDevices.enumerateDevices();
-    const videoInputs = devices.filter((d) => d.kind === 'videoinput');
-    if (videoInputs.length <= 1) return undefined;
-
-    const rearCameras = videoInputs.filter((d) =>
-      /(back|rear|environment)/i.test(d.label)
+    const inputs = (await navigator.mediaDevices.enumerateDevices()).filter(
+      (d) => d.kind === 'videoinput'
     );
-    if (rearCameras.length === 0) return undefined;
-
-    const primary =
-      rearCameras.find((d) => /camera2?\s*0\b/i.test(d.label)) ||
-      rearCameras.find((d) => !NON_PRIMARY_LENS_PATTERN.test(d.label)) ||
-      rearCameras[0];
-
-    return primary?.deviceId || undefined;
+    if (inputs.length <= 1) return undefined;
+    const rear = inputs.filter((d) => /(back|rear|environment)/i.test(d.label));
+    if (rear.length === 0) return undefined;
+    return (
+      rear.find((d) => /camera2?\s*0\b/i.test(d.label)) ||
+      rear.find((d) => !NON_PRIMARY_LENS_PATTERN.test(d.label)) ||
+      rear[0]
+    )?.deviceId;
   } catch {
     return undefined;
   }
 }
 
-interface WalletLogoAvatarProps {
+const SelectedCheckBadge: React.FC = () => (
+  <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
+    <Check
+      className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
+      strokeWidth={2.6}
+    />
+  </span>
+);
+
+const WalletLogoAvatar: React.FC<{
   wallet: MyKasWallet;
   sizeClass?: string;
   bgClass?: string;
-}
-
-const WalletLogoAvatar: React.FC<WalletLogoAvatarProps> = ({
+}> = ({
   wallet,
   sizeClass = 'w-[calc(32*var(--u))] h-[calc(32*var(--u))]',
   bgClass = 'bg-white'
@@ -732,6 +622,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   onApplyReceipt
 }) => {
   const { language } = useAppLanguage();
+  const isID = language === 'id';
   const platform = Capacitor.getPlatform();
   const isNativeAndroid = Capacitor.isNativePlatform() && platform === 'android';
   const isNativeIOS = Capacitor.isNativePlatform() && platform === 'ios';
@@ -742,19 +633,18 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     [wallets]
   );
 
-  const [selectedWalletId, setSelectedWalletId] = useState<string>(() => {
-    if (
-      initialSelectedWalletId &&
-      sortedWallets.some((w) => w.id === initialSelectedWalletId)
-    ) {
-      return initialSelectedWalletId;
-    }
-    return sortedWallets[0]?.id || '';
-  });
+  const [selectedWalletId, setSelectedWalletId] = useState<string>(() =>
+    initialSelectedWalletId &&
+    sortedWallets.some((w) => w.id === initialSelectedWalletId)
+      ? initialSelectedWalletId
+      : sortedWallets[0]?.id || ''
+  );
 
   useEffect(() => {
-    if (sortedWallets.length === 0) return;
-    if (!sortedWallets.some((w) => w.id === selectedWalletId)) {
+    if (
+      sortedWallets.length > 0 &&
+      !sortedWallets.some((w) => w.id === selectedWalletId)
+    ) {
       setSelectedWalletId(sortedWallets[0].id);
     }
   }, [selectedWalletId, sortedWallets]);
@@ -777,19 +667,14 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       setDropupHeightPx(0);
       return;
     }
-
     const measure = () => {
-      const h = el.offsetHeight;
-      if (h > 0) setDropupHeightPx(h);
+      if (el.offsetHeight > 0) setDropupHeightPx(el.offsetHeight);
     };
-
     measure();
-
-    if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(measure);
-      ro.observe(el);
-      return () => ro.disconnect();
-    }
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
   }, [sortedWallets.length, language]);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -815,25 +700,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const [torchSupported, setTorchSupported] = useState(false);
   const [flashOn, setFlashOn] = useState(false);
   const [focusLocked, setFocusLocked] = useState(false);
-  const [supportsHardwareWideZoom, setSupportsHardwareWideZoom] =
-    useState(false);
+  const [supportsHardwareWideZoom, setSupportsHardwareWideZoom] = useState(false);
   const [activeZoomPreset, setActiveZoomPreset] = useState<ZoomPreset>(1);
   const [digitalZoomScale, setDigitalZoomScale] = useState<number>(1);
-
-  useEffect(() => {
-    focusLockedRef.current = focusLocked;
-  }, [focusLocked]);
-
-  useEffect(() => {
-    nativeCameraActiveRef.current = nativeCameraActive;
-  }, [nativeCameraActive]);
-
-  const zoomPresets = useMemo(
-    () =>
-      supportsHardwareWideZoom ? WIDE_ZOOM_PRESETS : STANDARD_ZOOM_PRESETS,
-    [supportsHardwareWideZoom]
-  );
-
   const [focusReticle, setFocusReticle] = useState<{
     id: number;
     x: number;
@@ -841,25 +710,31 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     locked: boolean;
   } | null>(null);
 
+  useEffect(() => {
+    focusLockedRef.current = focusLocked;
+  }, [focusLocked]);
+  useEffect(() => {
+    nativeCameraActiveRef.current = nativeCameraActive;
+  }, [nativeCameraActive]);
+
+  const zoomPresets = useMemo(
+    () => (supportsHardwareWideZoom ? WIDE_ZOOM_PRESETS : STANDARD_ZOOM_PRESETS),
+    [supportsHardwareWideZoom]
+  );
+
   const [pendingPhoto, setPendingPhoto] = useState<PendingReceiptPhoto | null>(
     null
   );
-  const [rotationDeg, setRotationDeg] = useState<number>(0);
+  const [rotationDeg, setRotationDeg] = useState(0);
   const [appliedAdjustments, setAppliedAdjustments] =
     useState<PhotoAdjustmentValues>(DEFAULT_ADJUSTMENTS);
 
-  // Mode Potong (Crop) Interaktif
+  // Mode Potong (Crop)
   const [cropModeOpen, setCropModeOpen] = useState(false);
   const [cropAspect, setCropAspect] = useState<CropAspectPreset>('free');
   const [cropRect, setCropRect] = useState<CropRect>(DEFAULT_CROP_RECT);
-  const [naturalDims, setNaturalDims] = useState<{ w: number; h: number }>({
-    w: 900,
-    h: 1200
-  });
-  const [cropStageSize, setCropStageSize] = useState<{ w: number; h: number }>({
-    w: 320,
-    h: 420
-  });
+  const [naturalDims, setNaturalDims] = useState({ w: 900, h: 1200 });
+  const [cropStageSize, setCropStageSize] = useState({ w: 320, h: 420 });
   const cropStageRef = useRef<HTMLDivElement | null>(null);
   const cropFrameRef = useRef<HTMLDivElement | null>(null);
   const cropDragRef = useRef<{
@@ -875,9 +750,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     useState<AdjustMetricKey>('brightness');
   const [draftAdjustments, setDraftAdjustments] =
     useState<PhotoAdjustmentValues>(DEFAULT_ADJUSTMENTS);
-  const [splitPercent, setSplitPercent] = useState<number>(50);
+  const [splitPercent, setSplitPercent] = useState(50);
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
-  const draggingSplitRef = useRef<boolean>(false);
+  const draggingSplitRef = useRef(false);
 
   // Sheet Galeri
   const [gallerySheetOpen, setGallerySheetOpen] = useState(false);
@@ -885,23 +760,20 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const [confirmingGalleryPhoto, setConfirmingGalleryPhoto] = useState(false);
   const [galleryPermissionDenied, setGalleryPermissionDenied] = useState(false);
   const [albumChips, setAlbumChips] = useState<GalleryAlbumChip[]>([]);
-  const [activeAlbumId, setActiveAlbumId] = useState<string>('all');
+  const [activeAlbumId, setActiveAlbumId] = useState('all');
   const [historyGalleryItems, setHistoryGalleryItems] = useState<
     DeviceGalleryItem[]
   >(() => readStoredDeviceGallery());
   const [deviceGalleryItems, setDeviceGalleryItems] = useState<
     DeviceGalleryItem[]
   >(() => (supportsNativeMediaGrid ? [] : readStoredDeviceGallery()));
-  const [selectedGalleryId, setSelectedGalleryId] = useState<string | null>(
-    null
-  );
+  const [selectedGalleryId, setSelectedGalleryId] = useState<string | null>(null);
 
   const [isScanning, setIsScanning] = useState(false);
-  const [scanError, setScanError] = useState<string>('');
-  const [toastHint, setToastHint] = useState<string>('');
-
+  const [scanError, setScanError] = useState('');
+  const [toastHint, setToastHint] = useState('');
   const [helpSheetOpen, setHelpSheetOpen] = useState(false);
-  const [tipsMascotReady, setTipsMascotReady] = useState<boolean>(() =>
+  const [tipsMascotReady, setTipsMascotReady] = useState(() =>
     isImagePredecoded(TIPS_SCAN_MASCOT_URL)
   );
   const [tipsMascotError, setTipsMascotError] = useState(false);
@@ -910,45 +782,34 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   >({});
   const [, setCategoryAssetTick] = useState(0);
 
-  // State Hasil Scan Struk Terpadu (GPU-Only Drag & Lihat Foto 60fps Tanpa Flash)
-  const [scanResult, setScanResult] = useState<ScannedReceiptResult | null>(
-    null
-  );
-  const [resultAmount, setResultAmount] = useState<number>(0);
+  // Layar Terpadu Hasil Scan Struk & Lihat Foto (GPU-Only 60fps)
+  const [scanResult, setScanResult] = useState<ScannedReceiptResult | null>(null);
+  const [resultAmount, setResultAmount] = useState(0);
   const [resultCategoryKey, setResultCategoryKey] = useState<
     ReceiptCategoryKey | ''
   >('');
-  const [resultDateISO, setResultDateISO] = useState<string>(getTodayISO());
-  const [resultNote, setResultNote] = useState<string>('');
+  const [resultDateISO, setResultDateISO] = useState(() => getRelativeDateISO(0));
+  const [resultNote, setResultNote] = useState('');
   const [resultEditSheet, setResultEditSheet] =
     useState<ResultEditSheetType>(null);
-  const [draftNoteText, setDraftNoteText] = useState<string>('');
-  const [photoViewerOpen, setPhotoViewerOpen] = useState<boolean>(false);
-  const [photoViewerZoomed, setPhotoViewerZoomed] = useState<boolean>(false);
-  const [resultSheetDragY, setResultSheetDragY] = useState<number>(0);
-  const [resultSheetDragging, setResultSheetDragging] =
-    useState<boolean>(false);
+  const [draftNoteText, setDraftNoteText] = useState('');
+  const [photoViewerOpen, setPhotoViewerOpen] = useState(false);
+  const [photoViewerZoomed, setPhotoViewerZoomed] = useState(false);
+  const [resultSheetDragY, setResultSheetDragY] = useState(0);
+  const [resultSheetDragging, setResultSheetDragging] = useState(false);
   const resultSheetStartYRef = useRef<number | null>(null);
-  const resultSheetDragRef = useRef<number>(0);
+  const resultSheetDragRef = useRef(0);
 
-  // Pengukuran dimensi stage foto, gambar hasil scan & sheet untuk interpolasi GPU 60fps
   const resultPhotoStageRef = useRef<HTMLDivElement | null>(null);
   const resultCollapsedSlotRef = useRef<HTMLDivElement | null>(null);
   const resultSheetContainerRef = useRef<HTMLDivElement | null>(null);
-  const [resultPhotoStageSize, setResultPhotoStageSize] = useState<{
-    w: number;
-    h: number;
-  }>({ w: 328, h: 480 });
-  const [resultImgDims, setResultImgDims] = useState<{ w: number; h: number }>({
-    w: 900,
-    h: 1200
-  });
-  const [resultCollapsedSlotH, setResultCollapsedSlotH] = useState<number>(210);
-  const [resultSheetH, setResultSheetH] = useState<number>(460);
+  const [resultPhotoStageSize, setResultPhotoStageSize] = useState({ w: 328, h: 480 });
+  const [resultImgDims, setResultImgDims] = useState({ w: 900, h: 1200 });
+  const [resultCollapsedSlotH, setResultCollapsedSlotH] = useState(210);
+  const [resultSheetH, setResultSheetH] = useState(460);
 
   const isPreviewMode = pendingPhoto !== null;
   const isResultMode = scanResult !== null;
-
   const selectedCategoryObj = useMemo(
     () => CATEGORY_OPTIONS.find((c) => c.key === resultCategoryKey) || null,
     [resultCategoryKey]
@@ -958,48 +819,34 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     if (!isResultMode) return;
     const measure = () => {
       const stageRect = resultPhotoStageRef.current?.getBoundingClientRect();
-      if (stageRect && stageRect.width > 0 && stageRect.height > 0) {
+      if (stageRect?.width && stageRect.height) {
         setResultPhotoStageSize({ w: stageRect.width, h: stageRect.height });
       }
       const slotRect = resultCollapsedSlotRef.current?.getBoundingClientRect();
-      if (slotRect && slotRect.height > 0) {
-        setResultCollapsedSlotH(slotRect.height);
-      }
-      const sheetRect =
-        resultSheetContainerRef.current?.getBoundingClientRect();
-      if (sheetRect && sheetRect.height > 0) {
-        setResultSheetH(sheetRect.height);
-      }
+      if (slotRect?.height) setResultCollapsedSlotH(slotRect.height);
+      const sheetRect = resultSheetContainerRef.current?.getBoundingClientRect();
+      if (sheetRect?.height) setResultSheetH(sheetRect.height);
     };
-
     measure();
-    if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(measure);
-      if (resultPhotoStageRef.current) ro.observe(resultPhotoStageRef.current);
-      if (resultCollapsedSlotRef.current)
-        ro.observe(resultCollapsedSlotRef.current);
-      if (resultSheetContainerRef.current)
-        ro.observe(resultSheetContainerRef.current);
-      return () => ro.disconnect();
-    }
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    [resultPhotoStageRef, resultCollapsedSlotRef, resultSheetContainerRef].forEach(
+      (ref) => ref.current && ro.observe(ref.current)
+    );
+    return () => ro.disconnect();
   }, [isResultMode]);
 
   const effectiveSheetTravel = Math.max(260, resultSheetH);
+  const photoExpandProgress = useMemo(
+    () =>
+      resultSheetDragging
+        ? Math.max(0, Math.min(1, resultSheetDragY / effectiveSheetTravel))
+        : photoViewerOpen
+          ? 1
+          : 0,
+    [effectiveSheetTravel, photoViewerOpen, resultSheetDragY, resultSheetDragging]
+  );
 
-  // Progress 0 (Hasil Scan Struk) -> 1 (Lihat Foto Penuh), murni GPU-driven
-  const photoExpandProgress = useMemo(() => {
-    if (resultSheetDragging) {
-      return Math.max(0, Math.min(1, resultSheetDragY / effectiveSheetTravel));
-    }
-    return photoViewerOpen ? 1 : 0;
-  }, [
-    effectiveSheetTravel,
-    photoViewerOpen,
-    resultSheetDragY,
-    resultSheetDragging
-  ]);
-
-  // Kalkulasi GPU transform foto: penuh selebar kartu (object-cover) saat tertutup -> utuh (object-contain) saat dibuka
   const photoStageTransform = useMemo(() => {
     if (photoViewerOpen && photoViewerZoomed && !resultSheetDragging) {
       return 'translate3d(0, 0, 0) scale(1.85)';
@@ -1007,23 +854,16 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     const stageW = Math.max(120, resultPhotoStageSize.w);
     const stageH = Math.max(120, resultPhotoStageSize.h);
     const slotH = Math.max(100, Math.min(stageH, resultCollapsedSlotH));
-
-    const imgAspect =
-      Math.max(1, resultImgDims.w) / Math.max(1, resultImgDims.h);
+    const imgAspect = Math.max(1, resultImgDims.w) / Math.max(1, resultImgDims.h);
     const stageAspect = stageW / stageH;
-
     const containedW = imgAspect >= stageAspect ? stageW : stageH * imgAspect;
     const containedH = imgAspect >= stageAspect ? stageW / imgAspect : stageH;
-
     const collapsedScale = Math.max(
       stageW / Math.max(1, containedW),
       slotH / Math.max(1, containedH)
     );
-    const currentScale =
-      collapsedScale + (1 - collapsedScale) * photoExpandProgress;
-    const collapsedOffsetY = slotH / 2 - stageH / 2;
-    const currentOffsetY = collapsedOffsetY * (1 - photoExpandProgress);
-
+    const currentScale = collapsedScale + (1 - collapsedScale) * photoExpandProgress;
+    const currentOffsetY = (slotH / 2 - stageH / 2) * (1 - photoExpandProgress);
     return `translate3d(0, ${currentOffsetY.toFixed(2)}px, 0) scale(${currentScale.toFixed(4)})`;
   }, [
     photoExpandProgress,
@@ -1037,50 +877,41 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     resultSheetDragging
   ]);
 
-  // Clip-path inset GPU untuk memotong bingkai foto mulus 1:1 tanpa animasi height
   const photoStageClipPath = useMemo(() => {
     const stageH = Math.max(120, resultPhotoStageSize.h);
     const slotH = Math.max(100, Math.min(stageH, resultCollapsedSlotH));
-    const bottomClip = Math.max(
-      0,
-      (stageH - slotH) * (1 - photoExpandProgress)
-    );
+    const bottomClip = Math.max(0, (stageH - slotH) * (1 - photoExpandProgress));
     return `inset(0px 0px ${bottomClip.toFixed(1)}px 0px round 12px)`;
   }, [photoExpandProgress, resultCollapsedSlotH, resultPhotoStageSize.h]);
 
-  const sheetTranslateY = useMemo(() => {
-    if (resultSheetDragging) return resultSheetDragY;
-    return photoViewerOpen ? effectiveSheetTravel + 48 : 0;
-  }, [
-    effectiveSheetTravel,
-    photoViewerOpen,
-    resultSheetDragY,
-    resultSheetDragging
-  ]);
-
-  // Kontrol Lihat Foto hanya tampil setelah sheet benar-benar tertutup penuh (anti tabrakan saat drag)
+  const sheetTranslateY = resultSheetDragging
+    ? resultSheetDragY
+    : photoViewerOpen
+      ? effectiveSheetTravel + 48
+      : 0;
   const showPhotoViewerControls = photoViewerOpen && !resultSheetDragging;
 
-  const openPhotoViewerSmooth = useCallback(() => {
+  const setPhotoViewerSmooth = useCallback((open: boolean) => {
     triggerHaptic(8);
     setPhotoViewerZoomed(false);
     setResultSheetDragging(false);
     setResultSheetDragY(0);
-    setPhotoViewerOpen(true);
+    setPhotoViewerOpen(open);
   }, []);
 
-  const closePhotoViewerSmooth = useCallback(() => {
-    triggerHaptic(8);
-    setPhotoViewerZoomed(false);
-    setResultSheetDragging(false);
-    setResultSheetDragY(0);
-    setPhotoViewerOpen(false);
-  }, []);
+  const openPhotoViewerSmooth = useCallback(
+    () => setPhotoViewerSmooth(true),
+    [setPhotoViewerSmooth]
+  );
+  const closePhotoViewerSmooth = useCallback(
+    () => setPhotoViewerSmooth(false),
+    [setPhotoViewerSmooth]
+  );
 
   const handleResultHandlePointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (photoViewerOpen) return;
-      (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+      e.currentTarget.setPointerCapture(e.pointerId);
       resultSheetStartYRef.current = e.clientY;
       resultSheetDragRef.current = 0;
       setResultSheetDragging(true);
@@ -1091,8 +922,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const handleResultHandlePointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (!resultSheetDragging || resultSheetStartYRef.current === null) return;
-      const delta = Math.max(0, e.clientY - resultSheetStartYRef.current);
-      const clamped = Math.min(effectiveSheetTravel, delta);
+      const clamped = Math.min(
+        effectiveSheetTravel,
+        Math.max(0, e.clientY - resultSheetStartYRef.current)
+      );
       resultSheetDragRef.current = clamped;
       setResultSheetDragY(clamped);
     },
@@ -1101,10 +934,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   const finishResultHandleDrag = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if (
-        (e.currentTarget as HTMLDivElement).hasPointerCapture(e.pointerId)
-      ) {
-        (e.currentTarget as HTMLDivElement).releasePointerCapture(e.pointerId);
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
       }
       if (!resultSheetDragging) return;
       const dragged = resultSheetDragRef.current;
@@ -1112,7 +943,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       resultSheetDragRef.current = 0;
       setResultSheetDragging(false);
       setResultSheetDragY(0);
-
       if (dragged >= RESULT_SHEET_SLIDE_THRESHOLD_PX) {
         triggerHaptic(10);
         setPhotoViewerZoomed(false);
@@ -1125,40 +955,36 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   useEffect(() => {
     if (!pendingPhoto?.previewUrl) return;
     let cancelled = false;
-    const img = new Image();
-    img.onload = () => {
-      if (cancelled) return;
-      const w = img.naturalWidth || 900;
-      const h = img.naturalHeight || 1200;
-      setNaturalDims({ w, h });
-    };
-    img.src = pendingPhoto.previewUrl;
+    void loadHtmlImage(pendingPhoto.previewUrl).then((img) => {
+      if (!cancelled && img) {
+        setNaturalDims({
+          w: img.naturalWidth || 900,
+          h: img.naturalHeight || 1200
+        });
+      }
+    });
     return () => {
       cancelled = true;
     };
   }, [pendingPhoto?.previewUrl]);
 
   useEffect(() => {
-    if (!cropModeOpen) return;
     const el = cropStageRef.current;
-    if (!el) return;
-
+    if (!cropModeOpen || !el) return;
     const measure = () => {
       const rect = el.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
         setCropStageSize({ w: rect.width, h: rect.height });
       }
     };
-
     measure();
-    if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(measure);
-      ro.observe(el);
-      return () => ro.disconnect();
-    }
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
   }, [cropModeOpen]);
 
-  // Pre-decode ikon dompet tunai, maskot tips, dan seluruh ikon kategori PNG agar instan tanpa pop-in
+  // Pre-decode ikon dompet tunai, maskot tips & seluruh 18 ikon kategori PNG
   useEffect(() => {
     let active = true;
     if (!isImagePredecoded(CASH_WALLET_LOGO_SRC)) {
@@ -1181,46 +1007,30 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     };
   }, [tipsMascotReady]);
 
+  // Sinkronisasi warna status bar Maroon solid (#730217) & transparansi kamera native
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) {
-      metaTheme.setAttribute('content', '#730217');
-    }
-
+    metaTheme?.setAttribute('content', '#730217');
     const rootEl = document.getElementById('root');
-    const shouldBeTransparent =
-      nativeCameraActive &&
-      !isPreviewMode &&
-      !isResultMode &&
-      !photoViewerOpen;
+    const isTransparentLive =
+      nativeCameraActive && !isPreviewMode && !isResultMode && !photoViewerOpen;
 
-    if (shouldBeTransparent) {
-      document.documentElement.style.backgroundColor = 'transparent';
-      document.body.style.backgroundColor = 'transparent';
-      if (rootEl) {
-        rootEl.style.backgroundColor = 'transparent';
-      }
-    } else {
-      document.documentElement.style.backgroundColor = '#730217';
-      document.body.style.backgroundColor =
-        isPreviewMode || isResultMode || photoViewerOpen
-          ? '#FAFAFA'
-          : '#0F172A';
-      if (rootEl) {
-        rootEl.style.backgroundColor = '';
-      }
-    }
+    document.documentElement.style.backgroundColor = isTransparentLive
+      ? 'transparent'
+      : '#730217';
+    document.body.style.backgroundColor = isTransparentLive
+      ? 'transparent'
+      : isPreviewMode || isResultMode || photoViewerOpen
+        ? '#FAFAFA'
+        : '#0F172A';
+    if (rootEl) rootEl.style.backgroundColor = isTransparentLive ? 'transparent' : '';
 
     return () => {
-      if (metaTheme) {
-        metaTheme.setAttribute('content', '#FAFAFA');
-      }
+      metaTheme?.setAttribute('content', '#FAFAFA');
       document.documentElement.style.backgroundColor = '#FAFAFA';
       document.body.style.backgroundColor = '#FAFAFA';
-      if (rootEl) {
-        rootEl.style.backgroundColor = '';
-      }
+      if (rootEl) rootEl.style.backgroundColor = '';
     };
   }, [isPreviewMode, isResultMode, nativeCameraActive, photoViewerOpen]);
 
@@ -1246,8 +1056,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   const getViewfinderBounds = useCallback(
     (zoom?: number): MyKasCameraBoundsOptions => {
-      const el = cameraBoundsRef.current || viewfinderRef.current;
-      const rect = el?.getBoundingClientRect();
+      const rect = (
+        cameraBoundsRef.current || viewfinderRef.current
+      )?.getBoundingClientRect();
       return {
         x: Math.max(0, Math.round(rect?.left ?? 0)),
         y: Math.max(0, Math.round(rect?.top ?? 0)),
@@ -1267,18 +1078,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const stopCameraStream = useCallback(() => {
     streamRequestIdRef.current += 1;
     clearLongPressTimer();
-    if (resumeTimerRef.current !== null) {
-      window.clearTimeout(resumeTimerRef.current);
-      resumeTimerRef.current = null;
-    }
-    if (focusTimerRef.current !== null) {
-      window.clearTimeout(focusTimerRef.current);
-      focusTimerRef.current = null;
-    }
-    if (continuousRestoreTimerRef.current !== null) {
-      window.clearTimeout(continuousRestoreTimerRef.current);
-      continuousRestoreTimerRef.current = null;
-    }
+    [resumeTimerRef, focusTimerRef, continuousRestoreTimerRef].forEach((ref) => {
+      if (ref.current !== null) {
+        window.clearTimeout(ref.current);
+        ref.current = null;
+      }
+    });
 
     if (nativeCameraActiveRef.current) {
       nativeCameraActiveRef.current = false;
@@ -1288,9 +1093,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
     stopMediaStreamTracks(streamRef.current);
     streamRef.current = null;
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
+    if (videoRef.current) videoRef.current.srcObject = null;
     setCameraReady(false);
     setFlashOn(false);
     setFocusLocked(false);
@@ -1298,56 +1101,39 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     setTorchSupported(false);
     setSupportsHardwareWideZoom(false);
   }, [clearLongPressTimer]);
-    const configureTrackCapabilities = useCallback(
-    async (stream: MediaStream, targetZoom: number = 1) => {
+
+  const configureTrackCapabilities = useCallback(
+    async (stream: MediaStream, targetZoom = 1) => {
       const videoTrack = stream.getVideoTracks()[0];
       if (!videoTrack || typeof videoTrack.getCapabilities !== 'function') {
         setTorchSupported(false);
         setSupportsHardwareWideZoom(false);
         return false;
       }
-
       let appliedHardwareZoom = false;
       try {
         const caps =
           videoTrack.getCapabilities() as ExtendedMediaTrackCapabilities;
         setTorchSupported(Boolean(caps.torch));
-
-        const hasHardwareWide = Boolean(
-          caps.zoom &&
-            typeof caps.zoom.min === 'number' &&
-            typeof caps.zoom.max === 'number' &&
-            caps.zoom.min <= 0.6 &&
-            caps.zoom.max >= 1
+        setSupportsHardwareWideZoom(
+          Boolean(caps.zoom && caps.zoom.min <= 0.6 && caps.zoom.max >= 1)
         );
-        setSupportsHardwareWideZoom(hasHardwareWide);
-
-        const advancedConstraints: ExtendedMediaTrackConstraintSet[] = [];
-
+        const advanced: ExtendedMediaTrackConstraintSet[] = [];
         if (
           caps.zoom &&
-          typeof caps.zoom.min === 'number' &&
-          typeof caps.zoom.max === 'number' &&
           targetZoom >= caps.zoom.min &&
           targetZoom <= caps.zoom.max
         ) {
-          advancedConstraints.push({ zoom: targetZoom });
+          advanced.push({ zoom: targetZoom });
           appliedHardwareZoom = true;
         }
-
-        if (
-          Array.isArray(caps.focusMode) &&
-          caps.focusMode.includes('continuous')
-        ) {
-          advancedConstraints.push({ focusMode: 'continuous' });
+        if (caps.focusMode?.includes('continuous')) {
+          advanced.push({ focusMode: 'continuous' });
         }
-
-        if (advancedConstraints.length > 0) {
-          await videoTrack
-            .applyConstraints({ advanced: advancedConstraints })
-            .catch(() => {
-              appliedHardwareZoom = false;
-            });
+        if (advanced.length > 0) {
+          await videoTrack.applyConstraints({ advanced }).catch(() => {
+            appliedHardwareZoom = false;
+          });
         }
       } catch {
         setTorchSupported(false);
@@ -1362,20 +1148,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const attachStreamAndPlay = useCallback(
     async (stream: MediaStream): Promise<boolean> => {
       const videoEl = videoRef.current;
-      if (!videoEl || !isStreamLive(stream)) {
-        return false;
-      }
-
-      if (videoEl.srcObject !== stream) {
-        videoEl.srcObject = stream;
-      }
-
-      try {
-        await videoEl.play();
-      } catch {
-        // Tetap lanjutkan pengecekan kesiapan video
-      }
-
+      if (!videoEl || !isStreamLive(stream)) return false;
+      if (videoEl.srcObject !== stream) videoEl.srcObject = stream;
+      await videoEl.play().catch(() => {});
       if (!mountedRef.current) return false;
       setCameraError(false);
       setCameraReady(true);
@@ -1385,112 +1160,66 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   );
 
   const startWebFallbackCamera = useCallback(
-    async (currentReqId: number) => {
-      if (
-        typeof navigator === 'undefined' ||
-        !navigator.mediaDevices ||
-        !navigator.mediaDevices.getUserMedia
-      ) {
-        if (mountedRef.current && currentReqId === streamRequestIdRef.current) {
+    async (reqId: number) => {
+      const isStale = () =>
+        !mountedRef.current || reqId !== streamRequestIdRef.current;
+
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+        if (!isStale()) {
           setCameraError(true);
           setCameraReady(false);
         }
         return;
       }
 
+      const openVideo = (deviceId?: string) =>
+        navigator.mediaDevices.getUserMedia({
+          video: deviceId
+            ? { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+            : { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+          audio: false
+        });
+
       try {
         const preSelectedId = isNativeAndroid
           ? await findPrimaryAndroidRearCameraId()
           : undefined;
-
-        const videoConstraints: MediaTrackConstraints = preSelectedId
-          ? {
-              deviceId: { exact: preSelectedId },
-              width: { ideal: 1920 },
-              height: { ideal: 1080 }
-            }
-          : {
-              facingMode: { ideal: 'environment' },
-              width: { ideal: 1920 },
-              height: { ideal: 1080 }
-            };
-
-        let stream = await navigator.mediaDevices.getUserMedia({
-          video: videoConstraints,
-          audio: false
-        });
-
-        if (
-          !mountedRef.current ||
-          currentReqId !== streamRequestIdRef.current
-        ) {
+        let stream = await openVideo(preSelectedId);
+        if (isStale()) {
           stopMediaStreamTracks(stream);
           return;
         }
 
         if (isNativeAndroid && !preSelectedId) {
-          const activeTrack = stream.getVideoTracks()[0];
-          const activeDeviceId = activeTrack?.getSettings().deviceId;
-          const activeLabel = activeTrack?.label || '';
-          const alreadyPrimary = /camera2?\s*0\b/i.test(activeLabel);
+          const track = stream.getVideoTracks()[0];
           const primaryId = await findPrimaryAndroidRearCameraId();
-
-          if (!alreadyPrimary && primaryId && primaryId !== activeDeviceId) {
+          if (
+            !/camera2?\s*0\b/i.test(track?.label || '') &&
+            primaryId &&
+            primaryId !== track?.getSettings().deviceId
+          ) {
             stopMediaStreamTracks(stream);
             await waitMs(80);
-
-            if (
-              !mountedRef.current ||
-              currentReqId !== streamRequestIdRef.current
-            ) {
-              return;
-            }
-
-            try {
-              stream = await navigator.mediaDevices.getUserMedia({
-                video: {
-                  deviceId: { exact: primaryId },
-                  width: { ideal: 1920 },
-                  height: { ideal: 1080 }
-                },
-                audio: false
-              });
-            } catch {
-              stream = await navigator.mediaDevices.getUserMedia({
-                video: {
-                  facingMode: { ideal: 'environment' },
-                  width: { ideal: 1920 },
-                  height: { ideal: 1080 }
-                },
-                audio: false
-              });
-            }
+            if (isStale()) return;
+            stream = await openVideo(primaryId).catch(() => openVideo());
           }
         }
 
-        if (
-          !mountedRef.current ||
-          currentReqId !== streamRequestIdRef.current
-        ) {
+        if (isStale()) {
           stopMediaStreamTracks(stream);
           return;
         }
 
         streamRef.current = stream;
         await configureTrackCapabilities(stream, 1);
-        const played = await attachStreamAndPlay(stream);
-        if (played && currentReqId === streamRequestIdRef.current) {
+        if ((await attachStreamAndPlay(stream)) && !isStale()) {
           void configureTrackCapabilities(stream, 1);
         }
       } catch {
-        if (
-          !mountedRef.current ||
-          currentReqId !== streamRequestIdRef.current
-        ) {
-          return;
+        if (!isStale()) {
+          setCameraError(true);
+          setCameraReady(false);
         }
-        setCameraError(true);
-        setCameraReady(false);
       }
     },
     [attachStreamAndPlay, configureTrackCapabilities, isNativeAndroid]
@@ -1499,8 +1228,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const startCameraStream = useCallback(
     async (settleDelayMs = 40) => {
       stopCameraStream();
-      const currentReqId = streamRequestIdRef.current;
-
+      const reqId = streamRequestIdRef.current;
       if (mountedRef.current) {
         setCameraError(false);
         setActiveZoomPreset(1);
@@ -1510,22 +1238,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       if (isNativeAndroid) {
         try {
           await waitMs(settleDelayMs);
-          if (
-            !mountedRef.current ||
-            currentReqId !== streamRequestIdRef.current
-          ) {
-            return;
-          }
-          const bounds = getViewfinderBounds(1);
-          const nativeRes = await MyKasCamera.start(bounds);
-          if (
-            !mountedRef.current ||
-            currentReqId !== streamRequestIdRef.current
-          ) {
+          if (!mountedRef.current || reqId !== streamRequestIdRef.current) return;
+          const nativeRes = await MyKasCamera.start(getViewfinderBounds(1));
+          if (!mountedRef.current || reqId !== streamRequestIdRef.current) {
             void MyKasCamera.stop().catch(() => {});
             return;
           }
-
           nativeCameraActiveRef.current = true;
           setNativeCameraActive(true);
           setSupportsHardwareWideZoom((nativeRes?.minZoom ?? 1) <= 0.65);
@@ -1537,11 +1255,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             if (
               mountedRef.current &&
               nativeCameraActiveRef.current &&
-              currentReqId === streamRequestIdRef.current
+              reqId === streamRequestIdRef.current
             ) {
-              void MyKasCamera.updateBounds(getViewfinderBounds()).catch(
-                () => {}
-              );
+              void MyKasCamera.updateBounds(getViewfinderBounds()).catch(() => {});
             }
           }, 140);
           return;
@@ -1551,14 +1267,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         }
       }
 
-      await startWebFallbackCamera(currentReqId);
+      await startWebFallbackCamera(reqId);
     },
-    [
-      getViewfinderBounds,
-      isNativeAndroid,
-      startWebFallbackCamera,
-      stopCameraStream
-    ]
+    [getViewfinderBounds, isNativeAndroid, startWebFallbackCamera, stopCameraStream]
   );
 
   useEffect(() => {
@@ -1571,12 +1282,17 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   }, [startCameraStream, stopCameraStream]);
 
   useEffect(() => {
-    if (!nativeCameraActive || isPreviewMode || isResultMode || photoViewerOpen) {
+    const el = cameraBoundsRef.current || viewfinderRef.current;
+    if (
+      !nativeCameraActive ||
+      isPreviewMode ||
+      isResultMode ||
+      photoViewerOpen ||
+      !el ||
+      typeof ResizeObserver === 'undefined'
+    ) {
       return;
     }
-    const el = cameraBoundsRef.current || viewfinderRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-
     const ro = new ResizeObserver(() => {
       if (nativeCameraActiveRef.current) {
         void MyKasCamera.updateBounds(getViewfinderBounds()).catch(() => {});
@@ -1584,48 +1300,22 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [
-    getViewfinderBounds,
-    isPreviewMode,
-    isResultMode,
-    nativeCameraActive,
-    photoViewerOpen
-  ]);
+  }, [getViewfinderBounds, isPreviewMode, isResultMode, nativeCameraActive, photoViewerOpen]);
 
   const scheduleCameraResumeReinit = useCallback(() => {
-    if (
-      pendingPhoto !== null ||
-      scanResult !== null ||
-      isScanning ||
-      gallerySheetOpen
-    ) {
-      return;
-    }
-
-    if (resumeTimerRef.current !== null) {
-      window.clearTimeout(resumeTimerRef.current);
-    }
-
+    if (pendingPhoto || scanResult || isScanning || gallerySheetOpen) return;
+    if (resumeTimerRef.current !== null) window.clearTimeout(resumeTimerRef.current);
     resumeTimerRef.current = window.setTimeout(() => {
       resumeTimerRef.current = null;
-      if (
-        !mountedRef.current ||
-        pendingPhoto !== null ||
-        scanResult !== null ||
-        isScanning ||
-        gallerySheetOpen
-      ) {
+      if (!mountedRef.current || pendingPhoto || scanResult || isScanning || gallerySheetOpen) {
         return;
       }
-
       if (isNativeAndroid) {
         void startCameraStream(120);
         return;
       }
-
-      const existingStream = streamRef.current;
-      if (isStreamLive(existingStream) && existingStream) {
-        void attachStreamAndPlay(existingStream);
+      if (isStreamLive(streamRef.current) && streamRef.current) {
+        void attachStreamAndPlay(streamRef.current);
       } else {
         void startCameraStream(80);
       }
@@ -1642,74 +1332,45 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   useEffect(() => {
     if (typeof document === 'undefined' || typeof window === 'undefined') return;
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        scheduleCameraResumeReinit();
-      }
+    const onVis = () => {
+      if (document.visibilityState === 'visible') scheduleCameraResumeReinit();
     };
-
-    const handleWindowFocus = () => {
-      scheduleCameraResumeReinit();
-    };
-
-    const handlePageShow = () => {
-      scheduleCameraResumeReinit();
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('focus', handleWindowFocus);
-    window.addEventListener('pageshow', handlePageShow);
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('focus', scheduleCameraResumeReinit);
+    window.addEventListener('pageshow', scheduleCameraResumeReinit);
     return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('focus', handleWindowFocus);
-      window.removeEventListener('pageshow', handlePageShow);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('focus', scheduleCameraResumeReinit);
+      window.removeEventListener('pageshow', scheduleCameraResumeReinit);
     };
   }, [scheduleCameraResumeReinit]);
 
   const showTemporaryHint = useCallback((msg: string) => {
     setToastHint(msg);
-    window.setTimeout(() => {
-      setToastHint((prev) => (prev === msg ? '' : prev));
-    }, 2400);
+    window.setTimeout(() => setToastHint((prev) => (prev === msg ? '' : prev)), 2400);
   }, []);
 
   const applyFocusAtClientPoint = useCallback(
     async (clientX: number, clientY: number, lockFocus: boolean) => {
-      const container = cameraBoundsRef.current || viewfinderRef.current;
-      if (!container) return;
+      const rect = (
+        cameraBoundsRef.current || viewfinderRef.current
+      )?.getBoundingClientRect();
+      if (!rect || rect.width <= 0 || rect.height <= 0) return;
 
-      const rect = container.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-
-      const localX = Math.max(
-        24,
-        Math.min(rect.width - 24, clientX - rect.left)
-      );
-      const localY = Math.max(
-        24,
-        Math.min(rect.height - 24, clientY - rect.top)
-      );
-
+      const localX = Math.max(24, Math.min(rect.width - 24, clientX - rect.left));
+      const localY = Math.max(24, Math.min(rect.height - 24, clientY - rect.top));
       const normX = Math.max(0.05, Math.min(0.95, localX / rect.width));
       const normY = Math.max(0.05, Math.min(0.95, localY / rect.height));
 
       setFocusLocked(lockFocus);
-      setFocusReticle({
-        id: Date.now(),
-        x: localX,
-        y: localY,
-        locked: lockFocus
-      });
+      setFocusReticle({ id: Date.now(), x: localX, y: localY, locked: lockFocus });
 
-      if (focusTimerRef.current !== null) {
-        window.clearTimeout(focusTimerRef.current);
-        focusTimerRef.current = null;
-      }
-      if (continuousRestoreTimerRef.current !== null) {
-        window.clearTimeout(continuousRestoreTimerRef.current);
-        continuousRestoreTimerRef.current = null;
-      }
+      [focusTimerRef, continuousRestoreTimerRef].forEach((ref) => {
+        if (ref.current !== null) {
+          window.clearTimeout(ref.current);
+          ref.current = null;
+        }
+      });
 
       if (!lockFocus) {
         focusTimerRef.current = window.setTimeout(() => {
@@ -1719,60 +1380,39 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       }
 
       if (nativeCameraActiveRef.current) {
-        void MyKasCamera.focusAt({
-          x: normX,
-          y: normY,
-          lock: lockFocus
-        }).catch(() => {});
+        void MyKasCamera.focusAt({ x: normX, y: normY, lock: lockFocus }).catch(
+          () => {}
+        );
         return;
       }
 
-      const videoTrack = streamRef.current?.getVideoTracks()[0];
-      if (!videoTrack || typeof videoTrack.applyConstraints !== 'function') {
-        return;
-      }
-
+      const track = streamRef.current?.getVideoTracks()[0];
+      if (!track || typeof track.applyConstraints !== 'function') return;
       try {
-        const caps = (
-          typeof videoTrack.getCapabilities === 'function'
-            ? videoTrack.getCapabilities()
-            : {}
-        ) as ExtendedMediaTrackCapabilities;
-        const supportedModes = Array.isArray(caps.focusMode)
-          ? caps.focusMode
-          : [];
-
+        const caps = (track.getCapabilities?.() ?? {}) as ExtendedMediaTrackCapabilities;
+        const modes = Array.isArray(caps.focusMode) ? caps.focusMode : [];
         const constraint: ExtendedMediaTrackConstraintSet = {
           pointsOfInterest: [{ x: normX, y: normY }]
         };
-
         if (lockFocus) {
-          if (supportedModes.includes('manual')) {
-            constraint.focusMode = 'manual';
-          } else if (supportedModes.includes('single-shot')) {
-            constraint.focusMode = 'single-shot';
-          }
-        } else if (supportedModes.includes('single-shot')) {
+          if (modes.includes('manual')) constraint.focusMode = 'manual';
+          else if (modes.includes('single-shot')) constraint.focusMode = 'single-shot';
+        } else if (modes.includes('single-shot')) {
           constraint.focusMode = 'single-shot';
-        } else if (supportedModes.includes('continuous')) {
+        } else if (modes.includes('continuous')) {
           constraint.focusMode = 'continuous';
         }
+        await track.applyConstraints({ advanced: [constraint] });
 
-        await videoTrack.applyConstraints({ advanced: [constraint] });
-
-        if (
-          !lockFocus &&
-          constraint.focusMode === 'single-shot' &&
-          supportedModes.includes('continuous')
-        ) {
+        if (!lockFocus && constraint.focusMode === 'single-shot' && modes.includes('continuous')) {
           continuousRestoreTimerRef.current = window.setTimeout(() => {
-            if (focusLockedRef.current) return;
-            const restoreConstraint: ExtendedMediaTrackConstraintSet = {
-              focusMode: 'continuous'
-            };
-            void videoTrack
-              .applyConstraints({ advanced: [restoreConstraint] })
-              .catch(() => {});
+            if (!focusLockedRef.current) {
+              void track
+                .applyConstraints({
+                  advanced: [{ focusMode: 'continuous' } as ExtendedMediaTrackConstraintSet]
+                })
+                .catch(() => {});
+            }
             continuousRestoreTimerRef.current = null;
           }, 1200);
         }
@@ -1783,51 +1423,35 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     []
   );
 
+  const isCameraInteractive =
+    cameraReady &&
+    !pendingPhoto &&
+    !isScanning &&
+    !scanResult &&
+    !helpSheetOpen &&
+    !gallerySheetOpen;
+
   const handleViewfinderPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if (
-        walletPickerOpen ||
-        !cameraReady ||
-        pendingPhoto !== null ||
-        isScanning ||
-        scanResult ||
-        helpSheetOpen ||
-        gallerySheetOpen
-      ) {
-        return;
-      }
-
+      if (walletPickerOpen || !isCameraInteractive) return;
       clearLongPressTimer();
       longPressTriggeredRef.current = false;
-      const startX = e.clientX;
-      const startY = e.clientY;
-      longPressOriginRef.current = { x: startX, y: startY };
-
+      const { clientX, clientY } = e;
+      longPressOriginRef.current = { x: clientX, y: clientY };
       longPressTimerRef.current = window.setTimeout(() => {
         longPressTimerRef.current = null;
         longPressTriggeredRef.current = true;
         triggerHaptic(16);
-        void applyFocusAtClientPoint(startX, startY, true);
+        void applyFocusAtClientPoint(clientX, clientY, true);
       }, 450);
     },
-    [
-      applyFocusAtClientPoint,
-      cameraReady,
-      clearLongPressTimer,
-      gallerySheetOpen,
-      helpSheetOpen,
-      isScanning,
-      pendingPhoto,
-      scanResult,
-      walletPickerOpen
-    ]
+    [applyFocusAtClientPoint, clearLongPressTimer, isCameraInteractive, walletPickerOpen]
   );
 
   const handleViewfinderPointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       const origin = longPressOriginRef.current;
-      if (!origin) return;
-      if (Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 12) {
+      if (origin && Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 12) {
         clearLongPressTimer();
       }
     },
@@ -1840,44 +1464,21 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         longPressTriggeredRef.current = false;
         return;
       }
-
       if (walletPickerOpen) {
         triggerHaptic(6);
         setWalletPickerOpen(false);
         return;
       }
-
-      if (
-        !cameraReady ||
-        pendingPhoto !== null ||
-        isScanning ||
-        scanResult ||
-        helpSheetOpen ||
-        gallerySheetOpen
-      ) {
-        return;
-      }
-
+      if (!isCameraInteractive) return;
       triggerHaptic(8);
       await applyFocusAtClientPoint(e.clientX, e.clientY, false);
     },
-    [
-      applyFocusAtClientPoint,
-      cameraReady,
-      gallerySheetOpen,
-      helpSheetOpen,
-      isScanning,
-      pendingPhoto,
-      scanResult,
-      walletPickerOpen
-    ]
+    [applyFocusAtClientPoint, isCameraInteractive, walletPickerOpen]
   );
 
   const handleSelectZoomPreset = useCallback(
     async (preset: ZoomPreset) => {
-      if (isScanning || !cameraReady || preset === activeZoomPreset) {
-        return;
-      }
+      if (isScanning || !cameraReady || preset === activeZoomPreset) return;
       triggerHaptic(8);
       setWalletPickerOpen(false);
 
@@ -1888,39 +1489,25 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           setDigitalZoomScale(1);
           return;
         } catch {
-          // Lanjut ke fallback bila gagal
+          // Lanjut fallback
         }
       }
 
-      const videoTrack = streamRef.current?.getVideoTracks()[0];
-      if (!videoTrack) return;
-
-      const caps = (
-        typeof videoTrack.getCapabilities === 'function'
-          ? videoTrack.getCapabilities()
-          : {}
-      ) as ExtendedMediaTrackCapabilities;
-
-      if (
-        caps.zoom &&
-        typeof caps.zoom.min === 'number' &&
-        typeof caps.zoom.max === 'number' &&
-        preset >= caps.zoom.min &&
-        preset <= caps.zoom.max
-      ) {
+      const track = streamRef.current?.getVideoTracks()[0];
+      if (!track) return;
+      const caps = (track.getCapabilities?.() ?? {}) as ExtendedMediaTrackCapabilities;
+      if (caps.zoom && preset >= caps.zoom.min && preset <= caps.zoom.max) {
         try {
-          const zoomConstraint: ExtendedMediaTrackConstraintSet = {
-            zoom: preset
-          };
-          await videoTrack.applyConstraints({ advanced: [zoomConstraint] });
+          await track.applyConstraints({
+            advanced: [{ zoom: preset } as ExtendedMediaTrackConstraintSet]
+          });
           setActiveZoomPreset(preset);
           setDigitalZoomScale(1);
           return;
         } catch {
-          // Lanjut ke fallback digital zoom
+          // Lanjut digital zoom
         }
       }
-
       setActiveZoomPreset(preset);
       setDigitalZoomScale(preset > 1 ? preset : 1);
     },
@@ -1933,12 +1520,24 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     galleryInputRef.current.click();
   }, []);
 
+  const enterPreviewWithPhoto = useCallback(
+    (source: PendingReceiptPhoto['source'], previewUrl: string) => {
+      stopCameraStream();
+      setWalletPickerOpen(false);
+      setGallerySheetOpen(false);
+      setScanError('');
+      setScanResult(null);
+      resetPhotoEditState();
+      setPendingPhoto({ source, previewUrl });
+    },
+    [resetPhotoEditState, stopCameraStream]
+  );
+
   const savePhotoToHistory = useCallback(
     (item: DeviceGalleryItem, highResDataUrl: string) => {
       const sharpUrl = highResDataUrl || item.dataUrl;
       if (!sharpUrl) return;
-
-      const historyEntry: DeviceGalleryItem = {
+      const entry: DeviceGalleryItem = {
         id: item.id.startsWith('hist-') ? item.id : `hist-${item.id}`,
         fileName: item.fileName,
         albumId: 'history',
@@ -1946,14 +1545,11 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         pickedAt: Date.now(),
         isNativeAndroid: false
       };
-
       setHistoryGalleryItems((prev) => {
-        const deduped = prev.filter(
-          (existing) =>
-            existing.id !== historyEntry.id &&
-            existing.dataUrl !== historyEntry.dataUrl
-        );
-        const next = [historyEntry, ...deduped].slice(0, 12);
+        const next = [
+          entry,
+          ...prev.filter((e) => e.id !== entry.id && e.dataUrl !== entry.dataUrl)
+        ].slice(0, 12);
         persistDeviceGallery(next);
         return next;
       });
@@ -1968,51 +1564,37 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       setGalleryPermissionDenied(false);
 
       try {
+        const mapAlbums = (raw: Array<{ identifier?: string; name?: string }> = []) =>
+          raw
+            .filter((a) => Boolean(a?.identifier && a?.name))
+            .map((a) => ({ id: String(a.identifier), label: String(a.name) }));
+
         if (isNativeAndroid) {
           if (!albumIdentifier || albumIdentifier === 'all') {
-            try {
-              const albumsRes = await MyKasGallery.getAlbums();
-              const rawAlbums = Array.isArray(albumsRes?.albums)
-                ? albumsRes.albums
-                : [];
-              const mappedAlbums: GalleryAlbumChip[] = rawAlbums
-                .filter((a) => Boolean(a?.identifier && a?.name))
-                .map((a) => ({
-                  id: String(a.identifier),
-                  label: String(a.name)
-                }));
-              if (mountedRef.current) {
-                setAlbumChips(mappedAlbums);
-              }
-            } catch {
-              // Tetap lanjutkan memuat daftar foto utama
-            }
+            await MyKasGallery.getAlbums()
+              .then((r) => mountedRef.current && setAlbumChips(mapAlbums(r?.albums)))
+              .catch(() => {});
           }
-
-          const photosRes = await MyKasGallery.getPhotos({
+          const res = await MyKasGallery.getPhotos({
             albumId: albumIdentifier || 'all',
             limit: 42,
             maxSize: 320
           });
-
-          const rawPhotos = Array.isArray(photosRes?.photos)
-            ? photosRes.photos
-            : [];
-          const items: DeviceGalleryItem[] = rawPhotos
+          const items = (res?.photos || [])
             .map((p, idx): DeviceGalleryItem | null => {
               const dataUrl = normalizeBase64Image(p.dataUrl || '');
-              if (!dataUrl) return null;
-              return {
-                id: String(p.id || `android-photo-${idx}`),
-                fileName: p.fileName || `Foto_${idx + 1}.jpg`,
-                albumId: p.albumId || albumIdentifier || 'all',
-                dataUrl,
-                pickedAt: Date.now() - idx,
-                isNativeAndroid: true
-              };
+              return dataUrl
+                ? {
+                    id: String(p.id || `android-photo-${idx}`),
+                    fileName: p.fileName || `Foto_${idx + 1}.jpg`,
+                    albumId: p.albumId || albumIdentifier || 'all',
+                    dataUrl,
+                    pickedAt: Date.now() - idx,
+                    isNativeAndroid: true
+                  }
+                : null;
             })
             .filter((it): it is DeviceGalleryItem => it !== null);
-
           if (mountedRef.current) {
             setDeviceGalleryItems(items);
             setSelectedGalleryId(null);
@@ -2021,53 +1603,32 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         }
 
         if (!albumIdentifier || albumIdentifier === 'all') {
-          try {
-            const albumsRes = await Media.getAlbums();
-            const rawAlbums = Array.isArray(albumsRes?.albums)
-              ? albumsRes.albums
-              : [];
-            const mappedAlbums: GalleryAlbumChip[] = rawAlbums
-              .filter((a) => Boolean(a?.identifier && a?.name))
-              .map((a) => ({
-                id: String(a.identifier),
-                label: String(a.name)
-              }));
-            if (mountedRef.current) {
-              setAlbumChips(mappedAlbums);
-            }
-          } catch {
-            // Abaikan jika daftar album gagal dimuat, tetap muat foto utama
-          }
+          await Media.getAlbums()
+            .then((r) => mountedRef.current && setAlbumChips(mapAlbums(r?.albums)))
+            .catch(() => {});
         }
-
         const mediaRes = await Media.getMedias({
           quantity: 42,
           types: 'photos',
           thumbnailWidth: 360,
           thumbnailHeight: 480,
           thumbnailQuality: 82,
-          ...(albumIdentifier && albumIdentifier !== 'all'
-            ? { albumIdentifier }
-            : {})
+          ...(albumIdentifier && albumIdentifier !== 'all' ? { albumIdentifier } : {})
         });
-
-        const rawMedias = Array.isArray(mediaRes?.medias)
-          ? mediaRes.medias
-          : [];
-        const items: DeviceGalleryItem[] = rawMedias
+        const items = (mediaRes?.medias || [])
           .map((m, idx): DeviceGalleryItem | null => {
             const dataUrl = normalizeBase64Image(m.data || '');
-            if (!dataUrl) return null;
-            return {
-              id: m.identifier || `ios-photo-${idx}`,
-              fileName: m.identifier || `Foto_${idx + 1}.jpg`,
-              albumId: albumIdentifier || 'all',
-              dataUrl,
-              pickedAt: Date.now() - idx
-            };
+            return dataUrl
+              ? {
+                  id: m.identifier || `ios-photo-${idx}`,
+                  fileName: m.identifier || `Foto_${idx + 1}.jpg`,
+                  albumId: albumIdentifier || 'all',
+                  dataUrl,
+                  pickedAt: Date.now() - idx
+                }
+              : null;
           })
           .filter((it): it is DeviceGalleryItem => it !== null);
-
         if (mountedRef.current) {
           setDeviceGalleryItems(items);
           setSelectedGalleryId(null);
@@ -2083,9 +1644,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         setGalleryPermissionDenied(true);
         setDeviceGalleryItems([]);
       } finally {
-        if (mountedRef.current) {
-          setGalleryLoading(false);
-        }
+        if (mountedRef.current) setGalleryLoading(false);
       }
     },
     [isNativeAndroid, supportsNativeMediaGrid, triggerSystemPhotoPicker]
@@ -2093,48 +1652,31 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   const handleToggleFlash = async () => {
     triggerHaptic(10);
-
     if (!torchSupported) {
       showTemporaryHint(
-        language === 'id'
+        isID
           ? 'Flash tidak didukung pada kamera perangkat ini'
           : 'Flash is not supported on this device camera'
       );
       return;
     }
-
     const nextFlash = !flashOn;
-    if (nativeCameraActiveRef.current) {
-      try {
-        await MyKasCamera.setTorch({ enabled: nextFlash });
-        setFlashOn(nextFlash);
-      } catch {
-        showTemporaryHint(
-          language === 'id'
-            ? 'Gagal mengaktifkan lampu flash'
-            : 'Failed to toggle camera flash'
-        );
-      }
-      return;
-    }
-
-    const videoTrack = streamRef.current?.getVideoTracks()[0];
-    if (!videoTrack) return;
-
+    const failMsg = isID
+      ? 'Gagal mengaktifkan lampu flash'
+      : 'Failed to toggle camera flash';
     try {
-      const torchConstraint: ExtendedMediaTrackConstraintSet = {
-        torch: nextFlash
-      };
-      await videoTrack.applyConstraints({
-        advanced: [torchConstraint]
-      });
+      if (nativeCameraActiveRef.current) {
+        await MyKasCamera.setTorch({ enabled: nextFlash });
+      } else {
+        const track = streamRef.current?.getVideoTracks()[0];
+        if (!track) return;
+        await track.applyConstraints({
+          advanced: [{ torch: nextFlash } as ExtendedMediaTrackConstraintSet]
+        });
+      }
       setFlashOn(nextFlash);
     } catch {
-      showTemporaryHint(
-        language === 'id'
-          ? 'Gagal mengaktifkan lampu flash'
-          : 'Failed to toggle camera flash'
-      );
+      showTemporaryHint(failMsg);
     }
   };
 
@@ -2155,16 +1697,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     void startCameraStream();
   }, [isScanning, resetPhotoEditState, startCameraStream]);
 
+  // Global Back Handler Prioritas 1 (LIFO bertingkat)
   useBackAction(photoViewerOpen, closePhotoViewerSmooth);
-
   useBackAction(
-    scanResult !== null &&
-      !photoViewerOpen &&
-      resultEditSheet === null &&
-      !helpSheetOpen,
+    scanResult !== null && !photoViewerOpen && resultEditSheet === null && !helpSheetOpen,
     resetToLiveCamera
   );
-
   useBackAction(
     walletPickerOpen && pendingPhoto === null && !scanResult && !helpSheetOpen,
     () => {
@@ -2172,23 +1710,14 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       setWalletPickerOpen(false);
     }
   );
-
-  useBackAction(
-    cropModeOpen && pendingPhoto !== null && !isScanning && !scanResult,
-    () => {
-      triggerHaptic(8);
-      setCropModeOpen(false);
-    }
-  );
-
-  useBackAction(
-    adjustModeOpen && pendingPhoto !== null && !isScanning && !scanResult,
-    () => {
-      triggerHaptic(8);
-      setAdjustModeOpen(false);
-    }
-  );
-
+  useBackAction(cropModeOpen && pendingPhoto !== null && !isScanning && !scanResult, () => {
+    triggerHaptic(8);
+    setCropModeOpen(false);
+  });
+  useBackAction(adjustModeOpen && pendingPhoto !== null && !isScanning && !scanResult, () => {
+    triggerHaptic(8);
+    setAdjustModeOpen(false);
+  });
   useBackAction(
     pendingPhoto !== null &&
       !cropModeOpen &&
@@ -2200,35 +1729,18 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   );
 
   useEffect(() => {
-    if (!initialCapture) return;
-    if (consumedCaptureIdRef.current === initialCapture.id) return;
-
+    if (!initialCapture || consumedCaptureIdRef.current === initialCapture.id) return;
     consumedCaptureIdRef.current = initialCapture.id;
     const captureFile = initialCapture.file;
     onConsumeInitialCapture?.();
-
     let cancelled = false;
-    void (async () => {
-      const previewUrl = await readBlobPreviewDataUrl(captureFile);
-      if (cancelled || !previewUrl) return;
-      stopCameraStream();
-      setWalletPickerOpen(false);
-      setGallerySheetOpen(false);
-      setScanError('');
-      setScanResult(null);
-      resetPhotoEditState();
-      setPendingPhoto({ source: captureFile, previewUrl });
-    })();
-
+    void readBlobAsDataUrl(captureFile).then((previewUrl) => {
+      if (!cancelled && previewUrl) enterPreviewWithPhoto(captureFile, previewUrl);
+    });
     return () => {
       cancelled = true;
     };
-  }, [
-    initialCapture,
-    onConsumeInitialCapture,
-    resetPhotoEditState,
-    stopCameraStream
-  ]);
+  }, [enterPreviewWithPhoto, initialCapture, onConsumeInitialCapture]);
 
   const handleCaptureShutter = async () => {
     if (isScanning) return;
@@ -2240,16 +1752,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         const res = await MyKasCamera.capturePhoto();
         const dataUrl = normalizeBase64Image(res?.dataUrl || '');
         if (dataUrl) {
-          stopCameraStream();
-          setScanError('');
-          setScanResult(null);
-          resetPhotoEditState();
-          setPendingPhoto({ source: dataUrl, previewUrl: dataUrl });
+          enterPreviewWithPhoto(dataUrl, dataUrl);
           return;
         }
       } catch {
         showTemporaryHint(
-          language === 'id'
+          isID
             ? 'Gagal mengambil foto dari kamera, silakan coba lagi'
             : 'Failed to capture photo, please try again'
         );
@@ -2258,36 +1766,17 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     }
 
     const videoEl = videoRef.current;
-    const vfEl = cameraBoundsRef.current || viewfinderRef.current;
-    if (
-      cameraReady &&
-      videoEl &&
-      videoEl.videoWidth > 0 &&
-      videoEl.videoHeight > 0
-    ) {
+    if (cameraReady && videoEl && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
       const vw = videoEl.videoWidth;
       const vh = videoEl.videoHeight;
-      const vfRect = vfEl?.getBoundingClientRect();
+      const vfRect = (cameraBoundsRef.current || viewfinderRef.current)?.getBoundingClientRect();
       const targetAspect =
-        vfRect && vfRect.width > 0 && vfRect.height > 0
-          ? vfRect.width / vfRect.height
-          : vw / vh;
-
-      let baseW = vw;
-      let baseH = vh;
-      const videoAspect = vw / vh;
-      if (videoAspect > targetAspect) {
-        baseW = vh * targetAspect;
-      } else {
-        baseH = vw / targetAspect;
-      }
-
+        vfRect?.width && vfRect.height ? vfRect.width / vfRect.height : vw / vh;
+      const baseW = vw / vh > targetAspect ? vh * targetAspect : vw;
+      const baseH = vw / vh > targetAspect ? vh : vw / targetAspect;
       const zoomFactor = Math.max(1, digitalZoomScale);
       const srcW = baseW / zoomFactor;
       const srcH = baseH / zoomFactor;
-      const sx = (vw - srcW) / 2;
-      const sy = (vh - srcH) / 2;
-
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(srcW));
       canvas.height = Math.max(1, Math.round(srcH));
@@ -2295,8 +1784,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       if (ctx) {
         ctx.drawImage(
           videoEl,
-          sx,
-          sy,
+          (vw - srcW) / 2,
+          (vh - srcH) / 2,
           srcW,
           srcH,
           0,
@@ -2304,18 +1793,13 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           canvas.width,
           canvas.height
         );
-        const snapUrl = canvas.toDataURL('image/jpeg', 0.92);
-        stopCameraStream();
-        setScanError('');
-        setScanResult(null);
-        resetPhotoEditState();
-        setPendingPhoto({ source: canvas, previewUrl: snapUrl });
+        enterPreviewWithPhoto(canvas, canvas.toDataURL('image/jpeg', 0.92));
         return;
       }
     }
 
     showTemporaryHint(
-      language === 'id'
+      isID
         ? 'Kamera sedang disiapkan, silakan coba sesaat lagi'
         : 'Camera is initializing, please try again in a moment'
     );
@@ -2327,18 +1811,15 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     setWalletPickerOpen(false);
     setActiveAlbumId('all');
     setGalleryPermissionDenied(false);
-
     if (supportsNativeMediaGrid) {
       setGallerySheetOpen(true);
       void loadNativeGalleryPhotos('all');
       return;
     }
-
     if (deviceGalleryItems.length === 0) {
       triggerSystemPhotoPicker();
       return;
     }
-
     setGallerySheetOpen(true);
   };
 
@@ -2350,9 +1831,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       setGalleryPermissionDenied(false);
       return;
     }
-    if (supportsNativeMediaGrid) {
-      void loadNativeGalleryPhotos(albumId);
-    }
+    if (supportsNativeMediaGrid) void loadNativeGalleryPhotos(albumId);
   };
 
   const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2363,24 +1842,23 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     triggerHaptic(12);
     const wasSheetOpen = gallerySheetOpen;
     const now = Date.now();
-    const addedItems: DeviceGalleryItem[] = [];
-
+    const added: DeviceGalleryItem[] = [];
     for (let idx = 0; idx < files.length; idx++) {
-      const file = files[idx];
-      const dataUrl = await compressFileToDataUrl(file);
-      if (!dataUrl) continue;
-      addedItems.push({
-        id: `dev-img-${now}-${idx}`,
-        fileName: file.name || `Foto_${idx + 1}.jpg`,
-        albumId: 'all',
-        dataUrl,
-        pickedAt: now - idx
-      });
+      const dataUrl = await compressFileToDataUrl(files[idx]);
+      if (dataUrl) {
+        added.push({
+          id: `dev-img-${now}-${idx}`,
+          fileName: files[idx].name || `Foto_${idx + 1}.jpg`,
+          albumId: 'all',
+          dataUrl,
+          pickedAt: now - idx
+        });
+      }
     }
 
-    if (addedItems.length === 0) {
+    if (added.length === 0) {
       setScanError(
-        language === 'id'
+        isID
           ? 'Gagal memuat foto dari perangkat. Silakan coba lagi.'
           : 'Failed to load photo from device. Please try again.'
       );
@@ -2388,102 +1866,58 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     }
 
     setHistoryGalleryItems((prev) => {
-      const merged = [...addedItems, ...prev].slice(0, 12);
+      const merged = [...added, ...prev].slice(0, 12);
       persistDeviceGallery(merged);
       return merged;
     });
-    setDeviceGalleryItems((prev) => [...addedItems, ...prev].slice(0, 12));
+    setDeviceGalleryItems((prev) => [...added, ...prev].slice(0, 12));
 
-    if (!wasSheetOpen && addedItems.length === 1) {
-      stopCameraStream();
-      setGallerySheetOpen(false);
-      setScanError('');
-      setScanResult(null);
-      resetPhotoEditState();
-      setPendingPhoto({
-        source: addedItems[0].dataUrl,
-        previewUrl: addedItems[0].dataUrl
-      });
+    if (!wasSheetOpen && added.length === 1) {
+      enterPreviewWithPhoto(added[0].dataUrl, added[0].dataUrl);
       return;
     }
-
-    setSelectedGalleryId(addedItems[0].id);
+    setSelectedGalleryId(added[0].id);
     setGalleryPermissionDenied(false);
     setGallerySheetOpen(true);
   };
 
-  const displayedGalleryItems = useMemo(() => {
-    if (activeAlbumId === 'history') {
-      return historyGalleryItems;
-    }
-    return deviceGalleryItems;
-  }, [activeAlbumId, deviceGalleryItems, historyGalleryItems]);
-
+  const displayedGalleryItems =
+    activeAlbumId === 'history' ? historyGalleryItems : deviceGalleryItems;
   const selectedGalleryItem = useMemo(
-    () =>
-      displayedGalleryItems.find((it) => it.id === selectedGalleryId) || null,
+    () => displayedGalleryItems.find((it) => it.id === selectedGalleryId) || null,
     [displayedGalleryItems, selectedGalleryId]
   );
-
-  const handleToggleGalleryItem = (itemId: string) => {
-    triggerHaptic(8);
-    setSelectedGalleryId((prev) => (prev === itemId ? null : itemId));
-  };
 
   const handleConfirmGalleryPhoto = async () => {
     if (!selectedGalleryItem || isScanning || confirmingGalleryPhoto) return;
     triggerHaptic(12);
     setConfirmingGalleryPhoto(true);
-
     let finalDataUrl = selectedGalleryItem.dataUrl;
     if (isNativeAndroid && selectedGalleryItem.isNativeAndroid) {
       try {
-        const fullRes = await MyKasGallery.getFullPhoto({
-          id: selectedGalleryItem.id
-        });
-        const normalized = normalizeBase64Image(fullRes?.dataUrl || '');
-        if (normalized) {
-          finalDataUrl = normalized;
-        }
+        const fullRes = await MyKasGallery.getFullPhoto({ id: selectedGalleryItem.id });
+        const norm = normalizeBase64Image(fullRes?.dataUrl || '');
+        if (norm) finalDataUrl = norm;
       } catch {
-        // Fallback aman ke thumbnail jika gagal memuat resolusi penuh
+        // Fallback aman ke thumbnail
       }
     }
-
     savePhotoToHistory(selectedGalleryItem, finalDataUrl);
-
     if (!mountedRef.current) return;
-    stopCameraStream();
     setConfirmingGalleryPhoto(false);
-    setGallerySheetOpen(false);
-    setScanError('');
-    setScanResult(null);
-    resetPhotoEditState();
-    setPendingPhoto({
-      source: finalDataUrl,
-      previewUrl: finalDataUrl
-    });
+    enterPreviewWithPhoto(finalDataUrl, finalDataUrl);
   };
 
   const cropFrameDims = useMemo(() => {
     const isQuarter = rotationDeg === 90 || rotationDeg === 270;
-    const effW = isQuarter ? naturalDims.h : naturalDims.w;
-    const effH = isQuarter ? naturalDims.w : naturalDims.h;
-    const imgAspect = effW / Math.max(1, effH);
+    const imgAspect =
+      (isQuarter ? naturalDims.h : naturalDims.w) /
+      Math.max(1, isQuarter ? naturalDims.w : naturalDims.h);
     const stageW = Math.max(120, cropStageSize.w);
     const stageH = Math.max(120, cropStageSize.h);
-    const stageAspect = stageW / stageH;
-
-    if (imgAspect > stageAspect) {
-      return {
-        w: stageW,
-        h: Math.max(80, Math.round(stageW / imgAspect))
-      };
-    }
-    return {
-      w: Math.max(80, Math.round(stageH * imgAspect)),
-      h: stageH
-    };
+    return imgAspect > stageW / stageH
+      ? { w: stageW, h: Math.max(80, Math.round(stageW / imgAspect)) }
+      : { w: Math.max(80, Math.round(stageH * imgAspect)), h: stageH };
   }, [cropStageSize.h, cropStageSize.w, naturalDims.h, naturalDims.w, rotationDeg]);
 
   const applyAspectPresetToCropRect = useCallback(
@@ -2493,12 +1927,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         setCropRect(DEFAULT_CROP_RECT);
         return;
       }
-
-      const targetRatio =
-        preset === '3:4' ? 3 / 4 : preset === '4:5' ? 4 / 5 : 1;
-      const frameAspect = cropFrameDims.w / Math.max(1, cropFrameDims.h);
-      const normRatio = targetRatio / frameAspect;
-
+      const targetRatio = preset === '3:4' ? 3 / 4 : preset === '4:5' ? 4 / 5 : 1;
+      const normRatio = targetRatio / (cropFrameDims.w / Math.max(1, cropFrameDims.h));
       let w = 0.86;
       let h = w / normRatio;
       if (h > 0.9) {
@@ -2511,7 +1941,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       }
       w = Math.max(MIN_CROP_FRACTION, Math.min(1, w));
       h = Math.max(MIN_CROP_FRACTION, Math.min(1, h));
-
       setCropRect({
         x: Math.max(0, (1 - w) / 2),
         y: Math.max(0, (1 - h) / 2),
@@ -2522,22 +1951,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     [cropFrameDims.h, cropFrameDims.w]
   );
 
-  const handleOpenCropMode = () => {
-    if (isScanning) return;
-    triggerHaptic(8);
-    setCropAspect('free');
-    setCropRect(DEFAULT_CROP_RECT);
-    setCropModeOpen(true);
-  };
-
   const handleCropPointerDown = (
     e: React.PointerEvent<HTMLDivElement>,
     handle: CropDragHandle
   ) => {
     e.stopPropagation();
-    const frameEl = cropFrameRef.current;
-    if (!frameEl) return;
-    frameEl.setPointerCapture(e.pointerId);
+    cropFrameRef.current?.setPointerCapture(e.pointerId);
     cropDragRef.current = {
       handle,
       startClientX: e.clientX,
@@ -2548,45 +1967,29 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   const handleCropPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const drag = cropDragRef.current;
-    const frameEl = cropFrameRef.current;
-    if (!drag || !frameEl) return;
-
-    const bounds = frameEl.getBoundingClientRect();
-    if (bounds.width <= 0 || bounds.height <= 0) return;
+    const bounds = cropFrameRef.current?.getBoundingClientRect();
+    if (!drag || !bounds || bounds.width <= 0 || bounds.height <= 0) return;
 
     const dx = (e.clientX - drag.startClientX) / bounds.width;
     const dy = (e.clientY - drag.startClientY) / bounds.height;
     const s = drag.startRect;
+    if (drag.handle === 'move') {
+      setCropRect({
+        ...s,
+        x: Math.max(0, Math.min(1 - s.width, s.x + dx)),
+        y: Math.max(0, Math.min(1 - s.height, s.y + dy))
+      });
+      return;
+    }
 
     let left = s.x;
     let top = s.y;
     let right = s.x + s.width;
     let bottom = s.y + s.height;
-
-    if (drag.handle === 'move') {
-      const nextX = Math.max(0, Math.min(1 - s.width, s.x + dx));
-      const nextY = Math.max(0, Math.min(1 - s.height, s.y + dy));
-      setCropRect({
-        x: nextX,
-        y: nextY,
-        width: s.width,
-        height: s.height
-      });
-      return;
-    }
-
-    if (drag.handle.includes('w')) {
-      left = Math.max(0, Math.min(right - MIN_CROP_FRACTION, s.x + dx));
-    }
-    if (drag.handle.includes('e')) {
-      right = Math.min(1, Math.max(left + MIN_CROP_FRACTION, right + dx));
-    }
-    if (drag.handle.includes('n')) {
-      top = Math.max(0, Math.min(bottom - MIN_CROP_FRACTION, s.y + dy));
-    }
-    if (drag.handle.includes('s')) {
-      bottom = Math.min(1, Math.max(top + MIN_CROP_FRACTION, bottom + dy));
-    }
+    if (drag.handle.includes('w')) left = Math.max(0, Math.min(right - MIN_CROP_FRACTION, s.x + dx));
+    if (drag.handle.includes('e')) right = Math.min(1, Math.max(left + MIN_CROP_FRACTION, right + dx));
+    if (drag.handle.includes('n')) top = Math.max(0, Math.min(bottom - MIN_CROP_FRACTION, s.y + dy));
+    if (drag.handle.includes('s')) bottom = Math.min(1, Math.max(top + MIN_CROP_FRACTION, bottom + dy));
 
     setCropRect({
       x: left,
@@ -2598,34 +2001,27 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   const handleCropPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     cropDragRef.current = null;
-    const frameEl = cropFrameRef.current;
-    if (frameEl && frameEl.hasPointerCapture(e.pointerId)) {
-      frameEl.releasePointerCapture(e.pointerId);
+    if (cropFrameRef.current?.hasPointerCapture(e.pointerId)) {
+      cropFrameRef.current.releasePointerCapture(e.pointerId);
     }
   };
 
   const handleApplyCrop = useCallback(async () => {
     if (!pendingPhoto) return;
     triggerHaptic(10);
+    const img = await loadHtmlImage(pendingPhoto.previewUrl);
+    if (img) {
+      const natW = img.naturalWidth || 800;
+      const natH = img.naturalHeight || 1060;
+      const isQuarter = rotationDeg === 90 || rotationDeg === 270;
+      const rotW = isQuarter ? natH : natW;
+      const rotH = isQuarter ? natW : natH;
 
-    const croppedUrl = await new Promise<string>((resolve) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => {
-        const natW = img.naturalWidth || 800;
-        const natH = img.naturalHeight || 1060;
-        const isQuarter = rotationDeg === 90 || rotationDeg === 270;
-        const rotW = isQuarter ? natH : natW;
-        const rotH = isQuarter ? natW : natH;
-
-        const rotCanvas = document.createElement('canvas');
-        rotCanvas.width = rotW;
-        rotCanvas.height = rotH;
-        const rotCtx = rotCanvas.getContext('2d');
-        if (!rotCtx) {
-          resolve(pendingPhoto.previewUrl);
-          return;
-        }
+      const rotCanvas = document.createElement('canvas');
+      rotCanvas.width = rotW;
+      rotCanvas.height = rotH;
+      const rotCtx = rotCanvas.getContext('2d');
+      if (rotCtx) {
         rotCtx.save();
         rotCtx.translate(rotW / 2, rotH / 2);
         rotCtx.rotate((rotationDeg * Math.PI) / 180);
@@ -2634,127 +2030,62 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
         const sx = Math.max(0, Math.round(cropRect.x * rotW));
         const sy = Math.max(0, Math.round(cropRect.y * rotH));
-        const sw = Math.max(
-          24,
-          Math.min(rotW - sx, Math.round(cropRect.width * rotW))
-        );
-        const sh = Math.max(
-          24,
-          Math.min(rotH - sy, Math.round(cropRect.height * rotH))
-        );
+        const sw = Math.max(24, Math.min(rotW - sx, Math.round(cropRect.width * rotW)));
+        const sh = Math.max(24, Math.min(rotH - sy, Math.round(cropRect.height * rotH)));
+        const scale = Math.min(1, 1600 / Math.max(sw, sh));
 
-        const maxDim = 1600;
-        const scale = Math.min(1, maxDim / Math.max(sw, sh));
         const outCanvas = document.createElement('canvas');
         outCanvas.width = Math.max(1, Math.round(sw * scale));
         outCanvas.height = Math.max(1, Math.round(sh * scale));
         const outCtx = outCanvas.getContext('2d');
-        if (!outCtx) {
-          resolve(pendingPhoto.previewUrl);
-          return;
+        if (outCtx) {
+          outCtx.drawImage(rotCanvas, sx, sy, sw, sh, 0, 0, outCanvas.width, outCanvas.height);
+          const croppedUrl = outCanvas.toDataURL('image/jpeg', 0.92);
+          setPendingPhoto((prev) => (prev ? { ...prev, previewUrl: croppedUrl } : prev));
         }
-        outCtx.drawImage(
-          rotCanvas,
-          sx,
-          sy,
-          sw,
-          sh,
-          0,
-          0,
-          outCanvas.width,
-          outCanvas.height
-        );
-        resolve(outCanvas.toDataURL('image/jpeg', 0.92));
-      };
-      img.onerror = () => resolve(pendingPhoto.previewUrl);
-      img.src = pendingPhoto.previewUrl;
-    });
-
-    setPendingPhoto((prev) =>
-      prev ? { ...prev, previewUrl: croppedUrl } : prev
-    );
+      }
+    }
     setRotationDeg(0);
     setCropRect(DEFAULT_CROP_RECT);
     setCropAspect('free');
     setCropModeOpen(false);
   }, [cropRect, pendingPhoto, rotationDeg]);
 
-  const handleRotatePhoto = () => {
-    if (isScanning) return;
-    triggerHaptic(8);
-    setRotationDeg((prev) => (prev + 90) % 360);
-  };
-
-  const handleOpenAdjustMode = () => {
-    if (isScanning) return;
-    triggerHaptic(8);
-    setDraftAdjustments({ ...appliedAdjustments });
-    setActiveAdjustMetric('brightness');
-    setSplitPercent(50);
-    setAdjustModeOpen(true);
-  };
-
   const updateSplitAtClientX = useCallback((clientX: number) => {
-    const el = splitContainerRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const pct = ((clientX - rect.left) / rect.width) * 100;
-    setSplitPercent(Math.max(8, Math.min(92, Math.round(pct))));
+    const rect = splitContainerRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return;
+    setSplitPercent(
+      Math.max(8, Math.min(92, Math.round(((clientX - rect.left) / rect.width) * 100)))
+    );
   }, []);
 
   const renderFinalProcessedImage = useCallback(
     async (photo: PendingReceiptPhoto): Promise<string> => {
       if (typeof document === 'undefined') return photo.previewUrl;
+      const img = await loadHtmlImage(photo.previewUrl);
+      if (!img) return photo.previewUrl;
+      const natW = img.naturalWidth || 800;
+      const natH = img.naturalHeight || 1060;
+      const isQuarter = rotationDeg === 90 || rotationDeg === 270;
+      const outW = isQuarter ? natH : natW;
+      const outH = isQuarter ? natW : natH;
+      const scale = Math.min(1, 1600 / Math.max(outW, outH));
 
-      return new Promise((resolve) => {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => {
-          const natW = img.naturalWidth || 800;
-          const natH = img.naturalHeight || 1060;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(outW * scale));
+      canvas.height = Math.max(1, Math.round(outH * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return photo.previewUrl;
 
-          const isQuarterTurn = rotationDeg === 90 || rotationDeg === 270;
-          const outW = isQuarterTurn ? natH : natW;
-          const outH = isQuarterTurn ? natW : natH;
-
-          const maxDim = 1600;
-          const scale = Math.min(1, maxDim / Math.max(outW, outH));
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.max(1, Math.round(outW * scale));
-          canvas.height = Math.max(1, Math.round(outH * scale));
-
-          const ctx = canvas.getContext('2d');
-          if (!ctx) {
-            resolve(photo.previewUrl);
-            return;
-          }
-
-          ctx.filter = buildPhotoCssFilter(appliedAdjustments);
-          ctx.save();
-          ctx.translate(canvas.width / 2, canvas.height / 2);
-          ctx.rotate((rotationDeg * Math.PI) / 180);
-
-          const drawW = isQuarterTurn ? canvas.height : canvas.width;
-          const drawH = isQuarterTurn ? canvas.width : canvas.height;
-          ctx.drawImage(
-            img,
-            0,
-            0,
-            natW,
-            natH,
-            -drawW / 2,
-            -drawH / 2,
-            drawW,
-            drawH
-          );
-          ctx.restore();
-
-          resolve(canvas.toDataURL('image/jpeg', 0.92));
-        };
-        img.onerror = () => resolve(photo.previewUrl);
-        img.src = photo.previewUrl;
-      });
+      ctx.filter = buildPhotoCssFilter(appliedAdjustments);
+      ctx.save();
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate((rotationDeg * Math.PI) / 180);
+      const drawW = isQuarter ? canvas.height : canvas.width;
+      const drawH = isQuarter ? canvas.width : canvas.height;
+      ctx.drawImage(img, 0, 0, natW, natH, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.restore();
+      return canvas.toDataURL('image/jpeg', 0.92);
     },
     [appliedAdjustments, rotationDeg]
   );
@@ -2768,10 +2099,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
     try {
       const processedUrl = await renderFinalProcessedImage(pendingPhoto);
-      setPendingPhoto((prev) =>
-        prev ? { ...prev, previewUrl: processedUrl } : prev
-      );
-
+      setPendingPhoto((prev) => (prev ? { ...prev, previewUrl: processedUrl } : prev));
       const result = await scanReceiptHybrid(processedUrl);
       setPendingPhoto((prev) =>
         prev ? { ...prev, previewUrl: result.previewDataUrl } : prev
@@ -2779,20 +2107,13 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
       const detectedAmt = Math.max(0, Math.round(result.amount || 0));
       const rawMerchant = (result.merchantName || result.note || '').trim();
-      const hasMerchant =
-        Boolean(rawMerchant) && rawMerchant !== 'Struk Belanja';
-      const isNonReceiptPhoto = detectedAmt <= 0 && !hasMerchant;
+      const hasMerchant = Boolean(rawMerchant) && rawMerchant !== 'Struk Belanja';
+      const isNonReceipt = detectedAmt <= 0 && !hasMerchant;
 
       setResultAmount(detectedAmt);
-      setResultDateISO(result.dateISO || getTodayISO());
-
-      if (isNonReceiptPhoto) {
-        setResultCategoryKey('');
-        setResultNote('');
-      } else {
-        setResultCategoryKey(result.categoryKey || 'shopping');
-        setResultNote(hasMerchant ? rawMerchant : '');
-      }
+      setResultDateISO(result.dateISO || getRelativeDateISO(0));
+      setResultCategoryKey(isNonReceipt ? '' : result.categoryKey || 'shopping');
+      setResultNote(isNonReceipt ? '' : hasMerchant ? rawMerchant : '');
 
       setPhotoViewerOpen(false);
       setPhotoViewerZoomed(false);
@@ -2806,7 +2127,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       setIsScanning(false);
       triggerHaptic([28, 40, 28]);
       setScanError(
-        language === 'id'
+        isID
           ? 'Foto struk gagal diproses. Coba ulangi atau pilih foto lain.'
           : 'Failed to process receipt photo. Try again or pick another photo.'
       );
@@ -2843,12 +2164,45 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     onApplyReceipt?.(finalResult, chosenWalletId);
   };
 
+  const handleHeaderBack = () => {
+    if (photoViewerOpen) return closePhotoViewerSmooth();
+    if (isResultMode || (isPreviewMode && !cropModeOpen && !adjustModeOpen)) {
+      return resetToLiveCamera();
+    }
+    if (cropModeOpen) {
+      triggerHaptic(8);
+      return setCropModeOpen(false);
+    }
+    if (adjustModeOpen) {
+      triggerHaptic(8);
+      return setAdjustModeOpen(false);
+    }
+    triggerHaptic(10);
+    stopCameraStream();
+    onBack?.();
+  };
+
   const isAmountDetected = Boolean(scanResult && scanResult.amount > 0);
   const canSaveTransaction = resultAmount > 0 && resultCategoryKey !== '';
+  const activeMetricMeta =
+    ADJUST_METRICS.find((m) => m.key === activeAdjustMetric) || ADJUST_METRICS[0];
+  const activeDraftVal = draftAdjustments[activeAdjustMetric];
+
+  const headerTitle = photoViewerOpen
+    ? isID ? 'Lihat Foto' : 'View Photo'
+    : isResultMode
+      ? isID ? 'Hasil Scan Struk' : 'Receipt Scan Result'
+      : cropModeOpen
+        ? isID ? 'Potong Foto' : 'Crop Photo'
+        : adjustModeOpen
+          ? isID ? 'Sesuaikan Foto' : 'Adjust Photo'
+          : isPreviewMode
+            ? isID ? 'Pratinjau Foto' : 'Photo Preview'
+            : isID ? 'Scan Struk' : 'Scan Receipt';
 
   const scanTipsList =
     isResultMode && !isAmountDetected
-      ? language === 'id'
+      ? isID
         ? [
             'Pastikan foto struk terlihat jelas, tajam, dan tidak blur',
             'Gunakan pencahayaan yang cukup agar angka total mudah dikenali',
@@ -2859,7 +2213,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             'Use sufficient lighting so total numbers are easy to recognize',
             'Ensure the entire receipt fits fully inside the photo frame'
           ]
-      : language === 'id'
+      : isID
         ? [
             'Pilih wallet pembayaran terlebih dahulu di bagian bawah layar kamera',
             'Tekan lama pada layar kamera untuk mengunci fokus agar teks struk tajam',
@@ -2871,52 +2225,33 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             'Use Crop, Rotate, or Adjust in Photo Preview before running Scan'
           ];
 
-  const activeMetricMeta =
-    ADJUST_METRICS.find((m) => m.key === activeAdjustMetric) ||
-    ADJUST_METRICS[0];
-  const activeDraftVal = draftAdjustments[activeAdjustMetric];
-
-  const renderedAlbumChips: GalleryAlbumChip[] = useMemo(() => {
-    const base: GalleryAlbumChip[] = [
-      { id: 'all', label: language === 'id' ? 'Semua' : 'All' },
-      { id: 'history', label: language === 'id' ? 'Riwayat' : 'History' }
-    ];
-    return [...base, ...albumChips];
-  }, [albumChips, language]);
+  const renderedAlbumChips = useMemo<GalleryAlbumChip[]>(
+    () => [
+      { id: 'all', label: isID ? 'Semua' : 'All' },
+      { id: 'history', label: isID ? 'Riwayat' : 'History' },
+      ...albumChips
+    ],
+    [albumChips, isID]
+  );
 
   const datePresets = useMemo(
     () => [
-      { iso: getTodayISO(), label: language === 'id' ? 'Hari Ini' : 'Today' },
-      {
-        iso: getRelativeDateISO(-1),
-        label: language === 'id' ? 'Kemarin' : 'Yesterday'
-      },
-      {
-        iso: getRelativeDateISO(-2),
-        label: language === 'id' ? '2 Hari Lalu' : '2 Days Ago'
-      },
-      {
-        iso: getRelativeDateISO(-3),
-        label: language === 'id' ? '3 Hari Lalu' : '3 Days Ago'
-      },
-      {
-        iso: getRelativeDateISO(-7),
-        label: language === 'id' ? '1 Minggu Lalu' : '1 Week Ago'
-      }
+      { iso: getRelativeDateISO(0), label: isID ? 'Hari Ini' : 'Today' },
+      { iso: getRelativeDateISO(-1), label: isID ? 'Kemarin' : 'Yesterday' },
+      { iso: getRelativeDateISO(-2), label: isID ? '2 Hari Lalu' : '2 Days Ago' },
+      { iso: getRelativeDateISO(-3), label: isID ? '3 Hari Lalu' : '3 Days Ago' },
+      { iso: getRelativeDateISO(-7), label: isID ? '1 Minggu Lalu' : '1 Week Ago' }
     ],
-    [language]
+    [isID]
   );
 
   const renderCategoryIcon = (
     cat: ScanCategoryOption,
-    sizeClass: string = 'w-[calc(42*var(--u))] h-[calc(42*var(--u))]',
-    bgClass: string = 'bg-white',
-    fallbackIconClass: string = 'w-[calc(19*var(--u))] h-[calc(19*var(--u))]'
+    sizeClass = 'w-[calc(42*var(--u))] h-[calc(42*var(--u))]',
+    bgClass = 'bg-white',
+    fallbackIconClass = 'w-[calc(19*var(--u))] h-[calc(19*var(--u))]'
   ) => {
-    const showImage =
-      !brokenCategoryIcons[cat.key] && isImagePredecoded(cat.imageSrc);
-    const IconComp = cat.Icon;
-
+    const showImage = !brokenCategoryIcons[cat.key] && isImagePredecoded(cat.imageSrc);
     if (showImage) {
       return (
         <span
@@ -2928,17 +2263,14 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             draggable={false}
             decoding="sync"
             onError={() =>
-              setBrokenCategoryIcons((prev) => ({
-                ...prev,
-                [cat.key]: true
-              }))
+              setBrokenCategoryIcons((prev) => ({ ...prev, [cat.key]: true }))
             }
             className="w-full h-full object-contain scale-[1.12] pointer-events-none select-none"
           />
         </span>
       );
     }
-
+    const IconComp = cat.Icon;
     return (
       <span
         className={`${sizeClass} rounded-[calc(8*var(--u))] ${cat.iconBg} ${cat.iconText} flex items-center justify-center shrink-0`}
@@ -2948,141 +2280,80 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     );
   };
 
-  const renderDetailRowsCard = () => (
-    <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] overflow-hidden divide-y divide-[#F1F5F9]">
-      {/* Wallet */}
-      <button
-        type="button"
-        onClick={() => {
-          triggerHaptic(8);
-          setResultEditSheet('wallet');
-        }}
-        className="w-full px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors active:bg-[#FAFAFA]"
-      >
-        <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
-          <Wallet
-            className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#730217] shrink-0"
-            strokeWidth={2}
-          />
-          <span className="text-[calc(13*var(--u))] font-medium text-[#0F172A]">
-            Wallet
-          </span>
-        </div>
-        <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
-          {selectedWallet && (
-            <WalletLogoAvatar
-              wallet={selectedWallet}
-              sizeClass="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
-              bgClass="bg-[#FAFAFA]"
-            />
-          )}
-          <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] truncate">
-            {selectedWallet ? selectedWallet.name : '-'}
-          </span>
-          <ChevronRight
-            className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] shrink-0"
-            strokeWidth={2}
-          />
-        </div>
-      </button>
-
-      {/* Kategori */}
-      <button
-        type="button"
-        onClick={() => {
-          triggerHaptic(8);
-          setResultEditSheet('category');
-        }}
-        className="w-full px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors active:bg-[#FAFAFA]"
-      >
-        <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
-          <Tag
-            className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#730217] shrink-0"
-            strokeWidth={2}
-          />
-          <span className="text-[calc(13*var(--u))] font-medium text-[#0F172A]">
-            {language === 'id' ? 'Kategori' : 'Category'}
-          </span>
-        </div>
-        <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
-          {selectedCategoryObj &&
-            renderCategoryIcon(
-              selectedCategoryObj,
-              'w-[calc(24*var(--u))] h-[calc(24*var(--u))]',
-              'bg-[#FAFAFA]',
-              'w-[calc(13*var(--u))] h-[calc(13*var(--u))]'
+  const renderDetailRowsCard = () => {
+    const rows: Array<{
+      key: ResultEditSheetType;
+      Icon: IconCompType;
+      label: string;
+      right: React.ReactNode;
+      rightMaxCls?: string;
+    }> = [
+      {
+        key: 'wallet',
+        Icon: Wallet,
+        label: 'Wallet',
+        right: (
+          <>
+            {selectedWallet && (
+              <WalletLogoAvatar
+                wallet={selectedWallet}
+                sizeClass="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
+                bgClass="bg-[#FAFAFA]"
+              />
             )}
-          <span
-            className={`text-[calc(13*var(--u))] truncate ${
-              selectedCategoryObj
-                ? 'font-semibold text-[#0F172A]'
-                : resultAmount > 0
-                  ? 'font-semibold text-[#730217]'
-                  : 'font-medium text-[#94A3B8]'
-            }`}
-          >
-            {selectedCategoryObj
-              ? selectedCategoryObj.label[language]
-              : language === 'id'
-                ? 'Pilih kategori'
-                : 'Select category'}
-          </span>
-          <ChevronRight
-            className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] shrink-0"
-            strokeWidth={2}
-          />
-        </div>
-      </button>
-
-      {/* Tanggal Transaksi */}
-      <button
-        type="button"
-        onClick={() => {
-          triggerHaptic(8);
-          setResultEditSheet('date');
-        }}
-        className="w-full px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors active:bg-[#FAFAFA]"
-      >
-        <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
-          <Calendar
-            className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#730217] shrink-0"
-            strokeWidth={2}
-          />
-          <span className="text-[calc(13*var(--u))] font-medium text-[#0F172A]">
-            {language === 'id' ? 'Tanggal Transaksi' : 'Transaction Date'}
-          </span>
-        </div>
-        <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+            <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] truncate">
+              {selectedWallet ? selectedWallet.name : '-'}
+            </span>
+          </>
+        )
+      },
+      {
+        key: 'category',
+        Icon: Tag,
+        label: isID ? 'Kategori' : 'Category',
+        right: (
+          <>
+            {selectedCategoryObj &&
+              renderCategoryIcon(
+                selectedCategoryObj,
+                'w-[calc(24*var(--u))] h-[calc(24*var(--u))]',
+                'bg-[#FAFAFA]',
+                'w-[calc(13*var(--u))] h-[calc(13*var(--u))]'
+              )}
+            <span
+              className={`text-[calc(13*var(--u))] truncate ${
+                selectedCategoryObj
+                  ? 'font-semibold text-[#0F172A]'
+                  : resultAmount > 0
+                    ? 'font-semibold text-[#730217]'
+                    : 'font-medium text-[#94A3B8]'
+              }`}
+            >
+              {selectedCategoryObj
+                ? selectedCategoryObj.label[language]
+                : isID
+                  ? 'Pilih kategori'
+                  : 'Select category'}
+            </span>
+          </>
+        )
+      },
+      {
+        key: 'date',
+        Icon: Calendar,
+        label: isID ? 'Tanggal Transaksi' : 'Transaction Date',
+        right: (
           <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] tabular-nums truncate">
             {formatReceiptDateDisplay(resultDateISO, language)}
           </span>
-          <ChevronRight
-            className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] shrink-0"
-            strokeWidth={2}
-          />
-        </div>
-      </button>
-
-      {/* Catatan */}
-      <button
-        type="button"
-        onClick={() => {
-          triggerHaptic(8);
-          setDraftNoteText(resultNote);
-          setResultEditSheet('note');
-        }}
-        className="w-full px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors active:bg-[#FAFAFA]"
-      >
-        <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
-          <FileText
-            className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#730217] shrink-0"
-            strokeWidth={2}
-          />
-          <span className="text-[calc(13*var(--u))] font-medium text-[#0F172A]">
-            {language === 'id' ? 'Catatan' : 'Note'}
-          </span>
-        </div>
-        <div className="flex items-center gap-[calc(6*var(--u))] min-w-0 max-w-[56%]">
+        )
+      },
+      {
+        key: 'note',
+        Icon: FileText,
+        label: isID ? 'Catatan' : 'Note',
+        rightMaxCls: 'max-w-[56%]',
+        right: (
           <span
             className={`text-[calc(13*var(--u))] truncate ${
               resultNote
@@ -3090,75 +2361,162 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 : 'font-medium text-[#94A3B8]'
             }`}
           >
-            {resultNote ||
-              (language === 'id' ? 'Tambah catatan' : 'Add note')}
+            {resultNote || (isID ? 'Tambah catatan' : 'Add note')}
           </span>
-          <ChevronRight
-            className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] shrink-0"
-            strokeWidth={2}
-          />
-        </div>
+        )
+      }
+    ];
+
+    return (
+      <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] overflow-hidden divide-y divide-[#F1F5F9]">
+        {rows.map(({ key, Icon, label, right, rightMaxCls }) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => {
+              triggerHaptic(8);
+              if (key === 'note') setDraftNoteText(resultNote);
+              setResultEditSheet(key);
+            }}
+            className="w-full px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors active:bg-[#FAFAFA]"
+          >
+            <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+              <Icon
+                className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#730217] shrink-0"
+                strokeWidth={2}
+              />
+              <span className="text-[calc(13*var(--u))] font-medium text-[#0F172A]">
+                {label}
+              </span>
+            </div>
+            <div
+              className={`flex items-center gap-[calc(6*var(--u))] min-w-0 ${rightMaxCls || ''}`}
+            >
+              {right}
+              <ChevronRight
+                className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] shrink-0"
+                strokeWidth={2}
+              />
+            </div>
+          </button>
+        ))}
+      </div>
+    );
+  };
+
+  const renderResultFooter = (bgClass: string) => (
+    <div
+      style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
+      className={`shrink-0 ${bgClass} px-[calc(16*var(--u))] pt-[calc(10*var(--u))] grid grid-cols-2 gap-[calc(10*var(--u))]`}
+    >
+      <button
+        type="button"
+        onClick={resetToLiveCamera}
+        className={`h-[calc(46*var(--u))] ${BTN_OUTLINE_CLS} flex items-center justify-center gap-[calc(6*var(--u))]`}
+      >
+        <RotateCw
+          className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]"
+          strokeWidth={2.2}
+        />
+        <span>{isID ? 'Scan Ulang' : 'Scan Again'}</span>
+      </button>
+
+      <button
+        type="button"
+        disabled={!canSaveTransaction}
+        onClick={handleSaveScannedTransaction}
+        className={`h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] transition-[transform,background-color] duration-200 ${
+          canSaveTransaction
+            ? 'bg-[#730217] active:bg-[#BF0B2C] text-white active:scale-[0.97]'
+            : 'bg-[#CBD5E1] text-white cursor-not-allowed'
+        }`}
+      >
+        <CheckCircle2
+          className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]"
+          strokeWidth={2.2}
+        />
+        <span>{isID ? 'Simpan Transaksi' : 'Save Transaction'}</span>
       </button>
     </div>
   );
+
+  const previewTools: ReadonlyArray<{
+    key: string;
+    label: string;
+    Icon: IconCompType;
+    onClick: () => void;
+  }> = [
+    {
+      key: 'crop',
+      label: isID ? 'Potong' : 'Crop',
+      Icon: Crop,
+      onClick: () => {
+        if (isScanning) return;
+        triggerHaptic(8);
+        setCropAspect('free');
+        setCropRect(DEFAULT_CROP_RECT);
+        setCropModeOpen(true);
+      }
+    },
+    {
+      key: 'rotate',
+      label: isID ? 'Putar' : 'Rotate',
+      Icon: RotateCw,
+      onClick: () => {
+        if (isScanning) return;
+        triggerHaptic(8);
+        setRotationDeg((prev) => (prev + 90) % 360);
+      }
+    },
+    {
+      key: 'adjust',
+      label: isID ? 'Sesuaikan' : 'Adjust',
+      Icon: SlidersHorizontal,
+      onClick: () => {
+        if (isScanning) return;
+        triggerHaptic(8);
+        setDraftAdjustments({ ...appliedAdjustments });
+        setActiveAdjustMetric('brightness');
+        setSplitPercent(50);
+        setAdjustModeOpen(true);
+      }
+    },
+    {
+      key: 'delete',
+      label: isID ? 'Hapus' : 'Delete',
+      Icon: Trash2,
+      onClick: resetToLiveCamera
+    }
+  ];
+
+  const isTransparentCameraBg =
+    nativeCameraActive && !isPreviewMode && !isResultMode && !photoViewerOpen;
+
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
       className={`relative h-dvh w-full flex justify-center select-none overscroll-y-none overflow-hidden ${
-        nativeCameraActive &&
-        !isPreviewMode &&
-        !isResultMode &&
-        !photoViewerOpen
+        isTransparentCameraBg
           ? 'bg-transparent text-white'
           : 'bg-[#0F172A] text-white'
       }`}
     >
       <style>{`
         @keyframes mykasFocusPulse {
-          0% {
-            transform: translate3d(-50%, -50%, 0) scale(1.32);
-            opacity: 0.2;
-          }
-          35% {
-            transform: translate3d(-50%, -50%, 0) scale(0.95);
-            opacity: 1;
-          }
-          65% {
-            transform: translate3d(-50%, -50%, 0) scale(1);
-            opacity: 0.95;
-          }
-          100% {
-            transform: translate3d(-50%, -50%, 0) scale(1);
-            opacity: 0;
-          }
+          0% { transform: translate3d(-50%, -50%, 0) scale(1.32); opacity: 0.2; }
+          35% { transform: translate3d(-50%, -50%, 0) scale(0.95); opacity: 1; }
+          65% { transform: translate3d(-50%, -50%, 0) scale(1); opacity: 0.95; }
+          100% { transform: translate3d(-50%, -50%, 0) scale(1); opacity: 0; }
         }
         @keyframes mykasDotWave {
-          0%, 80%, 100% {
-            transform: translate3d(0, 0, 0) scale(0.88);
-            opacity: 0.52;
-          }
-          40% {
-            transform: translate3d(0, -5px, 0) scale(1.15);
-            opacity: 1;
-          }
+          0%, 80%, 100% { transform: translate3d(0, 0, 0) scale(0.88); opacity: 0.52; }
+          40% { transform: translate3d(0, -5px, 0) scale(1.15); opacity: 1; }
         }
-        .mykas-focus-ring {
-          animation: mykasFocusPulse 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-        }
-        .mykas-dot-wave {
-          animation: mykasDotWave 1.15s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-        }
+        .mykas-focus-ring { animation: mykasFocusPulse 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .mykas-dot-wave { animation: mykasDotWave 1.15s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
         @media (prefers-reduced-motion: reduce) {
-          .mykas-focus-ring {
-            animation: none;
-            transform: translate3d(-50%, -50%, 0) scale(1);
-            opacity: 0.9;
-          }
-          .mykas-dot-wave {
-            animation: none;
-            transform: none;
-            opacity: 0.95;
-          }
+          .mykas-focus-ring { animation: none; transform: translate3d(-50%, -50%, 0) scale(1); opacity: 0.9; }
+          .mykas-dot-wave { animation: none; transform: none; opacity: 0.95; }
         }
       `}</style>
 
@@ -3186,34 +2544,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             <button
               type="button"
               disabled={isScanning}
-              onClick={() => {
-                if (photoViewerOpen) {
-                  closePhotoViewerSmooth();
-                  return;
-                }
-                if (isResultMode) {
-                  resetToLiveCamera();
-                  return;
-                }
-                if (cropModeOpen) {
-                  triggerHaptic(8);
-                  setCropModeOpen(false);
-                  return;
-                }
-                if (adjustModeOpen) {
-                  triggerHaptic(8);
-                  setAdjustModeOpen(false);
-                  return;
-                }
-                if (isPreviewMode) {
-                  resetToLiveCamera();
-                  return;
-                }
-                triggerHaptic(10);
-                stopCameraStream();
-                onBack?.();
-              }}
-              aria-label={language === 'id' ? 'Kembali' : 'Back'}
+              onClick={handleHeaderBack}
+              aria-label={isID ? 'Kembali' : 'Back'}
               className="p-[calc(3*var(--u))] -ml-[calc(3*var(--u))] text-white disabled:opacity-45 transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:opacity-75 shrink-0"
             >
               <ArrowLeft
@@ -3223,55 +2555,22 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </button>
 
             <h1 className="text-[calc(17*var(--u))] font-semibold tracking-[-0.015em] text-white truncate">
-              {photoViewerOpen
-                ? language === 'id'
-                  ? 'Lihat Foto'
-                  : 'View Photo'
-                : isResultMode
-                  ? language === 'id'
-                    ? 'Hasil Scan Struk'
-                    : 'Receipt Scan Result'
-                  : cropModeOpen
-                    ? language === 'id'
-                      ? 'Potong Foto'
-                      : 'Crop Photo'
-                    : adjustModeOpen
-                      ? language === 'id'
-                        ? 'Sesuaikan Foto'
-                        : 'Adjust Photo'
-                      : isPreviewMode
-                        ? language === 'id'
-                          ? 'Pratinjau Foto'
-                          : 'Photo Preview'
-                        : language === 'id'
-                          ? 'Scan Struk'
-                          : 'Scan Receipt'}
+              {headerTitle}
             </h1>
           </div>
 
-          {cropModeOpen && !isResultMode && !photoViewerOpen ? (
+          {(cropModeOpen || adjustModeOpen) && !isResultMode && !photoViewerOpen ? (
             <button
               type="button"
               onClick={() => {
                 triggerHaptic(8);
-                setCropAspect('free');
-                setCropRect(DEFAULT_CROP_RECT);
-              }}
-              className="flex items-center gap-[calc(5*var(--u))] text-white text-[calc(13*var(--u))] font-semibold transition-transform duration-200 active:scale-95 shrink-0"
-            >
-              <span>Reset</span>
-              <RotateCcw
-                className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]"
-                strokeWidth={2.1}
-              />
-            </button>
-          ) : adjustModeOpen && !isResultMode && !photoViewerOpen ? (
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic(8);
-                setDraftAdjustments(DEFAULT_ADJUSTMENTS);
-                setSplitPercent(50);
+                if (cropModeOpen) {
+                  setCropAspect('free');
+                  setCropRect(DEFAULT_CROP_RECT);
+                } else {
+                  setDraftAdjustments(DEFAULT_ADJUSTMENTS);
+                  setSplitPercent(50);
+                }
               }}
               className="flex items-center gap-[calc(5*var(--u))] text-white text-[calc(13*var(--u))] font-semibold transition-transform duration-200 active:scale-95 shrink-0"
             >
@@ -3289,9 +2588,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 triggerHaptic(8);
                 setHelpSheetOpen(true);
               }}
-              aria-label={
-                language === 'id' ? 'Tips Scan Struk' : 'Receipt Scan Tips'
-              }
+              aria-label={isID ? 'Tips Scan Struk' : 'Receipt Scan Tips'}
               className="p-[calc(3*var(--u))] -mr-[calc(3*var(--u))] text-white disabled:opacity-45 transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:opacity-75 shrink-0"
             >
               <HelpCircle
@@ -3302,17 +2599,16 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           ) : null}
         </header>
 
-        {/* 2. Layar Terpadu Hasil Scan Struk & Lihat Foto (100% GPU 60fps, Zero Flash) */}
+        {/* 2. Layar Terpadu Hasil Scan Struk & Lihat Foto (GPU-Only 60fps, Zero Flash) */}
         {isResultMode && scanResult ? (
           <div className="relative flex-1 min-h-0 bg-[#FAFAFA] text-[#0F172A] overflow-hidden">
-            {/* Penanda tinggi slot foto atas (invisible, hanya untuk pengukuran responsif) */}
             <div
               ref={resultCollapsedSlotRef}
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-[calc(16*var(--u))] top-[calc(12*var(--u))] h-[calc(210*var(--u))]"
             />
 
-            {/* Lapisan 1: Stage Foto Penuh (Selalu Mounted, Murni Transform + Clip-Path GPU) */}
+            {/* Lapisan 1: Stage Foto Penuh */}
             <div
               style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
               className="absolute inset-0 flex flex-col px-[calc(16*var(--u))] pt-[calc(12*var(--u))] gap-[calc(12*var(--u))]"
@@ -3362,7 +2658,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   />
                 </div>
 
-                {/* Tombol Perbesar / Perkecil (Hanya Muncul Setelah Sheet Tertutup Penuh) */}
                 <button
                   type="button"
                   onClick={(e) => {
@@ -3396,17 +2691,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   )}
                   <span>
                     {photoViewerZoomed
-                      ? language === 'id'
-                        ? 'Perkecil'
-                        : 'Zoom Out'
-                      : language === 'id'
-                        ? 'Perbesar'
-                        : 'Zoom In'}
+                      ? isID ? 'Perkecil' : 'Zoom Out'
+                      : isID ? 'Perbesar' : 'Zoom In'}
                   </span>
                 </button>
               </div>
 
-              {/* Kontrol Bawah Mode Lihat Foto (Hanya Muncul Setelah Sheet Tertutup Penuh) */}
               <div
                 style={{
                   opacity: showPhotoViewerControls ? 1 : 0,
@@ -3430,14 +2720,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   </span>
                   <div className="min-w-0">
                     <p className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] leading-snug">
-                      {language === 'id'
-                        ? 'Foto struk berhasil diambil'
-                        : 'Receipt photo captured'}
+                      {isID ? 'Foto struk berhasil diambil' : 'Receipt photo captured'}
                     </p>
                     <p className="text-[calc(11.5*var(--u))] text-[#64748B] leading-snug">
-                      {language === 'id'
-                        ? 'Klik gambar untuk memperbesar.'
-                        : 'Tap image to zoom in.'}
+                      {isID ? 'Klik gambar untuk memperbesar.' : 'Tap image to zoom in.'}
                     </p>
                   </div>
                 </div>
@@ -3447,12 +2733,11 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   onClick={closePhotoViewerSmooth}
                   className="w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14*var(--u))] font-semibold transition-[transform,background-color] duration-200 active:scale-[0.98]"
                 >
-                  {language === 'id' ? 'Tutup' : 'Close'}
+                  {isID ? 'Tutup' : 'Close'}
                 </button>
               </div>
             </div>
 
-            {/* Tombol Lihat Foto di Pojok Bawah Slot Foto */}
             <button
               type="button"
               onClick={openPhotoViewerSmooth}
@@ -3471,10 +2756,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
                 strokeWidth={2.1}
               />
-              <span>{language === 'id' ? 'Lihat Foto' : 'View Photo'}</span>
+              <span>{isID ? 'Lihat Foto' : 'View Photo'}</span>
             </button>
 
-            {/* Lapisan 2: Sheet Hasil Scan Struk (Mengambang di Atas Stage Foto, Murni GPU Translate3d) */}
+            {/* Lapisan 2: Sheet Hasil Scan Struk */}
             <div
               ref={resultSheetContainerRef}
               style={{
@@ -3484,13 +2769,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   ? 'none'
                   : 'transform 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 280ms ease-out'
               }}
-              className={`absolute inset-x-0 top-[calc(234*var(--u))] bottom-0 z-20 flex flex-col will-change-[transform,opacity] ${
+              className={`absolute inset-x-0 top-[calc(234*var(--u))] bottom-0 z-20 flex flex-col will-change-[transform,opacity] rounded-t-[calc(18*var(--u))] ${
                 isAmountDetected
-                  ? 'bg-white rounded-t-[calc(18*var(--u))] shadow-[0_-2px_12px_rgba(15,23,42,0.06)]'
-                  : 'bg-[#FAFAFA] rounded-t-[calc(18*var(--u))] shadow-[0_-2px_12px_rgba(15,23,42,0.04)]'
+                  ? 'bg-white shadow-[0_-2px_12px_rgba(15,23,42,0.06)]'
+                  : 'bg-[#FAFAFA] shadow-[0_-2px_12px_rgba(15,23,42,0.04)]'
               } ${photoViewerOpen && !resultSheetDragging ? 'pointer-events-none' : ''}`}
             >
-              {/* Handle Drag ke Bawah */}
               <div
                 onPointerDown={handleResultHandlePointerDown}
                 onPointerMove={handleResultHandlePointerMove}
@@ -3501,220 +2785,118 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 <div className="w-[calc(38*var(--u))] h-[calc(4*var(--u))] rounded-full bg-[#CBD5E1] mx-auto" />
                 {isAmountDetected && (
                   <h2 className="text-[calc(17*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] leading-tight truncate">
-                    {language === 'id'
-                      ? 'Hasil Scan Struk'
-                      : 'Receipt Scan Result'}
+                    {isID ? 'Hasil Scan Struk' : 'Receipt Scan Result'}
                   </h2>
                 )}
               </div>
 
-              {isAmountDetected ? (
-                /* 2A. Konten Varian Nominal Terbaca */
-                <>
-                  <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-[calc(16*var(--u))] pt-[calc(2*var(--u))] pb-[calc(12*var(--u))]">
-                    <div className="space-y-[calc(14*var(--u))]">
-                      {/* Kartu Total Transaksi Compact */}
-                      <div className="rounded-[calc(12*var(--u))] bg-[#FDF2F5] px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center gap-[calc(12*var(--u))]">
-                        <ReceiptText
-                          className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] text-[#730217] shrink-0"
-                          strokeWidth={1.6}
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
-                            {language === 'id'
-                              ? 'Total Transaksi'
-                              : 'Total Transaction'}
-                          </p>
-                          <p className="text-[calc(22*var(--u))] font-bold tracking-[-0.025em] text-[#730217] leading-tight tabular-nums mt-[calc(3*var(--u))] truncate">
-                            {formatIDR(resultAmount)}
-                          </p>
-                        </div>
-                      </div>
-
-                      {renderDetailRowsCard()}
-
-                      <div className="rounded-[calc(10*var(--u))] bg-[#FEF5E7] px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-start gap-[calc(10*var(--u))]">
-                        <Info
-                          className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#B45309] shrink-0 mt-[calc(1*var(--u))]"
-                          strokeWidth={2.1}
-                        />
-                        <p className="text-[calc(12*var(--u))] text-[#475569] leading-[1.45]">
-                          {language === 'id'
-                            ? 'Periksa kembali total transaksi dan detail lainnya. Pastikan sudah sesuai sebelum disimpan.'
-                            : 'Double-check the total amount and other details before saving.'}
+              <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-[calc(16*var(--u))] pt-[calc(2*var(--u))] pb-[calc(12*var(--u))]">
+                {isAmountDetected ? (
+                  <div className="space-y-[calc(14*var(--u))]">
+                    <div className="rounded-[calc(12*var(--u))] bg-[#FDF2F5] px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center gap-[calc(12*var(--u))]">
+                      <ReceiptText
+                        className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] text-[#730217] shrink-0"
+                        strokeWidth={1.6}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
+                          {isID ? 'Total Transaksi' : 'Total Transaction'}
+                        </p>
+                        <p className="text-[calc(22*var(--u))] font-bold tracking-[-0.025em] text-[#730217] leading-tight tabular-nums mt-[calc(3*var(--u))] truncate">
+                          {formatIDR(resultAmount)}
                         </p>
                       </div>
                     </div>
-                  </div>
 
-                  <div
-                    style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
-                    className="shrink-0 bg-white px-[calc(16*var(--u))] pt-[calc(10*var(--u))] grid grid-cols-2 gap-[calc(10*var(--u))]"
-                  >
-                    <button
-                      type="button"
-                      onClick={resetToLiveCamera}
-                      className="h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] transition-[transform,background-color] duration-200 active:scale-[0.97]"
-                    >
-                      <RotateCw
-                        className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]"
-                        strokeWidth={2.2}
+                    {renderDetailRowsCard()}
+
+                    <div className="rounded-[calc(10*var(--u))] bg-[#FEF5E7] px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-start gap-[calc(10*var(--u))]">
+                      <Info
+                        className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#B45309] shrink-0 mt-[calc(1*var(--u))]"
+                        strokeWidth={2.1}
                       />
-                      <span>
-                        {language === 'id' ? 'Scan Ulang' : 'Scan Again'}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={!canSaveTransaction}
-                      onClick={handleSaveScannedTransaction}
-                      className={`h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] transition-[transform,background-color] duration-200 ${
-                        canSaveTransaction
-                          ? 'bg-[#730217] active:bg-[#BF0B2C] text-white active:scale-[0.97]'
-                          : 'bg-[#CBD5E1] text-white cursor-not-allowed'
-                      }`}
-                    >
-                      <CheckCircle2
-                        className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]"
-                        strokeWidth={2.2}
-                      />
-                      <span>
-                        {language === 'id'
-                          ? 'Simpan Transaksi'
-                          : 'Save Transaction'}
-                      </span>
-                    </button>
-                  </div>
-                </>
-              ) : (
-                /* 2B. Konten Varian Nominal Belum Terbaca (Tips Dipindah ke Tombol ? Header agar Bebas Overflow & Clipping) */
-                <>
-                  <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-[calc(16*var(--u))] pt-[calc(2*var(--u))] pb-[calc(12*var(--u))]">
-                    <div className="space-y-[calc(12*var(--u))]">
-                      {/* Kartu Penjelasan Nominal Belum Terbaca */}
-                      <div className="rounded-[calc(12*var(--u))] bg-[#FEF5E7] px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center gap-[calc(12*var(--u))]">
-                        <div className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-[#FDE6C4]/85 text-[#D97706] flex items-center justify-center shrink-0">
-                          <AlertTriangle
-                            className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]"
-                            strokeWidth={2.1}
-                          />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-[calc(13*var(--u))] font-semibold text-[#9A3412] leading-snug">
-                            {language === 'id'
-                              ? 'Nominal Belum Terbaca'
-                              : 'Amount Not Detected'}
-                          </p>
-                          <p className="text-[calc(12*var(--u))] text-[#475569] leading-[1.45] mt-[calc(3*var(--u))]">
-                            {language === 'id'
-                              ? 'Nominal transaksi tidak dapat dikenali dari foto struk ini. Silakan isi nominal secara manual.'
-                              : 'The transaction amount could not be recognized from this receipt photo. Please enter it manually.'}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="rounded-[calc(12*var(--u))] bg-[#FDF2F5] px-[calc(14*var(--u))] py-[calc(12*var(--u))] space-y-[calc(8*var(--u))]">
-                        <label
-                          htmlFor="mk-scan-manual-amount"
-                          className="block text-[calc(12.5*var(--u))] font-semibold text-[#0F172A]"
-                        >
-                          {language === 'id'
-                            ? 'Total Transaksi'
-                            : 'Total Transaction'}
-                        </label>
-
-                        <div className="h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-white border border-[#E2E8F0] focus-within:border-[#730217] flex items-center overflow-hidden transition-colors duration-200">
-                          <span className="h-full px-[calc(14*var(--u))] bg-[#FCECEF] text-[#730217] text-[calc(15*var(--u))] font-bold flex items-center justify-center shrink-0">
-                            Rp
-                          </span>
-                          <input
-                            id="mk-scan-manual-amount"
-                            type="text"
-                            inputMode="numeric"
-                            value={formatNumberID(resultAmount)}
-                            onChange={(e) => {
-                              const digits = e.target.value.replace(/\D/g, '');
-                              const num = digits ? Number(digits) : 0;
-                              if (num <= 999_999_999_999) {
-                                setResultAmount(num);
-                              }
-                            }}
-                            placeholder={
-                              language === 'id'
-                                ? 'Masukkan nominal transaksi'
-                                : 'Enter transaction amount'
-                            }
-                            className="w-full h-full px-[calc(12*var(--u))] bg-transparent text-[calc(15*var(--u))] font-bold text-[#0F172A] placeholder:text-[#94A3B8] placeholder:font-normal tabular-nums outline-none focus:outline-none select-text"
-                          />
-                          {resultAmount > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                triggerHaptic(8);
-                                setResultAmount(0);
-                              }}
-                              aria-label={
-                                language === 'id'
-                                  ? 'Hapus nominal'
-                                  : 'Clear amount'
-                              }
-                              className="mr-[calc(8*var(--u))] w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-[#FAFAFA] text-[#64748B] flex items-center justify-center shrink-0 active:scale-90 transition-transform"
-                            >
-                              <X
-                                className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
-                                strokeWidth={2.4}
-                              />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      {renderDetailRowsCard()}
+                      <p className="text-[calc(12*var(--u))] text-[#475569] leading-[1.45]">
+                        {isID
+                          ? 'Periksa kembali total transaksi dan detail lainnya. Pastikan sudah sesuai sebelum disimpan.'
+                          : 'Double-check the total amount and other details before saving.'}
+                      </p>
                     </div>
                   </div>
+                ) : (
+                  <div className="space-y-[calc(12*var(--u))]">
+                    <div className="rounded-[calc(12*var(--u))] bg-[#FEF5E7] px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center gap-[calc(12*var(--u))]">
+                      <div className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-[#FDE6C4]/85 text-[#D97706] flex items-center justify-center shrink-0">
+                        <AlertTriangle
+                          className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]"
+                          strokeWidth={2.1}
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[calc(13*var(--u))] font-semibold text-[#9A3412] leading-snug">
+                          {isID ? 'Nominal Belum Terbaca' : 'Amount Not Detected'}
+                        </p>
+                        <p className="text-[calc(12*var(--u))] text-[#475569] leading-[1.45] mt-[calc(3*var(--u))]">
+                          {isID
+                            ? 'Nominal transaksi tidak dapat dikenali dari foto struk ini. Silakan isi nominal secara manual.'
+                            : 'The transaction amount could not be recognized from this receipt photo. Please enter it manually.'}
+                        </p>
+                      </div>
+                    </div>
 
-                  <div
-                    style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
-                    className="shrink-0 bg-[#FAFAFA] px-[calc(16*var(--u))] pt-[calc(10*var(--u))] grid grid-cols-2 gap-[calc(10*var(--u))]"
-                  >
-                    <button
-                      type="button"
-                      onClick={resetToLiveCamera}
-                      className="h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] transition-[transform,background-color] duration-200 active:scale-[0.97]"
-                    >
-                      <RotateCw
-                        className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]"
-                        strokeWidth={2.2}
-                      />
-                      <span>
-                        {language === 'id' ? 'Scan Ulang' : 'Scan Again'}
-                      </span>
-                    </button>
+                    <div className="rounded-[calc(12*var(--u))] bg-[#FDF2F5] px-[calc(14*var(--u))] py-[calc(12*var(--u))] space-y-[calc(8*var(--u))]">
+                      <label
+                        htmlFor="mk-scan-manual-amount"
+                        className="block text-[calc(12.5*var(--u))] font-semibold text-[#0F172A]"
+                      >
+                        {isID ? 'Total Transaksi' : 'Total Transaction'}
+                      </label>
 
-                    <button
-                      type="button"
-                      disabled={!canSaveTransaction}
-                      onClick={handleSaveScannedTransaction}
-                      className={`h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] transition-[transform,background-color] duration-200 ${
-                        canSaveTransaction
-                          ? 'bg-[#730217] active:bg-[#BF0B2C] text-white active:scale-[0.97]'
-                          : 'bg-[#CBD5E1] text-white cursor-not-allowed'
-                      }`}
-                    >
-                      <CheckCircle2
-                        className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]"
-                        strokeWidth={2.2}
-                      />
-                      <span>
-                        {language === 'id'
-                          ? 'Simpan Transaksi'
-                          : 'Save Transaction'}
-                      </span>
-                    </button>
+                      <div className="h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-white border border-[#E2E8F0] focus-within:border-[#730217] flex items-center overflow-hidden transition-colors duration-200">
+                        <span className="h-full px-[calc(14*var(--u))] bg-[#FCECEF] text-[#730217] text-[calc(15*var(--u))] font-bold flex items-center justify-center shrink-0">
+                          Rp
+                        </span>
+                        <input
+                          id="mk-scan-manual-amount"
+                          type="text"
+                          inputMode="numeric"
+                          value={formatNumberID(resultAmount)}
+                          onChange={(e) => {
+                            const digits = e.target.value.replace(/\D/g, '');
+                            const num = digits ? Number(digits) : 0;
+                            if (num <= 999_999_999_999) setResultAmount(num);
+                          }}
+                          placeholder={
+                            isID
+                              ? 'Masukkan nominal transaksi'
+                              : 'Enter transaction amount'
+                          }
+                          className="w-full h-full px-[calc(12*var(--u))] bg-transparent text-[calc(15*var(--u))] font-bold text-[#0F172A] placeholder:text-[#94A3B8] placeholder:font-normal tabular-nums outline-none focus:outline-none select-text"
+                        />
+                        {resultAmount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(8);
+                              setResultAmount(0);
+                            }}
+                            aria-label={isID ? 'Hapus nominal' : 'Clear amount'}
+                            className="mr-[calc(8*var(--u))] w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-[#FAFAFA] text-[#64748B] flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                          >
+                            <X
+                              className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
+                              strokeWidth={2.4}
+                            />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {renderDetailRowsCard()}
                   </div>
-                </>
-              )}
+                )}
+              </div>
+
+              {renderResultFooter(isAmountDetected ? 'bg-white' : 'bg-[#FAFAFA]')}
             </div>
           </div>
         ) : cropModeOpen && pendingPhoto ? (
@@ -3732,23 +2914,18 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 onPointerMove={handleCropPointerMove}
                 onPointerUp={handleCropPointerUp}
                 onPointerCancel={handleCropPointerUp}
-                style={{
-                  width: `${cropFrameDims.w}px`,
-                  height: `${cropFrameDims.h}px`
-                }}
+                style={{ width: `${cropFrameDims.w}px`, height: `${cropFrameDims.h}px` }}
                 className="relative overflow-hidden touch-none select-none"
               >
                 <img
                   src={pendingPhoto.previewUrl}
-                  alt={language === 'id' ? 'Potong Foto' : 'Crop Photo'}
+                  alt={isID ? 'Potong Foto' : 'Crop Photo'}
                   draggable={false}
                   style={{
                     filter: buildPhotoCssFilter(appliedAdjustments),
                     transform:
                       rotationDeg % 180 !== 0
-                        ? `rotate(${rotationDeg}deg) scale(${
-                            cropFrameDims.h / Math.max(1, cropFrameDims.w)
-                          })`
+                        ? `rotate(${rotationDeg}deg) scale(${cropFrameDims.h / Math.max(1, cropFrameDims.w)})`
                         : `rotate(${rotationDeg}deg)`
                   }}
                   className="w-full h-full object-contain pointer-events-none select-none"
@@ -3770,80 +2947,37 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   <div className="absolute inset-y-0 left-1/3 w-px bg-white/35 pointer-events-none" />
                   <div className="absolute inset-y-0 left-2/3 w-px bg-white/35 pointer-events-none" />
 
-                  <div
-                    onPointerDown={(e) => handleCropPointerDown(e, 'nw')}
-                    className="absolute -top-[12px] -left-[12px] w-[28px] h-[28px] flex items-center justify-center cursor-nwse-resize"
-                  >
-                    <span className="w-[14px] h-[14px] border-t-[3px] border-l-[3px] border-white" />
-                  </div>
-                  <div
-                    onPointerDown={(e) => handleCropPointerDown(e, 'ne')}
-                    className="absolute -top-[12px] -right-[12px] w-[28px] h-[28px] flex items-center justify-center cursor-nesw-resize"
-                  >
-                    <span className="w-[14px] h-[14px] border-t-[3px] border-r-[3px] border-white" />
-                  </div>
-                  <div
-                    onPointerDown={(e) => handleCropPointerDown(e, 'sw')}
-                    className="absolute -bottom-[12px] -left-[12px] w-[28px] h-[28px] flex items-center justify-center cursor-nesw-resize"
-                  >
-                    <span className="w-[14px] h-[14px] border-b-[3px] border-l-[3px] border-white" />
-                  </div>
-                  <div
-                    onPointerDown={(e) => handleCropPointerDown(e, 'se')}
-                    className="absolute -bottom-[12px] -right-[12px] w-[28px] h-[28px] flex items-center justify-center cursor-nwse-resize"
-                  >
-                    <span className="w-[14px] h-[14px] border-b-[3px] border-r-[3px] border-white" />
-                  </div>
-
-                  <div
-                    onPointerDown={(e) => handleCropPointerDown(e, 'n')}
-                    className="absolute -top-[10px] inset-x-[24px] h-[20px] flex items-center justify-center cursor-ns-resize"
-                  >
-                    <span className="w-[22px] h-[3px] rounded-full bg-white" />
-                  </div>
-                  <div
-                    onPointerDown={(e) => handleCropPointerDown(e, 's')}
-                    className="absolute -bottom-[10px] inset-x-[24px] h-[20px] flex items-center justify-center cursor-ns-resize"
-                  >
-                    <span className="w-[22px] h-[3px] rounded-full bg-white" />
-                  </div>
-                  <div
-                    onPointerDown={(e) => handleCropPointerDown(e, 'w')}
-                    className="absolute inset-y-[24px] -left-[10px] w-[20px] flex items-center justify-center cursor-ew-resize"
-                  >
-                    <span className="h-[22px] w-[3px] rounded-full bg-white" />
-                  </div>
-                  <div
-                    onPointerDown={(e) => handleCropPointerDown(e, 'e')}
-                    className="absolute inset-y-[24px] -right-[10px] w-[20px] flex items-center justify-center cursor-ew-resize"
-                  >
-                    <span className="h-[22px] w-[3px] rounded-full bg-white" />
-                  </div>
+                  {CROP_HANDLES.map(({ handle, boxCls, barCls }) => (
+                    <div
+                      key={handle}
+                      onPointerDown={(e) => handleCropPointerDown(e, handle)}
+                      className={`absolute flex items-center justify-center ${boxCls}`}
+                    >
+                      <span className={barCls} />
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
 
             <div className="shrink-0 grid grid-cols-4 gap-[calc(8*var(--u))]">
-              {CROP_ASPECT_CHIPS.map((chip) => {
-                const active = cropAspect === chip.key;
-                return (
-                  <button
-                    key={chip.key}
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(6);
-                      applyAspectPresetToCropRect(chip.key);
-                    }}
-                    className={`h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] text-[calc(12*var(--u))] font-semibold transition-[transform,background-color,color] duration-200 active:scale-95 ${
-                      active
-                        ? 'bg-[#730217] text-white'
-                        : 'bg-[#F1F5F9] text-[#475569]'
-                    }`}
-                  >
-                    {language === 'id' ? chip.labelId : chip.labelEn}
-                  </button>
-                );
-              })}
+              {CROP_ASPECT_CHIPS.map((chip) => (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    applyAspectPresetToCropRect(chip.key);
+                  }}
+                  className={`h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] text-[calc(12*var(--u))] font-semibold transition-[transform,background-color,color] duration-200 active:scale-95 ${
+                    cropAspect === chip.key
+                      ? 'bg-[#730217] text-white'
+                      : 'bg-[#F1F5F9] text-[#475569]'
+                  }`}
+                >
+                  {isID ? chip.id : chip.en}
+                </button>
+              ))}
             </div>
 
             <div className="shrink-0 grid grid-cols-2 gap-[calc(10*var(--u))]">
@@ -3853,17 +2987,16 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   triggerHaptic(8);
                   setCropModeOpen(false);
                 }}
-                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-200 active:scale-[0.97]"
+                className={`h-[calc(44*var(--u))] ${BTN_OUTLINE_CLS}`}
               >
-                {language === 'id' ? 'Batal' : 'Cancel'}
+                {isID ? 'Batal' : 'Cancel'}
               </button>
-
               <button
                 type="button"
                 onClick={() => void handleApplyCrop()}
-                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-200 active:scale-[0.97]"
+                className={`h-[calc(44*var(--u))] ${BTN_PRIMARY_CLS}`}
               >
-                {language === 'id' ? 'Terapkan' : 'Apply'}
+                {isID ? 'Terapkan' : 'Apply'}
               </button>
             </div>
           </div>
@@ -3877,32 +3010,23 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               ref={splitContainerRef}
               onPointerDown={(e) => {
                 draggingSplitRef.current = true;
-                (e.currentTarget as HTMLDivElement).setPointerCapture(
-                  e.pointerId
-                );
+                e.currentTarget.setPointerCapture(e.pointerId);
                 updateSplitAtClientX(e.clientX);
               }}
               onPointerMove={(e) => {
-                if (!draggingSplitRef.current) return;
-                updateSplitAtClientX(e.clientX);
+                if (draggingSplitRef.current) updateSplitAtClientX(e.clientX);
               }}
               onPointerUp={(e) => {
                 draggingSplitRef.current = false;
-                if (
-                  (e.currentTarget as HTMLDivElement).hasPointerCapture(
-                    e.pointerId
-                  )
-                ) {
-                  (e.currentTarget as HTMLDivElement).releasePointerCapture(
-                    e.pointerId
-                  );
+                if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                  e.currentTarget.releasePointerCapture(e.pointerId);
                 }
               }}
               className="relative flex-1 min-h-0 w-full rounded-[calc(14*var(--u))] overflow-hidden bg-[#161210] shadow-[0_1px_4px_rgba(15,23,42,0.06)] touch-none"
             >
               <img
                 src={pendingPhoto.previewUrl}
-                alt={language === 'id' ? 'Sesudah' : 'After'}
+                alt={isID ? 'Sesudah' : 'After'}
                 draggable={false}
                 style={{
                   filter: buildPhotoCssFilter(draftAdjustments),
@@ -3912,14 +3036,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               />
 
               <div
-                style={{
-                  clipPath: `inset(0 ${100 - splitPercent}% 0 0)`
-                }}
+                style={{ clipPath: `inset(0 ${100 - splitPercent}% 0 0)` }}
                 className="absolute inset-0 pointer-events-none"
               >
                 <img
                   src={pendingPhoto.previewUrl}
-                  alt={language === 'id' ? 'Sebelum' : 'Before'}
+                  alt={isID ? 'Sebelum' : 'Before'}
                   draggable={false}
                   style={{
                     filter: buildPhotoCssFilter(appliedAdjustments),
@@ -3930,10 +3052,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               </div>
 
               <span className="absolute top-[calc(12*var(--u))] left-[calc(12*var(--u))] z-10 px-[calc(11*var(--u))] py-[calc(4*var(--u))] rounded-full bg-black/55 text-white text-[calc(11*var(--u))] font-semibold pointer-events-none">
-                {language === 'id' ? 'Sebelum' : 'Before'}
+                {isID ? 'Sebelum' : 'Before'}
               </span>
               <span className="absolute top-[calc(12*var(--u))] right-[calc(12*var(--u))] z-10 px-[calc(11*var(--u))] py-[calc(4*var(--u))] rounded-full bg-white text-[#0F172A] text-[calc(11*var(--u))] font-semibold shadow-[0_1px_4px_rgba(15,23,42,0.08)] pointer-events-none">
-                {language === 'id' ? 'Sesudah' : 'After'}
+                {isID ? 'Sesudah' : 'After'}
               </span>
 
               <div
@@ -3948,48 +3070,32 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </div>
 
             <div className="shrink-0 grid grid-cols-4 gap-[calc(8*var(--u))]">
-              {ADJUST_METRICS.map((m) => {
-                const active = activeAdjustMetric === m.key;
-                const IconComp =
-                  m.key === 'brightness'
-                    ? Sun
-                    : m.key === 'contrast'
-                      ? Contrast
-                      : m.key === 'saturation'
-                        ? Droplets
-                        : Triangle;
-                return (
-                  <button
-                    key={m.key}
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(6);
-                      setActiveAdjustMetric(m.key);
-                    }}
-                    className={`rounded-[calc(10*var(--u))] py-[calc(9*var(--u))] px-[calc(6*var(--u))] flex flex-col items-center justify-center gap-[calc(4*var(--u))] transition-[transform,background-color,color] duration-200 active:scale-95 ${
-                      active
-                        ? 'bg-[#730217]/[0.08] text-[#730217] ring-1 ring-[#730217]'
-                        : 'bg-[#F1F5F9] text-[#475569]'
-                    }`}
-                  >
-                    <IconComp
-                      className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
-                      strokeWidth={2}
-                    />
-                    <span className="text-[calc(11*var(--u))] font-semibold leading-tight truncate max-w-full">
-                      {language === 'id' ? m.labelId : m.labelEn}
-                    </span>
-                  </button>
-                );
-              })}
+              {ADJUST_METRICS.map(({ key, id, en, Icon }) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    setActiveAdjustMetric(key);
+                  }}
+                  className={`rounded-[calc(10*var(--u))] py-[calc(9*var(--u))] px-[calc(6*var(--u))] flex flex-col items-center justify-center gap-[calc(4*var(--u))] transition-[transform,background-color,color] duration-200 active:scale-95 ${
+                    activeAdjustMetric === key
+                      ? 'bg-[#730217]/[0.08] text-[#730217] ring-1 ring-[#730217]'
+                      : 'bg-[#F1F5F9] text-[#475569]'
+                  }`}
+                >
+                  <Icon className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]" strokeWidth={2} />
+                  <span className="text-[calc(11*var(--u))] font-semibold leading-tight truncate max-w-full">
+                    {isID ? id : en}
+                  </span>
+                </button>
+              ))}
             </div>
 
             <div className="shrink-0 bg-white rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] py-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] space-y-[calc(8*var(--u))]">
               <div className="flex items-center justify-between text-[calc(12.5*var(--u))] font-semibold">
                 <span className="text-[#0F172A]">
-                  {language === 'id'
-                    ? activeMetricMeta.labelId
-                    : activeMetricMeta.labelEn}
+                  {isID ? activeMetricMeta.id : activeMetricMeta.en}
                 </span>
                 <span className="text-[#0F172A] tabular-nums">
                   {formatSignedNumber(activeDraftVal)}
@@ -4001,13 +3107,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 min={activeMetricMeta.min}
                 max={activeMetricMeta.max}
                 value={activeDraftVal}
-                onChange={(e) => {
-                  const nextVal = Number(e.target.value);
+                onChange={(e) =>
                   setDraftAdjustments((prev) => ({
                     ...prev,
-                    [activeAdjustMetric]: nextVal
-                  }));
-                }}
+                    [activeAdjustMetric]: Number(e.target.value)
+                  }))
+                }
                 className="w-full accent-[#730217] h-[calc(5*var(--u))] cursor-pointer"
               />
             </div>
@@ -4019,11 +3124,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   triggerHaptic(8);
                   setAdjustModeOpen(false);
                 }}
-                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-200 active:scale-[0.97]"
+                className={`h-[calc(44*var(--u))] ${BTN_OUTLINE_CLS}`}
               >
-                {language === 'id' ? 'Batal' : 'Cancel'}
+                {isID ? 'Batal' : 'Cancel'}
               </button>
-
               <button
                 type="button"
                 onClick={() => {
@@ -4031,9 +3135,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   setAppliedAdjustments({ ...draftAdjustments });
                   setAdjustModeOpen(false);
                 }}
-                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-200 active:scale-[0.97]"
+                className={`h-[calc(44*var(--u))] ${BTN_PRIMARY_CLS}`}
               >
-                {language === 'id' ? 'Terapkan' : 'Apply'}
+                {isID ? 'Terapkan' : 'Apply'}
               </button>
             </div>
           </div>
@@ -4046,7 +3150,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             <div className="relative flex-1 min-h-0 w-full rounded-[calc(14*var(--u))] overflow-hidden bg-[#FAFAFA] flex items-center justify-center">
               <img
                 src={pendingPhoto.previewUrl}
-                alt={language === 'id' ? 'Pratinjau Foto' : 'Photo Preview'}
+                alt={isID ? 'Pratinjau Foto' : 'Photo Preview'}
                 draggable={false}
                 decoding="sync"
                 style={{
@@ -4069,29 +3173,24 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                       aria-hidden="true"
                       className="flex items-center justify-center gap-[calc(8*var(--u))] h-[calc(20*var(--u))] mb-[calc(10*var(--u))]"
                     >
-                      <span
-                        style={{ animationDelay: '0ms' }}
-                        className="mykas-dot-wave w-[calc(9.5*var(--u))] h-[calc(9.5*var(--u))] rounded-full bg-[#9B0D27] will-change-[transform,opacity]"
-                      />
-                      <span
-                        style={{ animationDelay: '180ms' }}
-                        className="mykas-dot-wave w-[calc(9.5*var(--u))] h-[calc(9.5*var(--u))] rounded-full bg-[#BF0B2C] will-change-[transform,opacity]"
-                      />
-                      <span
-                        style={{ animationDelay: '360ms' }}
-                        className="mykas-dot-wave w-[calc(9.5*var(--u))] h-[calc(9.5*var(--u))] rounded-full bg-[#94A3B8] will-change-[transform,opacity]"
-                      />
+                      {[
+                        ['0ms', 'bg-[#9B0D27]'],
+                        ['180ms', 'bg-[#BF0B2C]'],
+                        ['360ms', 'bg-[#94A3B8]']
+                      ].map(([delay, colorCls]) => (
+                        <span
+                          key={delay}
+                          style={{ animationDelay: delay }}
+                          className={`mykas-dot-wave w-[calc(9.5*var(--u))] h-[calc(9.5*var(--u))] rounded-full ${colorCls} will-change-[transform,opacity]`}
+                        />
+                      ))}
                     </div>
 
                     <p className="text-[calc(14*var(--u))] font-semibold text-white tracking-[-0.01em] leading-snug">
-                      {language === 'id'
-                        ? 'Memproses Data Struk...'
-                        : 'Processing Receipt Data...'}
+                      {isID ? 'Memproses Data Struk...' : 'Processing Receipt Data...'}
                     </p>
                     <p className="text-[calc(11.5*var(--u))] font-normal text-white/75 leading-snug mt-[calc(3*var(--u))]">
-                      {language === 'id'
-                        ? 'Mohon tunggu sebentar.'
-                        : 'Please wait a moment.'}
+                      {isID ? 'Mohon tunggu sebentar.' : 'Please wait a moment.'}
                     </p>
                   </div>
                 </div>
@@ -4109,71 +3208,26 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   onClick={() => void handleStartProcessScan()}
                   className="underline font-semibold shrink-0"
                 >
-                  {language === 'id' ? 'Ulangi' : 'Retry'}
+                  {isID ? 'Ulangi' : 'Retry'}
                 </button>
               </div>
             )}
 
             <div className="shrink-0 grid grid-cols-4 gap-[calc(8*var(--u))]">
-              <button
-                type="button"
-                disabled={isScanning}
-                onClick={handleOpenCropMode}
-                className="rounded-[calc(10*var(--u))] bg-[#F1F5F9] active:bg-[#E2E8F0] py-[calc(9*var(--u))] px-[calc(6*var(--u))] flex flex-col items-center justify-center gap-[calc(4*var(--u))] text-[#730217] disabled:opacity-45 transition-[transform,background-color] duration-200 active:scale-95"
-              >
-                <Crop
-                  className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
-                  strokeWidth={2}
-                />
-                <span className="text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] leading-tight">
-                  {language === 'id' ? 'Potong' : 'Crop'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                disabled={isScanning}
-                onClick={handleRotatePhoto}
-                className="rounded-[calc(10*var(--u))] bg-[#F1F5F9] active:bg-[#E2E8F0] py-[calc(9*var(--u))] px-[calc(6*var(--u))] flex flex-col items-center justify-center gap-[calc(4*var(--u))] text-[#730217] disabled:opacity-45 transition-[transform,background-color] duration-200 active:scale-95"
-              >
-                <RotateCw
-                  className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
-                  strokeWidth={2}
-                />
-                <span className="text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] leading-tight">
-                  {language === 'id' ? 'Putar' : 'Rotate'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                disabled={isScanning}
-                onClick={handleOpenAdjustMode}
-                className="rounded-[calc(10*var(--u))] bg-[#F1F5F9] active:bg-[#E2E8F0] py-[calc(9*var(--u))] px-[calc(6*var(--u))] flex flex-col items-center justify-center gap-[calc(4*var(--u))] text-[#730217] disabled:opacity-45 transition-[transform,background-color] duration-200 active:scale-95"
-              >
-                <SlidersHorizontal
-                  className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
-                  strokeWidth={2}
-                />
-                <span className="text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] leading-tight">
-                  {language === 'id' ? 'Sesuaikan' : 'Adjust'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                disabled={isScanning}
-                onClick={resetToLiveCamera}
-                className="rounded-[calc(10*var(--u))] bg-[#F1F5F9] active:bg-[#E2E8F0] py-[calc(9*var(--u))] px-[calc(6*var(--u))] flex flex-col items-center justify-center gap-[calc(4*var(--u))] text-[#730217] disabled:opacity-45 transition-[transform,background-color] duration-200 active:scale-95"
-              >
-                <Trash2
-                  className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
-                  strokeWidth={2}
-                />
-                <span className="text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] leading-tight">
-                  {language === 'id' ? 'Hapus' : 'Delete'}
-                </span>
-              </button>
+              {previewTools.map(({ key, label, Icon, onClick }) => (
+                <button
+                  key={key}
+                  type="button"
+                  disabled={isScanning}
+                  onClick={onClick}
+                  className="rounded-[calc(10*var(--u))] bg-[#F1F5F9] active:bg-[#E2E8F0] py-[calc(9*var(--u))] px-[calc(6*var(--u))] flex flex-col items-center justify-center gap-[calc(4*var(--u))] text-[#730217] disabled:opacity-45 transition-[transform,background-color] duration-200 active:scale-95"
+                >
+                  <Icon className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]" strokeWidth={2} />
+                  <span className="text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] leading-tight">
+                    {label}
+                  </span>
+                </button>
+              ))}
             </div>
 
             <button
@@ -4182,17 +3236,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               onClick={() => void handleStartProcessScan()}
               className="shrink-0 w-full h-[calc(48*var(--u))] rounded-[calc(24*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] disabled:opacity-45 disabled:pointer-events-none transition-[transform,background-color,opacity] duration-200 active:scale-[0.98]"
             >
-              <Camera
-                className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
-                strokeWidth={2}
-              />
-              <span>
-                {language === 'id' ? 'Proses Scan' : 'Process Scan'}
-              </span>
+              <Camera className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]" strokeWidth={2} />
+              <span>{isID ? 'Proses Scan' : 'Process Scan'}</span>
             </button>
           </div>
         ) : (
-          /* 6. Mode Kamera Live — Tinggi Kamera Konstan (Dropup Wallet Mengambang agar Rasio Foto Selalu Sama) */
+          /* 6. Mode Kamera Live — Tinggi Kamera Konstan + Dropup Wallet Mengambang */
           <div
             ref={viewfinderRef}
             onPointerDown={handleViewfinderPointerDown}
@@ -4204,7 +3253,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               nativeCameraActive ? 'bg-transparent' : 'bg-[#161210]'
             }`}
           >
-            {/* Area Batas Kamera (Konstan, Tidak Ikut Menyusut Saat Dropup Wallet Dibuka) */}
             <div
               ref={cameraBoundsRef}
               className="relative flex-1 min-h-0 w-full overflow-hidden flex flex-col justify-between bg-transparent"
@@ -4215,12 +3263,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   playsInline
                   muted
                   autoPlay
-                  style={{
-                    transform:
-                      digitalZoomScale > 1
-                        ? `scale(${digitalZoomScale})`
-                        : 'scale(1)'
-                  }}
+                  style={{ transform: `scale(${digitalZoomScale > 1 ? digitalZoomScale : 1})` }}
                   className={`absolute inset-0 w-full h-full object-cover transition-[opacity,transform] duration-[200ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] ${
                     cameraReady ? 'opacity-100' : 'opacity-0'
                   }`}
@@ -4231,10 +3274,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 <div
                   key={focusReticle.id}
                   aria-hidden="true"
-                  style={{
-                    left: `${focusReticle.x}px`,
-                    top: `${focusReticle.y}px`
-                  }}
+                  style={{ left: `${focusReticle.x}px`, top: `${focusReticle.y}px` }}
                   className={`${
                     focusReticle.locked
                       ? '-translate-x-1/2 -translate-y-1/2 opacity-95'
@@ -4244,7 +3284,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   <span className="w-[calc(6*var(--u))] h-[calc(6*var(--u))] rounded-full bg-[#F28C0F]" />
                   {focusReticle.locked && (
                     <span className="absolute -bottom-[calc(20*var(--u))] px-[calc(7*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#F28C0F] text-[#0F172A] text-[calc(9*var(--u))] font-bold tracking-tight whitespace-nowrap">
-                      {language === 'id' ? 'AF Terkunci' : 'AF Locked'}
+                      {isID ? 'AF Terkunci' : 'AF Locked'}
                     </span>
                   )}
                 </div>
@@ -4257,18 +3297,13 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   className="relative z-10 my-auto mx-auto px-[calc(24*var(--u))] text-center max-w-[calc(310*var(--u))]"
                 >
                   <div className="w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full bg-white/12 text-white flex items-center justify-center mx-auto mb-[calc(10*var(--u))]">
-                    <Camera
-                      className="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
-                      strokeWidth={2}
-                    />
+                    <Camera className="w-[calc(24*var(--u))] h-[calc(24*var(--u))]" strokeWidth={2} />
                   </div>
                   <p className="text-[calc(14*var(--u))] font-semibold text-white">
-                    {language === 'id'
-                      ? 'Izin Kamera Belum Aktif'
-                      : 'Camera Access Required'}
+                    {isID ? 'Izin Kamera Belum Aktif' : 'Camera Access Required'}
                   </p>
                   <p className="text-[calc(11.5*var(--u))] text-white/75 mt-[calc(4*var(--u))] leading-relaxed">
-                    {language === 'id'
+                    {isID
                       ? 'Izinkan akses kamera pada perangkat atau pilih foto struk dari Galeri di bawah.'
                       : 'Allow camera access on your device or choose a receipt photo from Gallery below.'}
                   </p>
@@ -4277,12 +3312,11 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     onClick={() => void startCameraStream()}
                     className="mt-[calc(12*var(--u))] h-[calc(38*var(--u))] px-[calc(16*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold transition-transform duration-200 active:scale-95"
                   >
-                    {language === 'id' ? 'Aktifkan Kamera' : 'Enable Camera'}
+                    {isID ? 'Aktifkan Kamera' : 'Enable Camera'}
                   </button>
                 </div>
               )}
 
-              {/* Toast & Kontrol Zoom di Atas Garis Panel Tombol */}
               <div
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
@@ -4291,9 +3325,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 {(toastHint || scanError) && !isScanning && (
                   <div
                     className={`px-[calc(14*var(--u))] py-[calc(8*var(--u))] rounded-[calc(10*var(--u))] text-[calc(11.5*var(--u))] font-medium flex items-center gap-[calc(7*var(--u))] ${
-                      scanError
-                        ? 'bg-[#BF0B2C]/92 text-white'
-                        : 'bg-[#231915]/90 text-white'
+                      scanError ? 'bg-[#BF0B2C]/92 text-white' : 'bg-[#231915]/90 text-white'
                     }`}
                   >
                     <AlertCircle className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))] shrink-0" />
@@ -4316,9 +3348,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   >
                     <div
                       role="group"
-                      aria-label={
-                        language === 'id' ? 'Zoom Kamera' : 'Camera Zoom'
-                      }
+                      aria-label={isID ? 'Zoom Kamera' : 'Camera Zoom'}
                       className="inline-flex items-center gap-[calc(4*var(--u))] p-[calc(4*var(--u))] rounded-full bg-[#231915]/90 shadow-[0_4px_16px_rgba(0,0,0,0.26)]"
                     >
                       {zoomPresets.map((preset) => {
@@ -4329,9 +3359,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                             type="button"
                             disabled={isScanning}
                             aria-pressed={isActive}
-                            onClick={() =>
-                              void handleSelectZoomPreset(preset.value)
-                            }
+                            onClick={() => void handleSelectZoomPreset(preset.value)}
                             className={`min-w-[calc(38*var(--u))] h-[calc(28*var(--u))] px-[calc(9*var(--u))] rounded-full text-[calc(11.5*var(--u))] font-semibold tabular-nums flex items-center justify-center transition-[transform,background-color,color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 disabled:opacity-60 ${
                               isActive
                                 ? 'bg-[#730217] text-white'
@@ -4348,7 +3376,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               </div>
             </div>
 
-            {/* Edge-to-Edge Dock Solid (Dropup Wallet Mengambang di Atas Dock agar Tinggi Kamera Tetap Konstan) */}
+            {/* Edge-to-Edge Dock Solid + Dropup Wallet Mengambang */}
             <div
               onClick={(e) => e.stopPropagation()}
               onPointerDown={(e) => e.stopPropagation()}
@@ -4357,7 +3385,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             >
               {sortedWallets.length > 0 && (
                 <>
-                  {/* Dropup Wallet Mengambang */}
                   <div
                     aria-hidden={!walletPickerOpen}
                     className={`absolute inset-x-0 bottom-full -mb-[calc(20*var(--u))] z-10 grid transition-[grid-template-rows] ${
@@ -4381,9 +3408,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                         className="w-full rounded-t-[calc(20*var(--u))] bg-[#1B1310] px-[calc(18*var(--u))] pt-[calc(14*var(--u))] pb-[calc(26*var(--u))] shadow-[0_-6px_24px_rgba(0,0,0,0.34)] will-change-[transform,opacity]"
                       >
                         <p className="text-[calc(11.5*var(--u))] font-semibold text-white/70 tracking-[-0.01em] px-[calc(6*var(--u))] pb-[calc(6*var(--u))]">
-                          {language === 'id'
-                            ? 'Pilih Wallet'
-                            : 'Select Wallet'}
+                          {isID ? 'Pilih Wallet' : 'Select Wallet'}
                         </p>
 
                         <div className="max-h-[calc(212*var(--u))] overflow-y-auto space-y-[calc(4*var(--u))]">
@@ -4406,10 +3431,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                                 }`}
                               >
                                 <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
-                                  <WalletLogoAvatar
-                                    wallet={w}
-                                    sizeClass="w-[calc(32*var(--u))] h-[calc(32*var(--u))]"
-                                  />
+                                  <WalletLogoAvatar wallet={w} />
                                   <div className="min-w-0">
                                     <p className="text-[calc(13*var(--u))] font-semibold text-white leading-tight truncate">
                                       {w.name}
@@ -4419,7 +3441,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                                     </p>
                                   </div>
                                 </div>
-
                                 {isSelected && (
                                   <Check
                                     className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-white shrink-0"
@@ -4452,9 +3473,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                               sizeClass="w-[calc(30*var(--u))] h-[calc(30*var(--u))]"
                             />
                             <p className="text-[calc(13.5*var(--u))] text-white truncate">
-                              <span className="font-semibold">
-                                {selectedWallet.name}
-                              </span>
+                              <span className="font-semibold">{selectedWallet.name}</span>
                               <span className="text-white/75 tabular-nums">
                                 {' '}
                                 · {formatIDR(selectedWallet.balance)}
@@ -4484,7 +3503,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   type="button"
                   disabled={isScanning}
                   onClick={handleOpenGallerySheet}
-                  aria-label={language === 'id' ? 'Galeri' : 'Gallery'}
+                  aria-label={isID ? 'Galeri' : 'Gallery'}
                   className="group w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full bg-white/[0.12] active:bg-white/[0.22] flex items-center justify-center text-white shrink-0 disabled:opacity-45 disabled:pointer-events-none transition-[transform,background-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.90]"
                 >
                   <ImageIcon
@@ -4503,9 +3522,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-90"
                     strokeWidth={2}
                   />
-                  <span>
-                    {language === 'id' ? 'Ambil Foto' : 'Take Photo'}
-                  </span>
+                  <span>{isID ? 'Ambil Foto' : 'Take Photo'}</span>
                 </button>
 
                 <button
@@ -4548,7 +3565,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       <BottomSheet
         open={gallerySheetOpen}
         onClose={() => setGallerySheetOpen(false)}
-        title={language === 'id' ? 'Pilih Foto' : 'Select Photo'}
+        title={isID ? 'Pilih Foto' : 'Select Photo'}
       >
         <div className="h-[calc(420*var(--u))] flex flex-col gap-[calc(12*var(--u))]">
           <div className="flex items-center gap-[calc(7*var(--u))] overflow-x-auto pb-[calc(2*var(--u))] shrink-0">
@@ -4561,33 +3578,25 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 }}
                 className="h-[calc(32*var(--u))] px-[calc(12*var(--u))] rounded-full bg-[#730217]/[0.10] text-[#730217] active:bg-[#730217]/[0.16] text-[calc(12*var(--u))] font-semibold shrink-0 flex items-center gap-[calc(5*var(--u))] transition-[transform,background-color] duration-200 active:scale-95"
               >
-                <ImagePlus
-                  className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]"
-                  strokeWidth={2.2}
-                />
-                <span>
-                  {language === 'id' ? 'Galeri HP' : 'Device Gallery'}
-                </span>
+                <ImagePlus className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]" strokeWidth={2.2} />
+                <span>{isID ? 'Galeri HP' : 'Device Gallery'}</span>
               </button>
             )}
 
-            {renderedAlbumChips.map((chip) => {
-              const active = activeAlbumId === chip.id;
-              return (
-                <button
-                  key={chip.id}
-                  type="button"
-                  onClick={() => handleSelectAlbumChip(chip.id)}
-                  className={`h-[calc(32*var(--u))] px-[calc(14*var(--u))] rounded-full text-[calc(12*var(--u))] font-semibold shrink-0 transition-colors ${
-                    active
-                      ? 'bg-[#730217] text-white'
-                      : 'bg-[#FAFAFA] text-[#475569] active:bg-[#F1F5F9]'
-                  }`}
-                >
-                  {chip.label}
-                </button>
-              );
-            })}
+            {renderedAlbumChips.map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => handleSelectAlbumChip(chip.id)}
+                className={`h-[calc(32*var(--u))] px-[calc(14*var(--u))] rounded-full text-[calc(12*var(--u))] font-semibold shrink-0 transition-colors ${
+                  activeAlbumId === chip.id
+                    ? 'bg-[#730217] text-white'
+                    : 'bg-[#FAFAFA] text-[#475569] active:bg-[#F1F5F9]'
+                }`}
+              >
+                {chip.label}
+              </button>
+            ))}
           </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto">
@@ -4603,12 +3612,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             ) : galleryPermissionDenied && activeAlbumId !== 'history' ? (
               <div className="py-[calc(22*var(--u))] px-[calc(14*var(--u))] rounded-[calc(10*var(--u))] bg-[#FAFAFA] text-center space-y-[calc(8*var(--u))]">
                 <p className="text-[calc(12.5*var(--u))] font-semibold text-[#0F172A]">
-                  {language === 'id'
-                    ? 'Izin Galeri Diperlukan'
-                    : 'Gallery Permission Required'}
+                  {isID ? 'Izin Galeri Diperlukan' : 'Gallery Permission Required'}
                 </p>
                 <p className="text-[calc(11.5*var(--u))] text-[#64748B] leading-relaxed">
-                  {language === 'id'
+                  {isID
                     ? 'Izinkan akses Foto/Media agar seluruh foto galeri HP langsung tampil di sini.'
                     : 'Allow Photos/Media access so your device gallery photos appear directly here.'}
                 </p>
@@ -4618,7 +3625,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     onClick={() => void loadNativeGalleryPhotos(activeAlbumId)}
                     className="h-[calc(36*var(--u))] px-[calc(14*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12*var(--u))] font-semibold transition-transform duration-200 active:scale-95"
                   >
-                    {language === 'id' ? 'Izinkan Galeri' : 'Allow Gallery'}
+                    {isID ? 'Izinkan Galeri' : 'Allow Gallery'}
                   </button>
                   <button
                     type="button"
@@ -4628,7 +3635,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     }}
                     className="h-[calc(36*var(--u))] px-[calc(14*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(12*var(--u))] font-semibold transition-transform duration-200 active:scale-95"
                   >
-                    {language === 'id' ? 'Pilih Manual' : 'Pick Manually'}
+                    {isID ? 'Pilih Manual' : 'Pick Manually'}
                   </button>
                 </div>
               </div>
@@ -4640,7 +3647,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => handleToggleGalleryItem(item.id)}
+                      onClick={() => {
+                        triggerHaptic(8);
+                        setSelectedGalleryId((prev) => (prev === item.id ? null : item.id));
+                      }}
                       aria-pressed={isPicked}
                       className={`relative aspect-[3/4] rounded-[calc(8*var(--u))] overflow-hidden bg-[#F1F5F9] transition-transform duration-200 active:scale-[0.97] ${
                         isPicked ? 'ring-2 ring-[#BF0B2C]' : ''
@@ -4655,10 +3665,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                       />
                       {isPicked && (
                         <span className="absolute top-[calc(6*var(--u))] right-[calc(6*var(--u))] w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#BF0B2C] text-white flex items-center justify-center shadow-sm">
-                          <Check
-                            className="w-[calc(12*var(--u))] h-[calc(12*var(--u))]"
-                            strokeWidth={2.6}
-                          />
+                          <Check className="w-[calc(12*var(--u))] h-[calc(12*var(--u))]" strokeWidth={2.6} />
                         </span>
                       )}
                     </button>
@@ -4669,10 +3676,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               <div className="py-[calc(28*var(--u))] px-[calc(14*var(--u))] text-center space-y-[calc(10*var(--u))]">
                 <p className="text-[calc(12.5*var(--u))] text-[#64748B]">
                   {activeAlbumId === 'history'
-                    ? language === 'id'
+                    ? isID
                       ? 'Belum ada riwayat foto yang pernah digunakan.'
                       : 'No photo history yet.'
-                    : language === 'id'
+                    : isID
                       ? 'Belum ada foto ditemukan di galeri.'
                       : 'No photos found in gallery.'}
                 </p>
@@ -4685,15 +3692,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     }}
                     className="h-[calc(38*var(--u))] px-[calc(16*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold inline-flex items-center gap-[calc(6*var(--u))] transition-transform duration-200 active:scale-95"
                   >
-                    <ImagePlus
-                      className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
-                      strokeWidth={2}
-                    />
-                    <span>
-                      {language === 'id'
-                        ? 'Pilih dari Galeri HP'
-                        : 'Pick from Device Gallery'}
-                    </span>
+                    <ImagePlus className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" strokeWidth={2} />
+                    <span>{isID ? 'Pilih dari Galeri HP' : 'Pick from Device Gallery'}</span>
                   </button>
                 )}
               </div>
@@ -4713,12 +3713,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               )}
               <span className="text-[calc(12.5*var(--u))] font-semibold text-[#0F172A] truncate">
                 {selectedGalleryItem
-                  ? language === 'id'
-                    ? '1 foto dipilih'
-                    : '1 photo selected'
-                  : language === 'id'
-                    ? '0 foto dipilih'
-                    : '0 photos selected'}
+                  ? isID ? '1 foto dipilih' : '1 photo selected'
+                  : isID ? '0 foto dipilih' : '0 photos selected'}
               </span>
             </div>
 
@@ -4728,43 +3724,30 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               onClick={() => void handleConfirmGalleryPhoto()}
               className="h-[calc(40*var(--u))] px-[calc(16*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold flex items-center gap-[calc(6*var(--u))] disabled:opacity-40 shrink-0 transition-[transform,background-color] duration-200 active:scale-[0.96]"
             >
-              <Check
-                className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
-                strokeWidth={2.4}
-              />
-              <span>
-                {language === 'id' ? 'Gunakan Foto' : 'Use Photo'}
-              </span>
+              <Check className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" strokeWidth={2.4} />
+              <span>{isID ? 'Gunakan Foto' : 'Use Photo'}</span>
             </button>
           </div>
         </div>
       </BottomSheet>
 
-      {/* BottomSheet Edit Detail Hasil Scan (Wallet / Kategori / Tanggal / Catatan) */}
+      {/* BottomSheet Edit Detail Hasil Scan */}
       <BottomSheet
         open={resultEditSheet !== null}
         onClose={() => setResultEditSheet(null)}
         title={
           resultEditSheet === 'wallet'
-            ? language === 'id'
-              ? 'Pilih Wallet'
-              : 'Select Wallet'
+            ? isID ? 'Pilih Wallet' : 'Select Wallet'
             : resultEditSheet === 'category'
-              ? language === 'id'
-                ? 'Pilih Kategori'
-                : 'Select Category'
+              ? isID ? 'Pilih Kategori' : 'Select Category'
               : resultEditSheet === 'date'
-                ? language === 'id'
-                  ? 'Tanggal Transaksi'
-                  : 'Transaction Date'
-                : language === 'id'
-                  ? 'Ubah Catatan'
-                  : 'Edit Note'
+                ? isID ? 'Tanggal Transaksi' : 'Transaction Date'
+                : isID ? 'Ubah Catatan' : 'Edit Note'
         }
       >
         {resultEditSheet === 'wallet' && (
           <div className="max-h-[56dvh] overflow-y-auto no-scrollbar pb-[calc(4*var(--u))]">
-            <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60">
+            <div className={SHEET_LIST_CLS}>
               {sortedWallets.map((w) => {
                 const isSelected = w.id === selectedWallet?.id;
                 return (
@@ -4799,14 +3782,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                         </p>
                       </div>
                     </div>
-                    {isSelected && (
-                      <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
-                        <Check
-                          className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
-                          strokeWidth={2.6}
-                        />
-                      </span>
-                    )}
+                    {isSelected && <SelectedCheckBadge />}
                   </button>
                 );
               })}
@@ -4816,7 +3792,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
         {resultEditSheet === 'category' && (
           <div className="max-h-[58dvh] overflow-y-auto no-scrollbar pb-[calc(4*var(--u))]">
-            <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60">
+            <div className={SHEET_LIST_CLS}>
               {CATEGORY_OPTIONS.map((cat) => {
                 const isSelected = cat.key === resultCategoryKey;
                 return (
@@ -4833,11 +3809,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     }`}
                   >
                     <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
-                      {renderCategoryIcon(
-                        cat,
-                        'w-[calc(42*var(--u))] h-[calc(42*var(--u))]',
-                        'bg-white'
-                      )}
+                      {renderCategoryIcon(cat)}
                       <span
                         className={`text-[calc(13.5*var(--u))] font-semibold leading-snug truncate ${
                           isSelected ? 'text-[#730217]' : 'text-[#0F172A]'
@@ -4846,14 +3818,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                         {cat.label[language]}
                       </span>
                     </div>
-                    {isSelected && (
-                      <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
-                        <Check
-                          className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
-                          strokeWidth={2.6}
-                        />
-                      </span>
-                    )}
+                    {isSelected && <SelectedCheckBadge />}
                   </button>
                 );
               })}
@@ -4863,7 +3828,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
         {resultEditSheet === 'date' && (
           <div className="pb-[calc(4*var(--u))]">
-            <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60">
+            <div className={SHEET_LIST_CLS}>
               {datePresets.map((item) => {
                 const isSelected = resultDateISO === item.iso;
                 return (
@@ -4881,21 +3846,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                         : 'bg-[#FAFAFA] text-[#0F172A] font-medium'
                     }`}
                   >
-                    <span className="text-[calc(13.5*var(--u))]">
-                      {item.label}
-                    </span>
+                    <span className="text-[calc(13.5*var(--u))]">{item.label}</span>
                     <div className="flex items-center gap-[calc(8*var(--u))] shrink-0">
                       <span className="text-[calc(11.5*var(--u))] text-[#64748B] tabular-nums">
                         {formatReceiptDateDisplay(item.iso, language)}
                       </span>
-                      {isSelected && (
-                        <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
-                          <Check
-                            className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
-                            strokeWidth={2.6}
-                          />
-                        </span>
-                      )}
+                      {isSelected && <SelectedCheckBadge />}
                     </div>
                   </button>
                 );
@@ -4911,11 +3867,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 type="text"
                 value={draftNoteText}
                 onChange={(e) => setDraftNoteText(e.target.value)}
-                placeholder={
-                  language === 'id'
-                    ? 'Contoh: Alfamart'
-                    : 'e.g. Alfamart'
-                }
+                placeholder={isID ? 'Contoh: Alfamart' : 'e.g. Alfamart'}
                 className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
               />
               {draftNoteText.length > 0 && (
@@ -4925,13 +3877,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     triggerHaptic(8);
                     setDraftNoteText('');
                   }}
-                  aria-label={language === 'id' ? 'Hapus catatan' : 'Clear note'}
+                  aria-label={isID ? 'Hapus catatan' : 'Clear note'}
                   className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-white text-[#64748B] flex items-center justify-center shrink-0"
                 >
-                  <X
-                    className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
-                    strokeWidth={2.4}
-                  />
+                  <X className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]" strokeWidth={2.4} />
                 </button>
               )}
             </div>
@@ -4945,7 +3894,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               }}
               className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-transform duration-200 active:scale-[0.98]"
             >
-              {language === 'id' ? 'Simpan Catatan' : 'Save Note'}
+              {isID ? 'Simpan Catatan' : 'Save Note'}
             </button>
           </div>
         )}
@@ -4955,7 +3904,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       <BottomSheet
         open={helpSheetOpen}
         onClose={() => setHelpSheetOpen(false)}
-        ariaLabel={language === 'id' ? 'Tips Scan Struk' : 'Receipt Scan Tips'}
+        ariaLabel={isID ? 'Tips Scan Struk' : 'Receipt Scan Tips'}
         title={
           <div className="flex items-center gap-[calc(12*var(--u))] min-w-0">
             {tipsMascotReady && !tipsMascotError ? (
@@ -4983,7 +3932,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             />
 
             <h2 className="text-[calc(17*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] leading-tight truncate">
-              {language === 'id' ? 'Tips Scan Struk' : 'Receipt Scan Tips'}
+              {isID ? 'Tips Scan Struk' : 'Receipt Scan Tips'}
             </h2>
           </div>
         }
@@ -4991,10 +3940,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         <div className="space-y-[calc(14*var(--u))] text-[#0F172A]">
           <div className="rounded-[calc(10*var(--u))] bg-[#FAFAFA] p-[calc(14*var(--u))] space-y-[calc(12*var(--u))]">
             {scanTipsList.map((tipText, idx) => (
-              <div
-                key={idx}
-                className="flex items-start gap-[calc(12*var(--u))]"
-              >
+              <div key={idx} className="flex items-start gap-[calc(12*var(--u))]">
                 <span className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-full bg-[#730217]/[0.10] text-[#730217] text-[calc(12*var(--u))] font-bold tabular-nums flex items-center justify-center shrink-0 mt-[calc(1*var(--u))]">
                   {idx + 1}
                 </span>
@@ -5013,7 +3959,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             }}
             className="w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14*var(--u))] font-semibold transition-[transform,background-color] duration-200 active:scale-[0.97]"
           >
-            {language === 'id' ? 'Mengerti' : 'Got It'}
+            {isID ? 'Mengerti' : 'Got It'}
           </button>
         </div>
       </BottomSheet>
