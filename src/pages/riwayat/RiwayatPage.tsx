@@ -41,6 +41,18 @@ import { MyKasTransaction } from '../../types/finance';
 
 export type HistoryFilterKey = 'all' | 'expense' | 'income' | 'transfer';
 
+type IconCompType = React.ComponentType<{
+  className?: string;
+  strokeWidth?: number;
+}>;
+
+interface CategoryVisual {
+  imageSrc: string | null;
+  iconBg: string;
+  iconText: string;
+  Icon: IconCompType;
+}
+
 export interface RiwayatPageProps {
   transactions: MyKasTransaction[];
   isLoading?: boolean;
@@ -55,184 +67,86 @@ export interface RiwayatPageProps {
   ) => void;
 }
 
-function formatIDR(val: number): string {
-  return (
-    'Rp ' +
-    new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(val)
-  );
-}
+const CATEGORY_ICON_BASE_DIR = '/images/mykas/transaksi/';
+const OUTLINE_BTN_CLS =
+  'h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13*var(--u))] font-semibold transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]';
+const DANGER_BTN_CLS =
+  'h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold disabled:opacity-50 transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]';
 
-function getCategoryVisual(categoryKey: string, type: MyKasTransaction['type']) {
+const CATEGORY_VISUAL_SPECS: Record<
+  string,
+  [string, string, string, IconCompType]
+> = {
+  // Pengeluaran (12 Kategori)
+  food_drink: ['pengeluaran/konsumsi.png', 'bg-[#059669]/[0.09]', 'text-[#059669]', Utensils],
+  household: ['pengeluaran/rumah-tangga.png', 'bg-[#0284C7]/[0.09]', 'text-[#0284C7]', ShoppingCart],
+  shopping: ['pengeluaran/belanja.png', 'bg-[#BF0B2C]/[0.08]', 'text-[#BF0B2C]', ShoppingBag],
+  transport: ['pengeluaran/transportasi.png', 'bg-[#730217]/[0.08]', 'text-[#730217]', Fuel],
+  bills: ['pengeluaran/tagihan.png', 'bg-[#F28C0F]/[0.12]', 'text-[#D97706]', Receipt],
+  housing: ['pengeluaran/hunian.png', 'bg-[#730217]/[0.08]', 'text-[#730217]', Home],
+  health: ['pengeluaran/kesehatan.png', 'bg-[#059669]/[0.09]', 'text-[#059669]', HeartPulse],
+  entertainment: ['pengeluaran/hiburan.png', 'bg-[#9333EA]/[0.09]', 'text-[#9333EA]', Film],
+  travel: ['pengeluaran/travel.png', 'bg-[#0284C7]/[0.09]', 'text-[#0284C7]', Plane],
+  education: ['pengeluaran/pendidikan.png', 'bg-[#F28C0F]/[0.12]', 'text-[#D97706]', GraduationCap],
+  social: ['pengeluaran/sosial.png', 'bg-[#BF0B2C]/[0.08]', 'text-[#BF0B2C]', Heart],
+  other_expense: ['pengeluaran/lainnya.png', 'bg-[#64748B]/[0.09]', 'text-[#64748B]', MoreHorizontal],
+
+  // Pemasukan (6 Kategori)
+  salary: ['pemasukan/gaji.png', 'bg-[#059669]/[0.09]', 'text-[#059669]', ArrowDown],
+  bonus: ['pemasukan/bonus.png', 'bg-[#F28C0F]/[0.12]', 'text-[#D97706]', Sparkles],
+  business: ['pemasukan/usaha.png', 'bg-[#730217]/[0.08]', 'text-[#730217]', Briefcase],
+  investment_return: ['pemasukan/investasi.png', 'bg-[#059669]/[0.09]', 'text-[#059669]', TrendingUp],
+  gift: ['pemasukan/hadiah.png', 'bg-[#BF0B2C]/[0.08]', 'text-[#BF0B2C]', Gift],
+  other_income: ['pemasukan/lainnya.png', 'bg-[#64748B]/[0.09]', 'text-[#64748B]', MoreHorizontal]
+};
+
+const formatIDR = (val: number): string =>
+  `Rp ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(val)}`;
+
+function getCategoryVisual(
+  categoryKey: string,
+  type: MyKasTransaction['type']
+): CategoryVisual {
   if (type === 'transfer') {
     return {
-      imageSrc: null as string | null,
+      imageSrc: null,
       iconBg: 'bg-[#730217]/[0.08]',
       iconText: 'text-[#730217]',
       Icon: ArrowLeftRight
     };
   }
-  switch (categoryKey) {
-    // Pengeluaran (12 Kategori)
-    case 'food_drink':
-      return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran/konsumsi.png',
-        iconBg: 'bg-[#059669]/[0.09]',
-        iconText: 'text-[#059669]',
-        Icon: Utensils
-      };
-    case 'household':
-      return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran/rumah-tangga.png',
-        iconBg: 'bg-[#0284C7]/[0.09]',
-        iconText: 'text-[#0284C7]',
-        Icon: ShoppingCart
-      };
-    case 'shopping':
-      return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran/belanja.png',
-        iconBg: 'bg-[#BF0B2C]/[0.08]',
-        iconText: 'text-[#BF0B2C]',
-        Icon: ShoppingBag
-      };
-    case 'transport':
-      return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran/transportasi.png',
-        iconBg: 'bg-[#730217]/[0.08]',
-        iconText: 'text-[#730217]',
-        Icon: Fuel
-      };
-    case 'bills':
-      return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran/tagihan.png',
-        iconBg: 'bg-[#F28C0F]/[0.12]',
-        iconText: 'text-[#D97706]',
-        Icon: Receipt
-      };
-    case 'housing':
-      return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran/hunian.png',
-        iconBg: 'bg-[#730217]/[0.08]',
-        iconText: 'text-[#730217]',
-        Icon: Home
-      };
-    case 'health':
-      return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran/kesehatan.png',
-        iconBg: 'bg-[#059669]/[0.09]',
-        iconText: 'text-[#059669]',
-        Icon: HeartPulse
-      };
-    case 'entertainment':
-      return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran/hiburan.png',
-        iconBg: 'bg-[#9333EA]/[0.09]',
-        iconText: 'text-[#9333EA]',
-        Icon: Film
-      };
-    case 'travel':
-      return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran/travel.png',
-        iconBg: 'bg-[#0284C7]/[0.09]',
-        iconText: 'text-[#0284C7]',
-        Icon: Plane
-      };
-    case 'education':
-      return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran/pendidikan.png',
-        iconBg: 'bg-[#F28C0F]/[0.12]',
-        iconText: 'text-[#D97706]',
-        Icon: GraduationCap
-      };
-    case 'social':
-      return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran/sosial.png',
-        iconBg: 'bg-[#BF0B2C]/[0.08]',
-        iconText: 'text-[#BF0B2C]',
-        Icon: Heart
-      };
-    case 'other_expense':
-      return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran/lainnya.png',
-        iconBg: 'bg-[#64748B]/[0.09]',
-        iconText: 'text-[#64748B]',
-        Icon: MoreHorizontal
-      };
-
-    // Pemasukan (6 Kategori)
-    case 'salary':
-      return {
-        imageSrc: '/images/mykas/transaksi/pemasukan/gaji.png',
-        iconBg: 'bg-[#059669]/[0.09]',
-        iconText: 'text-[#059669]',
-        Icon: ArrowDown
-      };
-    case 'bonus':
-      return {
-        imageSrc: '/images/mykas/transaksi/pemasukan/bonus.png',
-        iconBg: 'bg-[#F28C0F]/[0.12]',
-        iconText: 'text-[#D97706]',
-        Icon: Sparkles
-      };
-    case 'business':
-      return {
-        imageSrc: '/images/mykas/transaksi/pemasukan/usaha.png',
-        iconBg: 'bg-[#730217]/[0.08]',
-        iconText: 'text-[#730217]',
-        Icon: Briefcase
-      };
-    case 'investment_return':
-      return {
-        imageSrc: '/images/mykas/transaksi/pemasukan/investasi.png',
-        iconBg: 'bg-[#059669]/[0.09]',
-        iconText: 'text-[#059669]',
-        Icon: TrendingUp
-      };
-    case 'gift':
-      return {
-        imageSrc: '/images/mykas/transaksi/pemasukan/hadiah.png',
-        iconBg: 'bg-[#BF0B2C]/[0.08]',
-        iconText: 'text-[#BF0B2C]',
-        Icon: Gift
-      };
-    case 'other_income':
-      return {
-        imageSrc: '/images/mykas/transaksi/pemasukan/lainnya.png',
-        iconBg: 'bg-[#64748B]/[0.09]',
-        iconText: 'text-[#64748B]',
-        Icon: MoreHorizontal
-      };
-    default:
-      return {
-        imageSrc:
-          type === 'income'
-            ? '/images/mykas/transaksi/pemasukan/lainnya.png'
-            : '/images/mykas/transaksi/pengeluaran/lainnya.png',
-        iconBg: 'bg-[#730217]/[0.08]',
-        iconText: 'text-[#730217]',
-        Icon: Receipt
-      };
+  const hit = CATEGORY_VISUAL_SPECS[categoryKey];
+  if (hit) {
+    return {
+      imageSrc: `${CATEGORY_ICON_BASE_DIR}${hit[0]}`,
+      iconBg: hit[1],
+      iconText: hit[2],
+      Icon: hit[3]
+    };
   }
+  return {
+    imageSrc: `${CATEGORY_ICON_BASE_DIR}${type === 'income' ? 'pemasukan' : 'pengeluaran'}/lainnya.png`,
+    iconBg: 'bg-[#730217]/[0.08]',
+    iconText: 'text-[#730217]',
+    Icon: Receipt
+  };
+}
+
+function getRelativeDateISO(offsetDays = 0): string {
+  const dt = new Date();
+  dt.setDate(dt.getDate() + offsetDays);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 }
 
 function formatDateHeading(dateISO: string, lang: 'id' | 'en'): string {
-  const now = new Date();
-  const todayISO = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const yest = new Date(now);
-  yest.setDate(now.getDate() - 1);
-  const yestISO = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, '0')}-${String(yest.getDate()).padStart(2, '0')}`;
-
-  if (dateISO === todayISO) return lang === 'id' ? 'Hari Ini' : 'Today';
-  if (dateISO === yestISO) return lang === 'id' ? 'Kemarin' : 'Yesterday';
+  if (dateISO === getRelativeDateISO(0)) return lang === 'id' ? 'Hari Ini' : 'Today';
+  if (dateISO === getRelativeDateISO(-1)) return lang === 'id' ? 'Kemarin' : 'Yesterday';
 
   const [y, m, d] = dateISO.split('-').map(Number);
   if (!y || !m || !d) return dateISO;
   return new Date(y, m - 1, d).toLocaleDateString(
     lang === 'id' ? 'id-ID' : 'en-US',
-    {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric'
-    }
+    { day: 'numeric', month: 'short', year: 'numeric' }
   );
 }
 
@@ -244,6 +158,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
   onSelectTransaction
 }) => {
   const { language, t } = useAppLanguage();
+  const isID = language === 'id';
 
   const [filterType, setFilterType] = useState<HistoryFilterKey>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -290,14 +205,11 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
     setSearchQuery('');
   }, []);
 
-  // Prioritas 1 Back Handler bertahap (LIFO):
-  // 1) Bersihkan teks pencarian aktif (setelah fokus dilepas) sebelum keluar dari Riwayat
+  // Prioritas 1 Back Handler bertahap (LIFO)
   useBackAction(
     pendingDeleteItem === null && searchQuery.trim().length > 0,
     clearSearch
   );
-
-  // 2) Lepas fokus input (tutup keyboard) dulu saat kolom pencarian aktif
   useBackAction(
     pendingDeleteItem === null && isSearchFocused,
     blurSearchInput
@@ -334,13 +246,11 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return transactions.filter((item) => {
-      if (filterType !== 'all' && item.type !== filterType) {
-        return false;
-      }
+      if (filterType !== 'all' && item.type !== filterType) return false;
       if (!q) return true;
       return (
         item.categoryLabel[language].toLowerCase().includes(q) ||
-        (item.note && item.note.toLowerCase().includes(q)) ||
+        Boolean(item.note && item.note.toLowerCase().includes(q)) ||
         item.walletName.toLowerCase().includes(q) ||
         Boolean(item.toWalletName && item.toWalletName.toLowerCase().includes(q))
       );
@@ -384,7 +294,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
     >
       {/* Kelompok Kontrol Pencarian & Filter */}
       <div className="space-y-[calc(12*var(--u))]">
-        {/* 1. Kolom Pencarian Cepat — Ikut Skeleton Shimmer saat Loading/Refreshing */}
+        {/* 1. Kolom Pencarian Cepat */}
         {showSkeleton ? (
           <div className="mykas-skeleton h-[calc(44*var(--u))] w-full rounded-[calc(8*var(--u))]" />
         ) : (
@@ -404,9 +314,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
               <button
                 type="button"
                 onClick={clearSearch}
-                aria-label={
-                  language === 'id' ? 'Hapus pencarian' : 'Clear search'
-                }
+                aria-label={isID ? 'Hapus pencarian' : 'Clear search'}
                 className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-[#FAFAFA] active:bg-[#F1F5F9] text-[#64748B] flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
               >
                 <X
@@ -418,7 +326,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
           </div>
         )}
 
-        {/* 2. Chip Filter Jenis Transaksi — Borderless & Ikut Skeleton Shimmer */}
+        {/* 2. Chip Filter Jenis Transaksi */}
         {showSkeleton ? (
           <div className="flex items-center gap-[calc(6*var(--u))] overflow-hidden">
             {[58, 92, 86, 76].map((w, idx) => (
@@ -455,7 +363,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
         )}
       </div>
 
-      {/* 3. Daftar Riwayat Transaksi — Skeleton Penuh, Empty State Lepas, Kartu Borderless */}
+      {/* 3. Daftar Riwayat Transaksi */}
       <SkeletonSection
         isLoading={showSkeleton}
         hasData={hasTransactionData}
@@ -484,7 +392,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
               {t.common.noResults}
             </p>
             <p className="mt-[calc(3*var(--u))] text-[calc(11.5*var(--u))] font-normal text-[#94A3B8] max-w-[calc(240*var(--u))] leading-snug">
-              {language === 'id'
+              {isID
                 ? 'Belum ada transaksi atau coba ubah filter pencarian.'
                 : 'No transactions found or try changing your filter.'}
             </p>
@@ -636,7 +544,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                   triggerHaptic(8);
                   closeDeleteConfirm();
                 }}
-                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13*var(--u))] font-semibold transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+                className={OUTLINE_BTN_CLS}
               >
                 {t.common.cancel}
               </button>
@@ -644,7 +552,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                 type="button"
                 disabled={deleting}
                 onClick={confirmDelete}
-                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold disabled:opacity-50 transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+                className={DANGER_BTN_CLS}
               >
                 {deleting ? t.common.loading : t.common.delete}
               </button>
