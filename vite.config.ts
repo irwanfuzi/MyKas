@@ -12,11 +12,20 @@ const BUILD_ID =
 function emitVersionJsonPlugin(buildId: string): Plugin {
   return {
     name: 'mykas-emit-version-json',
-    generateBundle() {
+    generateBundle(_options, bundle) {
+      const encoder = new TextEncoder();
+      let totalBytes = 0;
+
+      for (const item of Object.values(bundle)) {
+        if (item.type === 'chunk' && item.fileName.endsWith('.js')) {
+          totalBytes += encoder.encode(item.code).byteLength;
+        }
+      }
+
       this.emitFile({
         type: 'asset',
         fileName: 'version.json',
-        source: JSON.stringify({ buildId })
+        source: JSON.stringify({ buildId, totalBytes })
       });
     }
   };
@@ -104,7 +113,7 @@ export default defineConfig({
             options: {
               cacheName: 'mykas-google-fonts-woff-v1',
               expiration: {
-                maxEntries: 20,
+                maxEntries: 10,
                 maxAgeSeconds: 60 * 60 * 24 * 365
               },
               cacheableResponse: {
