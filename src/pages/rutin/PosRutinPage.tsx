@@ -155,7 +155,7 @@ const ROUTINE_CATEGORY_OPTIONS: ReadonlyArray<RoutineCategoryOption> = [
   {
     key: 'food_drink',
     label: { id: 'Konsumsi', en: 'Food' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran-konsumsi.png',
+    imageSrc: '/images/mykas/transaksi/pengeluaran/konsumsi.png',
     iconBg: 'bg-[#059669]/10',
     iconText: 'text-[#059669]',
     Icon: Utensils
@@ -163,7 +163,7 @@ const ROUTINE_CATEGORY_OPTIONS: ReadonlyArray<RoutineCategoryOption> = [
   {
     key: 'transport',
     label: { id: 'Transportasi', en: 'Transport' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran-transportasi.png',
+    imageSrc: '/images/mykas/transaksi/pengeluaran/transportasi.png',
     iconBg: 'bg-[#730217]/10',
     iconText: 'text-[#730217]',
     Icon: Fuel
@@ -171,7 +171,7 @@ const ROUTINE_CATEGORY_OPTIONS: ReadonlyArray<RoutineCategoryOption> = [
   {
     key: 'bills',
     label: { id: 'Tagihan', en: 'Bills' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran-tagihan.png',
+    imageSrc: '/images/mykas/transaksi/pengeluaran/tagihan.png',
     iconBg: 'bg-[#F28C0F]/15',
     iconText: 'text-[#D97706]',
     Icon: Receipt
@@ -179,7 +179,7 @@ const ROUTINE_CATEGORY_OPTIONS: ReadonlyArray<RoutineCategoryOption> = [
   {
     key: 'housing',
     label: { id: 'Hunian', en: 'Housing' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran-hunian.png',
+    imageSrc: '/images/mykas/transaksi/pengeluaran/hunian.png',
     iconBg: 'bg-[#730217]/10',
     iconText: 'text-[#730217]',
     Icon: Home
@@ -187,7 +187,7 @@ const ROUTINE_CATEGORY_OPTIONS: ReadonlyArray<RoutineCategoryOption> = [
   {
     key: 'household',
     label: { id: 'Rumah Tangga', en: 'Household' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran-rumah-tangga.png',
+    imageSrc: '/images/mykas/transaksi/pengeluaran/rumah-tangga.png',
     iconBg: 'bg-[#0284C7]/10',
     iconText: 'text-[#0284C7]',
     Icon: ShoppingCart
@@ -195,7 +195,7 @@ const ROUTINE_CATEGORY_OPTIONS: ReadonlyArray<RoutineCategoryOption> = [
   {
     key: 'shopping',
     label: { id: 'Belanja', en: 'Shopping' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran-belanja.png',
+    imageSrc: '/images/mykas/transaksi/pengeluaran/belanja.png',
     iconBg: 'bg-[#BF0B2C]/10',
     iconText: 'text-[#BF0B2C]',
     Icon: ShoppingBag
@@ -203,7 +203,7 @@ const ROUTINE_CATEGORY_OPTIONS: ReadonlyArray<RoutineCategoryOption> = [
   {
     key: 'health',
     label: { id: 'Kesehatan', en: 'Healthcare' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran-kesehatan.png',
+    imageSrc: '/images/mykas/transaksi/pengeluaran/kesehatan.png',
     iconBg: 'bg-[#059669]/10',
     iconText: 'text-[#059669]',
     Icon: HeartPulse
@@ -211,7 +211,7 @@ const ROUTINE_CATEGORY_OPTIONS: ReadonlyArray<RoutineCategoryOption> = [
   {
     key: 'entertainment',
     label: { id: 'Hiburan', en: 'Entertainment' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran-hiburan.png',
+    imageSrc: '/images/mykas/transaksi/pengeluaran/hiburan.png',
     iconBg: 'bg-[#9333EA]/10',
     iconText: 'text-[#9333EA]',
     Icon: Film
@@ -219,7 +219,7 @@ const ROUTINE_CATEGORY_OPTIONS: ReadonlyArray<RoutineCategoryOption> = [
   {
     key: 'travel',
     label: { id: 'Travel', en: 'Travel' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran-travel.png',
+    imageSrc: '/images/mykas/transaksi/pengeluaran/travel.png',
     iconBg: 'bg-[#0284C7]/10',
     iconText: 'text-[#0284C7]',
     Icon: Plane
@@ -227,7 +227,7 @@ const ROUTINE_CATEGORY_OPTIONS: ReadonlyArray<RoutineCategoryOption> = [
   {
     key: 'education',
     label: { id: 'Pendidikan', en: 'Education' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran-pendidikan.png',
+    imageSrc: '/images/mykas/transaksi/pengeluaran/pendidikan.png',
     iconBg: 'bg-[#F28C0F]/15',
     iconText: 'text-[#D97706]',
     Icon: GraduationCap
@@ -235,7 +235,7 @@ const ROUTINE_CATEGORY_OPTIONS: ReadonlyArray<RoutineCategoryOption> = [
   {
     key: 'social',
     label: { id: 'Sosial', en: 'Social' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran-sosial.png',
+    imageSrc: '/images/mykas/transaksi/pengeluaran/sosial.png',
     iconBg: 'bg-[#BF0B2C]/10',
     iconText: 'text-[#BF0B2C]',
     Icon: Heart
@@ -243,7 +243,7 @@ const ROUTINE_CATEGORY_OPTIONS: ReadonlyArray<RoutineCategoryOption> = [
   {
     key: 'other_expense',
     label: { id: 'Lainnya', en: 'Others' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran-lainnya.png',
+    imageSrc: '/images/mykas/transaksi/pengeluaran/lainnya.png',
     iconBg: 'bg-[#64748B]/10',
     iconText: 'text-[#64748B]',
     Icon: MoreHorizontal
