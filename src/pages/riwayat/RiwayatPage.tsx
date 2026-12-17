@@ -75,84 +75,84 @@ function getCategoryVisual(categoryKey: string, type: MyKasTransaction['type']) 
     // Pengeluaran (12 Kategori)
     case 'food_drink':
       return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran-konsumsi.png',
+        imageSrc: '/images/mykas/transaksi/pengeluaran/konsumsi.png',
         iconBg: 'bg-[#059669]/[0.09]',
         iconText: 'text-[#059669]',
         Icon: Utensils
       };
     case 'household':
       return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran-rumah-tangga.png',
+        imageSrc: '/images/mykas/transaksi/pengeluaran/rumah-tangga.png',
         iconBg: 'bg-[#0284C7]/[0.09]',
         iconText: 'text-[#0284C7]',
         Icon: ShoppingCart
       };
     case 'shopping':
       return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran-belanja.png',
+        imageSrc: '/images/mykas/transaksi/pengeluaran/belanja.png',
         iconBg: 'bg-[#BF0B2C]/[0.08]',
         iconText: 'text-[#BF0B2C]',
         Icon: ShoppingBag
       };
     case 'transport':
       return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran-transportasi.png',
+        imageSrc: '/images/mykas/transaksi/pengeluaran/transportasi.png',
         iconBg: 'bg-[#730217]/[0.08]',
         iconText: 'text-[#730217]',
         Icon: Fuel
       };
     case 'bills':
       return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran-tagihan.png',
+        imageSrc: '/images/mykas/transaksi/pengeluaran/tagihan.png',
         iconBg: 'bg-[#F28C0F]/[0.12]',
         iconText: 'text-[#D97706]',
         Icon: Receipt
       };
     case 'housing':
       return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran-hunian.png',
+        imageSrc: '/images/mykas/transaksi/pengeluaran/hunian.png',
         iconBg: 'bg-[#730217]/[0.08]',
         iconText: 'text-[#730217]',
         Icon: Home
       };
     case 'health':
       return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran-kesehatan.png',
+        imageSrc: '/images/mykas/transaksi/pengeluaran/kesehatan.png',
         iconBg: 'bg-[#059669]/[0.09]',
         iconText: 'text-[#059669]',
         Icon: HeartPulse
       };
     case 'entertainment':
       return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran-hiburan.png',
+        imageSrc: '/images/mykas/transaksi/pengeluaran/hiburan.png',
         iconBg: 'bg-[#9333EA]/[0.09]',
         iconText: 'text-[#9333EA]',
         Icon: Film
       };
     case 'travel':
       return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran-travel.png',
+        imageSrc: '/images/mykas/transaksi/pengeluaran/travel.png',
         iconBg: 'bg-[#0284C7]/[0.09]',
         iconText: 'text-[#0284C7]',
         Icon: Plane
       };
     case 'education':
       return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran-pendidikan.png',
+        imageSrc: '/images/mykas/transaksi/pengeluaran/pendidikan.png',
         iconBg: 'bg-[#F28C0F]/[0.12]',
         iconText: 'text-[#D97706]',
         Icon: GraduationCap
       };
     case 'social':
       return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran-sosial.png',
+        imageSrc: '/images/mykas/transaksi/pengeluaran/sosial.png',
         iconBg: 'bg-[#BF0B2C]/[0.08]',
         iconText: 'text-[#BF0B2C]',
         Icon: Heart
       };
     case 'other_expense':
       return {
-        imageSrc: '/images/mykas/transaksi/pengeluaran-lainnya.png',
+        imageSrc: '/images/mykas/transaksi/pengeluaran/lainnya.png',
         iconBg: 'bg-[#64748B]/[0.09]',
         iconText: 'text-[#64748B]',
         Icon: MoreHorizontal
@@ -161,42 +161,42 @@ function getCategoryVisual(categoryKey: string, type: MyKasTransaction['type']) 
     // Pemasukan (6 Kategori)
     case 'salary':
       return {
-        imageSrc: '/images/mykas/transaksi/pemasukan-gaji.png',
+        imageSrc: '/images/mykas/transaksi/pemasukan/gaji.png',
         iconBg: 'bg-[#059669]/[0.09]',
         iconText: 'text-[#059669]',
         Icon: ArrowDown
       };
     case 'bonus':
       return {
-        imageSrc: '/images/mykas/transaksi/pemasukan-bonus.png',
+        imageSrc: '/images/mykas/transaksi/pemasukan/bonus.png',
         iconBg: 'bg-[#F28C0F]/[0.12]',
         iconText: 'text-[#D97706]',
         Icon: Sparkles
       };
     case 'business':
       return {
-        imageSrc: '/images/mykas/transaksi/pemasukan-usaha.png',
+        imageSrc: '/images/mykas/transaksi/pemasukan/usaha.png',
         iconBg: 'bg-[#730217]/[0.08]',
         iconText: 'text-[#730217]',
         Icon: Briefcase
       };
     case 'investment_return':
       return {
-        imageSrc: '/images/mykas/transaksi/pemasukan-investasi.png',
+        imageSrc: '/images/mykas/transaksi/pemasukan/investasi.png',
         iconBg: 'bg-[#059669]/[0.09]',
         iconText: 'text-[#059669]',
         Icon: TrendingUp
       };
     case 'gift':
       return {
-        imageSrc: '/images/mykas/transaksi/pemasukan-hadiah.png',
+        imageSrc: '/images/mykas/transaksi/pemasukan/hadiah.png',
         iconBg: 'bg-[#BF0B2C]/[0.08]',
         iconText: 'text-[#BF0B2C]',
         Icon: Gift
       };
     case 'other_income':
       return {
-        imageSrc: '/images/mykas/transaksi/pemasukan-lainnya.png',
+        imageSrc: '/images/mykas/transaksi/pemasukan/lainnya.png',
         iconBg: 'bg-[#64748B]/[0.09]',
         iconText: 'text-[#64748B]',
         Icon: MoreHorizontal
@@ -205,8 +205,8 @@ function getCategoryVisual(categoryKey: string, type: MyKasTransaction['type']) 
       return {
         imageSrc:
           type === 'income'
-            ? '/images/mykas/transaksi/pemasukan-lainnya.png'
-            : '/images/mykas/transaksi/pengeluaran-lainnya.png',
+            ? '/images/mykas/transaksi/pemasukan/lainnya.png'
+            : '/images/mykas/transaksi/pengeluaran/lainnya.png',
         iconBg: 'bg-[#730217]/[0.08]',
         iconText: 'text-[#730217]',
         Icon: Receipt
