@@ -33,6 +33,10 @@ import {
   where
 } from 'firebase/firestore';
 import {
+  RoutineHistoryEntry,
+  RoutineItem
+} from '../pages/rutin/PosRutinPage';
+import {
   MonthlyBudgetPlan,
   MyKasTransaction,
   MyKasWallet,
@@ -566,4 +570,88 @@ export async function removeCustomWallet(
 ): Promise<void> {
   const firestore = requireFirestore();
   await deleteDoc(doc(firestore, 'users', uid, 'wallets', walletId));
+}
+
+/* ============================================================================
+ * 5. POS RUTIN & RIWAYAT PENCATATAN RUTIN (CLOUD FIRESTORE SYNC)
+ * ========================================================================== */
+
+export function subscribeUserRoutineItems(
+  uid: string,
+  onData: (items: RoutineItem[]) => void
+): () => void {
+  const firestore = requireFirestore();
+  const q = query(
+    collection(firestore, 'users', uid, 'routineItems'),
+    orderBy('createdAt', 'desc')
+  );
+
+  return onSnapshot(q, (snapshot) => {
+    const items: RoutineItem[] = snapshot.docs.map((d) => ({
+      ...(d.data() as RoutineItem),
+      id: d.id
+    }));
+    onData(items);
+  });
+}
+
+export async function upsertUserRoutineItem(
+  uid: string,
+  item: RoutineItem
+): Promise<void> {
+  const firestore = requireFirestore();
+  const ref = doc(firestore, 'users', uid, 'routineItems', item.id);
+  const payload: Record<string, unknown> = {
+    id: item.id,
+    name: item.name.trim(),
+    categoryKey: item.categoryKey,
+    frequency: item.frequency,
+    amountPerCycle: Math.max(0, Math.round(item.amountPerCycle)),
+    spentThisMonth: Math.max(0, Math.round(item.spentThisMonth)),
+    recordedThisPeriod: Boolean(item.recordedThisPeriod),
+    createdAt: item.createdAt,
+    updatedAt: new Date().toISOString()
+  };
+  if (item.walletId) {
+    payload.walletId = item.walletId;
+  }
+  await setDoc(ref, payload, { merge: true });
+}
+
+export async function deleteUserRoutineItem(
+  uid: string,
+  itemId: string
+): Promise<void> {
+  const firestore = requireFirestore();
+  await deleteDoc(doc(firestore, 'users', uid, 'routineItems', itemId));
+}
+
+export function subscribeUserRoutineHistory(
+  uid: string,
+  onData: (entries: RoutineHistoryEntry[]) => void,
+  maxItems = 60
+): () => void {
+  const firestore = requireFirestore();
+  const q = query(
+    collection(firestore, 'users', uid, 'routineHistory'),
+    orderBy('createdAt', 'desc'),
+    limit(maxItems)
+  );
+
+  return onSnapshot(q, (snapshot) => {
+    const entries: RoutineHistoryEntry[] = snapshot.docs.map((d) => ({
+      ...(d.data() as RoutineHistoryEntry),
+      id: d.id
+    }));
+    onData(entries);
+  });
+}
+
+export async function addUserRoutineHistoryEntry(
+  uid: string,
+  entry: RoutineHistoryEntry
+): Promise<void> {
+  const firestore = requireFirestore();
+  const ref = doc(firestore, 'users', uid, 'routineHistory', entry.id);
+  await setDoc(ref, entry);
 }
