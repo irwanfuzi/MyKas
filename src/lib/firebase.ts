@@ -32,6 +32,7 @@ import {
   updateDoc,
   where
 } from 'firebase/firestore';
+import { CustomCategoryItem } from '../pages/kategori/KelolaKategoriPage';
 import {
   RoutineHistoryEntry,
   RoutineItem
@@ -654,4 +655,89 @@ export async function addUserRoutineHistoryEntry(
   const firestore = requireFirestore();
   const ref = doc(firestore, 'users', uid, 'routineHistory', entry.id);
   await setDoc(ref, entry);
+}
+
+/* ============================================================================
+ * 6. KATEGORI KUSTOM & VISIBILITAS KATEGORI (CLOUD FIRESTORE SYNC)
+ * ========================================================================== */
+
+export function subscribeUserCustomCategories(
+  uid: string,
+  onData: (items: CustomCategoryItem[]) => void
+): () => void {
+  const firestore = requireFirestore();
+  const q = query(
+    collection(firestore, 'users', uid, 'customCategories'),
+    orderBy('createdAt', 'desc')
+  );
+
+  return onSnapshot(q, (snapshot) => {
+    const items: CustomCategoryItem[] = snapshot.docs.map((d) => ({
+      ...(d.data() as CustomCategoryItem),
+      id: d.id
+    }));
+    onData(items);
+  });
+}
+
+export async function upsertUserCustomCategory(
+  uid: string,
+  category: CustomCategoryItem
+): Promise<void> {
+  const firestore = requireFirestore();
+  const ref = doc(firestore, 'users', uid, 'customCategories', category.id);
+  await setDoc(
+    ref,
+    {
+      ...category,
+      name: category.name.trim(),
+      updatedAt: category.updatedAt || Date.now()
+    },
+    { merge: true }
+  );
+}
+
+export async function deleteUserCustomCategory(
+  uid: string,
+  categoryId: string
+): Promise<void> {
+  const firestore = requireFirestore();
+  await deleteDoc(doc(firestore, 'users', uid, 'customCategories', categoryId));
+}
+
+export function subscribeUserHiddenCategoryKeys(
+  uid: string,
+  onData: (keys: string[]) => void
+): () => void {
+  const firestore = requireFirestore();
+  const ref = doc(firestore, 'users', uid, 'preferences', 'categories');
+
+  return onSnapshot(ref, (snap) => {
+    if (!snap.exists()) {
+      onData([]);
+      return;
+    }
+    const raw = snap.data()?.hiddenCategoryKeys;
+    onData(
+      Array.isArray(raw)
+        ? raw.filter((k): k is string => typeof k === 'string')
+        : []
+    );
+  });
+}
+
+export async function saveUserHiddenCategoryKeys(
+  uid: string,
+  keys: string[]
+): Promise<void> {
+  const firestore = requireFirestore();
+  const ref = doc(firestore, 'users', uid, 'preferences', 'categories');
+  await setDoc(
+    ref,
+    {
+      hiddenCategoryKeys: Array.from(new Set(keys)),
+      updatedAt: new Date().toISOString()
+    },
+    { merge: true }
+  );
 }
