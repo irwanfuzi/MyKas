@@ -748,7 +748,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
 
     if (showImg) {
       return (
-        <span className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] p-0 flex items-center justify-center shrink-0 overflow-hidden">
+        <span className="w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] p-0 flex items-center justify-center shrink-0 overflow-hidden">
           <img
             src={cat.imageSrc}
             alt={cat.label[language]}
@@ -765,10 +765,10 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
 
     return (
       <span
-        className={`w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] ${cat.iconBg} ${cat.iconText} flex items-center justify-center shrink-0`}
+        className={`w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] ${cat.iconBg} ${cat.iconText} flex items-center justify-center shrink-0`}
       >
         <FallbackIcon
-          className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
+          className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
           strokeWidth={2}
         />
       </span>
@@ -1128,7 +1128,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                               openEditCustomSheet(cat);
                             }
                           }}
-                          className="w-full px-[calc(14*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left cursor-pointer transition-colors active:bg-[#FAFAFA]"
+                          className="w-full px-[calc(14*var(--u))] py-[calc(7*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left cursor-pointer transition-colors active:bg-[#FAFAFA]"
                         >
                           <div
                             className={`flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1 transition-opacity duration-200 ${
@@ -1136,10 +1136,10 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                             }`}
                           >
                             <span
-                              className={`w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] ${colorMeta.bgClass} ${colorMeta.textClass} flex items-center justify-center shrink-0`}
+                              className={`w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] ${colorMeta.bgClass} ${colorMeta.textClass} flex items-center justify-center shrink-0`}
                             >
                               <IconComp
-                                className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
+                                className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
                                 strokeWidth={2}
                               />
                             </span>
@@ -1160,10 +1160,10 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                                   ? `Ubah ${cat.name}`
                                   : `Edit ${cat.name}`
                               }
-                              className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] active:bg-[#F1F5F9] text-[#64748B] flex items-center justify-center transition-transform active:scale-90"
+                              className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] active:bg-[#F1F5F9] text-[#64748B] flex items-center justify-center transition-transform active:scale-90"
                             >
                               <Pencil
-                                className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]"
+                                className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
                                 strokeWidth={2}
                               />
                             </button>
@@ -1211,7 +1211,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                       return (
                         <div
                           key={cat.key}
-                          className="w-full px-[calc(14*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]"
+                          className="w-full px-[calc(14*var(--u))] py-[calc(7*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]"
                         >
                           <div
                             className={`flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1 transition-opacity duration-200 ${
