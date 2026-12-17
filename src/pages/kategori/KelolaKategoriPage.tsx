@@ -83,6 +83,11 @@ export type CustomCategoryColorKey =
   | 'violet'
   | 'slate';
 
+type IconCompType = React.ComponentType<{
+  className?: string;
+  strokeWidth?: number;
+}>;
+
 export interface CustomCategoryItem {
   id: string;
   key: string;
@@ -101,7 +106,7 @@ export interface SystemCategoryDefinition {
   imageSrc: string;
   iconBg: string;
   iconText: string;
-  Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+  Icon: IconCompType;
 }
 
 export interface KelolaKategoriPageProps {
@@ -122,178 +127,53 @@ export interface KelolaKategoriPageProps {
 const CUSTOM_CATEGORIES_PREF_KEY = 'mykas_custom_categories_v1';
 const HIDDEN_CATEGORIES_PREF_KEY = 'mykas_hidden_category_keys_v1';
 const BANNER_ILLUSTRATION_SRC = '/images/mykas/transaksi/kelola-kategori.png';
+const EXPENSE_ICON_DIR = '/images/mykas/transaksi/pengeluaran/';
+const INCOME_ICON_DIR = '/images/mykas/transaksi/pemasukan/';
 
-const SYSTEM_CATEGORIES_LIST: ReadonlyArray<SystemCategoryDefinition> = [
-  // 12 Kategori Pengeluaran Utama
-  {
-    key: 'food_drink',
-    type: 'expense',
-    label: { id: 'Konsumsi', en: 'Food' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran/konsumsi.png',
-    iconBg: 'bg-[#059669]/10',
-    iconText: 'text-[#059669]',
-    Icon: Utensils
-  },
-  {
-    key: 'household',
-    type: 'expense',
-    label: { id: 'Rumah Tangga', en: 'Household' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran/rumah-tangga.png',
-    iconBg: 'bg-[#0284C7]/10',
-    iconText: 'text-[#0284C7]',
-    Icon: ShoppingCart
-  },
-  {
-    key: 'shopping',
-    type: 'expense',
-    label: { id: 'Belanja', en: 'Shopping' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran/belanja.png',
-    iconBg: 'bg-[#BF0B2C]/10',
-    iconText: 'text-[#BF0B2C]',
-    Icon: ShoppingBag
-  },
-  {
-    key: 'transport',
-    type: 'expense',
-    label: { id: 'Transportasi', en: 'Transport' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran/transportasi.png',
-    iconBg: 'bg-[#730217]/10',
-    iconText: 'text-[#730217]',
-    Icon: Fuel
-  },
-  {
-    key: 'bills',
-    type: 'expense',
-    label: { id: 'Tagihan', en: 'Bills' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran/tagihan.png',
-    iconBg: 'bg-[#F28C0F]/15',
-    iconText: 'text-[#D97706]',
-    Icon: Receipt
-  },
-  {
-    key: 'housing',
-    type: 'expense',
-    label: { id: 'Hunian', en: 'Housing' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran/hunian.png',
-    iconBg: 'bg-[#730217]/10',
-    iconText: 'text-[#730217]',
-    Icon: Home
-  },
-  {
-    key: 'health',
-    type: 'expense',
-    label: { id: 'Kesehatan', en: 'Healthcare' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran/kesehatan.png',
-    iconBg: 'bg-[#059669]/10',
-    iconText: 'text-[#059669]',
-    Icon: HeartPulse
-  },
-  {
-    key: 'entertainment',
-    type: 'expense',
-    label: { id: 'Hiburan', en: 'Entertainment' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran/hiburan.png',
-    iconBg: 'bg-[#9333EA]/10',
-    iconText: 'text-[#9333EA]',
-    Icon: Film
-  },
-  {
-    key: 'travel',
-    type: 'expense',
-    label: { id: 'Travel', en: 'Travel' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran/travel.png',
-    iconBg: 'bg-[#0284C7]/10',
-    iconText: 'text-[#0284C7]',
-    Icon: Plane
-  },
-  {
-    key: 'education',
-    type: 'expense',
-    label: { id: 'Pendidikan', en: 'Education' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran/pendidikan.png',
-    iconBg: 'bg-[#F28C0F]/15',
-    iconText: 'text-[#D97706]',
-    Icon: GraduationCap
-  },
-  {
-    key: 'social',
-    type: 'expense',
-    label: { id: 'Sosial', en: 'Social' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran/sosial.png',
-    iconBg: 'bg-[#BF0B2C]/10',
-    iconText: 'text-[#BF0B2C]',
-    Icon: Heart
-  },
-  {
-    key: 'other_expense',
-    type: 'expense',
-    label: { id: 'Lainnya', en: 'Others' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran/lainnya.png',
-    iconBg: 'bg-[#64748B]/10',
-    iconText: 'text-[#64748B]',
-    Icon: MoreHorizontal
-  },
+const CARD_LIST_CLS =
+  'bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] overflow-hidden divide-y divide-[#F1F5F9]';
+const OUTLINE_BTN_CLS =
+  'h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold transition-transform active:scale-[0.98]';
+const PRIMARY_BTN_CLS =
+  'h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-transform active:scale-[0.98]';
 
-  // 6 Kategori Pemasukan Utama
-  {
-    key: 'salary',
-    type: 'income',
-    label: { id: 'Gaji', en: 'Salary' },
-    imageSrc: '/images/mykas/transaksi/pemasukan/gaji.png',
-    iconBg: 'bg-[#059669]/10',
-    iconText: 'text-[#059669]',
-    Icon: CreditCard
-  },
-  {
-    key: 'bonus',
-    type: 'income',
-    label: { id: 'Bonus', en: 'Bonus' },
-    imageSrc: '/images/mykas/transaksi/pemasukan/bonus.png',
-    iconBg: 'bg-[#F28C0F]/15',
-    iconText: 'text-[#D97706]',
-    Icon: Sparkles
-  },
-  {
-    key: 'business',
-    type: 'income',
-    label: { id: 'Usaha', en: 'Business' },
-    imageSrc: '/images/mykas/transaksi/pemasukan/usaha.png',
-    iconBg: 'bg-[#730217]/10',
-    iconText: 'text-[#730217]',
-    Icon: Briefcase
-  },
-  {
-    key: 'investment_return',
-    type: 'income',
-    label: { id: 'Investasi', en: 'Investment' },
-    imageSrc: '/images/mykas/transaksi/pemasukan/investasi.png',
-    iconBg: 'bg-[#059669]/10',
-    iconText: 'text-[#059669]',
-    Icon: TrendingUp
-  },
-  {
-    key: 'gift',
-    type: 'income',
-    label: { id: 'Hadiah', en: 'Gift' },
-    imageSrc: '/images/mykas/transaksi/pemasukan/hadiah.png',
-    iconBg: 'bg-[#BF0B2C]/10',
-    iconText: 'text-[#BF0B2C]',
-    Icon: Gift
-  },
-  {
-    key: 'other_income',
-    type: 'income',
-    label: { id: 'Lainnya', en: 'Others' },
-    imageSrc: '/images/mykas/transaksi/pemasukan/lainnya.png',
-    iconBg: 'bg-[#64748B]/10',
-    iconText: 'text-[#64748B]',
-    Icon: MoreHorizontal
-  }
-] as const;
+const SYSTEM_CATEGORY_SPECS: ReadonlyArray<
+  [string, ManagedCategoryKind, string, string, string, string, string, IconCompType]
+> = [
+  ['food_drink', 'expense', 'Konsumsi', 'Food', 'konsumsi.png', 'bg-[#059669]/10', 'text-[#059669]', Utensils],
+  ['household', 'expense', 'Rumah Tangga', 'Household', 'rumah-tangga.png', 'bg-[#0284C7]/10', 'text-[#0284C7]', ShoppingCart],
+  ['shopping', 'expense', 'Belanja', 'Shopping', 'belanja.png', 'bg-[#BF0B2C]/10', 'text-[#BF0B2C]', ShoppingBag],
+  ['transport', 'expense', 'Transportasi', 'Transport', 'transportasi.png', 'bg-[#730217]/10', 'text-[#730217]', Fuel],
+  ['bills', 'expense', 'Tagihan', 'Bills', 'tagihan.png', 'bg-[#F28C0F]/15', 'text-[#D97706]', Receipt],
+  ['housing', 'expense', 'Hunian', 'Housing', 'hunian.png', 'bg-[#730217]/10', 'text-[#730217]', Home],
+  ['health', 'expense', 'Kesehatan', 'Healthcare', 'kesehatan.png', 'bg-[#059669]/10', 'text-[#059669]', HeartPulse],
+  ['entertainment', 'expense', 'Hiburan', 'Entertainment', 'hiburan.png', 'bg-[#9333EA]/10', 'text-[#9333EA]', Film],
+  ['travel', 'expense', 'Travel', 'Travel', 'travel.png', 'bg-[#0284C7]/10', 'text-[#0284C7]', Plane],
+  ['education', 'expense', 'Pendidikan', 'Education', 'pendidikan.png', 'bg-[#F28C0F]/15', 'text-[#D97706]', GraduationCap],
+  ['social', 'expense', 'Sosial', 'Social', 'sosial.png', 'bg-[#BF0B2C]/10', 'text-[#BF0B2C]', Heart],
+  ['other_expense', 'expense', 'Lainnya', 'Others', 'lainnya.png', 'bg-[#64748B]/10', 'text-[#64748B]', MoreHorizontal],
+  ['salary', 'income', 'Gaji', 'Salary', 'gaji.png', 'bg-[#059669]/10', 'text-[#059669]', CreditCard],
+  ['bonus', 'income', 'Bonus', 'Bonus', 'bonus.png', 'bg-[#F28C0F]/15', 'text-[#D97706]', Sparkles],
+  ['business', 'income', 'Usaha', 'Business', 'usaha.png', 'bg-[#730217]/10', 'text-[#730217]', Briefcase],
+  ['investment_return', 'income', 'Investasi', 'Investment', 'investasi.png', 'bg-[#059669]/10', 'text-[#059669]', TrendingUp],
+  ['gift', 'income', 'Hadiah', 'Gift', 'hadiah.png', 'bg-[#BF0B2C]/10', 'text-[#BF0B2C]', Gift],
+  ['other_income', 'income', 'Lainnya', 'Others', 'lainnya.png', 'bg-[#64748B]/10', 'text-[#64748B]', MoreHorizontal]
+];
+
+const SYSTEM_CATEGORIES_LIST: ReadonlyArray<SystemCategoryDefinition> =
+  SYSTEM_CATEGORY_SPECS.map(([key, type, id, en, file, iconBg, iconText, Icon]) => ({
+    key,
+    type,
+    label: { id, en },
+    imageSrc: `${type === 'income' ? INCOME_ICON_DIR : EXPENSE_ICON_DIR}${file}`,
+    iconBg,
+    iconText,
+    Icon
+  }));
 
 const CUSTOM_ICON_OPTIONS: ReadonlyArray<{
   key: CustomCategoryIconKey;
-  Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+  Icon: IconCompType;
 }> = [
   { key: 'tag', Icon: Tag },
   { key: 'coffee', Icon: Coffee },
@@ -319,60 +199,20 @@ const CUSTOM_COLOR_OPTIONS: ReadonlyArray<{
   bgClass: string;
   textClass: string;
 }> = [
-  {
-    key: 'maroon',
-    swatchHex: '#730217',
-    bgClass: 'bg-[#730217]/[0.10]',
-    textClass: 'text-[#730217]'
-  },
-  {
-    key: 'crimson',
-    swatchHex: '#BF0B2C',
-    bgClass: 'bg-[#BF0B2C]/[0.10]',
-    textClass: 'text-[#BF0B2C]'
-  },
-  {
-    key: 'amber',
-    swatchHex: '#F28C0F',
-    bgClass: 'bg-[#F28C0F]/[0.15]',
-    textClass: 'text-[#B45309]'
-  },
-  {
-    key: 'emerald',
-    swatchHex: '#059669',
-    bgClass: 'bg-[#059669]/[0.11]',
-    textClass: 'text-[#059669]'
-  },
-  {
-    key: 'sky',
-    swatchHex: '#0284C7',
-    bgClass: 'bg-[#0284C7]/[0.11]',
-    textClass: 'text-[#0284C7]'
-  },
-  {
-    key: 'violet',
-    swatchHex: '#7C3AED',
-    bgClass: 'bg-[#7C3AED]/[0.11]',
-    textClass: 'text-[#7C3AED]'
-  },
-  {
-    key: 'slate',
-    swatchHex: '#475569',
-    bgClass: 'bg-[#64748B]/[0.12]',
-    textClass: 'text-[#475569]'
-  }
+  { key: 'maroon', swatchHex: '#730217', bgClass: 'bg-[#730217]/[0.10]', textClass: 'text-[#730217]' },
+  { key: 'crimson', swatchHex: '#BF0B2C', bgClass: 'bg-[#BF0B2C]/[0.10]', textClass: 'text-[#BF0B2C]' },
+  { key: 'amber', swatchHex: '#F28C0F', bgClass: 'bg-[#F28C0F]/[0.15]', textClass: 'text-[#B45309]' },
+  { key: 'emerald', swatchHex: '#059669', bgClass: 'bg-[#059669]/[0.11]', textClass: 'text-[#059669]' },
+  { key: 'sky', swatchHex: '#0284C7', bgClass: 'bg-[#0284C7]/[0.11]', textClass: 'text-[#0284C7]' },
+  { key: 'violet', swatchHex: '#7C3AED', bgClass: 'bg-[#7C3AED]/[0.11]', textClass: 'text-[#7C3AED]' },
+  { key: 'slate', swatchHex: '#475569', bgClass: 'bg-[#64748B]/[0.12]', textClass: 'text-[#475569]' }
 ];
 
-function getCustomIconComponent(key: CustomCategoryIconKey) {
-  return CUSTOM_ICON_OPTIONS.find((item) => item.key === key)?.Icon || Tag;
-}
+const getCustomIconComponent = (key: CustomCategoryIconKey): IconCompType =>
+  CUSTOM_ICON_OPTIONS.find((item) => item.key === key)?.Icon || Tag;
 
-function getCustomColorMeta(key: CustomCategoryColorKey) {
-  return (
-    CUSTOM_COLOR_OPTIONS.find((item) => item.key === key) ||
-    CUSTOM_COLOR_OPTIONS[0]
-  );
-}
+const getCustomColorMeta = (key: CustomCategoryColorKey) =>
+  CUSTOM_COLOR_OPTIONS.find((item) => item.key === key) || CUSTOM_COLOR_OPTIONS[0];
 
 export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
   customCategories: controlledCustom,
@@ -383,8 +223,8 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
   onDeleteCustomCategory
 }) => {
   const { language } = useAppLanguage();
+  const isID = language === 'id';
 
-  // State lokal fallback agar halaman tetap interaktif di semua mode
   const [localCustomCategories, setLocalCustomCategories] = useState<
     CustomCategoryItem[]
   >(() =>
@@ -399,17 +239,13 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
   const hiddenSet = useMemo(() => new Set(activeHiddenKeys), [activeHiddenKeys]);
 
   const [activeKind, setActiveKind] = useState<ManagedCategoryKind>('expense');
-
-  // Pencarian header collapsible
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Toast pesan ringan (mis. saat mencoba menyembunyikan kategori aktif terakhir)
   const [noticeText, setNoticeText] = useState('');
   const noticeTimerRef = useRef<number | null>(null);
 
-  // Form Bottom Sheet Tambah / Ubah Kategori Kustom
   const [formSheetOpen, setFormSheetOpen] = useState(false);
   const [editingCustomId, setEditingCustomId] = useState<string | null>(null);
   const [formType, setFormType] = useState<ManagedCategoryKind>('expense');
@@ -418,11 +254,8 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
   const [formColorKey, setFormColorKey] =
     useState<CustomCategoryColorKey>('maroon');
   const [deleteConfirmStep, setDeleteConfirmStep] = useState(false);
-
-  // Info Sheet aturan kategori
   const [infoSheetOpen, setInfoSheetOpen] = useState(false);
 
-  // Asset pre-decode states
   const [bannerImgBroken, setBannerImgBroken] = useState(false);
   const [brokenSystemImages, setBrokenSystemImages] = useState<
     Record<string, boolean>
@@ -447,17 +280,15 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
   // Pre-decode banner Kelola Kategori & seluruh 18 aset kategori transaksi PNG
   useEffect(() => {
     let active = true;
-    const assets = [
-      BANNER_ILLUSTRATION_SRC,
-      ...MYKAS_TRANSACTION_CATEGORY_ASSETS
-    ];
-    assets.forEach((src) => {
-      if (!isImagePredecoded(src)) {
-        void preloadAndDecodeImage(src).then(() => {
-          if (active) setAssetTick((n) => n + 1);
-        });
+    [BANNER_ILLUSTRATION_SRC, ...MYKAS_TRANSACTION_CATEGORY_ASSETS].forEach(
+      (src) => {
+        if (!isImagePredecoded(src)) {
+          void preloadAndDecodeImage(src).then(() => {
+            if (active) setAssetTick((n) => n + 1);
+          });
+        }
       }
-    });
+    );
     return () => {
       active = false;
     };
@@ -498,7 +329,6 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     setDeleteConfirmStep(false);
   });
 
-  // Kategori per jenis aktif
   const systemCategoriesOfKind = useMemo(
     () => SYSTEM_CATEGORIES_LIST.filter((c) => c.type === activeKind),
     [activeKind]
@@ -512,34 +342,32 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     [activeCustomCategories, activeKind]
   );
 
-  // Filter pencarian
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
-  const filteredCustomCategories = useMemo(() => {
-    if (!normalizedQuery) return customCategoriesOfKind;
-    return customCategoriesOfKind.filter((item) =>
-      item.name.toLowerCase().includes(normalizedQuery)
-    );
-  }, [customCategoriesOfKind, normalizedQuery]);
+  const filteredCustomCategories = useMemo(
+    () =>
+      normalizedQuery
+        ? customCategoriesOfKind.filter((item) =>
+            item.name.toLowerCase().includes(normalizedQuery)
+          )
+        : customCategoriesOfKind,
+    [customCategoriesOfKind, normalizedQuery]
+  );
 
-  const filteredSystemCategories = useMemo(() => {
-    if (!normalizedQuery) return systemCategoriesOfKind;
-    return systemCategoriesOfKind.filter(
-      (item) =>
-        item.label.id.toLowerCase().includes(normalizedQuery) ||
-        item.label.en.toLowerCase().includes(normalizedQuery)
-    );
-  }, [normalizedQuery, systemCategoriesOfKind]);
+  const filteredSystemCategories = useMemo(
+    () =>
+      normalizedQuery
+        ? systemCategoriesOfKind.filter(
+            (item) =>
+              item.label.id.toLowerCase().includes(normalizedQuery) ||
+              item.label.en.toLowerCase().includes(normalizedQuery)
+          )
+        : systemCategoriesOfKind,
+    [normalizedQuery, systemCategoriesOfKind]
+  );
 
-  const handleToggleVisibility = async (
-    categoryKey: string,
-    kind: ManagedCategoryKind
-  ) => {
-    const currentlyHidden = hiddenSet.has(categoryKey);
-    const nextHidden = !currentlyHidden;
-
-    // Pastikan minimal 1 kategori tetap aktif pada jenis transaksi tersebut
-    if (nextHidden) {
+  const countRemainingActive = useCallback(
+    (kind: ManagedCategoryKind, excludedKey: string) => {
       const kindAllKeys = [
         ...SYSTEM_CATEGORIES_LIST.filter((c) => c.type === kind).map(
           (c) => c.key
@@ -548,19 +376,26 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
           .filter((c) => c.type === kind)
           .map((c) => c.key)
       ];
-      const remainingActive = kindAllKeys.filter(
-        (k) => k !== categoryKey && !hiddenSet.has(k)
-      ).length;
+      return kindAllKeys.filter((k) => k !== excludedKey && !hiddenSet.has(k))
+        .length;
+    },
+    [activeCustomCategories, hiddenSet]
+  );
 
-      if (remainingActive < 1) {
-        triggerHaptic([24, 34, 24]);
-        showNotice(
-          language === 'id'
-            ? 'Minimal 1 kategori harus tetap aktif.'
-            : 'At least 1 category must remain active.'
-        );
-        return;
-      }
+  const handleToggleVisibility = async (
+    categoryKey: string,
+    kind: ManagedCategoryKind
+  ) => {
+    const nextHidden = !hiddenSet.has(categoryKey);
+
+    if (nextHidden && countRemainingActive(kind, categoryKey) < 1) {
+      triggerHaptic([24, 34, 24]);
+      showNotice(
+        isID
+          ? 'Minimal 1 kategori harus tetap aktif.'
+          : 'At least 1 category must remain active.'
+      );
+      return;
     }
 
     triggerHaptic(10);
@@ -600,12 +435,11 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     setFormSheetOpen(true);
   }, []);
 
-  // Validasi real-time nama kategori kustom (cegah kosong & duplikat)
   const formValidationError = useMemo(() => {
     const trimmed = formName.trim();
     if (!trimmed) return '';
     if (trimmed.length < 2) {
-      return language === 'id'
+      return isID
         ? 'Nama kategori minimal 2 karakter.'
         : 'Category name must be at least 2 characters.';
     }
@@ -618,7 +452,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
           cat.label.en.toLowerCase() === lower)
     );
     if (duplicateSystem) {
-      return language === 'id'
+      return isID
         ? 'Nama sudah digunakan oleh kategori utama.'
         : 'This name is already used by a main category.';
     }
@@ -630,13 +464,13 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
         cat.name.trim().toLowerCase() === lower
     );
     if (duplicateCustom) {
-      return language === 'id'
+      return isID
         ? 'Kategori kustom dengan nama ini sudah ada.'
         : 'A custom category with this name already exists.';
     }
 
     return '';
-  }, [activeCustomCategories, editingCustomId, formName, formType, language]);
+  }, [activeCustomCategories, editingCustomId, formName, formType, isID]);
 
   const canSaveCustom =
     formName.trim().length >= 2 && formValidationError === '';
@@ -695,23 +529,11 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     const target = activeCustomCategories.find((c) => c.id === editingCustomId);
     if (!target) return;
 
-    const kindAllKeys = [
-      ...SYSTEM_CATEGORIES_LIST.filter((c) => c.type === target.type).map(
-        (c) => c.key
-      ),
-      ...activeCustomCategories
-        .filter((c) => c.type === target.type)
-        .map((c) => c.key)
-    ];
-    const remainingActive = kindAllKeys.filter(
-      (k) => k !== target.key && !hiddenSet.has(k)
-    ).length;
-
-    if (remainingActive < 1) {
+    if (countRemainingActive(target.type, target.key) < 1) {
       triggerHaptic([24, 34, 24]);
       setDeleteConfirmStep(false);
       showNotice(
-        language === 'id'
+        isID
           ? 'Aktifkan kategori lain dulu sebelum menghapus.'
           : 'Enable another category first before deleting.'
       );
@@ -740,6 +562,17 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     setDeleteConfirmStep(false);
     setFormSheetOpen(false);
   };
+
+  const renderSectionHeader = (title: string, count: number) => (
+    <div className="flex items-center justify-between gap-[calc(10*var(--u))] mb-[calc(10*var(--u))]">
+      <h2 className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
+        {title}
+      </h2>
+      <span className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] tabular-nums">
+        {count} {isID ? 'Kategori' : 'Categories'}
+      </span>
+    </div>
+  );
 
   const renderSystemCategoryIcon = (cat: SystemCategoryDefinition) => {
     const showImg =
@@ -806,10 +639,8 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
 
   const PreviewIconComp = getCustomIconComponent(formIconKey);
   const previewColorMeta = getCustomColorMeta(formColorKey);
-
   const showBannerImg =
     !bannerImgBroken && isImagePredecoded(BANNER_ILLUSTRATION_SRC);
-
   const hasNoSearchResults =
     normalizedQuery.length > 0 &&
     filteredCustomCategories.length === 0 &&
@@ -839,7 +670,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                 triggerHaptic(10);
                 onBack?.();
               }}
-              aria-label={language === 'id' ? 'Kembali' : 'Back'}
+              aria-label={isID ? 'Kembali' : 'Back'}
               className="p-[calc(3*var(--u))] -ml-[calc(3*var(--u))] text-white transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:opacity-75 shrink-0"
             >
               <ArrowLeft
@@ -849,7 +680,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
             </button>
 
             <h1 className="text-[calc(17*var(--u))] font-semibold tracking-[-0.015em] text-white truncate">
-              {language === 'id' ? 'Kelola Kategori' : 'Manage Categories'}
+              {isID ? 'Kelola Kategori' : 'Manage Categories'}
             </h1>
           </div>
 
@@ -868,9 +699,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                   return next;
                 });
               }}
-              aria-label={
-                language === 'id' ? 'Cari Kategori' : 'Search Categories'
-              }
+              aria-label={isID ? 'Cari Kategori' : 'Search Categories'}
               className="p-[calc(3*var(--u))] text-white transition-[transform,opacity] duration-[240ms] active:scale-90 active:opacity-75"
             >
               <Search
@@ -883,9 +712,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
               type="button"
               onClick={openCreateCustomSheet}
               aria-label={
-                language === 'id'
-                  ? 'Tambah Kategori Kustom'
-                  : 'Add Custom Category'
+                isID ? 'Tambah Kategori Kustom' : 'Add Custom Category'
               }
               className="p-[calc(3*var(--u))] -mr-[calc(3*var(--u))] text-white transition-[transform,opacity] duration-[240ms] active:scale-90 active:opacity-75"
             >
@@ -913,7 +740,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={
-                    language === 'id'
+                    isID
                       ? 'Cari kategori pengeluaran atau pemasukan...'
                       : 'Search expense or income categories...'
                   }
@@ -926,9 +753,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                       triggerHaptic(6);
                       setSearchQuery('');
                     }}
-                    aria-label={
-                      language === 'id' ? 'Hapus pencarian' : 'Clear search'
-                    }
+                    aria-label={isID ? 'Hapus pencarian' : 'Clear search'}
                     className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] bg-white text-[#64748B] flex items-center justify-center shrink-0 active:scale-90 transition-transform"
                   >
                     <X
@@ -949,12 +774,12 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
               [
                 {
                   key: 'expense',
-                  label: language === 'id' ? 'Pengeluaran' : 'Expense',
+                  label: isID ? 'Pengeluaran' : 'Expense',
                   Icon: ArrowUpRight
                 },
                 {
                   key: 'income',
-                  label: language === 'id' ? 'Pemasukan' : 'Income',
+                  label: isID ? 'Pemasukan' : 'Income',
                   Icon: ArrowDownLeft
                 }
               ] as const
@@ -997,10 +822,10 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
               <div className="flex items-center gap-[calc(6*var(--u))]">
                 <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-white leading-tight whitespace-nowrap">
                   {activeKind === 'expense'
-                    ? language === 'id'
+                    ? isID
                       ? 'Kategori Pengeluaran'
                       : 'Expense Categories'
-                    : language === 'id'
+                    : isID
                       ? 'Kategori Pemasukan'
                       : 'Income Categories'}
                 </h2>
@@ -1010,9 +835,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                     triggerHaptic(8);
                     setInfoSheetOpen(true);
                   }}
-                  aria-label={
-                    language === 'id' ? 'Info Kategori' : 'Category Info'
-                  }
+                  aria-label={isID ? 'Info Kategori' : 'Category Info'}
                   className="text-white/85 active:opacity-60 transition-opacity shrink-0"
                 >
                   <Info
@@ -1022,7 +845,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                 </button>
               </div>
               <p className="text-[calc(11.5*var(--u))] text-white/85 leading-[1.35] line-clamp-2">
-                {language === 'id'
+                {isID
                   ? 'Sembunyikan atau tambah kategori sesuai kebutuhanmu.'
                   : 'Hide or add custom categories to match your needs.'}
               </p>
@@ -1058,9 +881,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                 strokeWidth={1.8}
               />
               <p className="text-[calc(14*var(--u))] font-semibold text-[#0F172A]">
-                {language === 'id'
-                  ? 'Kategori tidak ditemukan'
-                  : 'No categories found'}
+                {isID ? 'Kategori tidak ditemukan' : 'No categories found'}
               </p>
               <p className="text-[calc(12*var(--u))] text-[#64748B]">
                 {searchQuery}
@@ -1070,23 +891,16 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
             <>
               {/* 3A. Bagian Kategori Kustom */}
               <section>
-                <div className="flex items-center justify-between gap-[calc(10*var(--u))] mb-[calc(10*var(--u))]">
-                  <h2 className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
-                    {language === 'id'
-                      ? 'Kategori Kustom'
-                      : 'Custom Categories'}
-                  </h2>
-                  <span className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] tabular-nums">
-                    {filteredCustomCategories.length}{' '}
-                    {language === 'id' ? 'Kategori' : 'Categories'}
-                  </span>
-                </div>
+                {renderSectionHeader(
+                  isID ? 'Kategori Kustom' : 'Custom Categories',
+                  filteredCustomCategories.length
+                )}
 
                 {filteredCustomCategories.length === 0 ? (
                   normalizedQuery ? (
                     <div className="bg-white rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] py-[calc(14*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-center">
                       <p className="text-[calc(12.5*var(--u))] font-medium text-[#64748B]">
-                        {language === 'id'
+                        {isID
                           ? 'Tidak ada kategori kustom yang cocok'
                           : 'No matching custom categories'}
                       </p>
@@ -1095,8 +909,26 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                     <button
                       type="button"
                       onClick={openCreateCustomSheet}
-                      className="w-full rounded-[calc(10*var(--u))] border-[1.5px] border-dashed border-[#CBD5E1] bg-white active:bg-[#FAFAFA] px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center gap-[calc(13*var(--u))] text-left transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
+                      className="relative w-full rounded-[calc(10*var(--u))] bg-white active:bg-[#FAFAFA] px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center gap-[calc(13*var(--u))] text-left transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
                     >
+                      <svg
+                        aria-hidden="true"
+                        className="absolute inset-0 w-full h-full rounded-[calc(10*var(--u))] overflow-hidden pointer-events-none text-[#CBD5E1]"
+                      >
+                        <rect
+                          x="0"
+                          y="0"
+                          width="100%"
+                          height="100%"
+                          rx="10"
+                          ry="10"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="3.6"
+                          strokeDasharray="10 6"
+                          strokeLinecap="round"
+                        />
+                      </svg>
                       <span className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-[calc(10*var(--u))] bg-[#FCECEF] text-[#730217] flex items-center justify-center shrink-0">
                         <Plus
                           className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
@@ -1105,12 +937,12 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="text-[calc(14*var(--u))] font-bold tracking-[-0.015em] text-[#730217] leading-snug">
-                          {language === 'id'
+                          {isID
                             ? 'Buat Kategori Kustom'
                             : 'Create Custom Category'}
                         </p>
                         <p className="text-[calc(12*var(--u))] text-[#475569] leading-snug mt-[calc(2*var(--u))]">
-                          {language === 'id'
+                          {isID
                             ? 'Tambahkan kategori sesuai kebutuhanmu.'
                             : 'Add categories tailored to your needs.'}
                         </p>
@@ -1118,7 +950,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                     </button>
                   )
                 ) : (
-                  <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] overflow-hidden divide-y divide-[#F1F5F9]">
+                  <div className={CARD_LIST_CLS}>
                     {filteredCustomCategories.map((cat) => {
                       const isHidden = hiddenSet.has(cat.key);
                       const IconComp = getCustomIconComponent(cat.iconKey);
@@ -1164,9 +996,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                                 openEditCustomSheet(cat);
                               }}
                               aria-label={
-                                language === 'id'
-                                  ? `Ubah ${cat.name}`
-                                  : `Edit ${cat.name}`
+                                isID ? `Ubah ${cat.name}` : `Edit ${cat.name}`
                               }
                               className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] active:bg-[#F1F5F9] text-[#64748B] flex items-center justify-center transition-transform active:scale-90"
                             >
@@ -1180,10 +1010,10 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                               !isHidden,
                               `${cat.name} ${
                                 isHidden
-                                  ? language === 'id'
+                                  ? isID
                                     ? 'aktifkan'
                                     : 'enable'
-                                  : language === 'id'
+                                  : isID
                                     ? 'nonaktifkan'
                                     : 'disable'
                               }`,
@@ -1197,23 +1027,15 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                 )}
               </section>
 
-              {/* 3B. Bagian Kategori Utama (18 Aset PNG — Hanya Bisa Disembunyikan, Tidak Boleh Diubah) */}
+              {/* 3B. Bagian Kategori Utama (18 Aset PNG) */}
               {filteredSystemCategories.length > 0 && (
                 <section>
-                  <div className="flex items-center justify-between gap-[calc(10*var(--u))] mb-[calc(10*var(--u))]">
-                    <h2 className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
-                      {language === 'id'
-                        ? 'Kategori Utama'
-                        : 'Main Categories'}
-                    </h2>
+                  {renderSectionHeader(
+                    isID ? 'Kategori Utama' : 'Main Categories',
+                    filteredSystemCategories.length
+                  )}
 
-                    <span className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] tabular-nums">
-                      {filteredSystemCategories.length}{' '}
-                      {language === 'id' ? 'Kategori' : 'Categories'}
-                    </span>
-                  </div>
-
-                  <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] overflow-hidden divide-y divide-[#F1F5F9]">
+                  <div className={CARD_LIST_CLS}>
                     {filteredSystemCategories.map((cat) => {
                       const isHidden = hiddenSet.has(cat.key);
                       return (
@@ -1236,10 +1058,10 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                             !isHidden,
                             `${cat.label[language]} ${
                               isHidden
-                                ? language === 'id'
+                                ? isID
                                   ? 'aktifkan'
                                   : 'enable'
-                                : language === 'id'
+                                : isID
                                   ? 'nonaktifkan'
                                   : 'disable'
                             }`,
@@ -1288,14 +1110,14 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
         }}
         title={
           deleteConfirmStep
-            ? language === 'id'
+            ? isID
               ? 'Konfirmasi'
               : 'Confirmation'
             : editingCustomId
-              ? language === 'id'
+              ? isID
                 ? 'Ubah Kategori Kustom'
                 : 'Edit Custom Category'
-              : language === 'id'
+              : isID
                 ? 'Tambah Kategori Kustom'
                 : 'Add Custom Category'
         }
@@ -1304,12 +1126,12 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
           <div className="space-y-[calc(14*var(--u))] pt-[calc(4*var(--u))]">
             <div className="rounded-[calc(10*var(--u))] bg-[#FDF2F5] p-[calc(14*var(--u))] space-y-[calc(4*var(--u))]">
               <p className="text-[calc(14*var(--u))] font-bold text-[#0F172A]">
-                {language === 'id'
+                {isID
                   ? `Hapus kategori "${formName.trim()}"?`
                   : `Delete category "${formName.trim()}"?`}
               </p>
               <p className="text-[calc(12*var(--u))] text-[#64748B] leading-relaxed">
-                {language === 'id'
+                {isID
                   ? 'Kategori ini akan dihapus dari daftar pilihan. Riwayat transaksi sebelumnya tetap aman.'
                   : 'This category will be removed from options. Previous transaction history remains safe.'}
               </p>
@@ -1322,16 +1144,16 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                   triggerHaptic(8);
                   setDeleteConfirmStep(false);
                 }}
-                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold transition-transform active:scale-[0.98]"
+                className={OUTLINE_BTN_CLS}
               >
-                {language === 'id' ? 'Batal' : 'Cancel'}
+                {isID ? 'Batal' : 'Cancel'}
               </button>
               <button
                 type="button"
                 onClick={() => void handleConfirmDeleteCustom()}
                 className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] active:bg-[#9F1239] text-white text-[calc(13.5*var(--u))] font-semibold transition-transform active:scale-[0.98]"
               >
-                {language === 'id' ? 'Hapus' : 'Delete'}
+                {isID ? 'Hapus' : 'Delete'}
               </button>
             </div>
           </div>
@@ -1352,15 +1174,14 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] truncate">
-                  {formName.trim() ||
-                    (language === 'id' ? 'Nama Kategori' : 'Category Name')}
+                  {formName.trim() || (isID ? 'Nama Kategori' : 'Category Name')}
                 </p>
                 <p className="text-[calc(11*var(--u))] text-[#64748B] mt-[calc(2*var(--u))]">
                   {formType === 'expense'
-                    ? language === 'id'
+                    ? isID
                       ? 'Pengeluaran • Kustom'
                       : 'Expense • Custom'
-                    : language === 'id'
+                    : isID
                       ? 'Pemasukan • Kustom'
                       : 'Income • Custom'}
                 </p>
@@ -1371,40 +1192,31 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
             {!editingCustomId && (
               <div className="space-y-[calc(6*var(--u))]">
                 <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
-                  {language === 'id' ? 'Jenis Transaksi' : 'Transaction Type'}
+                  {isID ? 'Jenis Transaksi' : 'Transaction Type'}
                 </p>
                 <div className="grid grid-cols-2 gap-[calc(8*var(--u))]">
                   {(
                     [
-                      {
-                        key: 'expense',
-                        label: language === 'id' ? 'Pengeluaran' : 'Expense'
-                      },
-                      {
-                        key: 'income',
-                        label: language === 'id' ? 'Pemasukan' : 'Income'
-                      }
+                      { key: 'expense', label: isID ? 'Pengeluaran' : 'Expense' },
+                      { key: 'income', label: isID ? 'Pemasukan' : 'Income' }
                     ] as const
-                  ).map((opt) => {
-                    const selected = formType === opt.key;
-                    return (
-                      <button
-                        key={opt.key}
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic(6);
-                          setFormType(opt.key);
-                        }}
-                        className={`h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] text-[calc(12.5*var(--u))] font-semibold transition-colors active:scale-95 ${
-                          selected
-                            ? 'bg-[#730217] text-white'
-                            : 'bg-[#FAFAFA] text-[#475569]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
+                  ).map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(6);
+                        setFormType(opt.key);
+                      }}
+                      className={`h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] text-[calc(12.5*var(--u))] font-semibold transition-colors active:scale-95 ${
+                        formType === opt.key
+                          ? 'bg-[#730217] text-white'
+                          : 'bg-[#FAFAFA] text-[#475569]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
                 </div>
               </div>
             )}
@@ -1416,7 +1228,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                   htmlFor="mk-custom-cat-name"
                   className="text-[calc(11.5*var(--u))] font-medium text-[#64748B]"
                 >
-                  {language === 'id' ? 'Nama Kategori' : 'Category Name'}
+                  {isID ? 'Nama Kategori' : 'Category Name'}
                 </label>
                 <span className="text-[calc(10.5*var(--u))] text-[#94A3B8] tabular-nums">
                   {formName.length}/24
@@ -1438,10 +1250,10 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                   onChange={(e) => setFormName(e.target.value)}
                   placeholder={
                     formType === 'expense'
-                      ? language === 'id'
+                      ? isID
                         ? 'Contoh: Kopi, Gym, Hewan Peliharaan'
                         : 'e.g. Coffee, Gym, Pets'
-                      : language === 'id'
+                      : isID
                         ? 'Contoh: Freelance, Dividen, Komisi'
                         : 'e.g. Freelance, Dividend, Commission'
                   }
@@ -1454,7 +1266,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                       triggerHaptic(6);
                       setFormName('');
                     }}
-                    aria-label={language === 'id' ? 'Hapus nama' : 'Clear name'}
+                    aria-label={isID ? 'Hapus nama' : 'Clear name'}
                     className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-white text-[#64748B] flex items-center justify-center shrink-0 active:scale-90 transition-transform"
                   >
                     <X
@@ -1475,7 +1287,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
             {/* Pilih Warna Aksen */}
             <div className="space-y-[calc(7*var(--u))]">
               <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
-                {language === 'id' ? 'Warna Ikon' : 'Icon Color'}
+                {isID ? 'Warna Ikon' : 'Icon Color'}
               </p>
               <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
                 {CUSTOM_COLOR_OPTIONS.map((opt) => {
@@ -1511,7 +1323,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
             {/* Pilih Ikon */}
             <div className="space-y-[calc(7*var(--u))]">
               <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
-                {language === 'id' ? 'Pilih Ikon' : 'Choose Icon'}
+                {isID ? 'Pilih Ikon' : 'Choose Icon'}
               </p>
               <div className="grid grid-cols-8 gap-[calc(6*var(--u))]">
                 {CUSTOM_ICON_OPTIONS.map(({ key, Icon }) => {
@@ -1549,17 +1361,17 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                     triggerHaptic(8);
                     setFormSheetOpen(false);
                   }}
-                  className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold transition-transform active:scale-[0.98]"
+                  className={OUTLINE_BTN_CLS}
                 >
-                  {language === 'id' ? 'Batal' : 'Cancel'}
+                  {isID ? 'Batal' : 'Cancel'}
                 </button>
 
                 <button
                   type="submit"
                   disabled={!canSaveCustom}
-                  className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold disabled:bg-[#CBD5E1] disabled:cursor-not-allowed transition-transform active:scale-[0.98]"
+                  className={`${PRIMARY_BTN_CLS} disabled:bg-[#CBD5E1] disabled:cursor-not-allowed`}
                 >
-                  {language === 'id' ? 'Simpan' : 'Save'}
+                  {isID ? 'Simpan' : 'Save'}
                 </button>
               </div>
 
@@ -1576,9 +1388,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                     className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
                     strokeWidth={2}
                   />
-                  <span>
-                    {language === 'id' ? 'Hapus Kategori' : 'Delete Category'}
-                  </span>
+                  <span>{isID ? 'Hapus Kategori' : 'Delete Category'}</span>
                 </button>
               )}
             </div>
@@ -1590,23 +1400,23 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
       <BottomSheet
         open={infoSheetOpen}
         onClose={() => setInfoSheetOpen(false)}
-        title={language === 'id' ? 'Tentang Kategori' : 'About Categories'}
+        title={isID ? 'Tentang Kategori' : 'About Categories'}
       >
         <div className="space-y-[calc(12*var(--u))]">
           <div className="rounded-[calc(10*var(--u))] bg-[#FAFAFA] p-[calc(14*var(--u))] space-y-[calc(8*var(--u))] text-[calc(12.5*var(--u))] text-[#475569] leading-[1.5]">
             <p>
               <strong className="text-[#0F172A]">
-                {language === 'id' ? 'Kategori Utama:' : 'Main Categories:'}
+                {isID ? 'Kategori Utama:' : 'Main Categories:'}
               </strong>{' '}
-              {language === 'id'
+              {isID
                 ? 'Tidak dapat diubah nama atau dihapus agar analisis keuangan tetap konsisten, namun bisa disembunyikan kapan saja.'
                 : 'Cannot be renamed or deleted to keep analytics consistent, but can be hidden anytime.'}
             </p>
             <p>
               <strong className="text-[#0F172A]">
-                {language === 'id' ? 'Kategori Kustom:' : 'Custom Categories:'}
+                {isID ? 'Kategori Kustom:' : 'Custom Categories:'}
               </strong>{' '}
-              {language === 'id'
+              {isID
                 ? 'Bebas ditambah, diubah, disembunyikan, atau dihapus sesuai kebutuhan transaksimu.'
                 : 'Can be freely added, edited, hidden, or deleted to match your needs.'}
             </p>
@@ -1618,9 +1428,9 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
               triggerHaptic(8);
               setInfoSheetOpen(false);
             }}
-            className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-transform active:scale-[0.98]"
+            className={`w-full ${PRIMARY_BTN_CLS}`}
           >
-            {language === 'id' ? 'Mengerti' : 'Got It'}
+            {isID ? 'Mengerti' : 'Got It'}
           </button>
         </div>
       </BottomSheet>
