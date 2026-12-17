@@ -129,7 +129,7 @@ const SYSTEM_CATEGORIES_LIST: ReadonlyArray<SystemCategoryDefinition> = [
     key: 'food_drink',
     type: 'expense',
     label: { id: 'Konsumsi', en: 'Food' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran-konsumsi.png',
+    imageSrc: '/images/mykas/transaksi/pengeluaran/konsumsi.png',
     iconBg: 'bg-[#059669]/10',
     iconText: 'text-[#059669]',
     Icon: Utensils
@@ -138,7 +138,7 @@ const SYSTEM_CATEGORIES_LIST: ReadonlyArray<SystemCategoryDefinition> = [
     key: 'household',
     type: 'expense',
     label: { id: 'Rumah Tangga', en: 'Household' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran-rumah-tangga.png',
+    imageSrc: '/images/mykas/transaksi/pengeluaran/rumah-tangga.png',
     iconBg: 'bg-[#0284C7]/10',
     iconText: 'text-[#0284C7]',
     Icon: ShoppingCart
@@ -147,7 +147,7 @@ const SYSTEM_CATEGORIES_LIST: ReadonlyArray<SystemCategoryDefinition> = [
     key: 'shopping',
     type: 'expense',
     label: { id: 'Belanja', en: 'Shopping' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran-belanja.png',
+    imageSrc: '/images/mykas/transaksi/pengeluaran/belanja.png',
     iconBg: 'bg-[#BF0B2C]/10',
     iconText: 'text-[#BF0B2C]',
     Icon: ShoppingBag
@@ -156,7 +156,7 @@ const SYSTEM_CATEGORIES_LIST: ReadonlyArray<SystemCategoryDefinition> = [
     key: 'transport',
     type: 'expense',
     label: { id: 'Transportasi', en: 'Transport' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran-transportasi.png',
+    imageSrc: '/images/mykas/transaksi/pengeluaran/transportasi.png',
     iconBg: 'bg-[#730217]/10',
     iconText: 'text-[#730217]',
     Icon: Fuel
@@ -165,7 +165,7 @@ const SYSTEM_CATEGORIES_LIST: ReadonlyArray<SystemCategoryDefinition> = [
     key: 'bills',
     type: 'expense',
     label: { id: 'Tagihan', en: 'Bills' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran-tagihan.png',
+    imageSrc: '/images/mykas/transaksi/pengeluaran/tagihan.png',
     iconBg: 'bg-[#F28C0F]/15',
     iconText: 'text-[#D97706]',
     Icon: Receipt
@@ -174,7 +174,7 @@ const SYSTEM_CATEGORIES_LIST: ReadonlyArray<SystemCategoryDefinition> = [
     key: 'housing',
     type: 'expense',
     label: { id: 'Hunian', en: 'Housing' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran-hunian.png',
+    imageSrc: '/images/mykas/transaksi/pengeluaran/hunian.png',
     iconBg: 'bg-[#730217]/10',
     iconText: 'text-[#730217]',
     Icon: Home
@@ -183,7 +183,7 @@ const SYSTEM_CATEGORIES_LIST: ReadonlyArray<SystemCategoryDefinition> = [
     key: 'health',
     type: 'expense',
     label: { id: 'Kesehatan', en: 'Healthcare' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran-kesehatan.png',
+    imageSrc: '/images/mykas/transaksi/pengeluaran/kesehatan.png',
     iconBg: 'bg-[#059669]/10',
     iconText: 'text-[#059669]',
     Icon: HeartPulse
@@ -192,7 +192,7 @@ const SYSTEM_CATEGORIES_LIST: ReadonlyArray<SystemCategoryDefinition> = [
     key: 'entertainment',
     type: 'expense',
     label: { id: 'Hiburan', en: 'Entertainment' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran-hiburan.png',
+    imageSrc: '/images/mykas/transaksi/pengeluaran/hiburan.png',
     iconBg: 'bg-[#9333EA]/10',
     iconText: 'text-[#9333EA]',
     Icon: Film
@@ -201,7 +201,7 @@ const SYSTEM_CATEGORIES_LIST: ReadonlyArray<SystemCategoryDefinition> = [
     key: 'travel',
     type: 'expense',
     label: { id: 'Travel', en: 'Travel' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran-travel.png',
+    imageSrc: '/images/mykas/transaksi/pengeluaran/travel.png',
     iconBg: 'bg-[#0284C7]/10',
     iconText: 'text-[#0284C7]',
     Icon: Plane
@@ -210,7 +210,7 @@ const SYSTEM_CATEGORIES_LIST: ReadonlyArray<SystemCategoryDefinition> = [
     key: 'education',
     type: 'expense',
     label: { id: 'Pendidikan', en: 'Education' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran-pendidikan.png',
+    imageSrc: '/images/mykas/transaksi/pengeluaran/pendidikan.png',
     iconBg: 'bg-[#F28C0F]/15',
     iconText: 'text-[#D97706]',
     Icon: GraduationCap
@@ -219,7 +219,7 @@ const SYSTEM_CATEGORIES_LIST: ReadonlyArray<SystemCategoryDefinition> = [
     key: 'social',
     type: 'expense',
     label: { id: 'Sosial', en: 'Social' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran-sosial.png',
+    imageSrc: '/images/mykas/transaksi/pengeluaran/sosial.png',
     iconBg: 'bg-[#BF0B2C]/10',
     iconText: 'text-[#BF0B2C]',
     Icon: Heart
@@ -228,7 +228,7 @@ const SYSTEM_CATEGORIES_LIST: ReadonlyArray<SystemCategoryDefinition> = [
     key: 'other_expense',
     type: 'expense',
     label: { id: 'Lainnya', en: 'Others' },
-    imageSrc: '/images/mykas/transaksi/pengeluaran-lainnya.png',
+    imageSrc: '/images/mykas/transaksi/pengeluaran/lainnya.png',
     iconBg: 'bg-[#64748B]/10',
     iconText: 'text-[#64748B]',
     Icon: MoreHorizontal
@@ -239,7 +239,7 @@ const SYSTEM_CATEGORIES_LIST: ReadonlyArray<SystemCategoryDefinition> = [
     key: 'salary',
     type: 'income',
     label: { id: 'Gaji', en: 'Salary' },
-    imageSrc: '/images/mykas/transaksi/pemasukan-gaji.png',
+    imageSrc: '/images/mykas/transaksi/pemasukan/gaji.png',
     iconBg: 'bg-[#059669]/10',
     iconText: 'text-[#059669]',
     Icon: CreditCard
@@ -248,7 +248,7 @@ const SYSTEM_CATEGORIES_LIST: ReadonlyArray<SystemCategoryDefinition> = [
     key: 'bonus',
     type: 'income',
     label: { id: 'Bonus', en: 'Bonus' },
-    imageSrc: '/images/mykas/transaksi/pemasukan-bonus.png',
+    imageSrc: '/images/mykas/transaksi/pemasukan/bonus.png',
     iconBg: 'bg-[#F28C0F]/15',
     iconText: 'text-[#D97706]',
     Icon: Sparkles
@@ -257,7 +257,7 @@ const SYSTEM_CATEGORIES_LIST: ReadonlyArray<SystemCategoryDefinition> = [
     key: 'business',
     type: 'income',
     label: { id: 'Usaha', en: 'Business' },
-    imageSrc: '/images/mykas/transaksi/pemasukan-usaha.png',
+    imageSrc: '/images/mykas/transaksi/pemasukan/usaha.png',
     iconBg: 'bg-[#730217]/10',
     iconText: 'text-[#730217]',
     Icon: Briefcase
@@ -266,7 +266,7 @@ const SYSTEM_CATEGORIES_LIST: ReadonlyArray<SystemCategoryDefinition> = [
     key: 'investment_return',
     type: 'income',
     label: { id: 'Investasi', en: 'Investment' },
-    imageSrc: '/images/mykas/transaksi/pemasukan-investasi.png',
+    imageSrc: '/images/mykas/transaksi/pemasukan/investasi.png',
     iconBg: 'bg-[#059669]/10',
     iconText: 'text-[#059669]',
     Icon: TrendingUp
@@ -275,7 +275,7 @@ const SYSTEM_CATEGORIES_LIST: ReadonlyArray<SystemCategoryDefinition> = [
     key: 'gift',
     type: 'income',
     label: { id: 'Hadiah', en: 'Gift' },
-    imageSrc: '/images/mykas/transaksi/pemasukan-hadiah.png',
+    imageSrc: '/images/mykas/transaksi/pemasukan/hadiah.png',
     iconBg: 'bg-[#BF0B2C]/10',
     iconText: 'text-[#BF0B2C]',
     Icon: Gift
@@ -284,7 +284,7 @@ const SYSTEM_CATEGORIES_LIST: ReadonlyArray<SystemCategoryDefinition> = [
     key: 'other_income',
     type: 'income',
     label: { id: 'Lainnya', en: 'Others' },
-    imageSrc: '/images/mykas/transaksi/pemasukan-lainnya.png',
+    imageSrc: '/images/mykas/transaksi/pemasukan/lainnya.png',
     iconBg: 'bg-[#64748B]/10',
     iconText: 'text-[#64748B]',
     Icon: MoreHorizontal
