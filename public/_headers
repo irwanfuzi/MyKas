@@ -4,7 +4,7 @@
 
 /version.json
   Cache-Control: no-cache, no-store, must-revalidate
-  CDN-Cache-Control: no-store
+  CDN-Cache-Control: no-store 
 
 /sw.js
   Cache-Control: no-cache, no-store, must-revalidate
