@@ -1,0 +1,85 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() > 0 && val.size() <= maxLen;
+    }
+
+    function isNonNegativeNumber(val) {
+      return val is int || val is float ? val >= 0 : false;
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && (!('fullName' in request.resource.data) || isNonEmptyString(request.resource.data.fullName, 120));
+      allow delete: if false;
+
+      match /wallets/{walletId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && (!('name' in request.resource.data) || isNonEmptyString(request.resource.data.name, 80))
+          && (!('balance' in request.resource.data) || isNonNegativeNumber(request.resource.data.balance));
+        allow delete: if isOwner(uid);
+      }
+
+      match /transactions/{transactionId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && (!('amount' in request.resource.data) || isNonNegativeNumber(request.resource.data.amount));
+        allow delete: if isOwner(uid);
+      }
+
+      match /budgets/{periodKey} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && (!('totalLimit' in request.resource.data) || isNonNegativeNumber(request.resource.data.totalLimit));
+        allow delete: if isOwner(uid);
+      }
+
+      match /routineItems/{itemId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && (!('name' in request.resource.data) || isNonEmptyString(request.resource.data.name, 80))
+          && (!('amountPerCycle' in request.resource.data) || isNonNegativeNumber(request.resource.data.amountPerCycle))
+          && (!('spentThisMonth' in request.resource.data) || isNonNegativeNumber(request.resource.data.spentThisMonth));
+        allow delete: if isOwner(uid);
+      }
+
+      match /routineHistory/{historyId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && (!('routineName' in request.resource.data) || isNonEmptyString(request.resource.data.routineName, 80))
+          && (!('amount' in request.resource.data) || isNonNegativeNumber(request.resource.data.amount));
+        allow delete: if isOwner(uid);
+      }
+
+      match /customCategories/{categoryId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && (!('name' in request.resource.data) || isNonEmptyString(request.resource.data.name, 40));
+        allow delete: if isOwner(uid);
+      }
+
+      match /preferences/{prefId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && (!('hiddenCategoryKeys' in request.resource.data) || request.resource.data.hiddenCategoryKeys is list);
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
