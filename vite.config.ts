@@ -14,18 +14,32 @@ function emitVersionJsonPlugin(buildId: string): Plugin {
     name: 'mykas-emit-version-json',
     generateBundle(_options, bundle) {
       const encoder = new TextEncoder();
-      let totalBytes = 0;
+      let appBytes = 0;
+      let fullBundleBytes = 0;
 
       for (const item of Object.values(bundle)) {
         if (item.type === 'chunk' && item.fileName.endsWith('.js')) {
-          totalBytes += encoder.encode(item.code).byteLength;
+          const size = encoder.encode(item.code).byteLength;
+          fullBundleBytes += size;
+          if (!item.fileName.includes('vendor-')) {
+            appBytes += size;
+          }
+        } else if (item.type === 'asset' && item.fileName.endsWith('.css')) {
+          const raw =
+            typeof item.source === 'string'
+              ? encoder.encode(item.source).byteLength
+              : item.source.byteLength;
+          fullBundleBytes += raw;
+          appBytes += raw;
         }
       }
+
+      const totalBytes = appBytes > 0 ? appBytes : fullBundleBytes;
 
       this.emitFile({
         type: 'asset',
         fileName: 'version.json',
-        source: JSON.stringify({ buildId, totalBytes })
+        source: JSON.stringify({ buildId, totalBytes, fullBundleBytes })
       });
     }
   };
@@ -34,6 +48,33 @@ function emitVersionJsonPlugin(buildId: string): Plugin {
 export default defineConfig({
   define: {
     __APP_BUILD_ID__: JSON.stringify(BUILD_ID)
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          const normId = id.replace(/\\/g, '/');
+          if (!normId.includes('/node_modules/')) return undefined;
+          if (normId.includes('/firebase/') || normId.includes('/@firebase/')) {
+            return 'vendor-firebase';
+          }
+          if (
+            normId.includes('/react/') ||
+            normId.includes('/react-dom/') ||
+            normId.includes('/scheduler/')
+          ) {
+            return 'vendor-react';
+          }
+          if (normId.includes('/lucide-react/')) {
+            return 'vendor-icons';
+          }
+          if (normId.includes('/@capacitor/')) {
+            return 'vendor-capacitor';
+          }
+          return undefined;
+        }
+      }
+    }
   },
   plugins: [
     react(),
