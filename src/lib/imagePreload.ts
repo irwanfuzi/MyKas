@@ -95,7 +95,7 @@ export const MYKAS_NOTIFICATION_ASSETS: ReadonlyArray<string> = [
 ];
 
 export const MYKAS_TRANSACTION_CATEGORY_ASSETS: ReadonlyArray<string> = [
-  // Pengeluaran (12 Kategori)
+  // Pengeluaran Utama (12 Kategori)
   '/images/mykas/transaksi/pengeluaran/konsumsi.png',
   '/images/mykas/transaksi/pengeluaran/rumah-tangga.png',
   '/images/mykas/transaksi/pengeluaran/belanja.png',
@@ -109,7 +109,7 @@ export const MYKAS_TRANSACTION_CATEGORY_ASSETS: ReadonlyArray<string> = [
   '/images/mykas/transaksi/pengeluaran/sosial.png',
   '/images/mykas/transaksi/pengeluaran/lainnya.png',
 
-  // Pemasukan (6 Kategori)
+  // Pemasukan Utama (6 Kategori)
   '/images/mykas/transaksi/pemasukan/gaji.png',
   '/images/mykas/transaksi/pemasukan/bonus.png',
   '/images/mykas/transaksi/pemasukan/usaha.png',
@@ -120,6 +120,34 @@ export const MYKAS_TRANSACTION_CATEGORY_ASSETS: ReadonlyArray<string> = [
   // Banner Kelola Kategori & Ilustrasi Konfirmasi Batal Transaksi
   '/images/mykas/transaksi/kelola-kategori.png',
   '/images/mykas/transaksi/konfirmasi-batal-transaksi.png'
+];
+
+export const MYKAS_CUSTOM_CATEGORY_ASSETS: ReadonlyArray<string> = [
+  // Kategori Kustom Pengeluaran (12 Aset PNG)
+  '/images/mykas/transaksi/pengeluaran/perbaikan.png',
+  '/images/mykas/transaksi/pengeluaran/perawatan.png',
+  '/images/mykas/transaksi/pengeluaran/pakaian.png',
+  '/images/mykas/transaksi/pengeluaran/olahraga.png',
+  '/images/mykas/transaksi/pengeluaran/laundry.png',
+  '/images/mykas/transaksi/pengeluaran/langganan.png',
+  '/images/mykas/transaksi/pengeluaran/kebersihan.png',
+  '/images/mykas/transaksi/pengeluaran/hewan.png',
+  '/images/mykas/transaksi/pengeluaran/gadget.png',
+  '/images/mykas/transaksi/pengeluaran/elektronik.png',
+  '/images/mykas/transaksi/pengeluaran/anak.png',
+  '/images/mykas/transaksi/pengeluaran/aksesori.png',
+
+  // Kategori Kustom Pemasukan (10 Aset PNG)
+  '/images/mykas/transaksi/pemasukan/cashback.png',
+  '/images/mykas/transaksi/pemasukan/tunjangan.png',
+  '/images/mykas/transaksi/pemasukan/tip.png',
+  '/images/mykas/transaksi/pemasukan/sewa.png',
+  '/images/mykas/transaksi/pemasukan/pengembalian-dana.png',
+  '/images/mykas/transaksi/pemasukan/lembur.png',
+  '/images/mykas/transaksi/pemasukan/komisi.png',
+  '/images/mykas/transaksi/pemasukan/insentif.png',
+  '/images/mykas/transaksi/pemasukan/honor.png',
+  '/images/mykas/transaksi/pemasukan/freelance.png'
 ];
 
 export const MYKAS_ROUTINE_ASSETS: ReadonlyArray<string> = [
@@ -288,8 +316,11 @@ export function preloadAndDecodeImage(url: string): Promise<void> {
 
 export function warmSecondaryMyKasAssets(): void {
   if (typeof window === 'undefined') return;
-  // Prioritaskan ikon kategori transaksi & pos rutin lebih dulu sebelum aset latar lainnya
+  // Prioritaskan ikon kategori transaksi (utama + kustom) & pos rutin lebih dulu
   MYKAS_TRANSACTION_CATEGORY_ASSETS.forEach((url) => {
+    void enqueueImageDecode(url, false);
+  });
+  MYKAS_CUSTOM_CATEGORY_ASSETS.forEach((url) => {
     void enqueueImageDecode(url, false);
   });
   MYKAS_ROUTINE_ASSETS.forEach((url) => {
