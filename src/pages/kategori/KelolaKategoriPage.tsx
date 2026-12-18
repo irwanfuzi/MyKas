@@ -5,9 +5,8 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Briefcase,
-  Bus,   
+  Bus,
   Car,
-  Check,
   Coffee,
   Coins,
   CreditCard,
@@ -63,7 +62,31 @@ import { AppLanguage, useAppLanguage } from '../../lib/language';
 
 export type ManagedCategoryKind = 'expense' | 'income';
 
-export type CustomCategoryIconKey =
+export type CustomCategoryPngIconKey =
+  | 'png_perbaikan'
+  | 'png_perawatan'
+  | 'png_pakaian'
+  | 'png_olahraga'
+  | 'png_laundry'
+  | 'png_langganan'
+  | 'png_kebersihan'
+  | 'png_hewan'
+  | 'png_gadget'
+  | 'png_elektronik'
+  | 'png_anak'
+  | 'png_aksesori'
+  | 'png_cashback'
+  | 'png_tunjangan'
+  | 'png_tip'
+  | 'png_sewa'
+  | 'png_pengembalian_dana'
+  | 'png_lembur'
+  | 'png_komisi'
+  | 'png_insentif'
+  | 'png_honor'
+  | 'png_freelance';
+
+export type CustomCategoryLegacyIconKey =
   | 'tag'
   | 'coffee'
   | 'utensils'
@@ -95,6 +118,10 @@ export type CustomCategoryIconKey =
   | 'briefcase'
   | 'sparkles'
   | 'shopping_bag';
+
+export type CustomCategoryIconKey =
+  | CustomCategoryPngIconKey
+  | CustomCategoryLegacyIconKey;
 
 export type CustomCategoryColorKey =
   | 'maroon'
@@ -160,6 +187,61 @@ const OUTLINE_BTN_CLS =
 const PRIMARY_BTN_CLS =
   'h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-transform active:scale-[0.98]';
 
+const CUSTOM_PNG_SPECS: ReadonlyArray<
+  [CustomCategoryPngIconKey, ManagedCategoryKind, string, string]
+> = [
+  // 12 Pengeluaran
+  ['png_perbaikan', 'expense', 'perbaikan.png', 'Perbaikan'],
+  ['png_perawatan', 'expense', 'perawatan.png', 'Perawatan'],
+  ['png_pakaian', 'expense', 'pakaian.png', 'Pakaian'],
+  ['png_olahraga', 'expense', 'olahraga.png', 'Olahraga'],
+  ['png_laundry', 'expense', 'laundry.png', 'Laundry'],
+  ['png_langganan', 'expense', 'langganan.png', 'Langganan'],
+  ['png_kebersihan', 'expense', 'kebersihan.png', 'Kebersihan'],
+  ['png_hewan', 'expense', 'hewan.png', 'Hewan'],
+  ['png_gadget', 'expense', 'gadget.png', 'Gadget'],
+  ['png_elektronik', 'expense', 'elektronik.png', 'Elektronik'],
+  ['png_anak', 'expense', 'anak.png', 'Anak'],
+  ['png_aksesori', 'expense', 'aksesori.png', 'Aksesori'],
+  // 10 Pemasukan
+  ['png_cashback', 'income', 'cashback.png', 'Cashback'],
+  ['png_tunjangan', 'income', 'tunjangan.png', 'Tunjangan'],
+  ['png_tip', 'income', 'tip.png', 'Tip'],
+  ['png_sewa', 'income', 'sewa.png', 'Sewa'],
+  ['png_pengembalian_dana', 'income', 'pengembalian-dana.png', 'Pengembalian Dana'],
+  ['png_lembur', 'income', 'lembur.png', 'Lembur'],
+  ['png_komisi', 'income', 'komisi.png', 'Komisi'],
+  ['png_insentif', 'income', 'insentif.png', 'Insentif'],
+  ['png_honor', 'income', 'honor.png', 'Honor'],
+  ['png_freelance', 'income', 'freelance.png', 'Freelance']
+];
+
+export const CUSTOM_PNG_ICON_OPTIONS: ReadonlyArray<{
+  key: CustomCategoryPngIconKey;
+  type: ManagedCategoryKind;
+  imageSrc: string;
+  label: string;
+}> = CUSTOM_PNG_SPECS.map(([key, type, file, label]) => ({
+  key,
+  type,
+  imageSrc: `${type === 'income' ? INCOME_ICON_DIR : EXPENSE_ICON_DIR}${file}`,
+  label
+}));
+
+export const MYKAS_CUSTOM_CATEGORY_PNG_ASSETS: ReadonlyArray<string> =
+  CUSTOM_PNG_ICON_OPTIONS.map((item) => item.imageSrc);
+
+const CUSTOM_PNG_SRC_MAP: Record<string, string> = Object.fromEntries(
+  CUSTOM_PNG_ICON_OPTIONS.map((item) => [item.key, item.imageSrc])
+);
+
+export function resolveCustomCategoryImageSrc(
+  iconKey: CustomCategoryIconKey | string | null | undefined
+): string {
+  if (!iconKey) return '';
+  return CUSTOM_PNG_SRC_MAP[iconKey] || '';
+}
+
 const SYSTEM_CATEGORY_SPECS: ReadonlyArray<
   [string, ManagedCategoryKind, string, string, string, string, string, IconCompType]
 > = [
@@ -194,39 +276,8 @@ const SYSTEM_CATEGORIES_LIST: ReadonlyArray<SystemCategoryDefinition> =
     Icon
   }));
 
-// 24 ikon grid 6x4 pada Bottom Sheet Tambah/Ubah Kategori
-const CUSTOM_ICON_GRID_OPTIONS: ReadonlyArray<{
-  key: CustomCategoryIconKey;
-  Icon: IconCompType;
-}> = [
-  { key: 'tag', Icon: Tag },
-  { key: 'coffee', Icon: Coffee },
-  { key: 'utensils', Icon: Utensils },
-  { key: 'shopping_cart', Icon: ShoppingCart },
-  { key: 'car', Icon: Car },
-  { key: 'bus', Icon: Bus },
-  { key: 'fuel', Icon: Fuel },
-  { key: 'home', Icon: Home },
-  { key: 'zap', Icon: Zap },
-  { key: 'droplet', Icon: Droplet },
-  { key: 'wifi', Icon: Wifi },
-  { key: 'health', Icon: HeartPulse },
-  { key: 'education', Icon: GraduationCap },
-  { key: 'dumbbell', Icon: Dumbbell },
-  { key: 'gamepad', Icon: Gamepad2 },
-  { key: 'film', Icon: Film },
-  { key: 'plane', Icon: Plane },
-  { key: 'umbrella', Icon: Umbrella },
-  { key: 'heart', Icon: Heart },
-  { key: 'users', Icon: Users },
-  { key: 'gift', Icon: Gift },
-  { key: 'coins', Icon: Coins },
-  { key: 'wallet', Icon: Wallet },
-  { key: 'more', Icon: MoreHorizontal }
-];
-
-// Peta lengkap seluruh iconKey (termasuk key lama agar 100% kompatibel)
-const CUSTOM_ICON_MAP: Record<CustomCategoryIconKey, IconCompType> = {
+// Peta fallback ikon Lucide untuk kategori kustom lama
+const LEGACY_ICON_MAP: Record<CustomCategoryLegacyIconKey, IconCompType> = {
   tag: Tag,
   coffee: Coffee,
   utensils: Utensils,
@@ -260,78 +311,27 @@ const CUSTOM_ICON_MAP: Record<CustomCategoryIconKey, IconCompType> = {
   shopping_bag: ShoppingBag
 };
 
-// 8 pilihan warna ikon
-const CUSTOM_COLOR_OPTIONS: ReadonlyArray<{
-  key: CustomCategoryColorKey;
-  swatchHex: string;
-  bgClass: string;
-  textClass: string;
-  borderClass: string;
-}> = [
-  {
-    key: 'maroon',
-    swatchHex: '#730217',
-    bgClass: 'bg-[#730217]/[0.10]',
-    textClass: 'text-[#730217]',
-    borderClass: 'border-[#730217]'
-  },
-  {
-    key: 'crimson',
-    swatchHex: '#BF0B2C',
-    bgClass: 'bg-[#BF0B2C]/[0.10]',
-    textClass: 'text-[#BF0B2C]',
-    borderClass: 'border-[#BF0B2C]'
-  },
-  {
-    key: 'orange',
-    swatchHex: '#F97316',
-    bgClass: 'bg-[#F97316]/[0.12]',
-    textClass: 'text-[#EA580C]',
-    borderClass: 'border-[#F97316]'
-  },
-  {
-    key: 'amber',
-    swatchHex: '#F28C0F',
-    bgClass: 'bg-[#F28C0F]/[0.14]',
-    textClass: 'text-[#D97706]',
-    borderClass: 'border-[#F28C0F]'
-  },
-  {
-    key: 'emerald',
-    swatchHex: '#10B981',
-    bgClass: 'bg-[#10B981]/[0.11]',
-    textClass: 'text-[#059669]',
-    borderClass: 'border-[#10B981]'
-  },
-  {
-    key: 'sky',
-    swatchHex: '#0284C7',
-    bgClass: 'bg-[#0284C7]/[0.11]',
-    textClass: 'text-[#0284C7]',
-    borderClass: 'border-[#0284C7]'
-  },
-  {
-    key: 'violet',
-    swatchHex: '#7C3AED',
-    bgClass: 'bg-[#7C3AED]/[0.11]',
-    textClass: 'text-[#7C3AED]',
-    borderClass: 'border-[#7C3AED]'
-  },
-  {
-    key: 'slate',
-    swatchHex: '#64748B',
-    bgClass: 'bg-[#64748B]/[0.12]',
-    textClass: 'text-[#475569]',
-    borderClass: 'border-[#64748B]'
-  }
-];
+const CUSTOM_COLOR_STYLE_MAP: Record<
+  CustomCategoryColorKey,
+  { bgClass: string; textClass: string }
+> = {
+  maroon: { bgClass: 'bg-[#730217]/[0.10]', textClass: 'text-[#730217]' },
+  crimson: { bgClass: 'bg-[#BF0B2C]/[0.10]', textClass: 'text-[#BF0B2C]' },
+  orange: { bgClass: 'bg-[#F97316]/[0.12]', textClass: 'text-[#EA580C]' },
+  amber: { bgClass: 'bg-[#F28C0F]/[0.14]', textClass: 'text-[#D97706]' },
+  emerald: { bgClass: 'bg-[#10B981]/[0.11]', textClass: 'text-[#059669]' },
+  sky: { bgClass: 'bg-[#0284C7]/[0.11]', textClass: 'text-[#0284C7]' },
+  violet: { bgClass: 'bg-[#7C3AED]/[0.11]', textClass: 'text-[#7C3AED]' },
+  slate: { bgClass: 'bg-[#64748B]/[0.12]', textClass: 'text-[#475569]' }
+};
 
-const getCustomIconComponent = (key: CustomCategoryIconKey): IconCompType =>
-  CUSTOM_ICON_MAP[key] || Tag;
+export const getCustomLegacyIconComponent = (
+  key: CustomCategoryIconKey | string
+): IconCompType =>
+  (LEGACY_ICON_MAP as Record<string, IconCompType>)[key] || Tag;
 
-const getCustomColorMeta = (key: CustomCategoryColorKey) =>
-  CUSTOM_COLOR_OPTIONS.find((item) => item.key === key) ||
-  CUSTOM_COLOR_OPTIONS[0];
+export const getCustomColorStyle = (key: CustomCategoryColorKey) =>
+  CUSTOM_COLOR_STYLE_MAP[key] || CUSTOM_COLOR_STYLE_MAP.maroon;
 
 export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
   customCategories: controlledCustom,
@@ -370,17 +370,15 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
   const [formType, setFormType] = useState<ManagedCategoryKind>('expense');
   const [formName, setFormName] = useState('');
   const [formIconKey, setFormIconKey] = useState<CustomCategoryIconKey | null>(
-    'tag'
+    null
   );
   const [formColorKey, setFormColorKey] =
-    useState<CustomCategoryColorKey | null>('maroon');
+    useState<CustomCategoryColorKey>('maroon');
   const [deleteConfirmStep, setDeleteConfirmStep] = useState(false);
   const [infoSheetOpen, setInfoSheetOpen] = useState(false);
 
   const [bannerImgBroken, setBannerImgBroken] = useState(false);
-  const [brokenSystemImages, setBrokenSystemImages] = useState<
-    Record<string, boolean>
-  >({});
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const [, setAssetTick] = useState(0);
 
   // Sinkronisasi warna status bar Maroon solid (#730217)
@@ -398,18 +396,20 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     };
   }, []);
 
-  // Pre-decode banner Kelola Kategori & seluruh 18 aset kategori transaksi PNG
+  // Pre-decode banner, 18 kategori utama & 22 ikon PNG kategori kustom
   useEffect(() => {
     let active = true;
-    [BANNER_ILLUSTRATION_SRC, ...MYKAS_TRANSACTION_CATEGORY_ASSETS].forEach(
-      (src) => {
-        if (!isImagePredecoded(src)) {
-          void preloadAndDecodeImage(src).then(() => {
-            if (active) setAssetTick((n) => n + 1);
-          });
-        }
+    [
+      BANNER_ILLUSTRATION_SRC,
+      ...MYKAS_TRANSACTION_CATEGORY_ASSETS,
+      ...MYKAS_CUSTOM_CATEGORY_PNG_ASSETS
+    ].forEach((src) => {
+      if (!isImagePredecoded(src)) {
+        void preloadAndDecodeImage(src).then(() => {
+          if (active) setAssetTick((n) => n + 1);
+        });
       }
-    );
+    });
     return () => {
       active = false;
     };
@@ -461,6 +461,11 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
         .filter((c) => c.type === activeKind)
         .sort((a, b) => b.createdAt - a.createdAt),
     [activeCustomCategories, activeKind]
+  );
+
+  const formPngOptions = useMemo(
+    () => CUSTOM_PNG_ICON_OPTIONS.filter((opt) => opt.type === formType),
+    [formType]
   );
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -540,8 +545,8 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     setDeleteConfirmStep(false);
     setFormType(activeKind);
     setFormName('');
-    setFormIconKey('tag');
-    setFormColorKey('maroon');
+    setFormIconKey(null);
+    setFormColorKey(activeKind === 'income' ? 'emerald' : 'maroon');
     setFormSheetOpen(true);
   }, [activeKind]);
 
@@ -555,6 +560,19 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     setFormColorKey(item.colorKey);
     setFormSheetOpen(true);
   }, []);
+
+  const handleSwitchFormType = (nextType: ManagedCategoryKind) => {
+    if (formType === nextType) return;
+    triggerHaptic(6);
+    setFormType(nextType);
+    setFormColorKey(nextType === 'income' ? 'emerald' : 'maroon');
+    const validForNextType = CUSTOM_PNG_ICON_OPTIONS.some(
+      (opt) => opt.type === nextType && opt.key === formIconKey
+    );
+    if (!validForNextType) {
+      setFormIconKey(null);
+    }
+  };
 
   const formValidationError = useMemo(() => {
     const trimmed = formName.trim();
@@ -593,18 +611,17 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     return '';
   }, [activeCustomCategories, editingCustomId, formName, formType, isID]);
 
-  // Tombol Simpan hanya aktif jika semua kolom sudah dilengkapi & valid
+  // Tombol Simpan hanya aktif jika jenis, nama valid, dan ikon sudah dipilih
   const canSaveCustom = Boolean(
     formType &&
       formName.trim().length >= 2 &&
-      formColorKey &&
       formIconKey &&
       formValidationError === ''
   );
 
   const handleSubmitCustomForm = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canSaveCustom || !formIconKey || !formColorKey) {
+    if (!canSaveCustom || !formIconKey) {
       triggerHaptic([24, 34, 24]);
       return;
     }
@@ -701,22 +718,26 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     </div>
   );
 
-  const renderSystemCategoryIcon = (cat: SystemCategoryDefinition) => {
-    const showImg =
-      !brokenSystemImages[cat.key] && isImagePredecoded(cat.imageSrc);
-    const FallbackIcon = cat.Icon;
-
-    if (showImg) {
+  const renderPngOrFallbackIcon = (
+    src: string,
+    alt: string,
+    FallbackIcon: IconCompType,
+    fallbackBg: string,
+    fallbackText: string,
+    sizeClass = 'w-[calc(38*var(--u))] h-[calc(38*var(--u))]',
+    containerBg = 'bg-[#FAFAFA]'
+  ) => {
+    if (src && !brokenImages[src]) {
       return (
-        <span className="w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] p-0 flex items-center justify-center shrink-0 overflow-hidden">
+        <span
+          className={`${sizeClass} rounded-[calc(8*var(--u))] ${containerBg} p-0 flex items-center justify-center shrink-0 overflow-hidden`}
+        >
           <img
-            src={cat.imageSrc}
-            alt={cat.label[language]}
+            src={src}
+            alt={alt}
             draggable={false}
             decoding="sync"
-            onError={() =>
-              setBrokenSystemImages((prev) => ({ ...prev, [cat.key]: true }))
-            }
+            onError={() => setBrokenImages((prev) => ({ ...prev, [src]: true }))}
             className="w-full h-full object-contain scale-[1.12] pointer-events-none select-none"
           />
         </span>
@@ -725,7 +746,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
 
     return (
       <span
-        className={`w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] ${cat.iconBg} ${cat.iconText} flex items-center justify-center shrink-0`}
+        className={`${sizeClass} rounded-[calc(8*var(--u))] ${fallbackBg} ${fallbackText} flex items-center justify-center shrink-0`}
       >
         <FallbackIcon
           className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
@@ -764,8 +785,9 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     </button>
   );
 
-  const PreviewIconComp = getCustomIconComponent(formIconKey || 'tag');
-  const previewColorMeta = getCustomColorMeta(formColorKey || 'maroon');
+  const previewImageSrc = resolveCustomCategoryImageSrc(formIconKey);
+  const PreviewLegacyIcon = getCustomLegacyIconComponent(formIconKey || 'tag');
+  const previewColorStyle = getCustomColorStyle(formColorKey);
   const showBannerImg =
     !bannerImgBroken && isImagePredecoded(BANNER_ILLUSTRATION_SRC);
   const hasNoSearchResults =
@@ -1080,8 +1102,11 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                   <div className={CARD_LIST_CLS}>
                     {filteredCustomCategories.map((cat) => {
                       const isHidden = hiddenSet.has(cat.key);
-                      const IconComp = getCustomIconComponent(cat.iconKey);
-                      const colorMeta = getCustomColorMeta(cat.colorKey);
+                      const pngSrc = resolveCustomCategoryImageSrc(cat.iconKey);
+                      const FallbackIcon = getCustomLegacyIconComponent(
+                        cat.iconKey
+                      );
+                      const colorStyle = getCustomColorStyle(cat.colorKey);
 
                       return (
                         <div
@@ -1102,14 +1127,13 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                               isHidden ? 'opacity-45' : 'opacity-100'
                             }`}
                           >
-                            <span
-                              className={`w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] ${colorMeta.bgClass} ${colorMeta.textClass} flex items-center justify-center shrink-0`}
-                            >
-                              <IconComp
-                                className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
-                                strokeWidth={2}
-                              />
-                            </span>
+                            {renderPngOrFallbackIcon(
+                              pngSrc,
+                              cat.name,
+                              FallbackIcon,
+                              colorStyle.bgClass,
+                              colorStyle.textClass
+                            )}
                             <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-snug truncate">
                               {cat.name}
                             </p>
@@ -1175,7 +1199,13 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                               isHidden ? 'opacity-45' : 'opacity-100'
                             }`}
                           >
-                            {renderSystemCategoryIcon(cat)}
+                            {renderPngOrFallbackIcon(
+                              cat.imageSrc,
+                              cat.label[language],
+                              cat.Icon,
+                              cat.iconBg,
+                              cat.iconText
+                            )}
                             <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-snug truncate">
                               {cat.label[language]}
                             </p>
@@ -1228,7 +1258,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
         </div>
       </div>
 
-      {/* BottomSheet Tambah / Ubah / Hapus Kategori Kustom */}
+      {/* BottomSheet Tambah / Ubah / Hapus Kategori Kustom (Opsi A - Ilustrasi PNG) */}
       <BottomSheet
         open={formSheetOpen}
         onClose={() => {
@@ -1291,14 +1321,34 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
           >
             {/* Kartu Pratinjau Kategori Kustom */}
             <div className="rounded-[calc(10*var(--u))] bg-[#FAFAFA] px-[calc(12*var(--u))] py-[calc(10*var(--u))] flex items-center gap-[calc(12*var(--u))]">
-              <span
-                className={`w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)] ${previewColorMeta.textClass} flex items-center justify-center shrink-0 transition-colors duration-200`}
-              >
-                <PreviewIconComp
-                  className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]"
-                  strokeWidth={2}
-                />
-              </span>
+              {previewImageSrc && !brokenImages[previewImageSrc] ? (
+                <span className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)] p-0 flex items-center justify-center shrink-0 overflow-hidden">
+                  <img
+                    src={previewImageSrc}
+                    alt={formName.trim() || 'Kategori Kustom'}
+                    draggable={false}
+                    decoding="sync"
+                    onError={() =>
+                      setBrokenImages((prev) => ({
+                        ...prev,
+                        [previewImageSrc]: true
+                      }))
+                    }
+                    className="w-full h-full object-contain scale-[1.12] pointer-events-none select-none"
+                  />
+                </span>
+              ) : (
+                <span
+                  className={`w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)] ${
+                    formIconKey ? previewColorStyle.textClass : 'text-[#730217]'
+                  } flex items-center justify-center shrink-0`}
+                >
+                  <PreviewLegacyIcon
+                    className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]"
+                    strokeWidth={2}
+                  />
+                </span>
+              )}
               <div className="min-w-0 flex-1">
                 <p className="text-[calc(14*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] leading-tight truncate">
                   {formName.trim() ||
@@ -1331,10 +1381,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                     <button
                       key={opt.key}
                       type="button"
-                      onClick={() => {
-                        triggerHaptic(6);
-                        setFormType(opt.key);
-                      }}
+                      onClick={() => handleSwitchFormType(opt.key)}
                       className={`h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] text-[calc(13*var(--u))] font-semibold transition-colors active:scale-95 ${
                         formType === opt.key
                           ? 'bg-[#730217] text-white'
@@ -1369,7 +1416,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                     : 'border-[#E2E8F0] focus-within:border-[#730217]'
                 }`}
               >
-                <PreviewIconComp
+                <Tag
                   className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#64748B] shrink-0"
                   strokeWidth={2}
                 />
@@ -1382,11 +1429,11 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                   placeholder={
                     formType === 'expense'
                       ? isID
-                        ? 'Contoh: Kopi, Gym, Hewan Peliharaan'
-                        : 'e.g. Coffee, Gym, Pets'
+                        ? 'Contoh: Laundry, Olahraga, Hewan'
+                        : 'e.g. Laundry, Sports, Pets'
                       : isID
-                        ? 'Contoh: Freelance, Dividen, Komisi'
-                        : 'e.g. Freelance, Dividend, Commission'
+                        ? 'Contoh: Freelance, Lembur, Komisi'
+                        : 'e.g. Freelance, Overtime, Commission'
                   }
                   className="w-full bg-transparent text-[calc(13*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
                 />
@@ -1415,71 +1462,44 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
               )}
             </div>
 
-            {/* Warna Ikon (8 Pilihan) */}
+            {/* Pilih Ikon Ilustrasi PNG (12 Pengeluaran / 10 Pemasukan) */}
             <div className="space-y-[calc(8*var(--u))]">
               <p className="text-[calc(12*var(--u))] font-semibold text-[#0F172A]">
-                {isID ? 'Warna Ikon' : 'Icon Color'}
+                {isID ? 'Pilih Ikon' : 'Choose Icon'}
               </p>
-              <div className="flex items-center justify-between gap-[calc(6*var(--u))]">
-                {CUSTOM_COLOR_OPTIONS.map((opt) => {
-                  const selected = formColorKey === opt.key;
+              <div className="grid grid-cols-4 gap-[calc(8*var(--u))]">
+                {formPngOptions.map((opt) => {
+                  const selected = formIconKey === opt.key;
                   return (
                     <button
                       key={opt.key}
                       type="button"
                       onClick={() => {
                         triggerHaptic(6);
-                        setFormColorKey(opt.key);
+                        setFormIconKey(opt.key);
                       }}
-                      aria-label={opt.key}
-                      style={{
-                        backgroundColor: opt.swatchHex,
-                        boxShadow: selected
-                          ? `0 0 0 2px #FFFFFF, 0 0 0 3.5px ${opt.swatchHex}`
-                          : undefined
-                      }}
-                      className={`w-[calc(31*var(--u))] h-[calc(31*var(--u))] rounded-full flex items-center justify-center shrink-0 transition-transform duration-200 active:scale-90 ${
-                        selected ? 'scale-105' : 'opacity-90'
-                      }`}
-                    >
-                      {selected && (
-                        <Check
-                          className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] text-white"
-                          strokeWidth={2.8}
-                        />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Pilih Ikon (Grid 6x4 = 24 Ikon) */}
-            <div className="space-y-[calc(8*var(--u))]">
-              <p className="text-[calc(12*var(--u))] font-semibold text-[#0F172A]">
-                {isID ? 'Pilih Ikon' : 'Choose Icon'}
-              </p>
-              <div className="grid grid-cols-6 gap-[calc(7*var(--u))]">
-                {CUSTOM_ICON_GRID_OPTIONS.map(({ key, Icon }) => {
-                  const selected = formIconKey === key;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic(6);
-                        setFormIconKey(key);
-                      }}
-                      className={`h-[calc(40*var(--u))] rounded-[calc(8*var(--u))] border flex items-center justify-center transition-[transform,background-color,border-color,color] duration-200 active:scale-90 ${
+                      aria-label={opt.label}
+                      className={`h-[calc(64*var(--u))] rounded-[calc(10*var(--u))] border flex items-center justify-center transition-[transform,background-color,border-color] duration-200 active:scale-95 ${
                         selected
-                          ? `${previewColorMeta.bgClass} ${previewColorMeta.textClass} ${previewColorMeta.borderClass}`
-                          : `bg-white border-[#F1F5F9] ${previewColorMeta.textClass}`
+                          ? 'bg-[#730217]/[0.07] border-[#730217]'
+                          : 'bg-[#FAFAFA] border-[#F1F5F9]'
                       }`}
                     >
-                      <Icon
-                        className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
-                        strokeWidth={1.9}
-                      />
+                      <span className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] p-0 flex items-center justify-center overflow-hidden">
+                        <img
+                          src={opt.imageSrc}
+                          alt={opt.label}
+                          draggable={false}
+                          decoding="sync"
+                          onError={() =>
+                            setBrokenImages((prev) => ({
+                              ...prev,
+                              [opt.imageSrc]: true
+                            }))
+                          }
+                          className="w-full h-full object-contain scale-[1.12] pointer-events-none select-none"
+                        />
+                      </span>
                     </button>
                   );
                 })}
