@@ -7,7 +7,7 @@ import {
   Bell,
   Briefcase,
   Eye,
-  EyeOff, 
+  EyeOff,
   Film,
   Fuel,
   Gift,
@@ -56,6 +56,13 @@ import {
   SkeletonTitle
 } from '../../components/skeleton';
 import {
+  CustomCategoryItem,
+  MYKAS_CUSTOM_CATEGORY_PNG_ASSETS,
+  getCustomColorStyle,
+  getCustomLegacyIconComponent,
+  resolveCustomCategoryImageSrc
+} from '../kategori/KelolaKategoriPage';
+import {
   MonthlyBudgetPlan,
   MyKasTransaction,
   MyKasWallet
@@ -71,6 +78,7 @@ export interface BerandaPageProps {
   userName?: string;
   wallets: MyKasWallet[];
   transactions: MyKasTransaction[];
+  customCategories?: CustomCategoryItem[];
   monthlyBudget: MonthlyBudgetPlan | null;
   unreadNotifications?: number;
   isLoading?: boolean;
@@ -101,6 +109,7 @@ const BERANDA_DEFAULT_QUICK_ACTIONS: BerandaQuickActionId[] = [
   'financial_report'
 ];
 
+const CUSTOM_CATEGORIES_PREF_KEY = 'mykas_custom_categories_v1';
 const CASH_WALLET_LOGO_SRC = '/images/mykas/wallets/wallet-tunai.png';
 const EXPENSE_ICON_DIR = '/images/mykas/transaksi/pengeluaran/';
 const INCOME_ICON_DIR = '/images/mykas/transaksi/pemasukan/';
@@ -191,7 +200,7 @@ const QUICK_ACTION_META: Record<
     FallbackIcon: Target
   }
 };
- 
+
 const DEFAULT_QUICK_ACTION = {
   label: { id: 'Catat Transaksi', en: 'Record Tx' },
   file: 'catat-transaksi.png',
@@ -264,13 +273,27 @@ function getWalletStatusBadge(
   };
 }
 
-function getCategoryVisual(categoryKey: string, type: MyKasTransaction['type']) {
+function getCategoryVisual(
+  categoryKey: string,
+  type: MyKasTransaction['type'],
+  customCategory?: CustomCategoryItem
+) {
   if (type === 'transfer') {
     return {
       imageSrc: null as string | null,
       iconBg: 'bg-[#730217]/[0.08]',
       iconText: 'text-[#730217]',
       Icon: ArrowLeftRight
+    };
+  }
+  if (customCategory) {
+    const pngSrc = resolveCustomCategoryImageSrc(customCategory.iconKey);
+    const colorStyle = getCustomColorStyle(customCategory.colorKey);
+    return {
+      imageSrc: pngSrc || null,
+      iconBg: colorStyle.bgClass,
+      iconText: colorStyle.textClass,
+      Icon: getCustomLegacyIconComponent(customCategory.iconKey)
     };
   }
   const spec = CATEGORY_VISUAL_MAP[categoryKey];
@@ -322,6 +345,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   userName = 'Budi Santoso',
   wallets,
   transactions,
+  customCategories: controlledCustomCategories,
   monthlyBudget,
   unreadNotifications = 7,
   isLoading = false,
@@ -357,12 +381,24 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   const [emptyTxIllustrationError, setEmptyTxIllustrationError] = useState(false);
   const [, setSecondaryAssetsTick] = useState(0);
 
-  // Pre-decode logo wallet & seluruh 18 ikon kategori transaksi
+  const customCategoryByKey = useMemo(() => {
+    const list =
+      controlledCustomCategories ??
+      readContextPreference<CustomCategoryItem[]>(CUSTOM_CATEGORIES_PREF_KEY, []);
+    const map = new Map<string, CustomCategoryItem>();
+    list.forEach((cat) => {
+      map.set(cat.key, cat);
+    });
+    return map;
+  }, [controlledCustomCategories, transactions]);
+
+  // Pre-decode logo wallet, 18 kategori utama & 22 ikon PNG kategori kustom
   useEffect(() => {
     let active = true;
     const assets = new Set<string>([
       CASH_WALLET_LOGO_SRC,
-      ...MYKAS_TRANSACTION_CATEGORY_ASSETS
+      ...MYKAS_TRANSACTION_CATEGORY_ASSETS,
+      ...MYKAS_CUSTOM_CATEGORY_PNG_ASSETS
     ]);
     wallets.forEach((w) => {
       const src = resolveWalletImageSrc(w);
@@ -1170,14 +1206,13 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               ) : (
                 <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(14*var(--u))] py-[calc(6*var(--u))] space-y-[calc(4*var(--u))]">
                   {recentTransactions.map((tx) => {
+                    const customCategory = customCategoryByKey.get(tx.categoryKey);
                     const { imageSrc, iconBg, iconText, Icon: IconComp } =
-                      getCategoryVisual(tx.categoryKey, tx.type);
+                      getCategoryVisual(tx.categoryKey, tx.type, customCategory);
                     const isIncome = tx.type === 'income';
                     const isTransfer = tx.type === 'transfer';
                     const showCatImage = Boolean(
-                      imageSrc &&
-                        !failedTxCategoryImages[imageSrc] &&
-                        isImagePredecoded(imageSrc)
+                      imageSrc && !failedTxCategoryImages[imageSrc]
                     );
 
                     return (
