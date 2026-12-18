@@ -9,6 +9,7 @@ import {
   Car,
   Coffee,
   Coins,
+  CornerDownLeft,
   CreditCard,
   Droplet,
   Dumbbell,
@@ -179,6 +180,7 @@ const HIDDEN_CATEGORIES_PREF_KEY = 'mykas_hidden_category_keys_v1';
 const BANNER_ILLUSTRATION_SRC = '/images/mykas/transaksi/kelola-kategori.png';
 const EXPENSE_ICON_DIR = '/images/mykas/transaksi/pengeluaran/';
 const INCOME_ICON_DIR = '/images/mykas/transaksi/pemasukan/';
+const ICONS_PER_CAROUSEL_SLIDE = 8; // Grid 4x2
 
 const CARD_LIST_CLS =
   'bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] overflow-hidden divide-y divide-[#F1F5F9]';
@@ -188,32 +190,32 @@ const PRIMARY_BTN_CLS =
   'h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-transform active:scale-[0.98]';
 
 const CUSTOM_PNG_SPECS: ReadonlyArray<
-  [CustomCategoryPngIconKey, ManagedCategoryKind, string, string]
+  [CustomCategoryPngIconKey, ManagedCategoryKind, string, string, string]
 > = [
   // 12 Pengeluaran
-  ['png_perbaikan', 'expense', 'perbaikan.png', 'Perbaikan'],
-  ['png_perawatan', 'expense', 'perawatan.png', 'Perawatan'],
-  ['png_pakaian', 'expense', 'pakaian.png', 'Pakaian'],
-  ['png_olahraga', 'expense', 'olahraga.png', 'Olahraga'],
-  ['png_laundry', 'expense', 'laundry.png', 'Laundry'],
-  ['png_langganan', 'expense', 'langganan.png', 'Langganan'],
-  ['png_kebersihan', 'expense', 'kebersihan.png', 'Kebersihan'],
-  ['png_hewan', 'expense', 'hewan.png', 'Hewan'],
-  ['png_gadget', 'expense', 'gadget.png', 'Gadget'],
-  ['png_elektronik', 'expense', 'elektronik.png', 'Elektronik'],
-  ['png_anak', 'expense', 'anak.png', 'Anak'],
-  ['png_aksesori', 'expense', 'aksesori.png', 'Aksesori'],
+  ['png_perbaikan', 'expense', 'perbaikan.png', 'Perbaikan', 'Repair'],
+  ['png_perawatan', 'expense', 'perawatan.png', 'Perawatan', 'Personal Care'],
+  ['png_pakaian', 'expense', 'pakaian.png', 'Pakaian', 'Clothing'],
+  ['png_olahraga', 'expense', 'olahraga.png', 'Olahraga', 'Sports'],
+  ['png_laundry', 'expense', 'laundry.png', 'Laundry', 'Laundry'],
+  ['png_langganan', 'expense', 'langganan.png', 'Langganan', 'Subscription'],
+  ['png_kebersihan', 'expense', 'kebersihan.png', 'Kebersihan', 'Cleaning'],
+  ['png_hewan', 'expense', 'hewan.png', 'Hewan Peliharaan', 'Pets'],
+  ['png_gadget', 'expense', 'gadget.png', 'Gadget', 'Gadget'],
+  ['png_elektronik', 'expense', 'elektronik.png', 'Elektronik', 'Electronics'],
+  ['png_anak', 'expense', 'anak.png', 'Anak', 'Kids'],
+  ['png_aksesori', 'expense', 'aksesori.png', 'Aksesori', 'Accessories'],
   // 10 Pemasukan
-  ['png_cashback', 'income', 'cashback.png', 'Cashback'],
-  ['png_tunjangan', 'income', 'tunjangan.png', 'Tunjangan'],
-  ['png_tip', 'income', 'tip.png', 'Tip'],
-  ['png_sewa', 'income', 'sewa.png', 'Sewa'],
-  ['png_pengembalian_dana', 'income', 'pengembalian-dana.png', 'Pengembalian Dana'],
-  ['png_lembur', 'income', 'lembur.png', 'Lembur'],
-  ['png_komisi', 'income', 'komisi.png', 'Komisi'],
-  ['png_insentif', 'income', 'insentif.png', 'Insentif'],
-  ['png_honor', 'income', 'honor.png', 'Honor'],
-  ['png_freelance', 'income', 'freelance.png', 'Freelance']
+  ['png_cashback', 'income', 'cashback.png', 'Cashback', 'Cashback'],
+  ['png_tunjangan', 'income', 'tunjangan.png', 'Tunjangan', 'Allowance'],
+  ['png_tip', 'income', 'tip.png', 'Tip', 'Tip'],
+  ['png_sewa', 'income', 'sewa.png', 'Sewa', 'Rental'],
+  ['png_pengembalian_dana', 'income', 'pengembalian-dana.png', 'Pengembalian Dana', 'Refund'],
+  ['png_lembur', 'income', 'lembur.png', 'Lembur', 'Overtime'],
+  ['png_komisi', 'income', 'komisi.png', 'Komisi', 'Commission'],
+  ['png_insentif', 'income', 'insentif.png', 'Insentif', 'Incentive'],
+  ['png_honor', 'income', 'honor.png', 'Honor', 'Honorarium'],
+  ['png_freelance', 'income', 'freelance.png', 'Freelance', 'Freelance']
 ];
 
 export const CUSTOM_PNG_ICON_OPTIONS: ReadonlyArray<{
@@ -221,12 +223,68 @@ export const CUSTOM_PNG_ICON_OPTIONS: ReadonlyArray<{
   type: ManagedCategoryKind;
   imageSrc: string;
   label: string;
-}> = CUSTOM_PNG_SPECS.map(([key, type, file, label]) => ({
+  enLabel: string;
+}> = CUSTOM_PNG_SPECS.map(([key, type, file, label, enLabel]) => ({
   key,
   type,
   imageSrc: `${type === 'income' ? INCOME_ICON_DIR : EXPENSE_ICON_DIR}${file}`,
-  label
+  label,
+  enLabel
 }));
+
+const EXTRA_NAME_SUGGESTIONS: Record<
+  ManagedCategoryKind,
+  Record<AppLanguage, ReadonlyArray<string>>
+> = {
+  expense: {
+    id: [
+      'Kopi',
+      'Gym',
+      'Skincare',
+      'Bensin',
+      'Parkir',
+      'Pulsa',
+      'Internet',
+      'Listrik',
+      'Cicilan',
+      'Servis Motor',
+      'Hobi',
+      'Donasi'
+    ],
+    en: [
+      'Coffee',
+      'Gym',
+      'Skincare',
+      'Fuel',
+      'Parking',
+      'Internet',
+      'Electricity',
+      'Installment',
+      'Hobby',
+      'Donation'
+    ]
+  },
+  income: {
+    id: [
+      'Dividen',
+      'Royalti',
+      'Afiliasi',
+      'Penjualan',
+      'Proyek Sampingan',
+      'Bunga Tabungan',
+      'THR'
+    ],
+    en: [
+      'Dividend',
+      'Royalty',
+      'Affiliate',
+      'Sales',
+      'Side Project',
+      'Interest',
+      'Rebate'
+    ]
+  }
+};
 
 export const MYKAS_CUSTOM_CATEGORY_PNG_ASSETS: ReadonlyArray<string> =
   CUSTOM_PNG_ICON_OPTIONS.map((item) => item.imageSrc);
@@ -240,6 +298,11 @@ export function resolveCustomCategoryImageSrc(
 ): string {
   if (!iconKey) return '';
   return CUSTOM_PNG_SRC_MAP[iconKey] || '';
+}
+
+function capitalizeFirstChar(value: string): string {
+  if (!value) return '';
+  return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
 const SYSTEM_CATEGORY_SPECS: ReadonlyArray<
@@ -374,6 +437,10 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
   );
   const [formColorKey, setFormColorKey] =
     useState<CustomCategoryColorKey>('maroon');
+  const [iconSlideIndex, setIconSlideIndex] = useState(0);
+  const iconCarouselRef = useRef<HTMLDivElement | null>(null);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
+
   const [deleteConfirmStep, setDeleteConfirmStep] = useState(false);
   const [infoSheetOpen, setInfoSheetOpen] = useState(false);
 
@@ -468,6 +535,148 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     [formType]
   );
 
+  const formPngSlides = useMemo(() => {
+    const slides: Array<typeof formPngOptions> = [];
+    for (let i = 0; i < formPngOptions.length; i += ICONS_PER_CAROUSEL_SLIDE) {
+      slides.push(formPngOptions.slice(i, i + ICONS_PER_CAROUSEL_SLIDE));
+    }
+    return slides;
+  }, [formPngOptions]);
+
+  const scrollIconCarouselTo = useCallback(
+    (slideIdx: number, behavior: ScrollBehavior = 'smooth') => {
+      const clamped = Math.max(0, Math.min(slideIdx, formPngSlides.length - 1));
+      setIconSlideIndex(clamped);
+      const el = iconCarouselRef.current;
+      if (el && el.clientWidth > 0) {
+        el.scrollTo({ left: clamped * el.clientWidth, behavior });
+      }
+    },
+    [formPngSlides.length]
+  );
+
+  // Sinkronkan posisi slide saat sheet dibuka (otomatis ke slide ikon terpilih saat edit)
+  useEffect(() => {
+    if (!formSheetOpen || deleteConfirmStep) return;
+    const selectedIdx = formIconKey
+      ? formPngOptions.findIndex((opt) => opt.key === formIconKey)
+      : -1;
+    const targetSlide =
+      selectedIdx >= 0
+        ? Math.floor(selectedIdx / ICONS_PER_CAROUSEL_SLIDE)
+        : 0;
+    setIconSlideIndex(targetSlide);
+    const rafId = window.requestAnimationFrame(() => {
+      const el = iconCarouselRef.current;
+      if (el && el.clientWidth > 0) {
+        el.scrollTo({ left: targetSlide * el.clientWidth, behavior: 'auto' });
+      }
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [formSheetOpen, deleteConfirmStep, formType]);
+
+  const handleIconCarouselScroll = () => {
+    const el = iconCarouselRef.current;
+    if (!el || el.clientWidth <= 0) return;
+    const nextIdx = Math.round(el.scrollLeft / el.clientWidth);
+    const clamped = Math.max(0, Math.min(nextIdx, formPngSlides.length - 1));
+    if (clamped !== iconSlideIndex) {
+      setIconSlideIndex(clamped);
+    }
+  };
+
+  // Daftar saran Inline Ghost Text bebas duplikat (diprioritaskan label 22 ikon PNG)
+  const ghostSuggestionPool = useMemo(() => {
+    const takenLower = new Set<string>();
+    SYSTEM_CATEGORIES_LIST.forEach((cat) => {
+      if (cat.type === formType) {
+        takenLower.add(cat.label.id.toLowerCase());
+        takenLower.add(cat.label.en.toLowerCase());
+      }
+    });
+    activeCustomCategories.forEach((cat) => {
+      if (cat.type === formType && cat.id !== editingCustomId) {
+        takenLower.add(cat.name.trim().toLowerCase());
+      }
+    });
+
+    const pngLabels = formPngOptions.map((opt) =>
+      isID ? opt.label : opt.enLabel
+    );
+    const extras = EXTRA_NAME_SUGGESTIONS[formType][language];
+    const seen = new Set<string>();
+
+    return [...pngLabels, ...extras].filter((name) => {
+      const lower = name.toLowerCase();
+      if (name.length > 24 || takenLower.has(lower) || seen.has(lower)) {
+        return false;
+      }
+      seen.add(lower);
+      return true;
+    });
+  }, [
+    activeCustomCategories,
+    editingCustomId,
+    formPngOptions,
+    formType,
+    isID,
+    language
+  ]);
+
+  const ghostSuggestion = useMemo(() => {
+    if (!formName || !formName.trim()) return '';
+    const lowerInput = formName.toLowerCase();
+    const matched = ghostSuggestionPool.find(
+      (candidate) =>
+        candidate.toLowerCase().startsWith(lowerInput) &&
+        candidate.length > formName.length
+    );
+    return matched || '';
+  }, [formName, ghostSuggestionPool]);
+
+  const ghostSuffix = ghostSuggestion
+    ? ghostSuggestion.slice(formName.length)
+    : '';
+
+  const handleNameChange = (rawValue: string) => {
+    const cleaned = rawValue.startsWith(' ') ? rawValue.trimStart() : rawValue;
+    setFormName(capitalizeFirstChar(cleaned).slice(0, 24));
+  };
+
+  const acceptGhostSuggestion = useCallback(() => {
+    if (!ghostSuggestion) return;
+    triggerHaptic(8);
+    setFormName(ghostSuggestion);
+
+    // Jika ikon belum dipilih, otomatis pilih ikon PNG yang cocok dengan saran
+    if (!formIconKey) {
+      const lower = ghostSuggestion.toLowerCase();
+      const matchedIdx = formPngOptions.findIndex(
+        (opt) =>
+          opt.label.toLowerCase() === lower ||
+          opt.enLabel.toLowerCase() === lower
+      );
+      if (matchedIdx >= 0) {
+        setFormIconKey(formPngOptions[matchedIdx].key);
+        const targetSlide = Math.floor(matchedIdx / ICONS_PER_CAROUSEL_SLIDE);
+        scrollIconCarouselTo(targetSlide);
+      }
+    }
+
+    nameInputRef.current?.focus();
+  }, [formIconKey, formPngOptions, ghostSuggestion, scrollIconCarouselTo]);
+
+  const handleNameKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!ghostSuggestion) return;
+    const caretAtEnd =
+      e.currentTarget.selectionStart === formName.length &&
+      e.currentTarget.selectionEnd === formName.length;
+    if (e.key === 'Tab' || (e.key === 'ArrowRight' && caretAtEnd)) {
+      e.preventDefault();
+      acceptGhostSuggestion();
+    }
+  };
+
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
   const filteredCustomCategories = useMemo(
@@ -547,6 +756,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     setFormName('');
     setFormIconKey(null);
     setFormColorKey(activeKind === 'income' ? 'emerald' : 'maroon');
+    setIconSlideIndex(0);
     setFormSheetOpen(true);
   }, [activeKind]);
 
@@ -555,7 +765,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     setEditingCustomId(item.id);
     setDeleteConfirmStep(false);
     setFormType(item.type);
-    setFormName(item.name);
+    setFormName(capitalizeFirstChar(item.name));
     setFormIconKey(item.iconKey);
     setFormColorKey(item.colorKey);
     setFormSheetOpen(true);
@@ -566,6 +776,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     triggerHaptic(6);
     setFormType(nextType);
     setFormColorKey(nextType === 'income' ? 'emerald' : 'maroon');
+    setIconSlideIndex(0);
     const validForNextType = CUSTOM_PNG_ICON_OPTIONS.some(
       (opt) => opt.type === nextType && opt.key === formIconKey
     );
@@ -628,6 +839,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
 
     triggerHaptic([10, 24, 12]);
     const now = Date.now();
+    const finalName = capitalizeFirstChar(formName.trim());
     const existing = activeCustomCategories.find(
       (c) => c.id === editingCustomId
     );
@@ -636,7 +848,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     const payload: CustomCategoryItem = existing
       ? {
           ...existing,
-          name: formName.trim(),
+          name: finalName,
           type: formType,
           iconKey: formIconKey,
           colorKey: formColorKey,
@@ -646,7 +858,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
           id: `custom-cat-${now}`,
           key: `custom_${now}`,
           type: formType,
-          name: formName.trim(),
+          name: finalName,
           iconKey: formIconKey,
           colorKey: formColorKey,
           createdAt: now,
@@ -1258,7 +1470,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
         </div>
       </div>
 
-      {/* BottomSheet Tambah / Ubah / Hapus Kategori Kustom (Opsi A - Ilustrasi PNG) */}
+      {/* BottomSheet Tambah / Ubah / Hapus Kategori Kustom (Opsi A - Carousel 4x2) */}
       <BottomSheet
         open={formSheetOpen}
         onClose={() => {
@@ -1395,7 +1607,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
               </div>
             )}
 
-            {/* Nama Kategori */}
+            {/* Nama Kategori dengan Inline Ghost Text & Auto-Kapital */}
             <div className="space-y-[calc(7*var(--u))]">
               <div className="flex items-center justify-between">
                 <label
@@ -1420,29 +1632,72 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                   className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#64748B] shrink-0"
                   strokeWidth={2}
                 />
-                <input
-                  id="mk-custom-cat-name"
-                  type="text"
-                  maxLength={24}
-                  value={formName}
-                  onChange={(e) => setFormName(e.target.value)}
-                  placeholder={
-                    formType === 'expense'
-                      ? isID
-                        ? 'Contoh: Laundry, Olahraga, Hewan'
-                        : 'e.g. Laundry, Sports, Pets'
-                      : isID
-                        ? 'Contoh: Freelance, Lembur, Komisi'
-                        : 'e.g. Freelance, Overtime, Commission'
-                  }
-                  className="w-full bg-transparent text-[calc(13*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
-                />
+
+                {/* Area Input + Lapisan Teks Bayangan (Ghost Text) Sejajar Presisi */}
+                <div className="relative flex-1 min-w-0 h-full flex items-center overflow-hidden">
+                  {ghostSuffix && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 flex items-center whitespace-pre overflow-hidden text-[calc(13*var(--u))] font-normal leading-normal tracking-normal"
+                    >
+                      <span className="invisible">{formName}</span>
+                      <span className="text-[#94A3B8]/80">{ghostSuffix}</span>
+                    </div>
+                  )}
+
+                  <input
+                    ref={nameInputRef}
+                    id="mk-custom-cat-name"
+                    type="text"
+                    maxLength={24}
+                    autoCapitalize="sentences"
+                    autoCorrect="off"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={formName}
+                    onChange={(e) => handleNameChange(e.target.value)}
+                    onKeyDown={handleNameKeyDown}
+                    placeholder={
+                      formType === 'expense'
+                        ? isID
+                          ? 'Contoh: Laundry, Olahraga, Hewan'
+                          : 'e.g. Laundry, Sports, Pets'
+                        : isID
+                          ? 'Contoh: Freelance, Lembur, Komisi'
+                          : 'e.g. Freelance, Overtime, Commission'
+                    }
+                    className="relative z-10 w-full bg-transparent p-0 text-[calc(13*var(--u))] font-normal leading-normal tracking-normal text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
+                  />
+                </div>
+
+                {/* Tombol Mikro 1-Tap Terima Ghost Text (Mobile + PWA) */}
+                {ghostSuggestion && (
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={acceptGhostSuggestion}
+                    aria-label={
+                      isID
+                        ? `Lengkapi menjadi ${ghostSuggestion}`
+                        : `Complete to ${ghostSuggestion}`
+                    }
+                    className="h-[calc(24*var(--u))] px-[calc(7.5*var(--u))] rounded-[calc(6*var(--u))] bg-[#730217]/[0.08] active:bg-[#730217]/[0.15] text-[#730217] text-[calc(10.5*var(--u))] font-semibold inline-flex items-center gap-[calc(3*var(--u))] shrink-0 transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
+                  >
+                    <span>{isID ? 'Isi' : 'Fill'}</span>
+                    <CornerDownLeft
+                      className="w-[calc(11*var(--u))] h-[calc(11*var(--u))]"
+                      strokeWidth={2.3}
+                    />
+                  </button>
+                )}
+
                 {formName.length > 0 && (
                   <button
                     type="button"
                     onClick={() => {
                       triggerHaptic(6);
                       setFormName('');
+                      nameInputRef.current?.focus();
                     }}
                     aria-label={isID ? 'Hapus nama' : 'Clear name'}
                     className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] bg-[#FAFAFA] active:bg-[#F1F5F9] text-[#64748B] flex items-center justify-center shrink-0 active:scale-90 transition-transform"
@@ -1462,48 +1717,89 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
               )}
             </div>
 
-            {/* Pilih Ikon Ilustrasi PNG (12 Pengeluaran / 10 Pemasukan) */}
+            {/* Pilih Ikon Ilustrasi PNG (Carousel Grid 4x2) */}
             <div className="space-y-[calc(8*var(--u))]">
               <p className="text-[calc(12*var(--u))] font-semibold text-[#0F172A]">
                 {isID ? 'Pilih Ikon' : 'Choose Icon'}
               </p>
-              <div className="grid grid-cols-4 gap-[calc(8*var(--u))]">
-                {formPngOptions.map((opt) => {
-                  const selected = formIconKey === opt.key;
-                  return (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic(6);
-                        setFormIconKey(opt.key);
-                      }}
-                      aria-label={opt.label}
-                      className={`h-[calc(64*var(--u))] rounded-[calc(10*var(--u))] border flex items-center justify-center transition-[transform,background-color,border-color] duration-200 active:scale-95 ${
-                        selected
-                          ? 'bg-[#730217]/[0.07] border-[#730217]'
-                          : 'bg-[#FAFAFA] border-[#F1F5F9]'
-                      }`}
-                    >
-                      <span className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] p-0 flex items-center justify-center overflow-hidden">
-                        <img
-                          src={opt.imageSrc}
-                          alt={opt.label}
-                          draggable={false}
-                          decoding="sync"
-                          onError={() =>
-                            setBrokenImages((prev) => ({
-                              ...prev,
-                              [opt.imageSrc]: true
-                            }))
-                          }
-                          className="w-full h-full object-contain scale-[1.12] pointer-events-none select-none"
-                        />
-                      </span>
-                    </button>
-                  );
-                })}
+
+              <div
+                ref={iconCarouselRef}
+                onScroll={handleIconCarouselScroll}
+                onTouchStart={(e) => e.stopPropagation()}
+                className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar touch-pan-x overscroll-x-contain"
+              >
+                {formPngSlides.map((slideItems, slideIdx) => (
+                  <div
+                    key={`${formType}-slide-${slideIdx}`}
+                    className="w-full shrink-0 snap-center grid grid-cols-4 grid-rows-2 gap-[calc(8*var(--u))]"
+                  >
+                    {slideItems.map((opt) => {
+                      const selected = formIconKey === opt.key;
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic(6);
+                            setFormIconKey(opt.key);
+                          }}
+                          aria-label={isID ? opt.label : opt.enLabel}
+                          className={`h-[calc(64*var(--u))] rounded-[calc(10*var(--u))] border flex items-center justify-center transition-[transform,background-color,border-color] duration-200 active:scale-95 ${
+                            selected
+                              ? 'bg-[#730217]/[0.07] border-[#730217]'
+                              : 'bg-[#FAFAFA] border-[#F1F5F9]'
+                          }`}
+                        >
+                          <span className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] p-0 flex items-center justify-center overflow-hidden">
+                            <img
+                              src={opt.imageSrc}
+                              alt={isID ? opt.label : opt.enLabel}
+                              draggable={false}
+                              decoding="sync"
+                              onError={() =>
+                                setBrokenImages((prev) => ({
+                                  ...prev,
+                                  [opt.imageSrc]: true
+                                }))
+                              }
+                              className="w-full h-full object-contain scale-[1.12] pointer-events-none select-none"
+                            />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
               </div>
+
+              {formPngSlides.length > 1 && (
+                <div className="flex items-center justify-center gap-[calc(6*var(--u))] pt-[calc(2*var(--u))]">
+                  {formPngSlides.map((_, idx) => {
+                    const active = idx === iconSlideIndex;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(6);
+                          scrollIconCarouselTo(idx);
+                        }}
+                        aria-label={
+                          isID
+                            ? `Halaman ikon ${idx + 1}`
+                            : `Icon page ${idx + 1}`
+                        }
+                        className={`h-[calc(5*var(--u))] rounded-full transition-[width,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                          active
+                            ? 'w-[calc(16*var(--u))] bg-[#730217]'
+                            : 'w-[calc(5*var(--u))] bg-[#CBD5E1]'
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* Tombol Aksi Form */}
