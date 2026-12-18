@@ -5,7 +5,7 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Briefcase,
-  Bus,
+  Bus,   
   Car,
   Check,
   Coffee,
