@@ -42,6 +42,14 @@ import {
   triggerHaptic,
   writeContextPreference
 } from '../../lib/context';
+import {
+  CustomCategoryColorKey,
+  CustomCategoryItem,
+  MYKAS_CUSTOM_CATEGORY_PNG_ASSETS,
+  getCustomColorStyle,
+  getCustomLegacyIconComponent,
+  resolveCustomCategoryImageSrc
+} from '../kategori/KelolaKategoriPage';
 import { MonthlyBudgetPlan, MyKasTransaction } from '../../types/finance';
 
 type IconCompType = React.ComponentType<{
@@ -59,6 +67,7 @@ interface CategoryStyleMeta {
 
 export interface AnalisisPageProps {
   transactions: MyKasTransaction[];
+  customCategories?: CustomCategoryItem[];
   monthlyBudget: MonthlyBudgetPlan | null;
   isLoading?: boolean;
   isRefreshing?: boolean;
@@ -71,9 +80,21 @@ export interface AnalisisPageProps {
   ) => void;
 }
 
+const CUSTOM_CATEGORIES_PREF_KEY = 'mykas_custom_categories_v1';
 const EXPENSE_ICON_DIR = '/images/mykas/transaksi/pengeluaran/';
 const OUTLINE_BTN_CLS =
   'h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]';
+
+const CUSTOM_BAR_COLOR_MAP: Record<CustomCategoryColorKey, string> = {
+  maroon: 'bg-[#730217]',
+  crimson: 'bg-[#BF0B2C]',
+  orange: 'bg-[#F97316]',
+  amber: 'bg-[#F28C0F]',
+  emerald: 'bg-[#10B981]',
+  sky: 'bg-[#0284C7]',
+  violet: 'bg-[#7C3AED]',
+  slate: 'bg-[#64748B]'
+};
 
 const EXPENSE_CATEGORY_STYLES: Record<
   string,
@@ -113,7 +134,21 @@ function getRecentMonths(lang: AppLanguage): Array<{
   });
 }
 
-function getCategoryStyle(categoryKey: string): CategoryStyleMeta {
+function getCategoryStyle(
+  categoryKey: string,
+  customCategory?: CustomCategoryItem
+): CategoryStyleMeta {
+  if (customCategory) {
+    const pngSrc = resolveCustomCategoryImageSrc(customCategory.iconKey);
+    const colorStyle = getCustomColorStyle(customCategory.colorKey);
+    return {
+      imageSrc: pngSrc || '',
+      barColor: CUSTOM_BAR_COLOR_MAP[customCategory.colorKey] || 'bg-[#730217]',
+      iconBg: colorStyle.bgClass,
+      iconText: colorStyle.textClass,
+      Icon: getCustomLegacyIconComponent(customCategory.iconKey)
+    };
+  }
   const hit = EXPENSE_CATEGORY_STYLES[categoryKey];
   if (hit) {
     return {
@@ -135,6 +170,7 @@ function getCategoryStyle(categoryKey: string): CategoryStyleMeta {
 
 export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   transactions,
+  customCategories: controlledCustomCategories,
   monthlyBudget,
   isLoading = false,
   isRefreshing = false,
@@ -162,10 +198,24 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
   const budgetInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Pastikan seluruh ikon PNG kategori transaksi sudah ter-decode di cache sesi
+  const customCategoryByKey = useMemo(() => {
+    const list =
+      controlledCustomCategories ??
+      readContextPreference<CustomCategoryItem[]>(CUSTOM_CATEGORIES_PREF_KEY, []);
+    const map = new Map<string, CustomCategoryItem>();
+    list.forEach((cat) => {
+      map.set(cat.key, cat);
+    });
+    return map;
+  }, [controlledCustomCategories, transactions]);
+
+  // Pre-decode seluruh ikon PNG kategori utama & 22 ikon PNG kategori kustom
   useEffect(() => {
     let active = true;
-    MYKAS_TRANSACTION_CATEGORY_ASSETS.forEach((src) => {
+    [
+      ...MYKAS_TRANSACTION_CATEGORY_ASSETS,
+      ...MYKAS_CUSTOM_CATEGORY_PNG_ASSETS
+    ].forEach((src) => {
       if (!isImagePredecoded(src)) {
         void preloadAndDecodeImage(src).then(() => {
           if (active) setCategoryAssetTick((n) => n + 1);
@@ -545,20 +595,21 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
           ) : (
             <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(14*var(--u))] space-y-[calc(14*var(--u))]">
               {categoryBreakdown.map((cat) => {
+                const customCategory = customCategoryByKey.get(cat.key);
                 const {
                   imageSrc,
                   barColor,
                   iconBg,
                   iconText,
                   Icon: IconComp
-                } = getCategoryStyle(cat.key);
+                } = getCategoryStyle(cat.key, customCategory);
                 const sharePct =
                   expense > 0
                     ? Math.min(100, Math.round((cat.spent / expense) * 100))
                     : 0;
-                const showCatImage =
-                  !failedCategoryImages[imageSrc] &&
-                  isImagePredecoded(imageSrc);
+                const showCatImage = Boolean(
+                  imageSrc && !failedCategoryImages[imageSrc]
+                );
 
                 return (
                   <div key={cat.key} className="space-y-[calc(7*var(--u))]">
