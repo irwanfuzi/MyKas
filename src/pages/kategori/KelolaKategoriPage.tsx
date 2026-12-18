@@ -24,7 +24,6 @@ import {
   Info,
   LayoutGrid,
   MoreHorizontal,
-  MoreVertical,
   Music,
   PawPrint,
   Pencil,
@@ -182,6 +181,7 @@ const BANNER_ILLUSTRATION_SRC = '/images/mykas/transaksi/kelola-kategori.png';
 const EXPENSE_ICON_DIR = '/images/mykas/transaksi/pengeluaran/';
 const INCOME_ICON_DIR = '/images/mykas/transaksi/pemasukan/';
 const ICONS_PER_CAROUSEL_SLIDE = 8; // Grid 4x2
+const SWIPE_ACTION_WIDTH_PX = 128; // 2 tombol x 64px
 
 const CARD_LIST_CLS =
   'bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] overflow-hidden divide-y divide-[#F1F5F9]';
@@ -687,6 +687,15 @@ export const getCustomLegacyIconComponent = (
 export const getCustomColorStyle = (key: CustomCategoryColorKey) =>
   CUSTOM_COLOR_STYLE_MAP[key] || CUSTOM_COLOR_STYLE_MAP.maroon;
 
+interface SwipeGestureState {
+  id: string;
+  startX: number;
+  startY: number;
+  baseOffset: number;
+  currentOffset: number;
+  lockedAxis: 'x' | 'y' | null;
+}
+
 export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
   customCategories: controlledCustom,
   hiddenCategoryKeys: controlledHiddenKeys,
@@ -719,6 +728,12 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
   const [noticeText, setNoticeText] = useState('');
   const noticeTimerRef = useRef<number | null>(null);
 
+  // State Swipe-to-Reveal pada Baris Kategori Kustom
+  const [swipedCategoryId, setSwipedCategoryId] = useState<string | null>(null);
+  const [swipeDrag, setSwipeDrag] = useState<SwipeGestureState | null>(null);
+  const swipeDragRef = useRef<SwipeGestureState | null>(null);
+  const suppressRowClickRef = useRef(false);
+
   const [formSheetOpen, setFormSheetOpen] = useState(false);
   const [editingCustomId, setEditingCustomId] = useState<string | null>(null);
   const [formType, setFormType] = useState<ManagedCategoryKind>('expense');
@@ -732,8 +747,6 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
   const iconCarouselRef = useRef<HTMLDivElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [actionMenuCategory, setActionMenuCategory] =
-    useState<CustomCategoryItem | null>(null);
   const [deleteConfirmStep, setDeleteConfirmStep] = useState(false);
   const [infoSheetOpen, setInfoSheetOpen] = useState(false);
 
@@ -801,11 +814,20 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     setSearchOpen(false);
   }, []);
 
-  const isAnySheetOpen =
-    formSheetOpen || infoSheetOpen || actionMenuCategory !== null;
+  const closeSwipedRow = useCallback(() => {
+    setSwipedCategoryId(null);
+    swipeDragRef.current = null;
+    setSwipeDrag(null);
+  }, []);
+
+  const isAnySheetOpen = formSheetOpen || infoSheetOpen;
 
   // Global Back Handler Prioritas 1 bertingkat (LIFO)
   useBackAction(searchOpen && !isAnySheetOpen, closeSearch);
+  useBackAction(swipedCategoryId !== null && !isAnySheetOpen, () => {
+    triggerHaptic(6);
+    closeSwipedRow();
+  });
   useBackAction(formSheetOpen && deleteConfirmStep, () => {
     triggerHaptic(8);
     setDeleteConfirmStep(false);
@@ -1063,6 +1085,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
 
   const openCreateCustomSheet = useCallback(() => {
     triggerHaptic(10);
+    closeSwipedRow();
     setEditingCustomId(null);
     setDeleteConfirmStep(false);
     setFormType(activeKind);
@@ -1071,11 +1094,12 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     setFormColorKey(activeKind === 'income' ? 'emerald' : 'maroon');
     setIconSlideIndex(0);
     setFormSheetOpen(true);
-  }, [activeKind]);
+  }, [activeKind, closeSwipedRow]);
 
   const openEditCustomSheet = useCallback(
     (item: CustomCategoryItem, startOnDelete = false) => {
       triggerHaptic(8);
+      closeSwipedRow();
       setEditingCustomId(item.id);
       setDeleteConfirmStep(startOnDelete);
       setFormType(item.type);
@@ -1084,8 +1108,92 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
       setFormColorKey(item.colorKey);
       setFormSheetOpen(true);
     },
-    []
+    [closeSwipedRow]
   );
+
+  // Handler Gestur Swipe Horizontal pada Baris Kategori Kustom
+  const handleRowTouchStart = (
+    e: React.TouchEvent<HTMLDivElement>,
+    itemId: string
+  ) => {
+    if (e.touches.length !== 1) return;
+    if (swipedCategoryId && swipedCategoryId !== itemId) {
+      setSwipedCategoryId(null);
+    }
+    const baseOffset = swipedCategoryId === itemId ? -SWIPE_ACTION_WIDTH_PX : 0;
+    const nextState: SwipeGestureState = {
+      id: itemId,
+      startX: e.touches[0].clientX,
+      startY: e.touches[0].clientY,
+      baseOffset,
+      currentOffset: baseOffset,
+      lockedAxis: null
+    };
+    swipeDragRef.current = nextState;
+    setSwipeDrag(nextState);
+  };
+
+  const handleRowTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const cur = swipeDragRef.current;
+    if (!cur || e.touches.length !== 1) return;
+
+    const dx = e.touches[0].clientX - cur.startX;
+    const dy = e.touches[0].clientY - cur.startY;
+
+    let axis = cur.lockedAxis;
+    if (!axis) {
+      if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) {
+        axis = 'y';
+      } else if (Math.abs(dx) > 8 && Math.abs(dx) >= Math.abs(dy)) {
+        axis = 'x';
+      }
+    }
+
+    if (axis === 'y') {
+      swipeDragRef.current = null;
+      setSwipeDrag(null);
+      return;
+    }
+
+    if (axis === 'x') {
+      const rawOffset = cur.baseOffset + dx;
+      const clampedOffset = Math.max(
+        -SWIPE_ACTION_WIDTH_PX - 12,
+        Math.min(0, rawOffset)
+      );
+      const updated: SwipeGestureState = {
+        ...cur,
+        lockedAxis: 'x',
+        currentOffset: clampedOffset
+      };
+      swipeDragRef.current = updated;
+      setSwipeDrag(updated);
+    }
+  };
+
+  const handleRowTouchEnd = () => {
+    const cur = swipeDragRef.current;
+    swipeDragRef.current = null;
+    setSwipeDrag(null);
+
+    if (!cur || cur.lockedAxis !== 'x') return;
+
+    suppressRowClickRef.current = true;
+    window.setTimeout(() => {
+      suppressRowClickRef.current = false;
+    }, 180);
+
+    const deltaX = cur.currentOffset - cur.baseOffset;
+    const shouldOpen =
+      cur.currentOffset < -SWIPE_ACTION_WIDTH_PX * 0.42 || deltaX < -34;
+
+    if (shouldOpen) {
+      if (swipedCategoryId !== cur.id) triggerHaptic(8);
+      setSwipedCategoryId(cur.id);
+    } else {
+      setSwipedCategoryId(null);
+    }
+  };
 
   const handleSwitchFormType = (nextType: ManagedCategoryKind) => {
     if (formType === nextType) return;
@@ -1388,7 +1496,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
       />
 
       <div className="relative w-full max-w-[680px] min-h-dvh flex flex-col bg-[#FAFAFA]">
-        {/* 1. Bold Color-Block Header Solid (#730217) — Tanpa Tombol Plus */}
+        {/* 1. Bold Color-Block Header Solid (#730217) */}
         <header
           style={{ paddingTop: 'calc(11 * var(--u) + var(--sat) + 2px)' }}
           className="sticky top-0 z-30 shrink-0 bg-[#730217] text-white -mt-[2px] px-[calc(16*var(--u))] pb-[calc(12*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]"
@@ -1418,6 +1526,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
             type="button"
             onClick={() => {
               triggerHaptic(8);
+              closeSwipedRow();
               setSearchOpen((prev) => {
                 const next = !prev;
                 if (next) {
@@ -1506,6 +1615,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                   onClick={() => {
                     if (activeKind === key) return;
                     triggerHaptic(8);
+                    closeSwipedRow();
                     setActiveKind(key);
                   }}
                   className={`h-[calc(36*var(--u))] px-[calc(10*var(--u))] rounded-full flex items-center justify-center gap-[calc(6*var(--u))] text-[calc(12.5*var(--u))] font-semibold transition-[transform,background-color,color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] ${
@@ -1547,6 +1657,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                   type="button"
                   onClick={() => {
                     triggerHaptic(8);
+                    closeSwipedRow();
                     setInfoSheetOpen(true);
                   }}
                   aria-label={isID ? 'Info Kategori' : 'Category Info'}
@@ -1603,7 +1714,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
             </div>
           ) : (
             <>
-              {/* 3A. Bagian Kategori Kustom */}
+              {/* 3A. Bagian Kategori Kustom (Swipe Left untuk Ubah & Hapus) */}
               <section>
                 {renderSectionHeader(
                   isID ? 'Kategori Kustom' : 'Custom Categories',
@@ -1635,40 +1746,130 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                         );
                         const colorStyle = getCustomColorStyle(cat.colorKey);
 
+                        const isDraggingThis =
+                          swipeDrag !== null && swipeDrag.id === cat.id;
+                        const isOpenThis = swipedCategoryId === cat.id;
+                        const currentOffset = isDraggingThis
+                          ? swipeDrag.currentOffset
+                          : isOpenThis
+                            ? -SWIPE_ACTION_WIDTH_PX
+                            : 0;
+                        const showActionTray =
+                          isDraggingThis ||
+                          isOpenThis ||
+                          currentOffset < -1;
+                        const trayOpacity = Math.min(
+                          1,
+                          Math.abs(currentOffset) / 28
+                        );
+
                         return (
                           <div
                             key={cat.id}
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => openEditCustomSheet(cat)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                openEditCustomSheet(cat);
-                              }
-                            }}
-                            className="w-full px-[calc(14*var(--u))] py-[calc(9*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left cursor-pointer transition-colors active:bg-[#FAFAFA]"
+                            className="relative overflow-hidden bg-white"
                           >
-                            <div
-                              className={`flex items-center gap-[calc(12*var(--u))] min-w-0 flex-1 transition-opacity duration-200 ${
-                                isHidden ? 'opacity-45' : 'opacity-100'
-                              }`}
-                            >
-                              {renderPngOrFallbackIcon(
-                                pngSrc,
-                                cat.name,
-                                FallbackIcon,
-                                colorStyle.bgClass,
-                                colorStyle.textClass,
-                                'w-[calc(38*var(--u))] h-[calc(38*var(--u))]',
-                                'bg-[#FCECEF]/70'
-                              )}
-                              <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-snug truncate">
-                                {cat.name}
-                              </p>
-                            </div>
+                            {/* Lapisan Belakang: Tombol Aksi Swipe (Ubah & Hapus) — Anti Bocor Merah */}
+                            {showActionTray && (
+                              <div
+                                style={{ opacity: trayOpacity }}
+                                className="absolute inset-y-0 right-0 flex items-stretch z-0"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openEditCustomSheet(cat, false);
+                                  }}
+                                  aria-label={
+                                    isID ? `Ubah ${cat.name}` : `Edit ${cat.name}`
+                                  }
+                                  className="w-[64px] bg-[#730217] active:bg-[#5E0213] text-white flex flex-col items-center justify-center gap-[calc(3*var(--u))] transition-colors"
+                                >
+                                  <Pencil
+                                    className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
+                                    strokeWidth={2.1}
+                                  />
+                                  <span className="text-[calc(10.5*var(--u))] font-semibold leading-none">
+                                    {isID ? 'Ubah' : 'Edit'}
+                                  </span>
+                                </button>
 
-                            <div className="flex items-center gap-[calc(8*var(--u))] shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openEditCustomSheet(cat, true);
+                                  }}
+                                  aria-label={
+                                    isID
+                                      ? `Hapus ${cat.name}`
+                                      : `Delete ${cat.name}`
+                                  }
+                                  className="w-[64px] bg-[#BF0B2C] active:bg-[#9F1239] text-white flex flex-col items-center justify-center gap-[calc(3*var(--u))] transition-colors"
+                                >
+                                  <Trash2
+                                    className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
+                                    strokeWidth={2.1}
+                                  />
+                                  <span className="text-[calc(10.5*var(--u))] font-semibold leading-none">
+                                    {isID ? 'Hapus' : 'Delete'}
+                                  </span>
+                                </button>
+                              </div>
+                            )}
+
+                            {/* Lapisan Depan: Konten Baris Kategori Kustom (60fps GPU translate3d) */}
+                            <div
+                              role="button"
+                              tabIndex={0}
+                              onTouchStart={(e) =>
+                                handleRowTouchStart(e, cat.id)
+                              }
+                              onTouchMove={handleRowTouchMove}
+                              onTouchEnd={handleRowTouchEnd}
+                              onTouchCancel={handleRowTouchEnd}
+                              onClick={() => {
+                                if (suppressRowClickRef.current) return;
+                                if (isOpenThis) {
+                                  triggerHaptic(6);
+                                  closeSwipedRow();
+                                  return;
+                                }
+                                openEditCustomSheet(cat, false);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  openEditCustomSheet(cat, false);
+                                }
+                              }}
+                              style={{
+                                transform: `translate3d(${currentOffset}px, 0, 0)`,
+                                transition: isDraggingThis
+                                  ? 'none'
+                                  : 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)'
+                              }}
+                              className="relative z-10 w-full bg-white px-[calc(14*var(--u))] py-[calc(9*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-left cursor-pointer will-change-transform active:bg-[#FAFAFA]"
+                            >
+                              <div
+                                className={`flex items-center gap-[calc(12*var(--u))] min-w-0 flex-1 transition-opacity duration-200 ${
+                                  isHidden ? 'opacity-45' : 'opacity-100'
+                                }`}
+                              >
+                                {renderPngOrFallbackIcon(
+                                  pngSrc,
+                                  cat.name,
+                                  FallbackIcon,
+                                  colorStyle.bgClass,
+                                  colorStyle.textClass,
+                                  'w-[calc(38*var(--u))] h-[calc(38*var(--u))]',
+                                  'bg-[#FCECEF]/70'
+                                )}
+                                <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-snug truncate">
+                                  {cat.name}
+                                </p>
+                              </div>
+
                               {renderToggleSwitch(
                                 !isHidden,
                                 `${cat.name} ${
@@ -1680,29 +1881,11 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                                       ? 'nonaktifkan'
                                       : 'disable'
                                 }`,
-                                () =>
-                                  void handleToggleVisibility(cat.key, cat.type)
-                              )}
-
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  triggerHaptic(8);
-                                  setActionMenuCategory(cat);
-                                }}
-                                aria-label={
-                                  isID
-                                    ? `Opsi ${cat.name}`
-                                    : `Options for ${cat.name}`
+                                () => {
+                                  if (isOpenThis) closeSwipedRow();
+                                  void handleToggleVisibility(cat.key, cat.type);
                                 }
-                                className="p-[calc(4*var(--u))] -mr-[calc(4*var(--u))] text-[#64748B] active:text-[#0F172A] flex items-center justify-center transition-transform active:scale-90"
-                              >
-                                <MoreVertical
-                                  className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
-                                  strokeWidth={2.1}
-                                />
-                              </button>
+                              )}
                             </div>
                           </div>
                         );
@@ -1793,61 +1976,6 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
           </p>
         </div>
       </div>
-
-      {/* BottomSheet Opsi Titik Tiga Kategori Kustom (Ubah / Hapus) */}
-      <BottomSheet
-        open={actionMenuCategory !== null}
-        onClose={() => setActionMenuCategory(null)}
-        title={
-          actionMenuCategory?.name || (isID ? 'Opsi Kategori' : 'Category Options')
-        }
-      >
-        <div className="space-y-[calc(10*var(--u))] pb-[calc(4*var(--u))]">
-          <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60">
-            <button
-              type="button"
-              onClick={() => {
-                if (!actionMenuCategory) return;
-                const target = actionMenuCategory;
-                setActionMenuCategory(null);
-                openEditCustomSheet(target, false);
-              }}
-              className="w-full px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center gap-[calc(11*var(--u))] text-left active:bg-[#F1F5F9] transition-colors"
-            >
-              <span className="w-[calc(32*var(--u))] h-[calc(32*var(--u))] rounded-[calc(8*var(--u))] bg-white text-[#730217] flex items-center justify-center shrink-0">
-                <Pencil
-                  className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]"
-                  strokeWidth={2}
-                />
-              </span>
-              <span className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
-                {isID ? 'Ubah Kategori' : 'Edit Category'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                if (!actionMenuCategory) return;
-                const target = actionMenuCategory;
-                setActionMenuCategory(null);
-                openEditCustomSheet(target, true);
-              }}
-              className="w-full px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center gap-[calc(11*var(--u))] text-left active:bg-[#FDF2F5] transition-colors"
-            >
-              <span className="w-[calc(32*var(--u))] h-[calc(32*var(--u))] rounded-[calc(8*var(--u))] bg-white text-[#BF0B2C] flex items-center justify-center shrink-0">
-                <Trash2
-                  className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]"
-                  strokeWidth={2}
-                />
-              </span>
-              <span className="text-[calc(13.5*var(--u))] font-semibold text-[#BF0B2C]">
-                {isID ? 'Hapus Kategori' : 'Delete Category'}
-              </span>
-            </button>
-          </div>
-        </div>
-      </BottomSheet>
 
       {/* BottomSheet Tambah / Ubah / Hapus Kategori Kustom (Opsi A - Carousel 4x2) */}
       <BottomSheet
