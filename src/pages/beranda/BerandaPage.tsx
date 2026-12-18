@@ -317,28 +317,25 @@ function getCategoryVisual(
   };
 }
 
-function formatTxTimeLabel(tx: MyKasTransaction, isID: boolean): string {
+function formatTxDateLabel(dateISO: string, isID: boolean): string {
   const now = new Date();
   const yest = new Date(now);
   yest.setDate(now.getDate() - 1);
 
-  const dt = new Date(tx.createdAt);
-  const timePart = Number.isNaN(dt.getTime())
-    ? ''
-    : dt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  if (dateISO === toLocalDateISO(now)) {
+    return isID ? 'Hari ini' : 'Today';
+  }
+  if (dateISO === toLocalDateISO(yest)) {
+    return isID ? 'Kemarin' : 'Yesterday';
+  }
 
-  const base =
-    tx.dateISO === toLocalDateISO(now)
-      ? isID
-        ? 'Hari ini'
-        : 'Today'
-      : tx.dateISO === toLocalDateISO(yest)
-        ? isID
-          ? 'Kemarin'
-          : 'Yesterday'
-        : tx.dateISO;
-
-  return timePart ? `${base}, ${timePart}` : base;
+  const [y, m, d] = dateISO.split('-').map(Number);
+  if (!y || !m || !d) return dateISO;
+  return new Date(y, m - 1, d).toLocaleDateString(isID ? 'id-ID' : 'en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric'
+  });
 }
 
 export const BerandaPage: React.FC<BerandaPageProps> = ({
@@ -1214,6 +1211,10 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                     const showCatImage = Boolean(
                       imageSrc && !failedTxCategoryImages[imageSrc]
                     );
+                    const walletLabel =
+                      isTransfer && tx.toWalletName
+                        ? `${tx.walletName} → ${tx.toWalletName}`
+                        : tx.walletName;
 
                     return (
                       <button
@@ -1225,7 +1226,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                         }}
                         className="w-full py-[calc(9*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
                       >
-                        <div className="flex items-center gap-[calc(12*var(--u))] min-w-0">
+                        <div className="flex items-center gap-[calc(12*var(--u))] min-w-0 flex-1">
                           {showCatImage && imageSrc ? (
                             <span className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] p-0 flex items-center justify-center shrink-0 overflow-hidden">
                               <img
@@ -1258,25 +1259,29 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                               {tx.categoryLabel[language]}
                             </p>
                             <p className="text-[calc(10.5*var(--u))] font-normal text-[#64748B] truncate mt-[calc(2*var(--u))]">
-                              {formatTxTimeLabel(tx, isID)}
-                              {tx.note ? ` • ${tx.note}` : ''}
+                              {formatTxDateLabel(tx.dateISO, isID)}
                             </p>
                           </div>
                         </div>
 
-                        <p
-                          className={`text-[calc(13.5*var(--u))] font-semibold tracking-[-0.02em] tabular-nums shrink-0 ${
-                            isIncome
-                              ? 'text-[#059669]'
-                              : isTransfer
-                                ? 'text-[#730217]'
-                                : 'text-[#BF0B2C]'
-                          }`}
-                        >
-                          <span className={amountMotionClass}>
-                            {`${isIncome ? '+' : isTransfer ? '' : '-'}${displayAmount(tx.amount)}`}
-                          </span>
-                        </p>
+                        <div className="text-right shrink-0 max-w-[44%]">
+                          <p
+                            className={`text-[calc(13.5*var(--u))] font-semibold tracking-[-0.02em] tabular-nums truncate ${
+                              isIncome
+                                ? 'text-[#059669]'
+                                : isTransfer
+                                  ? 'text-[#730217]'
+                                  : 'text-[#BF0B2C]'
+                            }`}
+                          >
+                            <span className={amountMotionClass}>
+                              {`${isIncome ? '+' : isTransfer ? '' : '-'}${displayAmount(tx.amount)}`}
+                            </span>
+                          </p>
+                          <p className="text-[calc(10.5*var(--u))] font-normal text-[#64748B] truncate mt-[calc(2*var(--u))]">
+                            {walletLabel}
+                          </p>
+                        </div>
                       </button>
                     );
                   })}
