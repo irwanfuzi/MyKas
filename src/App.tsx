@@ -1400,6 +1400,7 @@ export default function App() {
                 userName={profileData.fullName}
                 wallets={wallets}
                 transactions={transactions}
+                customCategories={customCategories}
                 monthlyBudget={monthlyBudget}
                 unreadNotifications={unreadNotificationsCount}
                 onNavigateTab={(tab) => {
@@ -1468,6 +1469,7 @@ export default function App() {
                 {({ isRefreshing }) => (
                   <AnalisisPage
                     transactions={transactions}
+                    customCategories={customCategories}
                     monthlyBudget={monthlyBudget}
                     isRefreshing={isRefreshing}
                     onSaveBudgetLimit={handleSaveBudgetLimit}
@@ -1479,6 +1481,7 @@ export default function App() {
                 {({ isRefreshing }) => (
                   <RiwayatPage
                     transactions={transactions}
+                    customCategories={customCategories}
                     isRefreshing={isRefreshing}
                     onDeleteTransaction={handleDeleteTransaction}
                     onSelectTransaction={(transactionId) =>
