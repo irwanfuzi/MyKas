@@ -24,6 +24,7 @@ import {
   Info,
   LayoutGrid,
   MoreHorizontal,
+  MoreVertical,
   Music,
   PawPrint,
   Pencil,
@@ -232,59 +233,349 @@ export const CUSTOM_PNG_ICON_OPTIONS: ReadonlyArray<{
   enLabel
 }));
 
-const EXTRA_NAME_SUGGESTIONS: Record<
+// Kamus kata umum sehari-hari untuk Inline Ghost Text / Autocomplete (ID & EN)
+const COMMON_NAME_SUGGESTIONS: Record<
   ManagedCategoryKind,
   Record<AppLanguage, ReadonlyArray<string>>
 > = {
   expense: {
     id: [
       'Kopi',
-      'Gym',
-      'Skincare',
+      'Jajan',
+      'Camilan',
+      'Ngopi',
+      'Minuman',
+      'Sarapan',
+      'Makan Siang',
+      'Makan Malam',
+      'Katering',
+      'Galon Air',
       'Bensin',
       'Parkir',
-      'Pulsa',
-      'Internet',
-      'Listrik',
-      'Cicilan',
+      'Tol',
+      'Ojek Online',
+      'Taksi',
+      'Kereta',
+      'Tiket Pesawat',
       'Servis Motor',
+      'Servis Mobil',
+      'Cuci Motor',
+      'Cuci Mobil',
+      'Bengkel',
+      'Sparepart',
+      'Pajak Kendaraan',
+      'Listrik',
+      'Token Listrik',
+      'Air PDAM',
+      'Internet',
+      'WiFi',
+      'Pulsa',
+      'Paket Data',
+      'Netflix',
+      'Spotify',
+      'YouTube Premium',
+      'Streaming',
+      'Cloud Storage',
+      'Iuran RT',
+      'IPL',
+      'Skincare',
+      'Kosmetik',
+      'Salon',
+      'Barbershop',
+      'Potong Rambut',
+      'Parfum',
+      'Spa',
+      'Gym',
+      'Futsal',
+      'Badminton',
+      'Lari',
+      'Sepeda',
+      'Renang',
       'Hobi',
-      'Donasi'
+      'Buku',
+      'Game',
+      'Top Up Game',
+      'Koleksi',
+      'Bioskop',
+      'Konser',
+      'Nongkrong',
+      'Liburan',
+      'Hotel',
+      'Kos',
+      'Kontrakan',
+      'Cicilan Rumah',
+      'Perabotan',
+      'Dekorasi',
+      'Renovasi',
+      'Gas LPG',
+      'Deterjen',
+      'Perlengkapan Mandi',
+      'Sepatu',
+      'Tas',
+      'Baju',
+      'Jaket',
+      'Kacamata',
+      'Jam Tangan',
+      'Belanja Online',
+      'Supermarket',
+      'Minimarket',
+      'Pasar',
+      'Alat Tulis',
+      'Cicilan',
+      'Kartu Kredit',
+      'Paylater',
+      'Asuransi',
+      'BPJS',
+      'Pajak',
+      'Biaya Admin',
+      'Biaya Transfer',
+      'Dana Darurat',
+      'Tabungan',
+      'Arisan',
+      'Orang Tua',
+      'Kiriman Keluarga',
+      'Uang Saku',
+      'Susu Anak',
+      'Popok',
+      'Mainan',
+      'Sekolah',
+      'Kursus',
+      'Les',
+      'Kado',
+      'Kondangan',
+      'Sedekah',
+      'Zakat',
+      'Infaq',
+      'Donasi',
+      'Patungan',
+      'Obat',
+      'Vitamin',
+      'Dokter',
+      'Apotek',
+      'Kucing',
+      'Anjing',
+      'Pakan Hewan',
+      'Dokter Hewan',
+      'Domain',
+      'Hosting',
+      'Software',
+      'Peralatan Kerja',
+      'Fotokopi',
+      'Ongkir',
+      'Ekspedisi',
+      'Kurir'
     ],
     en: [
       'Coffee',
-      'Gym',
-      'Skincare',
+      'Snacks',
+      'Drinks',
+      'Breakfast',
+      'Lunch',
+      'Dinner',
+      'Catering',
+      'Groceries',
+      'Supermarket',
+      'Online Shopping',
       'Fuel',
       'Parking',
-      'Internet',
+      'Toll',
+      'Ride Hailing',
+      'Taxi',
+      'Train',
+      'Flight',
+      'Bike Service',
+      'Car Service',
+      'Car Wash',
+      'Workshop',
       'Electricity',
-      'Installment',
+      'Water Bill',
+      'Internet',
+      'WiFi',
+      'Mobile Data',
+      'Netflix',
+      'Spotify',
+      'Streaming',
+      'Cloud Storage',
+      'Skincare',
+      'Cosmetics',
+      'Salon',
+      'Barbershop',
+      'Haircut',
+      'Perfume',
+      'Gym',
+      'Fitness',
+      'Badminton',
+      'Running',
+      'Cycling',
       'Hobby',
-      'Donation'
+      'Books',
+      'Gaming',
+      'Movies',
+      'Concert',
+      'Hangout',
+      'Vacation',
+      'Hotel',
+      'Rent',
+      'Mortgage',
+      'Furniture',
+      'Decor',
+      'Renovation',
+      'Detergent',
+      'Toiletries',
+      'Shoes',
+      'Bags',
+      'Apparel',
+      'Eyewear',
+      'Watch',
+      'Stationery',
+      'Installment',
+      'Credit Card',
+      'Paylater',
+      'Insurance',
+      'Tax',
+      'Admin Fee',
+      'Transfer Fee',
+      'Emergency Fund',
+      'Savings',
+      'Parents',
+      'Family Support',
+      'Pocket Money',
+      'Baby Formula',
+      'Diapers',
+      'Toys',
+      'Tuition',
+      'Course',
+      'Gifts',
+      'Wedding Gift',
+      'Charity',
+      'Donation',
+      'Medicine',
+      'Vitamins',
+      'Doctor',
+      'Pharmacy',
+      'Pet Food',
+      'Vet',
+      'Domain',
+      'Hosting',
+      'Software',
+      'Shipping',
+      'Delivery'
     ]
   },
   income: {
     id: [
-      'Dividen',
-      'Royalti',
-      'Afiliasi',
-      'Penjualan',
+      'THR',
+      'Proyek',
       'Proyek Sampingan',
+      'Sampingan',
+      'Uang Makan',
+      'Uang Transport',
+      'Uang Lembur',
+      'Uang Saku',
+      'Uang Jajan',
+      'Gaji Harian',
+      'Gaji Mingguan',
+      'Jasa',
+      'Konsultasi',
+      'Desain',
+      'Narasumber',
+      'Mengajar',
+      'Endorse',
+      'Konten Kreator',
+      'Penjualan',
+      'Omzet',
+      'Laba',
+      'Bagi Hasil',
+      'Afiliasi',
+      'Dropship',
+      'Reseller',
+      'Kontrakan',
+      'Kos',
+      'Royalti',
+      'Dividen',
       'Bunga Tabungan',
-      'THR'
+      'Deposito',
+      'Reksa Dana',
+      'Saham',
+      'Kripto',
+      'Emas',
+      'Reward',
+      'Voucher',
+      'Referral',
+      'Refund',
+      'Reimburse',
+      'Klaim Asuransi',
+      'Piutang',
+      'Pelunasan Utang',
+      'Kiriman',
+      'Pesangon',
+      'Pensiun',
+      'Beasiswa',
+      'Undian',
+      'Jual Barang Bekas'
     ],
     en: [
-      'Dividend',
-      'Royalty',
-      'Affiliate',
-      'Sales',
+      'Holiday Bonus',
       'Side Project',
+      'Side Hustle',
+      'Meal Allowance',
+      'Pocket Money',
+      'Consulting',
+      'Design',
+      'Teaching',
+      'Sponsorship',
+      'Sales',
+      'Revenue',
+      'Profit',
+      'Profit Sharing',
+      'Affiliate',
+      'Dropship',
+      'Reseller',
+      'Royalty',
+      'Dividend',
       'Interest',
-      'Rebate'
+      'Deposit',
+      'Mutual Funds',
+      'Stocks',
+      'Crypto',
+      'Gold',
+      'Rewards',
+      'Referral',
+      'Reimbursement',
+      'Insurance Claim',
+      'Debt Repayment',
+      'Severance',
+      'Pension',
+      'Scholarship',
+      'Secondhand Sale'
     ]
   }
 };
+
+// Pemetaan kata kunci umum ke ikon PNG terkait saat user menerima ghost text
+const KEYWORD_TO_PNG_ICON: ReadonlyArray<
+  [ManagedCategoryKind, CustomCategoryPngIconKey, ReadonlyArray<string>]
+> = [
+  ['expense', 'png_perbaikan', ['servis', 'bengkel', 'renovasi', 'sparepart', 'service', 'workshop', 'repair']],
+  ['expense', 'png_perawatan', ['skincare', 'kosmetik', 'salon', 'barbershop', 'potong rambut', 'parfum', 'spa', 'cosmetics', 'haircut', 'perfume']],
+  ['expense', 'png_pakaian', ['baju', 'sepatu', 'jaket', 'apparel', 'shoes']],
+  ['expense', 'png_olahraga', ['gym', 'futsal', 'badminton', 'lari', 'sepeda', 'renang', 'fitness', 'running', 'cycling']],
+  ['expense', 'png_laundry', ['cuci', 'laundry', 'setrika']],
+  ['expense', 'png_langganan', ['netflix', 'spotify', 'youtube', 'streaming', 'cloud', 'domain', 'hosting', 'software']],
+  ['expense', 'png_kebersihan', ['deterjen', 'perlengkapan mandi', 'detergent', 'toiletries']],
+  ['expense', 'png_hewan', ['kucing', 'anjing', 'hewan', 'pet', 'vet']],
+  ['expense', 'png_gadget', ['hp', 'ponsel', 'laptop', 'gadget']],
+  ['expense', 'png_anak', ['susu anak', 'popok', 'mainan', 'baby', 'diapers', 'toys']],
+  ['expense', 'png_aksesori', ['tas', 'kacamata', 'jam tangan', 'bags', 'eyewear', 'watch']],
+  ['income', 'png_cashback', ['reward', 'voucher', 'cashback']],
+  ['income', 'png_tunjangan', ['thr', 'uang makan', 'uang transport', 'holiday bonus', 'meal allowance']],
+  ['income', 'png_sewa', ['kontrakan', 'kos', 'rental']],
+  ['income', 'png_pengembalian_dana', ['refund', 'reimburse', 'klaim', 'claim']],
+  ['income', 'png_lembur', ['uang lembur', 'overtime']],
+  ['income', 'png_komisi', ['afiliasi', 'referral', 'affiliate']],
+  ['income', 'png_honor', ['narasumber', 'mengajar', 'teaching']],
+  ['income', 'png_freelance', ['proyek', 'sampingan', 'desain', 'konsultasi', 'jasa', 'endorse', 'konten', 'side', 'design', 'consulting']]
+];
 
 export const MYKAS_CUSTOM_CATEGORY_PNG_ASSETS: ReadonlyArray<string> =
   CUSTOM_PNG_ICON_OPTIONS.map((item) => item.imageSrc);
@@ -441,6 +732,8 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
   const iconCarouselRef = useRef<HTMLDivElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [actionMenuCategory, setActionMenuCategory] =
+    useState<CustomCategoryItem | null>(null);
   const [deleteConfirmStep, setDeleteConfirmStep] = useState(false);
   const [infoSheetOpen, setInfoSheetOpen] = useState(false);
 
@@ -508,7 +801,8 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     setSearchOpen(false);
   }, []);
 
-  const isAnySheetOpen = formSheetOpen || infoSheetOpen;
+  const isAnySheetOpen =
+    formSheetOpen || infoSheetOpen || actionMenuCategory !== null;
 
   // Global Back Handler Prioritas 1 bertingkat (LIFO)
   useBackAction(searchOpen && !isAnySheetOpen, closeSearch);
@@ -585,7 +879,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     }
   };
 
-  // Daftar saran Inline Ghost Text bebas duplikat (diprioritaskan label 22 ikon PNG)
+  // Daftar saran Inline Ghost Text bebas duplikat (ikon PNG + kamus kata umum harian)
   const ghostSuggestionPool = useMemo(() => {
     const takenLower = new Set<string>();
     SYSTEM_CATEGORIES_LIST.forEach((cat) => {
@@ -603,10 +897,10 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     const pngLabels = formPngOptions.map((opt) =>
       isID ? opt.label : opt.enLabel
     );
-    const extras = EXTRA_NAME_SUGGESTIONS[formType][language];
+    const commonLabels = COMMON_NAME_SUGGESTIONS[formType][language];
     const seen = new Set<string>();
 
-    return [...pngLabels, ...extras].filter((name) => {
+    return [...pngLabels, ...commonLabels].filter((name) => {
       const lower = name.toLowerCase();
       if (name.length > 24 || takenLower.has(lower) || seen.has(lower)) {
         return false;
@@ -648,14 +942,27 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     triggerHaptic(8);
     setFormName(ghostSuggestion);
 
-    // Jika ikon belum dipilih, otomatis pilih ikon PNG yang cocok dengan saran
+    // Jika ikon belum dipilih, cocokkan otomatis dengan ikon PNG langsung atau kata kunci kontekstual
     if (!formIconKey) {
       const lower = ghostSuggestion.toLowerCase();
-      const matchedIdx = formPngOptions.findIndex(
+      let matchedIdx = formPngOptions.findIndex(
         (opt) =>
           opt.label.toLowerCase() === lower ||
           opt.enLabel.toLowerCase() === lower
       );
+
+      if (matchedIdx < 0) {
+        const keywordHit = KEYWORD_TO_PNG_ICON.find(
+          ([kind, , kws]) =>
+            kind === formType && kws.some((kw) => lower.includes(kw))
+        );
+        if (keywordHit) {
+          matchedIdx = formPngOptions.findIndex(
+            (opt) => opt.key === keywordHit[1]
+          );
+        }
+      }
+
       if (matchedIdx >= 0) {
         setFormIconKey(formPngOptions[matchedIdx].key);
         const targetSlide = Math.floor(matchedIdx / ICONS_PER_CAROUSEL_SLIDE);
@@ -664,7 +971,13 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     }
 
     nameInputRef.current?.focus();
-  }, [formIconKey, formPngOptions, ghostSuggestion, scrollIconCarouselTo]);
+  }, [
+    formIconKey,
+    formPngOptions,
+    formType,
+    ghostSuggestion,
+    scrollIconCarouselTo
+  ]);
 
   const handleNameKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (!ghostSuggestion) return;
@@ -760,16 +1073,19 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
     setFormSheetOpen(true);
   }, [activeKind]);
 
-  const openEditCustomSheet = useCallback((item: CustomCategoryItem) => {
-    triggerHaptic(8);
-    setEditingCustomId(item.id);
-    setDeleteConfirmStep(false);
-    setFormType(item.type);
-    setFormName(capitalizeFirstChar(item.name));
-    setFormIconKey(item.iconKey);
-    setFormColorKey(item.colorKey);
-    setFormSheetOpen(true);
-  }, []);
+  const openEditCustomSheet = useCallback(
+    (item: CustomCategoryItem, startOnDelete = false) => {
+      triggerHaptic(8);
+      setEditingCustomId(item.id);
+      setDeleteConfirmStep(startOnDelete);
+      setFormType(item.type);
+      setFormName(capitalizeFirstChar(item.name));
+      setFormIconKey(item.iconKey);
+      setFormColorKey(item.colorKey);
+      setFormSheetOpen(true);
+    },
+    []
+  );
 
   const handleSwitchFormType = (nextType: ManagedCategoryKind) => {
     if (formType === nextType) return;
@@ -925,7 +1241,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
         {title}
       </h2>
       <span className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] tabular-nums">
-        {count} {isID ? 'Kategori' : 'Categories'}
+        {count} {isID ? 'kategori' : 'categories'}
       </span>
     </div>
   );
@@ -967,6 +1283,59 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
       </span>
     );
   };
+
+  const renderCreateCustomDashedButton = (compact: boolean) => (
+    <button
+      type="button"
+      onClick={openCreateCustomSheet}
+      className={`relative w-full rounded-[calc(10*var(--u))] bg-white active:bg-[#FAFAFA] px-[calc(14*var(--u))] ${
+        compact ? 'py-[calc(10*var(--u))]' : 'py-[calc(13*var(--u))]'
+      } flex items-center gap-[calc(12*var(--u))] text-left transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]`}
+    >
+      <svg
+        aria-hidden="true"
+        className="absolute inset-0 w-full h-full rounded-[calc(10*var(--u))] overflow-hidden pointer-events-none text-[#CBD5E1]"
+      >
+        <rect
+          x="0"
+          y="0"
+          width="100%"
+          height="100%"
+          rx="10"
+          ry="10"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={compact ? '2.4' : '3.2'}
+          strokeDasharray={compact ? '7 5' : '10 6'}
+          strokeLinecap="round"
+        />
+      </svg>
+      <span
+        className={`${
+          compact
+            ? 'w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-[calc(8*var(--u))]'
+            : 'w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-[calc(10*var(--u))]'
+        } bg-[#FCECEF] text-[#730217] flex items-center justify-center shrink-0`}
+      >
+        <Plus
+          className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
+          strokeWidth={2.1}
+        />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-[calc(14*var(--u))] font-bold tracking-[-0.015em] text-[#730217] leading-snug">
+          {isID ? 'Buat Kategori Kustom' : 'Create Custom Category'}
+        </p>
+        {!compact && (
+          <p className="text-[calc(12*var(--u))] text-[#475569] leading-snug mt-[calc(2*var(--u))]">
+            {isID
+              ? 'Tambahkan kategori sesuai kebutuhanmu.'
+              : 'Add categories tailored to your needs.'}
+          </p>
+        )}
+      </div>
+    </button>
+  );
 
   const renderToggleSwitch = (
     checked: boolean,
@@ -1019,7 +1388,7 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
       />
 
       <div className="relative w-full max-w-[680px] min-h-dvh flex flex-col bg-[#FAFAFA]">
-        {/* 1. Bold Color-Block Header Solid (#730217) */}
+        {/* 1. Bold Color-Block Header Solid (#730217) — Tanpa Tombol Plus */}
         <header
           style={{ paddingTop: 'calc(11 * var(--u) + var(--sat) + 2px)' }}
           className="sticky top-0 z-30 shrink-0 bg-[#730217] text-white -mt-[2px] px-[calc(16*var(--u))] pb-[calc(12*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]"
@@ -1045,44 +1414,28 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
             </h1>
           </div>
 
-          <div className="flex items-center gap-[calc(14*var(--u))] shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic(8);
-                setSearchOpen((prev) => {
-                  const next = !prev;
-                  if (next) {
-                    window.setTimeout(() => searchInputRef.current?.focus(), 80);
-                  } else {
-                    setSearchQuery('');
-                  }
-                  return next;
-                });
-              }}
-              aria-label={isID ? 'Cari Kategori' : 'Search Categories'}
-              className="p-[calc(3*var(--u))] text-white transition-[transform,opacity] duration-[240ms] active:scale-90 active:opacity-75"
-            >
-              <Search
-                className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
-                strokeWidth={2.1}
-              />
-            </button>
-
-            <button
-              type="button"
-              onClick={openCreateCustomSheet}
-              aria-label={
-                isID ? 'Tambah Kategori Kustom' : 'Add Custom Category'
-              }
-              className="p-[calc(3*var(--u))] -mr-[calc(3*var(--u))] text-white transition-[transform,opacity] duration-[240ms] active:scale-90 active:opacity-75"
-            >
-              <Plus
-                className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
-                strokeWidth={2.2}
-              />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(8);
+              setSearchOpen((prev) => {
+                const next = !prev;
+                if (next) {
+                  window.setTimeout(() => searchInputRef.current?.focus(), 80);
+                } else {
+                  setSearchQuery('');
+                }
+                return next;
+              });
+            }}
+            aria-label={isID ? 'Cari Kategori' : 'Search Categories'}
+            className="p-[calc(3*var(--u))] -mr-[calc(3*var(--u))] text-white transition-[transform,opacity] duration-[240ms] active:scale-90 active:opacity-75 shrink-0"
+          >
+            <Search
+              className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
+              strokeWidth={2.1}
+            />
+          </button>
         </header>
 
         {/* Kolom Pencarian Collapsible (GPU Grid Collapse) */}
@@ -1267,125 +1620,96 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                       </p>
                     </div>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={openCreateCustomSheet}
-                      className="relative w-full rounded-[calc(10*var(--u))] bg-white active:bg-[#FAFAFA] px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center gap-[calc(13*var(--u))] text-left transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
-                    >
-                      <svg
-                        aria-hidden="true"
-                        className="absolute inset-0 w-full h-full rounded-[calc(10*var(--u))] overflow-hidden pointer-events-none text-[#CBD5E1]"
-                      >
-                        <rect
-                          x="0"
-                          y="0"
-                          width="100%"
-                          height="100%"
-                          rx="10"
-                          ry="10"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="3.6"
-                          strokeDasharray="10 6"
-                          strokeLinecap="round"
-                        />
-                      </svg>
-                      <span className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-[calc(10*var(--u))] bg-[#FCECEF] text-[#730217] flex items-center justify-center shrink-0">
-                        <Plus
-                          className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
-                          strokeWidth={2.1}
-                        />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[calc(14*var(--u))] font-bold tracking-[-0.015em] text-[#730217] leading-snug">
-                          {isID
-                            ? 'Buat Kategori Kustom'
-                            : 'Create Custom Category'}
-                        </p>
-                        <p className="text-[calc(12*var(--u))] text-[#475569] leading-snug mt-[calc(2*var(--u))]">
-                          {isID
-                            ? 'Tambahkan kategori sesuai kebutuhanmu.'
-                            : 'Add categories tailored to your needs.'}
-                        </p>
-                      </div>
-                    </button>
+                    renderCreateCustomDashedButton(false)
                   )
                 ) : (
-                  <div className={CARD_LIST_CLS}>
-                    {filteredCustomCategories.map((cat) => {
-                      const isHidden = hiddenSet.has(cat.key);
-                      const pngSrc = resolveCustomCategoryImageSrc(cat.iconKey);
-                      const FallbackIcon = getCustomLegacyIconComponent(
-                        cat.iconKey
-                      );
-                      const colorStyle = getCustomColorStyle(cat.colorKey);
+                  <div className="space-y-[calc(10*var(--u))]">
+                    <div className={CARD_LIST_CLS}>
+                      {filteredCustomCategories.map((cat) => {
+                        const isHidden = hiddenSet.has(cat.key);
+                        const pngSrc = resolveCustomCategoryImageSrc(
+                          cat.iconKey
+                        );
+                        const FallbackIcon = getCustomLegacyIconComponent(
+                          cat.iconKey
+                        );
+                        const colorStyle = getCustomColorStyle(cat.colorKey);
 
-                      return (
-                        <div
-                          key={cat.id}
-                          role="button"
-                          tabIndex={0}
-                          onClick={() => openEditCustomSheet(cat)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              openEditCustomSheet(cat);
-                            }
-                          }}
-                          className="w-full px-[calc(14*var(--u))] py-[calc(7*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left cursor-pointer transition-colors active:bg-[#FAFAFA]"
-                        >
+                        return (
                           <div
-                            className={`flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1 transition-opacity duration-200 ${
-                              isHidden ? 'opacity-45' : 'opacity-100'
-                            }`}
-                          >
-                            {renderPngOrFallbackIcon(
-                              pngSrc,
-                              cat.name,
-                              FallbackIcon,
-                              colorStyle.bgClass,
-                              colorStyle.textClass
-                            )}
-                            <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-snug truncate">
-                              {cat.name}
-                            </p>
-                          </div>
-
-                          <div className="flex items-center gap-[calc(10*var(--u))] shrink-0">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
+                            key={cat.id}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => openEditCustomSheet(cat)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
                                 openEditCustomSheet(cat);
-                              }}
-                              aria-label={
-                                isID ? `Ubah ${cat.name}` : `Edit ${cat.name}`
                               }
-                              className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] active:bg-[#F1F5F9] text-[#64748B] flex items-center justify-center transition-transform active:scale-90"
+                            }}
+                            className="w-full px-[calc(14*var(--u))] py-[calc(9*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left cursor-pointer transition-colors active:bg-[#FAFAFA]"
+                          >
+                            <div
+                              className={`flex items-center gap-[calc(12*var(--u))] min-w-0 flex-1 transition-opacity duration-200 ${
+                                isHidden ? 'opacity-45' : 'opacity-100'
+                              }`}
                             >
-                              <Pencil
-                                className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
-                                strokeWidth={2}
-                              />
-                            </button>
+                              {renderPngOrFallbackIcon(
+                                pngSrc,
+                                cat.name,
+                                FallbackIcon,
+                                colorStyle.bgClass,
+                                colorStyle.textClass,
+                                'w-[calc(38*var(--u))] h-[calc(38*var(--u))]',
+                                'bg-[#FCECEF]/70'
+                              )}
+                              <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-snug truncate">
+                                {cat.name}
+                              </p>
+                            </div>
 
-                            {renderToggleSwitch(
-                              !isHidden,
-                              `${cat.name} ${
-                                isHidden
-                                  ? isID
-                                    ? 'aktifkan'
-                                    : 'enable'
-                                  : isID
-                                    ? 'nonaktifkan'
-                                    : 'disable'
-                              }`,
-                              () => void handleToggleVisibility(cat.key, cat.type)
-                            )}
+                            <div className="flex items-center gap-[calc(8*var(--u))] shrink-0">
+                              {renderToggleSwitch(
+                                !isHidden,
+                                `${cat.name} ${
+                                  isHidden
+                                    ? isID
+                                      ? 'aktifkan'
+                                      : 'enable'
+                                    : isID
+                                      ? 'nonaktifkan'
+                                      : 'disable'
+                                }`,
+                                () =>
+                                  void handleToggleVisibility(cat.key, cat.type)
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  triggerHaptic(8);
+                                  setActionMenuCategory(cat);
+                                }}
+                                aria-label={
+                                  isID
+                                    ? `Opsi ${cat.name}`
+                                    : `Options for ${cat.name}`
+                                }
+                                className="p-[calc(4*var(--u))] -mr-[calc(4*var(--u))] text-[#64748B] active:text-[#0F172A] flex items-center justify-center transition-transform active:scale-90"
+                              >
+                                <MoreVertical
+                                  className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
+                                  strokeWidth={2.1}
+                                />
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
+
+                    {!normalizedQuery && renderCreateCustomDashedButton(true)}
                   </div>
                 )}
               </section>
@@ -1469,6 +1793,61 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
           </p>
         </div>
       </div>
+
+      {/* BottomSheet Opsi Titik Tiga Kategori Kustom (Ubah / Hapus) */}
+      <BottomSheet
+        open={actionMenuCategory !== null}
+        onClose={() => setActionMenuCategory(null)}
+        title={
+          actionMenuCategory?.name || (isID ? 'Opsi Kategori' : 'Category Options')
+        }
+      >
+        <div className="space-y-[calc(10*var(--u))] pb-[calc(4*var(--u))]">
+          <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60">
+            <button
+              type="button"
+              onClick={() => {
+                if (!actionMenuCategory) return;
+                const target = actionMenuCategory;
+                setActionMenuCategory(null);
+                openEditCustomSheet(target, false);
+              }}
+              className="w-full px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center gap-[calc(11*var(--u))] text-left active:bg-[#F1F5F9] transition-colors"
+            >
+              <span className="w-[calc(32*var(--u))] h-[calc(32*var(--u))] rounded-[calc(8*var(--u))] bg-white text-[#730217] flex items-center justify-center shrink-0">
+                <Pencil
+                  className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]"
+                  strokeWidth={2}
+                />
+              </span>
+              <span className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
+                {isID ? 'Ubah Kategori' : 'Edit Category'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (!actionMenuCategory) return;
+                const target = actionMenuCategory;
+                setActionMenuCategory(null);
+                openEditCustomSheet(target, true);
+              }}
+              className="w-full px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center gap-[calc(11*var(--u))] text-left active:bg-[#FDF2F5] transition-colors"
+            >
+              <span className="w-[calc(32*var(--u))] h-[calc(32*var(--u))] rounded-[calc(8*var(--u))] bg-white text-[#BF0B2C] flex items-center justify-center shrink-0">
+                <Trash2
+                  className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]"
+                  strokeWidth={2}
+                />
+              </span>
+              <span className="text-[calc(13.5*var(--u))] font-semibold text-[#BF0B2C]">
+                {isID ? 'Hapus Kategori' : 'Delete Category'}
+              </span>
+            </button>
+          </div>
+        </div>
+      </BottomSheet>
 
       {/* BottomSheet Tambah / Ubah / Hapus Kategori Kustom (Opsi A - Carousel 4x2) */}
       <BottomSheet
@@ -1660,11 +2039,11 @@ export const KelolaKategoriPage: React.FC<KelolaKategoriPageProps> = ({
                     placeholder={
                       formType === 'expense'
                         ? isID
-                          ? 'Contoh: Laundry, Olahraga, Hewan'
-                          : 'e.g. Laundry, Sports, Pets'
+                          ? 'Contoh: Kopi, Bensin, Laundry'
+                          : 'e.g. Coffee, Fuel, Laundry'
                         : isID
-                          ? 'Contoh: Freelance, Lembur, Komisi'
-                          : 'e.g. Freelance, Overtime, Commission'
+                          ? 'Contoh: Freelance, THR, Dividen'
+                          : 'e.g. Freelance, Dividend, Refund'
                     }
                     className="relative z-10 w-full bg-transparent p-0 text-[calc(13*var(--u))] font-normal leading-normal tracking-normal text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
                   />
