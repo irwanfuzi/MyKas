@@ -36,7 +36,14 @@ import {
   preloadAndDecodeImage
 } from '../../lib/imagePreload';
 import { useAppLanguage } from '../../lib/language';
-import { triggerHaptic } from '../../lib/context';
+import { readContextPreference, triggerHaptic } from '../../lib/context';
+import {
+  CustomCategoryItem,
+  MYKAS_CUSTOM_CATEGORY_PNG_ASSETS,
+  getCustomColorStyle,
+  getCustomLegacyIconComponent,
+  resolveCustomCategoryImageSrc
+} from '../kategori/KelolaKategoriPage';
 import { MyKasTransaction } from '../../types/finance';
 
 export type HistoryFilterKey = 'all' | 'expense' | 'income' | 'transfer';
@@ -55,6 +62,7 @@ interface CategoryVisual {
 
 export interface RiwayatPageProps {
   transactions: MyKasTransaction[];
+  customCategories?: CustomCategoryItem[];
   isLoading?: boolean;
   isRefreshing?: boolean;
   onDeleteTransaction: (txId: string) => Promise<void>;
@@ -67,6 +75,7 @@ export interface RiwayatPageProps {
   ) => void;
 }
 
+const CUSTOM_CATEGORIES_PREF_KEY = 'mykas_custom_categories_v1';
 const CATEGORY_ICON_BASE_DIR = '/images/mykas/transaksi/';
 const OUTLINE_BTN_CLS =
   'h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13*var(--u))] font-semibold transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]';
@@ -105,7 +114,8 @@ const formatIDR = (val: number): string =>
 
 function getCategoryVisual(
   categoryKey: string,
-  type: MyKasTransaction['type']
+  type: MyKasTransaction['type'],
+  customCategory?: CustomCategoryItem
 ): CategoryVisual {
   if (type === 'transfer') {
     return {
@@ -113,6 +123,16 @@ function getCategoryVisual(
       iconBg: 'bg-[#730217]/[0.08]',
       iconText: 'text-[#730217]',
       Icon: ArrowLeftRight
+    };
+  }
+  if (customCategory) {
+    const pngSrc = resolveCustomCategoryImageSrc(customCategory.iconKey);
+    const colorStyle = getCustomColorStyle(customCategory.colorKey);
+    return {
+      imageSrc: pngSrc || null,
+      iconBg: colorStyle.bgClass,
+      iconText: colorStyle.textClass,
+      Icon: getCustomLegacyIconComponent(customCategory.iconKey)
     };
   }
   const hit = CATEGORY_VISUAL_SPECS[categoryKey];
@@ -152,6 +172,7 @@ function formatDateHeading(dateISO: string, lang: 'id' | 'en'): string {
 
 export const RiwayatPage: React.FC<RiwayatPageProps> = ({
   transactions,
+  customCategories: controlledCustomCategories,
   isLoading = false,
   isRefreshing = false,
   onDeleteTransaction,
@@ -173,10 +194,24 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Pastikan seluruh ikon PNG kategori transaksi sudah ter-decode di cache sesi
+  const customCategoryByKey = useMemo(() => {
+    const list =
+      controlledCustomCategories ??
+      readContextPreference<CustomCategoryItem[]>(CUSTOM_CATEGORIES_PREF_KEY, []);
+    const map = new Map<string, CustomCategoryItem>();
+    list.forEach((cat) => {
+      map.set(cat.key, cat);
+    });
+    return map;
+  }, [controlledCustomCategories, transactions]);
+
+  // Pre-decode seluruh ikon PNG kategori utama & 22 ikon PNG kategori kustom
   useEffect(() => {
     let active = true;
-    MYKAS_TRANSACTION_CATEGORY_ASSETS.forEach((src) => {
+    [
+      ...MYKAS_TRANSACTION_CATEGORY_ASSETS,
+      ...MYKAS_CUSTOM_CATEGORY_PNG_ASSETS
+    ].forEach((src) => {
       if (!isImagePredecoded(src)) {
         void preloadAndDecodeImage(src).then(() => {
           if (active) setCategoryAssetTick((n) => n + 1);
@@ -410,18 +445,23 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
 
                 <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(14*var(--u))] py-[calc(6*var(--u))] space-y-[calc(4*var(--u))]">
                   {group.items.map((item) => {
+                    const customCategory = customCategoryByKey.get(
+                      item.categoryKey
+                    );
                     const {
                       imageSrc,
                       iconBg,
                       iconText,
                       Icon: IconComp
-                    } = getCategoryVisual(item.categoryKey, item.type);
+                    } = getCategoryVisual(
+                      item.categoryKey,
+                      item.type,
+                      customCategory
+                    );
                     const isIncome = item.type === 'income';
                     const isTransfer = item.type === 'transfer';
                     const showCatImage = Boolean(
-                      imageSrc &&
-                        !failedCategoryImages[imageSrc] &&
-                        isImagePredecoded(imageSrc)
+                      imageSrc && !failedCategoryImages[imageSrc]
                     );
 
                     const walletLabel =
