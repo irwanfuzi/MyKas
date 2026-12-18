@@ -50,7 +50,7 @@ import {
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
 import { useBackAction } from '../../lib/back';
-import { triggerHaptic } from '../../lib/context';
+import { readContextPreference, triggerHaptic } from '../../lib/context';
 import {
   MYKAS_TRANSACTION_CATEGORY_ASSETS,
   isImagePredecoded,
@@ -63,6 +63,13 @@ import {
   rememberMerchant,
   scanReceiptHybrid
 } from '../../lib/receiptScanner';
+import {
+  CustomCategoryItem,
+  MYKAS_CUSTOM_CATEGORY_PNG_ASSETS,
+  getCustomColorStyle,
+  getCustomLegacyIconComponent,
+  resolveCustomCategoryImageSrc
+} from '../kategori/KelolaKategoriPage';
 import { MyKasWallet } from '../../types/finance';
 
 export interface PendingReceiptCapture {
@@ -72,6 +79,8 @@ export interface PendingReceiptCapture {
 
 export interface ScanStrukPageProps {
   wallets?: MyKasWallet[];
+  customCategories?: CustomCategoryItem[];
+  hiddenCategoryKeys?: string[];
   initialSelectedWalletId?: string | null;
   initialCapture?: PendingReceiptCapture | null;
   onConsumeInitialCapture?: () => void;
@@ -107,11 +116,12 @@ interface PendingReceiptPhoto {
 }
 
 interface ScanCategoryOption {
-  key: ReceiptCategoryKey;
+  key: string;
   label: Record<AppLanguage, string>;
   imageSrc: string;
   iconBg: string;
   iconText: string;
+  isCustom?: boolean;
   Icon: IconCompType;
 }
 
@@ -206,6 +216,8 @@ interface ExtendedMediaTrackConstraintSet extends MediaTrackConstraintSet {
 const MyKasGallery = registerPlugin<MyKasGalleryPlugin>('MyKasGallery');
 const MyKasCamera = registerPlugin<MyKasCameraPlugin>('MyKasCamera');
 
+const CUSTOM_CATEGORIES_PREF_KEY = 'mykas_custom_categories_v1';
+const HIDDEN_CATEGORIES_PREF_KEY = 'mykas_hidden_category_keys_v1';
 const TIPS_SCAN_MASCOT_URL = '/images/mykas/Scan/tips-scan.png';
 const CASH_WALLET_LOGO_SRC = '/images/mykas/wallets/wallet-tunai.png';
 const EXPENSE_ICON_DIR = '/images/mykas/transaksi/pengeluaran/';
@@ -615,6 +627,8 @@ const WalletLogoAvatar: React.FC<{
 
 export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   wallets = [],
+  customCategories: controlledCustomCategories,
+  hiddenCategoryKeys: controlledHiddenKeys,
   initialSelectedWalletId = null,
   initialCapture = null,
   onConsumeInitialCapture,
@@ -632,6 +646,46 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     () => [...wallets].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
     [wallets]
   );
+
+  const customCategories = useMemo(
+    () =>
+      controlledCustomCategories ??
+      readContextPreference<CustomCategoryItem[]>(CUSTOM_CATEGORIES_PREF_KEY, []),
+    [controlledCustomCategories]
+  );
+
+  const hiddenKeySet = useMemo(
+    () =>
+      new Set(
+        controlledHiddenKeys ??
+          readContextPreference<string[]>(HIDDEN_CATEGORIES_PREF_KEY, [])
+      ),
+    [controlledHiddenKeys]
+  );
+
+  const allCategoryOptions = useMemo<ScanCategoryOption[]>(() => {
+    const mappedCustom: ScanCategoryOption[] = customCategories
+      .filter((c) => c.type === 'expense')
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .map((c) => {
+        const colorStyle = getCustomColorStyle(c.colorKey);
+        return {
+          key: c.key,
+          label: { id: c.name, en: c.name },
+          imageSrc: resolveCustomCategoryImageSrc(c.iconKey),
+          iconBg: colorStyle.bgClass,
+          iconText: colorStyle.textClass,
+          isCustom: true,
+          Icon: getCustomLegacyIconComponent(c.iconKey)
+        };
+      });
+    return [...mappedCustom, ...CATEGORY_OPTIONS];
+  }, [customCategories]);
+
+  const availableCategoryOptions = useMemo<ScanCategoryOption[]>(() => {
+    const visible = allCategoryOptions.filter((c) => !hiddenKeySet.has(c.key));
+    return visible.length > 0 ? visible : allCategoryOptions;
+  }, [allCategoryOptions, hiddenKeySet]);
 
   const [selectedWalletId, setSelectedWalletId] = useState<string>(() =>
     initialSelectedWalletId &&
@@ -785,9 +839,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   // Layar Terpadu Hasil Scan Struk & Lihat Foto (GPU-Only 60fps)
   const [scanResult, setScanResult] = useState<ScannedReceiptResult | null>(null);
   const [resultAmount, setResultAmount] = useState(0);
-  const [resultCategoryKey, setResultCategoryKey] = useState<
-    ReceiptCategoryKey | ''
-  >('');
+  const [resultCategoryKey, setResultCategoryKey] = useState<string>('');
   const [resultDateISO, setResultDateISO] = useState(() => getRelativeDateISO(0));
   const [resultNote, setResultNote] = useState('');
   const [resultEditSheet, setResultEditSheet] =
@@ -811,8 +863,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const isPreviewMode = pendingPhoto !== null;
   const isResultMode = scanResult !== null;
   const selectedCategoryObj = useMemo(
-    () => CATEGORY_OPTIONS.find((c) => c.key === resultCategoryKey) || null,
-    [resultCategoryKey]
+    () => allCategoryOptions.find((c) => c.key === resultCategoryKey) || null,
+    [allCategoryOptions, resultCategoryKey]
   );
 
   useEffect(() => {
@@ -984,7 +1036,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     return () => ro.disconnect();
   }, [cropModeOpen]);
 
-  // Pre-decode ikon dompet tunai, maskot tips & seluruh 18 ikon kategori PNG
+  // Pre-decode ikon dompet tunai, maskot tips, 18 kategori utama & 22 ikon PNG kategori kustom
   useEffect(() => {
     let active = true;
     if (!isImagePredecoded(CASH_WALLET_LOGO_SRC)) {
@@ -995,7 +1047,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         if (active) setTipsMascotReady(true);
       });
     }
-    MYKAS_TRANSACTION_CATEGORY_ASSETS.forEach((src) => {
+    [
+      ...MYKAS_TRANSACTION_CATEGORY_ASSETS,
+      ...MYKAS_CUSTOM_CATEGORY_PNG_ASSETS
+    ].forEach((src) => {
       if (!isImagePredecoded(src)) {
         void preloadAndDecodeImage(src).then(() => {
           if (active) setCategoryAssetTick((n) => n + 1);
@@ -2151,7 +2206,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     const finalResult: ScannedReceiptResult = {
       ...scanResult,
       amount: resultAmount,
-      categoryKey: resultCategoryKey,
+      categoryKey: resultCategoryKey as ReceiptCategoryKey,
       dateISO: resultDateISO,
       merchantName: cleanMerchant,
       note: cleanMerchant
@@ -2251,7 +2306,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     bgClass = 'bg-white',
     fallbackIconClass = 'w-[calc(19*var(--u))] h-[calc(19*var(--u))]'
   ) => {
-    const showImage = !brokenCategoryIcons[cat.key] && isImagePredecoded(cat.imageSrc);
+    const showImage = Boolean(cat.imageSrc) && !brokenCategoryIcons[cat.key];
     if (showImage) {
       return (
         <span
@@ -3793,7 +3848,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         {resultEditSheet === 'category' && (
           <div className="max-h-[58dvh] overflow-y-auto no-scrollbar pb-[calc(4*var(--u))]">
             <div className={SHEET_LIST_CLS}>
-              {CATEGORY_OPTIONS.map((cat) => {
+              {availableCategoryOptions.map((cat) => {
                 const isSelected = cat.key === resultCategoryKey;
                 return (
                   <button
@@ -3810,13 +3865,20 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   >
                     <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
                       {renderCategoryIcon(cat)}
-                      <span
-                        className={`text-[calc(13.5*var(--u))] font-semibold leading-snug truncate ${
-                          isSelected ? 'text-[#730217]' : 'text-[#0F172A]'
-                        }`}
-                      >
-                        {cat.label[language]}
-                      </span>
+                      <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+                        <span
+                          className={`text-[calc(13.5*var(--u))] font-semibold leading-snug truncate ${
+                            isSelected ? 'text-[#730217]' : 'text-[#0F172A]'
+                          }`}
+                        >
+                          {cat.label[language]}
+                        </span>
+                        {cat.isCustom && (
+                          <span className="px-[calc(6*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-white text-[#730217] text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0">
+                            {isID ? 'Kustom' : 'Custom'}
+                          </span>
+                        )}
+                      </div>
                     </div>
                     {isSelected && <SelectedCheckBadge />}
                   </button>
