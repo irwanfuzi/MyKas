@@ -6,21 +6,14 @@ import {
   ArrowLeftRight,
   ArrowUpRight,
   Briefcase,
-  Bus,
   Calendar,
-  Car,
   Check,
   CheckCircle2,
   ChevronRight,
-  Coffee,
-  Coins,
   CreditCard,
-  Droplet,
-  Dumbbell,
   FileText,
   Film,
   Fuel,
-  Gamepad2,
   Gift,
   GraduationCap,
   Heart,
@@ -28,27 +21,18 @@ import {
   Home,
   Landmark,
   MoreHorizontal,
-  Music,
-  PawPrint,
   Plane,
   Receipt,
   ScanLine,
   Search,
-  Shield,
   ShoppingBag,
   ShoppingCart,
   Smartphone,
   Sparkles,
-  Tag,
   TrendingUp,
-  Umbrella,
-  Users,
   Utensils,
   Wallet,
-  Wifi,
-  Wrench,
-  X,
-  Zap
+  X
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
 import { useBackAction } from '../../lib/back';
@@ -65,9 +49,11 @@ import {
 } from '../../lib/context';
 import { ScannedReceiptResult } from '../../lib/receiptScanner';
 import {
-  CustomCategoryColorKey,
-  CustomCategoryIconKey,
-  CustomCategoryItem
+  CustomCategoryItem,
+  MYKAS_CUSTOM_CATEGORY_PNG_ASSETS,
+  getCustomColorStyle,
+  getCustomLegacyIconComponent,
+  resolveCustomCategoryImageSrc
 } from '../kategori/KelolaKategoriPage';
 import {
   MyKasWallet,
@@ -118,54 +104,6 @@ const EXPENSE_ICON_DIR = '/images/mykas/transaksi/pengeluaran/';
 const INCOME_ICON_DIR = '/images/mykas/transaksi/pemasukan/';
 const SHEET_LIST_CLS =
   'rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60';
-
-const CUSTOM_ICON_MAP: Record<CustomCategoryIconKey, IconCompType> = {
-  tag: Tag,
-  coffee: Coffee,
-  utensils: Utensils,
-  shopping_cart: ShoppingCart,
-  car: Car,
-  bus: Bus,
-  fuel: Fuel,
-  home: Home,
-  zap: Zap,
-  droplet: Droplet,
-  wifi: Wifi,
-  health: HeartPulse,
-  education: GraduationCap,
-  dumbbell: Dumbbell,
-  gamepad: Gamepad2,
-  film: Film,
-  plane: Plane,
-  umbrella: Umbrella,
-  heart: Heart,
-  users: Users,
-  gift: Gift,
-  coins: Coins,
-  wallet: Wallet,
-  more: MoreHorizontal,
-  music: Music,
-  paw: PawPrint,
-  wrench: Wrench,
-  shield: Shield,
-  briefcase: Briefcase,
-  sparkles: Sparkles,
-  shopping_bag: ShoppingBag
-};
-
-const CUSTOM_COLOR_MAP: Record<
-  CustomCategoryColorKey,
-  { iconBg: string; iconText: string }
-> = {
-  maroon: { iconBg: 'bg-[#730217]/[0.10]', iconText: 'text-[#730217]' },
-  crimson: { iconBg: 'bg-[#BF0B2C]/[0.10]', iconText: 'text-[#BF0B2C]' },
-  orange: { iconBg: 'bg-[#F97316]/[0.12]', iconText: 'text-[#EA580C]' },
-  amber: { iconBg: 'bg-[#F28C0F]/[0.14]', iconText: 'text-[#D97706]' },
-  emerald: { iconBg: 'bg-[#10B981]/[0.11]', iconText: 'text-[#059669]' },
-  sky: { iconBg: 'bg-[#0284C7]/[0.11]', iconText: 'text-[#0284C7]' },
-  violet: { iconBg: 'bg-[#7C3AED]/[0.11]', iconText: 'text-[#7C3AED]' },
-  slate: { iconBg: 'bg-[#64748B]/[0.12]', iconText: 'text-[#475569]' }
-};
 
 const WALLET_VISUAL_MAP: Record<
   MyKasWallet['kind'],
@@ -433,16 +371,16 @@ export const CatatPage: React.FC<CatatPageProps> = ({
       .filter((c) => c.type === targetType)
       .sort((a, b) => b.createdAt - a.createdAt)
       .map((c) => {
-        const colorStyle = CUSTOM_COLOR_MAP[c.colorKey] || CUSTOM_COLOR_MAP.maroon;
+        const colorStyle = getCustomColorStyle(c.colorKey);
         return {
           key: c.key,
           type: c.type,
           label: { id: c.name, en: c.name },
-          imageSrc: '',
-          iconBg: colorStyle.iconBg,
-          iconText: colorStyle.iconText,
+          imageSrc: resolveCustomCategoryImageSrc(c.iconKey),
+          iconBg: colorStyle.bgClass,
+          iconText: colorStyle.textClass,
           isCustom: true,
-          Icon: CUSTOM_ICON_MAP[c.iconKey] || Tag
+          Icon: getCustomLegacyIconComponent(c.iconKey)
         };
       });
     return [
@@ -466,12 +404,13 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     }
   }, [availableCategories, selectedCategoryKey, txType]);
 
-  // Pre-decode logo wallet & seluruh 18 ikon kategori + ilustrasi konfirmasi batal
+  // Pre-decode logo wallet, 18 kategori utama, 22 ikon PNG kategori kustom & ilustrasi batal
   useEffect(() => {
     let active = true;
     const assets = new Set<string>([
       CASH_WALLET_LOGO_SRC,
-      ...MYKAS_TRANSACTION_CATEGORY_ASSETS
+      ...MYKAS_TRANSACTION_CATEGORY_ASSETS,
+      ...MYKAS_CUSTOM_CATEGORY_PNG_ASSETS
     ]);
     sortedWallets.forEach((w) => {
       const src = resolveWalletLogoSrc(w.name, w.kind);
@@ -686,9 +625,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     bgClass = 'bg-[#FAFAFA]'
   ) => {
     const showImage =
-      Boolean(cat.imageSrc) &&
-      !brokenCategoryIcons[cat.key] &&
-      isImagePredecoded(cat.imageSrc);
+      Boolean(cat.imageSrc) && !brokenCategoryIcons[cat.key];
     if (showImage) {
       return (
         <span
