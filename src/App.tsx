@@ -1558,6 +1558,7 @@ export default function App() {
               <CatatPage
                 initialType={catatInitialType}
                 wallets={catatWallets}
+                transactions={transactions}
                 routineItems={routineItems}
                 customCategories={customCategories}
                 hiddenCategoryKeys={hiddenCategoryKeys}
