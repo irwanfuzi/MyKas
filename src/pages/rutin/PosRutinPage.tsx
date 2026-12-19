@@ -1,13 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  ArrowRight,
-  Bell,
   CalendarCheck2,
   CalendarDays,
   Check,
   ChevronDown,
-  ChevronRight,
   Clock,
   Coins,
   Film,
@@ -17,8 +14,6 @@ import {
   HeartPulse,
   Home,
   Info,
-  LayoutGrid,
-  List,
   MoreHorizontal,
   Pencil,
   PieChart,
@@ -29,7 +24,6 @@ import {
   Search,
   ShoppingBag,
   ShoppingCart,
-  Sparkles,
   Trash2,
   Utensils,
   Wallet,
@@ -37,7 +31,7 @@ import {
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
 import { useBackAction } from '../../lib/back';
-import { triggerHaptic } from '../../lib/context';
+import { readContextPreference, triggerHaptic } from '../../lib/context';
 import {
   MYKAS_ROUTINE_ASSETS,
   MYKAS_TRANSACTION_CATEGORY_ASSETS,
@@ -45,6 +39,13 @@ import {
   preloadAndDecodeImage
 } from '../../lib/imagePreload';
 import { AppLanguage, useAppLanguage } from '../../lib/language';
+import {
+  CustomCategoryItem,
+  MYKAS_CUSTOM_CATEGORY_PNG_ASSETS,
+  getCustomColorStyle,
+  getCustomLegacyIconComponent,
+  resolveCustomCategoryImageSrc
+} from '../kategori/KelolaKategoriPage';
 import { MyKasTransaction, MyKasWallet } from '../../types/finance';
 
 export type RoutineFrequency = 'daily' | 'weekly' | 'biweekly' | 'monthly';
@@ -84,20 +85,14 @@ export interface RoutineHistoryEntry {
   createdAt: number;
 }
 
-export interface RoutineSuggestion {
-  id: string;
-  name: string;
-  categoryKey: string;
-  frequency: RoutineFrequency;
-  amountPerCycle: number;
-  occurrences: number;
-}
-
 export interface PosRutinPageProps {
   items?: RoutineItem[];
+  /** @deprecated Riwayat kini dihitung otomatis real-time dari transactions (routineId) */
   history?: RoutineHistoryEntry[];
   wallets?: MyKasWallet[];
   transactions?: MyKasTransaction[];
+  customCategories?: CustomCategoryItem[];
+  hiddenCategoryKeys?: string[];
   onBack?: () => void;
   onSaveItem?: (item: RoutineItem, isNew: boolean) => Promise<void> | void;
   onDeleteItem?: (itemId: string) => Promise<void> | void;
@@ -166,7 +161,7 @@ const FREQUENCY_META: Record<
   }
 };
 
-const ROUTINE_CATEGORY_SPECS: ReadonlyArray<
+const SYSTEM_ROUTINE_SPECS: ReadonlyArray<
   [string, string, string, string, string, string, IconCompType]
 > = [
   ['food_drink', 'Konsumsi', 'Food', 'konsumsi.png', 'bg-[#059669]/10', 'text-[#059669]', Utensils],
@@ -183,8 +178,8 @@ const ROUTINE_CATEGORY_SPECS: ReadonlyArray<
   ['other_expense', 'Lainnya', 'Others', 'lainnya.png', 'bg-[#64748B]/10', 'text-[#64748B]', MoreHorizontal]
 ];
 
-const ROUTINE_CATEGORY_OPTIONS: ReadonlyArray<RoutineCategoryOption> =
-  ROUTINE_CATEGORY_SPECS.map(([key, id, en, file, iconBg, iconText, Icon]) => ({
+const SYSTEM_ROUTINE_CATEGORIES: ReadonlyArray<RoutineCategoryOption> =
+  SYSTEM_ROUTINE_SPECS.map(([key, id, en, file, iconBg, iconText, Icon]) => ({
     key,
     label: { id, en },
     imageSrc: `${EXPENSE_ICON_DIR}${file}`,
@@ -213,68 +208,6 @@ const SORT_OPTIONS: ReadonlyArray<{
   { key: 'name_asc', label: { id: 'Nama (A-Z)', en: 'Name (A-Z)' } }
 ];
 
-const INITIAL_SAMPLE_ITEMS: RoutineItem[] = [
-  {
-    id: 'rutin-makan',
-    name: 'Makan',
-    categoryKey: 'food_drink',
-    frequency: 'daily',
-    amountPerCycle: 46500,
-    spentThisMonth: 945000,
-    recordedThisPeriod: false,
-    createdAt: 4
-  },
-  {
-    id: 'rutin-bensin',
-    name: 'Bensin',
-    categoryKey: 'transport',
-    frequency: 'weekly',
-    amountPerCycle: 35000,
-    spentThisMonth: 105000,
-    recordedThisPeriod: true,
-    createdAt: 3
-  },
-  {
-    id: 'rutin-listrik',
-    name: 'Token Listrik',
-    categoryKey: 'bills',
-    frequency: 'biweekly',
-    amountPerCycle: 100000,
-    spentThisMonth: 100000,
-    recordedThisPeriod: false,
-    createdAt: 2
-  },
-  {
-    id: 'rutin-kos',
-    name: 'Bayar Kos',
-    categoryKey: 'housing',
-    frequency: 'monthly',
-    amountPerCycle: 1500000,
-    spentThisMonth: 1500000,
-    recordedThisPeriod: true,
-    createdAt: 1
-  }
-];
-
-const DEFAULT_SUGGESTIONS: RoutineSuggestion[] = [
-  {
-    id: 'sug-internet',
-    name: 'Paket Internet',
-    categoryKey: 'bills',
-    frequency: 'monthly',
-    amountPerCycle: 100000,
-    occurrences: 3
-  },
-  {
-    id: 'sug-kopi',
-    name: 'Kopi Harian',
-    categoryKey: 'food_drink',
-    frequency: 'daily',
-    amountPerCycle: 20000,
-    occurrences: 6
-  }
-];
-
 const formatIDR = (amount: number): string =>
   `Rp ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(
     Math.max(0, Math.round(amount))
@@ -285,9 +218,21 @@ const formatNumberInput = (num: number): string =>
     ? new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(num)
     : '';
 
+function toTitleCase(value: string): string {
+  return value.replace(
+    /(^|\s+)(\S)/g,
+    (_match, space: string, char: string) => `${space}${char.toUpperCase()}`
+  );
+}
+
 function getTodayISO(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+function getCurrentPeriodKey(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 }
 
 function formatDisplayDate(iso: string, lang: AppLanguage): string {
@@ -305,15 +250,12 @@ const getMonthlyEstimate = (
   Math.max(0, Math.round(item.amountPerCycle)) *
   FREQUENCY_MULTIPLIER[item.frequency];
 
-const getCategoryMeta = (categoryKey: string): RoutineCategoryOption =>
-  ROUTINE_CATEGORY_OPTIONS.find((c) => c.key === categoryKey) ||
-  ROUTINE_CATEGORY_OPTIONS[ROUTINE_CATEGORY_OPTIONS.length - 1];
-
 export const PosRutinPage: React.FC<PosRutinPageProps> = ({
   items: controlledItems,
-  history: controlledHistory,
   wallets = [],
   transactions = [],
+  customCategories: controlledCustomCategories,
+  hiddenCategoryKeys: controlledHiddenKeys,
   onBack,
   onSaveItem,
   onDeleteItem,
@@ -327,38 +269,123 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
     [wallets]
   );
 
-  const [localItems, setLocalItems] = useState<RoutineItem[]>(
-    () => controlledItems ?? INITIAL_SAMPLE_ITEMS
+  const customCategories = useMemo(
+    () =>
+      controlledCustomCategories ??
+      readContextPreference<CustomCategoryItem[]>(
+        'mykas_custom_categories_v1',
+        []
+      ),
+    [controlledCustomCategories]
   );
-  const [localHistory, setLocalHistory] = useState<RoutineHistoryEntry[]>(() => {
-    if (controlledHistory) return controlledHistory;
-    const today = getTodayISO();
-    return [
-      {
-        id: 'rh-1',
-        routineId: 'rutin-kos',
-        routineName: 'Bayar Kos',
-        categoryKey: 'housing',
-        amount: 1500000,
-        walletName: sortedWallets[0]?.name || 'BCA',
-        dateISO: today,
-        createdAt: Date.now() - 1000 * 60 * 120
-      },
-      {
-        id: 'rh-2',
-        routineId: 'rutin-bensin',
-        routineName: 'Bensin',
-        categoryKey: 'transport',
-        amount: 35000,
-        walletName: sortedWallets[1]?.name || sortedWallets[0]?.name || 'Tunai',
-        dateISO: today,
-        createdAt: Date.now() - 1000 * 60 * 300
-      }
-    ];
-  });
 
-  const activeItems = controlledItems ?? localItems;
-  const activeHistory = controlledHistory ?? localHistory;
+  const hiddenKeySet = useMemo(
+    () =>
+      new Set(
+        controlledHiddenKeys ??
+          readContextPreference<string[]>('mykas_hidden_category_keys_v1', [])
+      ),
+    [controlledHiddenKeys]
+  );
+
+  const allCategoryOptions = useMemo<RoutineCategoryOption[]>(() => {
+    const mappedCustom: RoutineCategoryOption[] = customCategories
+      .filter((c) => c.type === 'expense')
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .map((c) => {
+        const colorStyle = getCustomColorStyle(c.colorKey);
+        return {
+          key: c.key,
+          label: { id: c.name, en: c.name },
+          imageSrc: resolveCustomCategoryImageSrc(c.iconKey),
+          iconBg: colorStyle.bgClass,
+          iconText: colorStyle.textClass,
+          Icon: getCustomLegacyIconComponent(c.iconKey)
+        };
+      });
+    return [...mappedCustom, ...SYSTEM_ROUTINE_CATEGORIES];
+  }, [customCategories]);
+
+  const pickerCategories = useMemo<RoutineCategoryOption[]>(() => {
+    const visible = allCategoryOptions.filter((c) => !hiddenKeySet.has(c.key));
+    return visible.length > 0 ? visible : allCategoryOptions;
+  }, [allCategoryOptions, hiddenKeySet]);
+
+  const categoryByKey = useMemo(() => {
+    const map = new Map<string, RoutineCategoryOption>();
+    allCategoryOptions.forEach((opt) => map.set(opt.key, opt));
+    return map;
+  }, [allCategoryOptions]);
+
+  const getCategoryMeta = useCallback(
+    (categoryKey: string): RoutineCategoryOption =>
+      categoryByKey.get(categoryKey) ||
+      SYSTEM_ROUTINE_CATEGORIES[SYSTEM_ROUTINE_CATEGORIES.length - 1],
+    [categoryByKey]
+  );
+
+  const [localItems, setLocalItems] = useState<RoutineItem[]>(
+    () => controlledItems ?? []
+  );
+  const rawItems = controlledItems ?? localItems;
+
+  const currentPeriodKey = useMemo(() => getCurrentPeriodKey(), []);
+
+  // Single Source of Truth: hitung progres Terpakai bulan ini langsung dari transaksi utama (routineId)
+  const spentByRoutineId = useMemo(() => {
+    const map = new Map<string, number>();
+    transactions.forEach((tx) => {
+      if (
+        tx.type === 'expense' &&
+        tx.routineId &&
+        tx.periodKey === currentPeriodKey
+      ) {
+        map.set(tx.routineId, (map.get(tx.routineId) || 0) + tx.amount);
+      }
+    });
+    return map;
+  }, [currentPeriodKey, transactions]);
+
+  const activeItems = useMemo<RoutineItem[]>(
+    () =>
+      rawItems.map((item) => {
+        const liveSpent = spentByRoutineId.get(item.id) || 0;
+        return {
+          ...item,
+          spentThisMonth: liveSpent,
+          recordedThisPeriod: liveSpent > 0
+        };
+      }),
+    [rawItems, spentByRoutineId]
+  );
+
+  const routineById = useMemo(() => {
+    const map = new Map<string, RoutineItem>();
+    activeItems.forEach((it) => map.set(it.id, it));
+    return map;
+  }, [activeItems]);
+
+  // Single Source of Truth: daftar Riwayat Pos Rutin diambil langsung dari koleksi transactions
+  const syncedHistory = useMemo<RoutineHistoryEntry[]>(() => {
+    return transactions
+      .filter((tx) => tx.type === 'expense' && Boolean(tx.routineId))
+      .map((tx) => {
+        const linkedItem = tx.routineId
+          ? routineById.get(tx.routineId)
+          : undefined;
+        return {
+          id: tx.id,
+          routineId: tx.routineId || '',
+          routineName:
+            linkedItem?.name || tx.note || tx.categoryLabel[language],
+          categoryKey: linkedItem?.categoryKey || tx.categoryKey,
+          amount: tx.amount,
+          walletName: tx.walletName,
+          dateISO: tx.dateISO,
+          createdAt: Date.parse(tx.createdAt) || 0
+        };
+      });
+  }, [language, routineById, transactions]);
 
   const [activeTab, setActiveTab] = useState<RoutineTabKey>('summary');
   const [sortKey, setSortKey] = useState<RoutineSortKey>('latest');
@@ -372,8 +399,6 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
 
   const [sortSheetOpen, setSortSheetOpen] = useState(false);
   const [infoSheetOpen, setInfoSheetOpen] = useState(false);
-  const [unrecordedSheetOpen, setUnrecordedSheetOpen] = useState(false);
-  const [suggestionsSheetOpen, setSuggestionsSheetOpen] = useState(false);
   const [detailItemId, setDetailItemId] = useState<string | null>(null);
   const [deleteConfirmInDetail, setDeleteConfirmInDetail] = useState(false);
 
@@ -392,10 +417,6 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
   const [quickRecordWalletId, setQuickRecordWalletId] = useState<string>(
     () => sortedWallets[0]?.id || ''
   );
-
-  const [dismissedSuggestionIds, setDismissedSuggestionIds] = useState<
-    string[]
-  >([]);
 
   const [bannerImgBroken, setBannerImgBroken] = useState(false);
   const [brokenCatIcons, setBrokenCatIcons] = useState<Record<string, boolean>>(
@@ -418,18 +439,20 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
     };
   }, []);
 
-  // Pre-decode banner Estimasi Bulanan & ikon kategori transaksi PNG
+  // Pre-decode banner Estimasi Bulanan, 18 kategori utama & 22 ikon PNG kategori kustom
   useEffect(() => {
     let active = true;
-    [ESTIMASI_BANNER_IMG, ...MYKAS_TRANSACTION_CATEGORY_ASSETS].forEach(
-      (src) => {
-        if (!isImagePredecoded(src)) {
-          void preloadAndDecodeImage(src).then(() => {
-            if (active) setAssetTick((n) => n + 1);
-          });
-        }
+    [
+      ESTIMASI_BANNER_IMG,
+      ...MYKAS_TRANSACTION_CATEGORY_ASSETS,
+      ...MYKAS_CUSTOM_CATEGORY_PNG_ASSETS
+    ].forEach((src) => {
+      if (!isImagePredecoded(src)) {
+        void preloadAndDecodeImage(src).then(() => {
+          if (active) setAssetTick((n) => n + 1);
+        });
       }
-    );
+    });
     return () => {
       active = false;
     };
@@ -443,72 +466,13 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
   }, []);
 
   const isAnySheetOpen =
-    sortSheetOpen ||
-    infoSheetOpen ||
-    unrecordedSheetOpen ||
-    suggestionsSheetOpen ||
-    detailItemId !== null ||
-    formSheetOpen;
+    sortSheetOpen || infoSheetOpen || detailItemId !== null || formSheetOpen;
 
   useBackAction(searchOpen && !isAnySheetOpen, closeSearch);
   useBackAction(detailItemId !== null && deleteConfirmInDetail, () => {
     triggerHaptic(8);
     setDeleteConfirmInDetail(false);
   });
-
-  // Hitung saran cerdas dari riwayat transaksi (bila ada) + fallback default
-  const suggestions = useMemo<RoutineSuggestion[]>(() => {
-    const existingNames = new Set(
-      activeItems.map((it) => it.name.trim().toLowerCase())
-    );
-    const derived: RoutineSuggestion[] = [];
-
-    if (transactions.length > 0) {
-      const grouped = new Map<
-        string,
-        { name: string; categoryKey: string; total: number; count: number }
-      >();
-
-      transactions.forEach((tx) => {
-        if (tx.type !== 'expense') return;
-        const label = (tx.note || tx.categoryLabel[language] || '').trim();
-        if (!label) return;
-        const key = label.toLowerCase();
-        if (existingNames.has(key)) return;
-        const curr = grouped.get(key) || {
-          name: label,
-          categoryKey: tx.categoryKey || 'other_expense',
-          total: 0,
-          count: 0
-        };
-        curr.total += tx.amount;
-        curr.count += 1;
-        grouped.set(key, curr);
-      });
-
-      grouped.forEach((val, key) => {
-        if (val.count >= 2) {
-          const avg = Math.round(val.total / val.count / 1000) * 1000;
-          derived.push({
-            id: `hist-sug-${key}`,
-            name: val.name,
-            categoryKey: val.categoryKey,
-            frequency:
-              val.count >= 6 ? 'daily' : val.count >= 3 ? 'weekly' : 'monthly',
-            amountPerCycle: Math.max(5000, avg),
-            occurrences: val.count
-          });
-        }
-      });
-    }
-
-    const baseList = derived.length > 0 ? derived : DEFAULT_SUGGESTIONS;
-    return baseList.filter(
-      (s) =>
-        !dismissedSuggestionIds.includes(s.id) &&
-        !existingNames.has(s.name.trim().toLowerCase())
-    );
-  }, [activeItems, dismissedSuggestionIds, language, transactions]);
 
   const stats = useMemo(() => {
     let totalEstimate = 0;
@@ -531,11 +495,6 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
       totalCount: activeItems.length
     };
   }, [activeItems]);
-
-  const unrecordedItems = useMemo(
-    () => activeItems.filter((item) => !item.recordedThisPeriod),
-    [activeItems]
-  );
 
   const displayedItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -578,17 +537,25 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
           return b.createdAt - a.createdAt;
       }
     });
-  }, [activeItems, activeTab, frequencyFilter, language, searchQuery, sortKey]);
+  }, [
+    activeItems,
+    activeTab,
+    frequencyFilter,
+    getCategoryMeta,
+    language,
+    searchQuery,
+    sortKey
+  ]);
 
   const filteredHistory = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return activeHistory;
-    return activeHistory.filter(
+    if (!q) return syncedHistory;
+    return syncedHistory.filter(
       (h) =>
         h.routineName.toLowerCase().includes(q) ||
         h.walletName.toLowerCase().includes(q)
     );
-  }, [activeHistory, searchQuery]);
+  }, [syncedHistory, searchQuery]);
 
   const activeDetailItem = useMemo(
     () => activeItems.find((i) => i.id === detailItemId) || null,
@@ -599,14 +566,16 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
     (prefill?: Partial<RoutineItem>) => {
       triggerHaptic(10);
       setEditingItemId(null);
-      setFormName(prefill?.name || '');
+      setFormName(prefill?.name ? toTitleCase(prefill.name) : '');
       setFormFrequency(prefill?.frequency || 'monthly');
       setFormAmount(prefill?.amountPerCycle || 0);
-      setFormCategoryKey(prefill?.categoryKey || 'food_drink');
+      setFormCategoryKey(
+        prefill?.categoryKey || pickerCategories[0]?.key || 'food_drink'
+      );
       setFormWalletId(prefill?.walletId || sortedWallets[0]?.id || '');
       setFormSheetOpen(true);
     },
-    [sortedWallets]
+    [pickerCategories, sortedWallets]
   );
 
   const openEditForm = useCallback(
@@ -615,7 +584,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
       setDetailItemId(null);
       setDeleteConfirmInDetail(false);
       setEditingItemId(item.id);
-      setFormName(item.name);
+      setFormName(toTitleCase(item.name));
       setFormFrequency(item.frequency);
       setFormAmount(item.amountPerCycle);
       setFormCategoryKey(item.categoryKey);
@@ -638,7 +607,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
 
   const handleSubmitForm = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanName = formName.trim();
+    const cleanName = toTitleCase(formName.trim());
     if (!cleanName || formAmount <= 0) {
       triggerHaptic([20, 30, 20]);
       return;
@@ -699,36 +668,6 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
       sortedWallets.find((w) => w.id === (customWalletId || item.walletId)) ||
       sortedWallets[0];
 
-    if (!controlledItems) {
-      setLocalItems((prev) =>
-        prev.map((it) =>
-          it.id === item.id
-            ? {
-                ...it,
-                spentThisMonth: it.spentThisMonth + amountToRecord,
-                recordedThisPeriod: true
-              }
-            : it
-        )
-      );
-    }
-
-    if (!controlledHistory) {
-      setLocalHistory((prev) => [
-        {
-          id: `rh-${Date.now()}`,
-          routineId: item.id,
-          routineName: item.name,
-          categoryKey: item.categoryKey,
-          amount: amountToRecord,
-          walletName: chosenWallet?.name || 'Tunai',
-          dateISO: today,
-          createdAt: Date.now()
-        },
-        ...prev
-      ]);
-    }
-
     await Promise.resolve(
       onRecordRoutineTx?.({
         item,
@@ -741,34 +680,13 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
     setDetailItemId(null);
   };
 
-  const handleAdoptSuggestion = async (sug: RoutineSuggestion) => {
-    triggerHaptic([10, 24, 12]);
-    const created: RoutineItem = {
-      id: `rutin-${Date.now()}`,
-      name: sug.name,
-      categoryKey: sug.categoryKey,
-      frequency: sug.frequency,
-      amountPerCycle: sug.amountPerCycle,
-      spentThisMonth: 0,
-      walletId: sortedWallets[0]?.id,
-      recordedThisPeriod: false,
-      createdAt: Date.now()
-    };
-
-    if (!controlledItems) {
-      setLocalItems((prev) => [created, ...prev]);
-    }
-    setDismissedSuggestionIds((prev) => [...prev, sug.id]);
-    await Promise.resolve(onSaveItem?.(created, true));
-  };
-
   const renderCategoryIcon = (
     categoryKey: string,
     sizeClass: string = 'w-[calc(44*var(--u))] h-[calc(44*var(--u))]',
     bgClass: string = 'bg-[#FAFAFA]'
   ) => {
     const cat = getCategoryMeta(categoryKey);
-    const showImg = !brokenCatIcons[cat.key] && isImagePredecoded(cat.imageSrc);
+    const showImg = Boolean(cat.imageSrc) && !brokenCatIcons[cat.key];
     const IconComp = cat.Icon;
 
     if (showImg) {
@@ -841,7 +759,9 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
           <div className="flex items-center gap-[calc(7*var(--u))]">
             <div className="relative flex-1 h-[calc(16*var(--u))] rounded-full bg-[#E2E8F0]/75 overflow-hidden flex items-center">
               <div
-                style={{ transform: `scaleX(${Math.max(0.06, pct / 100)})` }}
+                style={{
+                  transform: `scaleX(${pct > 0 ? Math.max(0.06, pct / 100) : 0})`
+                }}
                 className="absolute inset-y-0 left-0 w-full rounded-full bg-[#730217] origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
               />
               <span
@@ -896,7 +816,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
   }> = [
     {
       Icon: Coins,
-      label: isID ? 'Sudah Terpakai' : 'Used',
+      label: isID ? 'Terpakai' : 'Used',
       value: formatIDR(stats.totalUsed)
     },
     {
@@ -913,36 +833,6 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
     }
   ];
 
-  const reminderCardsList: ReadonlyArray<{
-    key: string;
-    Icon: IconCompType;
-    iconColor: string;
-    title: string;
-    value: string;
-    onOpen: () => void;
-  }> = [
-    {
-      key: 'unrecorded',
-      Icon: Bell,
-      iconColor: 'text-[#730217]',
-      title: isID ? 'Belum Tercatat' : 'Unrecorded',
-      value: `${unrecordedItems.length} ${
-        isID ? 'Pos' : unrecordedItems.length === 1 ? 'Item' : 'Items'
-      }`,
-      onOpen: () => setUnrecordedSheetOpen(true)
-    },
-    {
-      key: 'suggestions',
-      Icon: Sparkles,
-      iconColor: 'text-[#F28C0F]',
-      title: isID ? 'Saran dari Riwayat' : 'From History',
-      value: `${suggestions.length} ${
-        isID ? 'Saran' : suggestions.length === 1 ? 'Idea' : 'Ideas'
-      }`,
-      onOpen: () => setSuggestionsSheetOpen(true)
-    }
-  ];
-
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
@@ -955,7 +845,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
       />
 
       <div className="relative w-full max-w-[680px] min-h-dvh flex flex-col bg-[#FAFAFA]">
-        {/* 1. Bold Color-Block Header Solid (#730217) */}
+        {/* 1. Bold Color-Block Header Solid (#730217) — Tanpa Tombol + */}
         <header
           style={{ paddingTop: 'calc(11 * var(--u) + var(--sat) + 2px)' }}
           className="sticky top-0 z-30 shrink-0 bg-[#730217] text-white -mt-[2px] px-[calc(16*var(--u))] pb-[calc(12*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]"
@@ -981,42 +871,28 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
             </h1>
           </div>
 
-          <div className="flex items-center gap-[calc(14*var(--u))] shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic(8);
-                setSearchOpen((prev) => {
-                  const next = !prev;
-                  if (next) {
-                    window.setTimeout(() => searchInputRef.current?.focus(), 80);
-                  } else {
-                    setSearchQuery('');
-                  }
-                  return next;
-                });
-              }}
-              aria-label={isID ? 'Cari Pos Rutin' : 'Search Routine Items'}
-              className="p-[calc(3*var(--u))] text-white transition-[transform,opacity] duration-[240ms] active:scale-90 active:opacity-75"
-            >
-              <Search
-                className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
-                strokeWidth={2.1}
-              />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => openAddForm()}
-              aria-label={isID ? 'Tambah Pos Rutin' : 'Add Routine Item'}
-              className="p-[calc(3*var(--u))] -mr-[calc(3*var(--u))] text-white transition-[transform,opacity] duration-[240ms] active:scale-90 active:opacity-75"
-            >
-              <Plus
-                className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
-                strokeWidth={2.2}
-              />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(8);
+              setSearchOpen((prev) => {
+                const next = !prev;
+                if (next) {
+                  window.setTimeout(() => searchInputRef.current?.focus(), 80);
+                } else {
+                  setSearchQuery('');
+                }
+                return next;
+              });
+            }}
+            aria-label={isID ? 'Cari Pos Rutin' : 'Search Routine Items'}
+            className="p-[calc(3*var(--u))] -mr-[calc(3*var(--u))] text-white transition-[transform,opacity] duration-[240ms] active:scale-90 active:opacity-75 shrink-0"
+          >
+            <Search
+              className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
+              strokeWidth={2.1}
+            />
+          </button>
         </header>
 
         {/* Kolom Pencarian Collapsible (GPU Grid Collapse) */}
@@ -1062,28 +938,16 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
           </div>
         </div>
 
-        {/* 2. Baris Segmented Pill Tabs (Ringkasan / Daftar Pos / Riwayat) */}
+        {/* 2. Baris Segmented Pill Tabs — Bersih Tanpa Ikon */}
         <div className="bg-white px-[calc(16*var(--u))] py-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
           <div className="grid grid-cols-3 gap-[calc(6*var(--u))]">
             {(
               [
-                {
-                  key: 'summary',
-                  label: isID ? 'Ringkasan' : 'Summary',
-                  Icon: LayoutGrid
-                },
-                {
-                  key: 'items',
-                  label: isID ? 'Daftar Pos' : 'Item List',
-                  Icon: List
-                },
-                {
-                  key: 'history',
-                  label: isID ? 'Riwayat' : 'History',
-                  Icon: Clock
-                }
+                { key: 'summary', label: isID ? 'Ringkasan' : 'Summary' },
+                { key: 'items', label: isID ? 'Daftar Pos' : 'Item List' },
+                { key: 'history', label: isID ? 'Riwayat' : 'History' }
               ] as const
-            ).map(({ key, label, Icon }) => {
+            ).map(({ key, label }) => {
               const active = activeTab === key;
               return (
                 <button
@@ -1094,16 +958,12 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                     triggerHaptic(8);
                     setActiveTab(key);
                   }}
-                  className={`h-[calc(34*var(--u))] px-[calc(8*var(--u))] rounded-full flex items-center justify-center gap-[calc(5.5*var(--u))] text-[calc(12*var(--u))] font-semibold transition-[transform,background-color,color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] ${
+                  className={`h-[calc(34*var(--u))] px-[calc(10*var(--u))] rounded-full flex items-center justify-center text-[calc(12.5*var(--u))] font-semibold transition-[transform,background-color,color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] ${
                     active
                       ? 'bg-[#730217] text-white'
                       : 'bg-[#FAFAFA] text-[#334155] active:bg-[#F1F5F9]'
                   }`}
                 >
-                  <Icon
-                    className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))] shrink-0"
-                    strokeWidth={2}
-                  />
                   <span className="truncate">{label}</span>
                 </button>
               );
@@ -1196,25 +1056,25 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                 )}
               </section>
 
-              {/* 3B. Kartu Ringkasan 3 Kolom */}
-              <section className="rounded-[calc(10*var(--u))] bg-[#FDF2F5] px-[calc(8*var(--u))] py-[calc(11*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] grid grid-cols-3 divide-x divide-[#730217]/[0.10]">
+              {/* 3B. Kartu Ringkasan 3 Kolom — Proporsi Tipografi Lega & Jelas */}
+              <section className="rounded-[calc(10*var(--u))] bg-[#FDF2F5] px-[calc(6*var(--u))] py-[calc(12*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] grid grid-cols-3 divide-x divide-[#730217]/[0.10]">
                 {summaryStatsList.map(({ Icon, label, value }) => (
                   <div
                     key={label}
-                    className="px-[calc(6*var(--u))] flex items-center gap-[calc(7*var(--u))] min-w-0"
+                    className="px-[calc(8*var(--u))] flex flex-col items-start justify-center gap-[calc(4*var(--u))] min-w-0"
                   >
-                    <Icon
-                      className="w-[calc(18*var(--u))] h-[calc(18*var(--u))] text-[#730217] shrink-0"
-                      strokeWidth={1.9}
-                    />
-                    <div className="min-w-0">
-                      <p className="text-[calc(9.5*var(--u))] font-medium text-[#64748B] truncate leading-tight">
+                    <div className="flex items-center gap-[calc(4.5*var(--u))] min-w-0 w-full">
+                      <Icon
+                        className="w-[calc(13*var(--u))] h-[calc(13*var(--u))] text-[#730217] shrink-0"
+                        strokeWidth={2.1}
+                      />
+                      <p className="text-[calc(10.5*var(--u))] font-medium text-[#64748B] truncate leading-none">
                         {label}
                       </p>
-                      <p className="text-[calc(11.5*var(--u))] font-bold text-[#0F172A] tabular-nums truncate mt-[calc(2*var(--u))] leading-tight">
-                        {value}
-                      </p>
                     </div>
+                    <p className="text-[calc(13*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] tabular-nums truncate w-full leading-tight">
+                      {value}
+                    </p>
                   </div>
                 ))}
               </section>
@@ -1266,8 +1126,8 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                       {searchQuery
                         ? searchQuery
                         : isID
-                          ? 'Tambahkan kebutuhan rutinmu untuk memantau estimasi bulanan.'
-                          : 'Add your recurring expenses to track monthly estimates.'}
+                          ? 'Tambahkan kebutuhan rutinmu lewat tab Daftar Pos untuk memantau estimasi bulanan.'
+                          : 'Add your recurring expenses via the Item List tab to track monthly estimates.'}
                     </p>
                     {!searchQuery && (
                       <button
@@ -1286,51 +1146,8 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                 )}
               </section>
 
-              {/* 3D. Dua Kartu Pengingat (Belum Tercatat & Saran dari Riwayat) */}
-              <section className="grid grid-cols-2 gap-[calc(10*var(--u))]">
-                {reminderCardsList.map(
-                  ({ key, Icon, iconColor, title, value, onOpen }) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic(8);
-                        onOpen();
-                      }}
-                      className="bg-[#FDF2F5] rounded-[calc(10*var(--u))] px-[calc(12*var(--u))] py-[calc(12*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center justify-between gap-[calc(8*var(--u))] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
-                    >
-                      <div className="flex items-center gap-[calc(9*var(--u))] min-w-0">
-                        <Icon
-                          className={`w-[calc(21*var(--u))] h-[calc(21*var(--u))] ${iconColor} shrink-0`}
-                          strokeWidth={2}
-                        />
-                        <div className="min-w-0">
-                          <p className="text-[calc(10.5*var(--u))] font-medium text-[#475569] truncate leading-tight">
-                            {title}
-                          </p>
-                          <p className="text-[calc(14.5*var(--u))] font-bold text-[#0F172A] tabular-nums mt-[calc(2*var(--u))] leading-tight">
-                            {value}
-                          </p>
-                        </div>
-                      </div>
-                      <ChevronRight
-                        className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#730217] shrink-0"
-                        strokeWidth={2.2}
-                      />
-                    </button>
-                  )
-                )}
-              </section>
-
-              {/* 3E. Kartu Kelola Pos Rutin */}
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic(10);
-                  setActiveTab('items');
-                }}
-                className="w-full bg-white rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] py-[calc(14*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center gap-[calc(12*var(--u))] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
-              >
+              {/* 3D. Banner Informasi Pasif Kelola Pos Rutin */}
+              <section className="w-full bg-white rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] py-[calc(14*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center gap-[calc(12*var(--u))] text-left">
                 <div className="relative w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(10*var(--u))] bg-[#FCECEF] text-[#730217] flex items-center justify-center shrink-0">
                   <CalendarCheck2
                     className="w-[calc(23*var(--u))] h-[calc(23*var(--u))]"
@@ -1355,18 +1172,11 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                   </p>
                   <p className="text-[calc(11.5*var(--u))] text-[#64748B] leading-[1.4] mt-[calc(2*var(--u))]">
                     {isID
-                      ? 'Atur kebutuhan rutin, catat lebih mudah, dan pantau estimasi bulanan.'
-                      : 'Organize routine needs, record faster, and track monthly estimates.'}
+                      ? 'Setiap pengeluaran yang dihubungkan ke Pos Rutin otomatis tersinkron dengan progres dan riwayat transaksi.'
+                      : 'Every expense linked to a Routine Item automatically syncs with your monthly progress and transaction history.'}
                   </p>
                 </div>
-
-                <span className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
-                  <ArrowRight
-                    className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
-                    strokeWidth={2.2}
-                  />
-                </span>
-              </button>
+              </section>
             </>
           )}
 
@@ -1439,13 +1249,6 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                       ? 'Belum ada pos di filter ini'
                       : 'No routine items in this filter'}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => openAddForm()}
-                    className="h-[calc(38*var(--u))] px-[calc(16*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold transition-transform duration-200 active:scale-95"
-                  >
-                    {isID ? '+ Tambah Pos Rutin' : '+ Add Routine Item'}
-                  </button>
                 </div>
               ) : (
                 <div className="space-y-[calc(8*var(--u))]">
@@ -1493,8 +1296,8 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                   </p>
                   <p className="text-[calc(11.5*var(--u))] text-[#94A3B8]">
                     {isID
-                      ? 'Transaksi yang dicatat dari Pos Rutin akan muncul di sini.'
-                      : 'Transactions recorded from Routine Items will appear here.'}
+                      ? 'Transaksi pengeluaran yang dihubungkan ke Pos Rutin akan muncul otomatis di sini.'
+                      : 'Expense transactions linked to Routine Items will appear automatically here.'}
                   </p>
                 </div>
               ) : (
@@ -1507,7 +1310,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                       <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
                         {renderCategoryIcon(
                           entry.categoryKey,
-                          'w-[calc(42*var(--u))] h-[calc(42*var(--u))]'
+                          'w-[calc(44*var(--u))] h-[calc(44*var(--u))]'
                         )}
                         <div className="min-w-0">
                           <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] truncate">
@@ -1636,123 +1439,6 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
           >
             {isID ? 'Mengerti' : 'Got It'}
           </button>
-        </div>
-      </BottomSheet>
-
-      {/* BottomSheet Belum Tercatat */}
-      <BottomSheet
-        open={unrecordedSheetOpen}
-        onClose={() => setUnrecordedSheetOpen(false)}
-        title={isID ? 'Pos Belum Tercatat' : 'Unrecorded Items'}
-      >
-        <div className="max-h-[58dvh] overflow-y-auto no-scrollbar pb-[calc(4*var(--u))]">
-          {unrecordedItems.length === 0 ? (
-            <div className="py-[calc(24*var(--u))] text-center space-y-[calc(6*var(--u))]">
-              <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
-                {isID
-                  ? 'Semua pos rutin sudah tercatat!'
-                  : 'All routine items have been recorded!'}
-              </p>
-              <p className="text-[calc(12*var(--u))] text-[#64748B]">
-                {isID
-                  ? 'Tidak ada pos yang terlewat pada periode ini.'
-                  : 'No missed items for this period.'}
-              </p>
-            </div>
-          ) : (
-            <div className={INSET_GROUP_CLS}>
-              {unrecordedItems.map((item) => (
-                <div
-                  key={item.id}
-                  className="px-[calc(12*var(--u))] py-[calc(10.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]"
-                >
-                  <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
-                    {renderCategoryIcon(
-                      item.categoryKey,
-                      'w-[calc(40*var(--u))] h-[calc(40*var(--u))]',
-                      'bg-white'
-                    )}
-                    <div className="min-w-0">
-                      <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] truncate">
-                        {item.name}
-                      </p>
-                      <p className="text-[calc(11.5*var(--u))] text-[#64748B] tabular-nums">
-                        {formatIDR(item.amountPerCycle)} •{' '}
-                        {FREQUENCY_META[item.frequency].label[language]}
-                      </p>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void handleQuickRecord(item);
-                      setUnrecordedSheetOpen(false);
-                    }}
-                    className="h-[calc(32*var(--u))] px-[calc(12*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(11.5*var(--u))] font-semibold shrink-0 transition-transform duration-200 active:scale-95"
-                  >
-                    {isID ? 'Catat' : 'Record'}
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </BottomSheet>
-
-      {/* BottomSheet Saran dari Riwayat */}
-      <BottomSheet
-        open={suggestionsSheetOpen}
-        onClose={() => setSuggestionsSheetOpen(false)}
-        title={isID ? 'Saran dari Riwayat' : 'Suggestions from History'}
-      >
-        <div className="max-h-[58dvh] overflow-y-auto no-scrollbar pb-[calc(4*var(--u))]">
-          {suggestions.length === 0 ? (
-            <div className="py-[calc(24*var(--u))] text-center space-y-[calc(6*var(--u))]">
-              <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
-                {isID ? 'Belum ada saran baru' : 'No new suggestions'}
-              </p>
-              <p className="text-[calc(12*var(--u))] text-[#64748B]">
-                {isID
-                  ? 'Pola transaksi berulang dari riwayatmu akan muncul di sini.'
-                  : 'Recurring patterns from your transaction history will appear here.'}
-              </p>
-            </div>
-          ) : (
-            <div className={INSET_GROUP_CLS}>
-              {suggestions.map((sug) => (
-                <div
-                  key={sug.id}
-                  className="px-[calc(12*var(--u))] py-[calc(10.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]"
-                >
-                  <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
-                    {renderCategoryIcon(
-                      sug.categoryKey,
-                      'w-[calc(40*var(--u))] h-[calc(40*var(--u))]',
-                      'bg-white'
-                    )}
-                    <div className="min-w-0">
-                      <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] truncate">
-                        {sug.name}
-                      </p>
-                      <p className="text-[calc(11.5*var(--u))] text-[#64748B] tabular-nums">
-                        {formatIDR(sug.amountPerCycle)} •{' '}
-                        {FREQUENCY_META[sug.frequency].label[language]}
-                      </p>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => void handleAdoptSuggestion(sug)}
-                    className="h-[calc(32*var(--u))] px-[calc(11*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(11.5*var(--u))] font-semibold shrink-0 transition-transform duration-200 active:scale-95"
-                  >
-                    {isID ? '+ Tambah' : '+ Add'}
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
       </BottomSheet>
 
@@ -1967,9 +1653,9 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
       >
         <form
           onSubmit={(e) => void handleSubmitForm(e)}
-          className="space-y-[calc(13*var(--u))] max-h-[68dvh] overflow-y-auto no-scrollbar pb-[calc(4*var(--u))]"
+          className="space-y-[calc(13*var(--u))] pb-[calc(4*var(--u))]"
         >
-          {/* Nama Pos */}
+          {/* Nama Pos — Otomatis Huruf Kapital di Awal Setiap Kata */}
           <div className="space-y-[calc(6*var(--u))]">
             <label
               htmlFor="mk-rutin-name"
@@ -1981,8 +1667,9 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
               <input
                 id="mk-rutin-name"
                 type="text"
+                autoCapitalize="words"
                 value={formName}
-                onChange={(e) => setFormName(e.target.value)}
+                onChange={(e) => setFormName(toTitleCase(e.target.value))}
                 placeholder={
                   isID
                     ? 'Contoh: Makan, Bensin, Token Listrik'
@@ -2061,13 +1748,13 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
             </div>
           </div>
 
-          {/* Pilih Kategori (Ikon PNG Resmi) */}
+          {/* Pilih Kategori (Utama + Kustom Aktif) */}
           <div className="space-y-[calc(6*var(--u))]">
             <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
               {isID ? 'Kategori' : 'Category'}
             </p>
             <div className="grid grid-cols-4 gap-[calc(6*var(--u))]">
-              {ROUTINE_CATEGORY_OPTIONS.map((cat) => {
+              {pickerCategories.map((cat) => {
                 const selected = cat.key === formCategoryKey;
                 return (
                   <button
