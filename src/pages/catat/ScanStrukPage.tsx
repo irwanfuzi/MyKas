@@ -28,9 +28,11 @@ import {
   Info,
   Landmark,
   MoreHorizontal,
+  Pencil,
   Plane,
   Receipt,
   ReceiptText,
+  Repeat,
   RotateCcw,
   RotateCw,
   ShoppingBag,
@@ -70,7 +72,12 @@ import {
   getCustomLegacyIconComponent,
   resolveCustomCategoryImageSrc
 } from '../kategori/KelolaKategoriPage';
-import { MyKasWallet } from '../../types/finance';
+import { RoutineFrequency, RoutineItem } from '../rutin/PosRutinPage';
+import {
+  MyKasTransaction,
+  MyKasWallet,
+  NewTransactionInput
+} from '../../types/finance';
 
 export interface PendingReceiptCapture {
   id: number;
@@ -79,12 +86,16 @@ export interface PendingReceiptCapture {
 
 export interface ScanStrukPageProps {
   wallets?: MyKasWallet[];
+  transactions?: MyKasTransaction[];
+  routineItems?: RoutineItem[];
   customCategories?: CustomCategoryItem[];
   hiddenCategoryKeys?: string[];
   initialSelectedWalletId?: string | null;
   initialCapture?: PendingReceiptCapture | null;
   onConsumeInitialCapture?: () => void;
   onBack?: () => void;
+  onDoneNavigate?: () => void;
+  onSubmitTransaction?: (input: NewTransactionInput) => Promise<void>;
   onApplyReceipt?: (
     result: ScannedReceiptResult,
     selectedWalletId?: string
@@ -97,7 +108,15 @@ type IconCompType = React.ComponentType<{
 }>;
 type AdjustMetricKey = 'brightness' | 'contrast' | 'saturation' | 'sharpness';
 type ZoomPreset = 0.5 | 1 | 1.5 | 2;
-type ResultEditSheetType = 'wallet' | 'category' | 'date' | 'note' | null;
+type RoutineChoiceValue = string | 'non_routine' | null;
+type ResultEditSheetType =
+  | 'amount'
+  | 'date'
+  | 'wallet'
+  | 'category'
+  | 'routine'
+  | 'note'
+  | null;
 type CropAspectPreset = 'free' | '3:4' | '4:5' | '1:1';
 type CropDragHandle =
   | 'move'
@@ -216,6 +235,7 @@ interface ExtendedMediaTrackConstraintSet extends MediaTrackConstraintSet {
 const MyKasGallery = registerPlugin<MyKasGalleryPlugin>('MyKasGallery');
 const MyKasCamera = registerPlugin<MyKasCameraPlugin>('MyKasCamera');
 
+const NON_ROUTINE_CHOICE = 'non_routine' as const;
 const CUSTOM_CATEGORIES_PREF_KEY = 'mykas_custom_categories_v1';
 const HIDDEN_CATEGORIES_PREF_KEY = 'mykas_hidden_category_keys_v1';
 const TIPS_SCAN_MASCOT_URL = '/images/mykas/Scan/tips-scan.png';
@@ -241,6 +261,23 @@ const BTN_OUTLINE_CLS =
   'rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-200 active:scale-[0.97]';
 const BTN_PRIMARY_CLS =
   'rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-200 active:scale-[0.97]';
+
+const ROUTINE_FREQ_MULTIPLIER: Record<RoutineFrequency, number> = {
+  daily: 30,
+  weekly: 4,
+  biweekly: 2,
+  monthly: 1
+};
+
+const ROUTINE_FREQ_LABELS: Record<
+  RoutineFrequency,
+  Record<AppLanguage, string>
+> = {
+  daily: { id: 'Harian', en: 'Daily' },
+  weekly: { id: 'Mingguan', en: 'Weekly' },
+  biweekly: { id: '2 Mingguan', en: 'Biweekly' },
+  monthly: { id: 'Bulanan', en: 'Monthly' }
+};
 
 const CROP_ASPECT_CHIPS: ReadonlyArray<{
   key: CropAspectPreset;
@@ -396,7 +433,7 @@ const WALLET_LOGO_MATCHERS: ReadonlyArray<[string[], string]> = [
 const formatNumberID = (num: number): string =>
   num ? new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(num) : '';
 const formatIDR = (amount: number): string =>
-  `Rp ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(amount)}`;
+  `Rp ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Math.max(0, Math.round(amount)))}`;
 const formatSignedNumber = (val: number): string => (val > 0 ? `+${val}` : `${val}`);
 const waitMs = (ms: number): Promise<void> =>
   new Promise((resolve) => window.setTimeout(resolve, ms));
@@ -627,15 +664,19 @@ const WalletLogoAvatar: React.FC<{
 
 export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   wallets = [],
+  transactions,
+  routineItems: controlledRoutineItems,
   customCategories: controlledCustomCategories,
   hiddenCategoryKeys: controlledHiddenKeys,
   initialSelectedWalletId = null,
   initialCapture = null,
   onConsumeInitialCapture,
   onBack,
+  onDoneNavigate,
+  onSubmitTransaction,
   onApplyReceipt
 }) => {
-  const { language } = useAppLanguage();
+  const { language, t } = useAppLanguage();
   const isID = language === 'id';
   const platform = Capacitor.getPlatform();
   const isNativeAndroid = Capacitor.isNativePlatform() && platform === 'android';
@@ -645,6 +686,13 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const sortedWallets = useMemo(
     () => [...wallets].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
     [wallets]
+  );
+
+  const routineItems = useMemo(
+    () =>
+      controlledRoutineItems ??
+      readContextPreference<RoutineItem[]>('mykas_routine_items_v1', []),
+    [controlledRoutineItems]
   );
 
   const customCategories = useMemo(
@@ -836,15 +884,23 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   >({});
   const [, setCategoryAssetTick] = useState(0);
 
-  // Layar Terpadu Hasil Scan Struk & Lihat Foto (GPU-Only 60fps)
+  // Layar Terpadu Hasil Scan Struk & Lihat Foto + Simpan Langsung
   const [scanResult, setScanResult] = useState<ScannedReceiptResult | null>(null);
   const [resultAmount, setResultAmount] = useState(0);
   const [resultCategoryKey, setResultCategoryKey] = useState<string>('');
+  const [resultRoutineChoice, setResultRoutineChoice] =
+    useState<RoutineChoiceValue>(null);
   const [resultDateISO, setResultDateISO] = useState(() => getRelativeDateISO(0));
   const [resultNote, setResultNote] = useState('');
   const [resultEditSheet, setResultEditSheet] =
     useState<ResultEditSheetType>(null);
   const [draftNoteText, setDraftNoteText] = useState('');
+  const [draftAmountValue, setDraftAmountValue] = useState(0);
+  const [submittingSave, setSubmittingSave] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [savedTransaction, setSavedTransaction] =
+    useState<NewTransactionInput | null>(null);
+
   const [photoViewerOpen, setPhotoViewerOpen] = useState(false);
   const [photoViewerZoomed, setPhotoViewerZoomed] = useState(false);
   const [resultSheetDragY, setResultSheetDragY] = useState(0);
@@ -861,11 +917,65 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const [resultSheetH, setResultSheetH] = useState(460);
 
   const isPreviewMode = pendingPhoto !== null;
-  const isResultMode = scanResult !== null;
+  const isResultMode = scanResult !== null && savedTransaction === null;
+  const isSavedMode = savedTransaction !== null;
+
   const selectedCategoryObj = useMemo(
     () => allCategoryOptions.find((c) => c.key === resultCategoryKey) || null,
     [allCategoryOptions, resultCategoryKey]
   );
+
+  // Pos Rutin kontekstual yang cocok dengan kategori terpilih
+  const matchingRoutineItems = useMemo(() => {
+    if (!resultCategoryKey) return [];
+    return routineItems.filter((item) => item.categoryKey === resultCategoryKey);
+  }, [resultCategoryKey, routineItems]);
+
+  // Progres terpakai real-time bulan transaksi untuk daftar di Bottom Sheet Pos Rutin
+  const spentByRoutineId = useMemo(() => {
+    const map = new Map<string, number>();
+    if (!transactions) return map;
+    const periodKey = resultDateISO.slice(0, 7);
+    transactions.forEach((tx) => {
+      if (tx.type === 'expense' && tx.routineId && tx.periodKey === periodKey) {
+        map.set(tx.routineId, (map.get(tx.routineId) || 0) + tx.amount);
+      }
+    });
+    return map;
+  }, [resultDateISO, transactions]);
+
+  const selectedRoutineItem = useMemo(() => {
+    if (!resultRoutineChoice || resultRoutineChoice === NON_ROUTINE_CHOICE) {
+      return null;
+    }
+    return (
+      matchingRoutineItems.find((item) => item.id === resultRoutineChoice) ||
+      null
+    );
+  }, [matchingRoutineItems, resultRoutineChoice]);
+
+  // Opsi 2 (Hybrid): Smart Auto-Select saat kategori hanya punya 1 Pos Rutin
+  useEffect(() => {
+    if (matchingRoutineItems.length === 0) {
+      if (resultRoutineChoice !== null) setResultRoutineChoice(null);
+      return;
+    }
+
+    if (
+      resultRoutineChoice !== null &&
+      resultRoutineChoice !== NON_ROUTINE_CHOICE &&
+      !matchingRoutineItems.some((item) => item.id === resultRoutineChoice)
+    ) {
+      setResultRoutineChoice(
+        matchingRoutineItems.length === 1 ? matchingRoutineItems[0].id : null
+      );
+      return;
+    }
+
+    if (resultRoutineChoice === null && matchingRoutineItems.length === 1) {
+      setResultRoutineChoice(matchingRoutineItems[0].id);
+    }
+  }, [matchingRoutineItems, resultRoutineChoice]);
 
   useEffect(() => {
     if (!isResultMode) return;
@@ -1069,14 +1179,18 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     metaTheme?.setAttribute('content', '#730217');
     const rootEl = document.getElementById('root');
     const isTransparentLive =
-      nativeCameraActive && !isPreviewMode && !isResultMode && !photoViewerOpen;
+      nativeCameraActive &&
+      !isPreviewMode &&
+      !isResultMode &&
+      !isSavedMode &&
+      !photoViewerOpen;
 
     document.documentElement.style.backgroundColor = isTransparentLive
       ? 'transparent'
       : '#730217';
     document.body.style.backgroundColor = isTransparentLive
       ? 'transparent'
-      : isPreviewMode || isResultMode || photoViewerOpen
+      : isPreviewMode || isResultMode || isSavedMode || photoViewerOpen
         ? '#FAFAFA'
         : '#0F172A';
     if (rootEl) rootEl.style.backgroundColor = isTransparentLive ? 'transparent' : '';
@@ -1087,7 +1201,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       document.body.style.backgroundColor = '#FAFAFA';
       if (rootEl) rootEl.style.backgroundColor = '';
     };
-  }, [isPreviewMode, isResultMode, nativeCameraActive, photoViewerOpen]);
+  }, [isPreviewMode, isResultMode, isSavedMode, nativeCameraActive, photoViewerOpen]);
 
   const resetPhotoEditState = useCallback(() => {
     setRotationDeg(0);
@@ -1342,6 +1456,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       !nativeCameraActive ||
       isPreviewMode ||
       isResultMode ||
+      isSavedMode ||
       photoViewerOpen ||
       !el ||
       typeof ResizeObserver === 'undefined'
@@ -1355,14 +1470,30 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [getViewfinderBounds, isPreviewMode, isResultMode, nativeCameraActive, photoViewerOpen]);
+  }, [
+    getViewfinderBounds,
+    isPreviewMode,
+    isResultMode,
+    isSavedMode,
+    nativeCameraActive,
+    photoViewerOpen
+  ]);
 
   const scheduleCameraResumeReinit = useCallback(() => {
-    if (pendingPhoto || scanResult || isScanning || gallerySheetOpen) return;
+    if (pendingPhoto || scanResult || savedTransaction || isScanning || gallerySheetOpen) {
+      return;
+    }
     if (resumeTimerRef.current !== null) window.clearTimeout(resumeTimerRef.current);
     resumeTimerRef.current = window.setTimeout(() => {
       resumeTimerRef.current = null;
-      if (!mountedRef.current || pendingPhoto || scanResult || isScanning || gallerySheetOpen) {
+      if (
+        !mountedRef.current ||
+        pendingPhoto ||
+        scanResult ||
+        savedTransaction ||
+        isScanning ||
+        gallerySheetOpen
+      ) {
         return;
       }
       if (isNativeAndroid) {
@@ -1381,6 +1512,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     isNativeAndroid,
     isScanning,
     pendingPhoto,
+    savedTransaction,
     scanResult,
     startCameraStream
   ]);
@@ -1483,6 +1615,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     !pendingPhoto &&
     !isScanning &&
     !scanResult &&
+    !savedTransaction &&
     !helpSheetOpen &&
     !gallerySheetOpen;
 
@@ -1581,6 +1714,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       setWalletPickerOpen(false);
       setGallerySheetOpen(false);
       setScanError('');
+      setSaveError('');
+      setSavedTransaction(null);
       setScanResult(null);
       resetPhotoEditState();
       setPendingPhoto({ source, previewUrl });
@@ -1736,13 +1871,16 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   };
 
   const resetToLiveCamera = useCallback(() => {
-    if (isScanning) return;
+    if (isScanning || submittingSave) return;
     triggerHaptic(8);
     setPhotoViewerOpen(false);
     setPhotoViewerZoomed(false);
     setResultSheetDragY(0);
     setResultSheetDragging(false);
     setResultEditSheet(null);
+    setSavedTransaction(null);
+    setSaveError('');
+    setResultRoutineChoice(null);
     setScanResult(null);
     setPendingPhoto(null);
     setWalletPickerOpen(false);
@@ -1750,35 +1888,57 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     setIsScanning(false);
     resetPhotoEditState();
     void startCameraStream();
-  }, [isScanning, resetPhotoEditState, startCameraStream]);
+  }, [isScanning, resetPhotoEditState, startCameraStream, submittingSave]);
+
+  const handleExitAfterSave = useCallback(() => {
+    triggerHaptic(8);
+    stopCameraStream();
+    if (onDoneNavigate) {
+      onDoneNavigate();
+    } else {
+      onBack?.();
+    }
+  }, [onBack, onDoneNavigate, stopCameraStream]);
 
   // Global Back Handler Prioritas 1 (LIFO bertingkat)
   useBackAction(photoViewerOpen, closePhotoViewerSmooth);
+  useBackAction(isSavedMode && !helpSheetOpen, resetToLiveCamera);
   useBackAction(
-    scanResult !== null && !photoViewerOpen && resultEditSheet === null && !helpSheetOpen,
+    isResultMode && !photoViewerOpen && resultEditSheet === null && !helpSheetOpen,
     resetToLiveCamera
   );
   useBackAction(
-    walletPickerOpen && pendingPhoto === null && !scanResult && !helpSheetOpen,
+    walletPickerOpen &&
+      pendingPhoto === null &&
+      !scanResult &&
+      !savedTransaction &&
+      !helpSheetOpen,
     () => {
       triggerHaptic(6);
       setWalletPickerOpen(false);
     }
   );
-  useBackAction(cropModeOpen && pendingPhoto !== null && !isScanning && !scanResult, () => {
-    triggerHaptic(8);
-    setCropModeOpen(false);
-  });
-  useBackAction(adjustModeOpen && pendingPhoto !== null && !isScanning && !scanResult, () => {
-    triggerHaptic(8);
-    setAdjustModeOpen(false);
-  });
+  useBackAction(
+    cropModeOpen && pendingPhoto !== null && !isScanning && !scanResult && !savedTransaction,
+    () => {
+      triggerHaptic(8);
+      setCropModeOpen(false);
+    }
+  );
+  useBackAction(
+    adjustModeOpen && pendingPhoto !== null && !isScanning && !scanResult && !savedTransaction,
+    () => {
+      triggerHaptic(8);
+      setAdjustModeOpen(false);
+    }
+  );
   useBackAction(
     pendingPhoto !== null &&
       !cropModeOpen &&
       !adjustModeOpen &&
       !isScanning &&
       !scanResult &&
+      !savedTransaction &&
       !helpSheetOpen,
     resetToLiveCamera
   );
@@ -2149,6 +2309,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     if (!pendingPhoto || isScanning) return;
     triggerHaptic(14);
     setScanError('');
+    setSaveError('');
+    setSavedTransaction(null);
     setScanResult(null);
     setIsScanning(true);
 
@@ -2168,6 +2330,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       setResultAmount(detectedAmt);
       setResultDateISO(result.dateISO || getRelativeDateISO(0));
       setResultCategoryKey(isNonReceipt ? '' : result.categoryKey || 'shopping');
+      setResultRoutineChoice(null);
       setResultNote(isNonReceipt ? '' : hasMerchant ? rawMerchant : '');
 
       setPhotoViewerOpen(false);
@@ -2189,12 +2352,28 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     }
   };
 
-  const handleSaveScannedTransaction = () => {
-    if (!scanResult || resultAmount <= 0 || !resultCategoryKey) {
+  const requiresRoutineDecision = matchingRoutineItems.length > 0;
+  const isRoutineUnselected =
+    requiresRoutineDecision && resultRoutineChoice === null;
+  const isInsufficientBalance =
+    Boolean(selectedWallet) && resultAmount > (selectedWallet?.balance ?? 0);
+  const canSaveTransaction =
+    Boolean(selectedWallet) &&
+    resultAmount > 0 &&
+    Boolean(selectedCategoryObj) &&
+    !isRoutineUnselected &&
+    !isInsufficientBalance &&
+    !submittingSave;
+
+  const handleSaveScannedTransaction = async () => {
+    if (!scanResult || !selectedWallet || !selectedCategoryObj || !canSaveTransaction) {
       triggerHaptic([24, 34, 24]);
       return;
     }
-    triggerHaptic([12, 26, 14]);
+
+    triggerHaptic(12);
+    setSaveError('');
+
     const fallbackMerchant =
       scanResult.merchantName && scanResult.merchantName !== 'Struk Belanja'
         ? scanResult.merchantName
@@ -2203,6 +2382,42 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     if (cleanMerchant && cleanMerchant !== scanResult.merchantName) {
       rememberMerchant(scanResult.merchantKeys, cleanMerchant);
     }
+
+    // Simpan langsung ke Firestore/lokal tanpa mampir ke CatatPage
+    if (onSubmitTransaction) {
+      setSubmittingSave(true);
+      const payload: NewTransactionInput = {
+        type: 'expense',
+        amount: resultAmount,
+        categoryKey: selectedCategoryObj.key,
+        categoryLabel: selectedCategoryObj.label,
+        walletId: selectedWallet.id,
+        walletName: selectedWallet.name,
+        routineId: selectedRoutineItem?.id,
+        dateISO: resultDateISO,
+        note: cleanMerchant
+      };
+
+      try {
+        await onSubmitTransaction(payload);
+        triggerHaptic([12, 30, 16]);
+        setPhotoViewerOpen(false);
+        setResultEditSheet(null);
+        setSavedTransaction(payload);
+      } catch (err: unknown) {
+        triggerHaptic([28, 40, 28]);
+        setSaveError(
+          (err as { message?: string })?.message ||
+            (isID
+              ? 'Gagal menyimpan transaksi. Periksa koneksi Anda.'
+              : 'Failed to save transaction. Check your connection.')
+        );
+      } finally {
+        setSubmittingSave(false);
+      }
+      return;
+    }
+
     const finalResult: ScannedReceiptResult = {
       ...scanResult,
       amount: resultAmount,
@@ -2211,7 +2426,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       merchantName: cleanMerchant,
       note: cleanMerchant
     };
-    const chosenWalletId = selectedWallet?.id;
+    const chosenWalletId = selectedWallet.id;
     setPhotoViewerOpen(false);
     setResultEditSheet(null);
     setScanResult(null);
@@ -2221,6 +2436,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   const handleHeaderBack = () => {
     if (photoViewerOpen) return closePhotoViewerSmooth();
+    if (isSavedMode) return handleExitAfterSave();
     if (isResultMode || (isPreviewMode && !cropModeOpen && !adjustModeOpen)) {
       return resetToLiveCamera();
     }
@@ -2238,22 +2454,23 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   };
 
   const isAmountDetected = Boolean(scanResult && scanResult.amount > 0);
-  const canSaveTransaction = resultAmount > 0 && resultCategoryKey !== '';
   const activeMetricMeta =
     ADJUST_METRICS.find((m) => m.key === activeAdjustMetric) || ADJUST_METRICS[0];
   const activeDraftVal = draftAdjustments[activeAdjustMetric];
 
-  const headerTitle = photoViewerOpen
-    ? isID ? 'Lihat Foto' : 'View Photo'
-    : isResultMode
-      ? isID ? 'Hasil Scan Struk' : 'Receipt Scan Result'
-      : cropModeOpen
-        ? isID ? 'Potong Foto' : 'Crop Photo'
-        : adjustModeOpen
-          ? isID ? 'Sesuaikan Foto' : 'Adjust Photo'
-          : isPreviewMode
-            ? isID ? 'Pratinjau Foto' : 'Photo Preview'
-            : isID ? 'Scan Struk' : 'Scan Receipt';
+  const headerTitle = isSavedMode
+    ? isID ? 'Transaksi Tersimpan' : 'Transaction Saved'
+    : photoViewerOpen
+      ? isID ? 'Lihat Foto' : 'View Photo'
+      : isResultMode
+        ? isID ? 'Hasil Scan Struk' : 'Receipt Scan Result'
+        : cropModeOpen
+          ? isID ? 'Potong Foto' : 'Crop Photo'
+          : adjustModeOpen
+            ? isID ? 'Sesuaikan Foto' : 'Adjust Photo'
+            : isPreviewMode
+              ? isID ? 'Pratinjau Foto' : 'Photo Preview'
+              : isID ? 'Scan Struk' : 'Scan Receipt';
 
   const scanTipsList =
     isResultMode && !isAmountDetected
@@ -2335,6 +2552,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     );
   };
 
+  // Urutan baru: Tanggal Transaksi -> Wallet -> Kategori -> Pos Rutin (jika ada) -> Catatan
   const renderDetailRowsCard = () => {
     const rows: Array<{
       key: ResultEditSheetType;
@@ -2343,6 +2561,16 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       right: React.ReactNode;
       rightMaxCls?: string;
     }> = [
+      {
+        key: 'date',
+        Icon: Calendar,
+        label: isID ? 'Tanggal Transaksi' : 'Transaction Date',
+        right: (
+          <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] tabular-nums truncate">
+            {formatReceiptDateDisplay(resultDateISO, language)}
+          </span>
+        )
+      },
       {
         key: 'wallet',
         Icon: Wallet,
@@ -2356,7 +2584,11 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 bgClass="bg-[#FAFAFA]"
               />
             )}
-            <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] truncate">
+            <span
+              className={`text-[calc(13*var(--u))] font-semibold truncate ${
+                isInsufficientBalance ? 'text-[#BF0B2C]' : 'text-[#0F172A]'
+              }`}
+            >
               {selectedWallet ? selectedWallet.name : '-'}
             </span>
           </>
@@ -2393,16 +2625,34 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           </>
         )
       },
-      {
-        key: 'date',
-        Icon: Calendar,
-        label: isID ? 'Tanggal Transaksi' : 'Transaction Date',
-        right: (
-          <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] tabular-nums truncate">
-            {formatReceiptDateDisplay(resultDateISO, language)}
-          </span>
-        )
-      },
+      ...(requiresRoutineDecision
+        ? [
+            {
+              key: 'routine' as ResultEditSheetType,
+              Icon: Repeat,
+              label: isID ? 'Pos Rutin' : 'Routine Item',
+              rightMaxCls: 'max-w-[58%]',
+              right: selectedRoutineItem ? (
+                <>
+                  <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] truncate">
+                    {selectedRoutineItem.name}
+                  </span>
+                  <span className="px-[calc(6.5*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#F1F5F9] text-[#475569] text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0">
+                    {ROUTINE_FREQ_LABELS[selectedRoutineItem.frequency][language]}
+                  </span>
+                </>
+              ) : resultRoutineChoice === NON_ROUTINE_CHOICE ? (
+                <span className="text-[calc(13*var(--u))] font-semibold text-[#475569] truncate">
+                  {isID ? 'Bukan Pos Rutin' : 'Non-Routine'}
+                </span>
+              ) : (
+                <span className="text-[calc(13*var(--u))] font-semibold text-[#BF0B2C] truncate">
+                  {isID ? 'Pilih Pos Rutin' : 'Select Routine Item'}
+                </span>
+              )
+            }
+          ]
+        : []),
       {
         key: 'note',
         Icon: FileText,
@@ -2459,6 +2709,40 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     );
   };
 
+  const renderResultAlerts = () => (
+    <>
+      {isInsufficientBalance && selectedWallet && (
+        <div
+          role="alert"
+          className="rounded-[calc(10*var(--u))] bg-[#FDF2F5] px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-start gap-[calc(10*var(--u))]"
+        >
+          <AlertTriangle
+            className="w-[calc(18*var(--u))] h-[calc(18*var(--u))] text-[#BF0B2C] shrink-0 mt-[calc(1*var(--u))]"
+            strokeWidth={2.1}
+          />
+          <p className="text-[calc(12*var(--u))] text-[#475569] leading-[1.45]">
+            {isID ? (
+              <>
+                Saldo Wallet <strong className="text-[#0F172A]">{selectedWallet.name}</strong> ({formatIDR(selectedWallet.balance)}) tidak cukup untuk transaksi {formatIDR(resultAmount)}.
+              </>
+            ) : (
+              <>
+                Wallet <strong className="text-[#0F172A]">{selectedWallet.name}</strong> balance ({formatIDR(selectedWallet.balance)}) is insufficient for {formatIDR(resultAmount)}.
+              </>
+            )}
+          </p>
+        </div>
+      )}
+
+      {saveError && (
+        <div className="rounded-[calc(10*var(--u))] bg-[#BF0B2C]/10 px-[calc(13*var(--u))] py-[calc(10*var(--u))] text-[#BF0B2C] flex items-center gap-[calc(8*var(--u))] text-[calc(12*var(--u))] font-medium">
+          <AlertCircle className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] shrink-0" />
+          <span>{saveError}</span>
+        </div>
+      )}
+    </>
+  );
+
   const renderResultFooter = (bgClass: string) => (
     <div
       style={{ paddingBottom: 'calc(20 * var(--u) + var(--sab))' }}
@@ -2466,8 +2750,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     >
       <button
         type="button"
+        disabled={submittingSave}
         onClick={resetToLiveCamera}
-        className={`h-[calc(46*var(--u))] ${BTN_OUTLINE_CLS} flex items-center justify-center gap-[calc(6*var(--u))]`}
+        className={`h-[calc(46*var(--u))] ${BTN_OUTLINE_CLS} flex items-center justify-center gap-[calc(6*var(--u))] disabled:opacity-45`}
       >
         <RotateCw
           className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]"
@@ -2479,7 +2764,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       <button
         type="button"
         disabled={!canSaveTransaction}
-        onClick={handleSaveScannedTransaction}
+        onClick={() => void handleSaveScannedTransaction()}
         className={`h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] transition-[transform,background-color] duration-200 ${
           canSaveTransaction
             ? 'bg-[#730217] active:bg-[#BF0B2C] text-white active:scale-[0.97]'
@@ -2490,7 +2775,13 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]"
           strokeWidth={2.2}
         />
-        <span>{isID ? 'Simpan Transaksi' : 'Save Transaction'}</span>
+        <span>
+          {submittingSave
+            ? t.common.loading
+            : isID
+              ? 'Simpan Transaksi'
+              : 'Save Transaction'}
+        </span>
       </button>
     </div>
   );
@@ -2545,7 +2836,11 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   ];
 
   const isTransparentCameraBg =
-    nativeCameraActive && !isPreviewMode && !isResultMode && !photoViewerOpen;
+    nativeCameraActive &&
+    !isPreviewMode &&
+    !isResultMode &&
+    !isSavedMode &&
+    !photoViewerOpen;
 
   return (
     <div
@@ -2583,7 +2878,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
       <div
         className={`relative w-full max-w-[680px] h-dvh overflow-hidden flex flex-col ${
-          isPreviewMode || isResultMode || photoViewerOpen
+          isPreviewMode || isResultMode || isSavedMode || photoViewerOpen
             ? 'bg-[#FAFAFA] text-[#0F172A]'
             : nativeCameraActive
               ? 'bg-transparent text-white'
@@ -2598,7 +2893,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
             <button
               type="button"
-              disabled={isScanning}
+              disabled={isScanning || submittingSave}
               onClick={handleHeaderBack}
               aria-label={isID ? 'Kembali' : 'Back'}
               className="p-[calc(3*var(--u))] -ml-[calc(3*var(--u))] text-white disabled:opacity-45 transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:opacity-75 shrink-0"
@@ -2614,7 +2909,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             </h1>
           </div>
 
-          {(cropModeOpen || adjustModeOpen) && !isResultMode && !photoViewerOpen ? (
+          {(cropModeOpen || adjustModeOpen) &&
+          !isResultMode &&
+          !isSavedMode &&
+          !photoViewerOpen ? (
             <button
               type="button"
               onClick={() => {
@@ -2635,10 +2933,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 strokeWidth={2.1}
               />
             </button>
-          ) : !photoViewerOpen ? (
+          ) : !photoViewerOpen && !isSavedMode ? (
             <button
               type="button"
-              disabled={isScanning}
+              disabled={isScanning || submittingSave}
               onClick={() => {
                 triggerHaptic(8);
                 setHelpSheetOpen(true);
@@ -2654,8 +2952,102 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           ) : null}
         </header>
 
-        {/* 2. Layar Terpadu Hasil Scan Struk & Lihat Foto (GPU-Only 60fps, Zero Flash) */}
-        {isResultMode && scanResult ? (
+        {/* 1B. Layar Konfirmasi Berhasil Disimpan Langsung */}
+        {isSavedMode && savedTransaction ? (
+          <div
+            style={{ paddingBottom: 'calc(24 * var(--u) + var(--sab))' }}
+            className="flex-1 min-h-0 overflow-y-auto px-[calc(16*var(--u))] pt-[calc(18*var(--u))]"
+          >
+            <section className="animate-mk-enter bg-white rounded-[calc(10*var(--u))] p-[calc(22*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-center space-y-[calc(16*var(--u))]">
+              <div className="w-[calc(60*var(--u))] h-[calc(60*var(--u))] rounded-full bg-[#059669]/12 text-[#059669] flex items-center justify-center mx-auto">
+                <CheckCircle2
+                  className="w-[calc(32*var(--u))] h-[calc(32*var(--u))]"
+                  strokeWidth={2.2}
+                />
+              </div>
+
+              <div>
+                <h2 className="text-[calc(18*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
+                  {t.catat.savedSuccess}
+                </h2>
+                <p className="text-[calc(25*var(--u))] font-bold text-[#730217] tracking-[-0.025em] mt-[calc(6*var(--u))] tabular-nums">
+                  {formatIDR(savedTransaction.amount)}
+                </p>
+              </div>
+
+              <div className="rounded-[calc(8*var(--u))] bg-[#FAFAFA] p-[calc(13*var(--u))] space-y-[calc(8*var(--u))] text-[calc(12.5*var(--u))] text-left">
+                {[
+                  {
+                    label: isID ? 'Tanggal Transaksi' : 'Transaction Date',
+                    value: formatReceiptDateDisplay(
+                      savedTransaction.dateISO,
+                      language
+                    ),
+                    cls: 'tabular-nums'
+                  },
+                  {
+                    label: 'Wallet',
+                    value: savedTransaction.walletName
+                  },
+                  {
+                    label: isID ? 'Kategori' : 'Category',
+                    value: savedTransaction.categoryLabel[language]
+                  },
+                  ...(savedTransaction.routineId
+                    ? [
+                        {
+                          label: isID ? 'Pos Rutin' : 'Routine Item',
+                          value:
+                            routineItems.find(
+                              (r) => r.id === savedTransaction.routineId
+                            )?.name || '-'
+                        }
+                      ]
+                    : []),
+                  ...(savedTransaction.note
+                    ? [
+                        {
+                          label: isID ? 'Catatan' : 'Note',
+                          value: savedTransaction.note,
+                          cls: 'truncate max-w-[60%]'
+                        }
+                      ]
+                    : [])
+                ].map(({ label, value, cls }) => (
+                  <div
+                    key={label}
+                    className="flex justify-between gap-[calc(12*var(--u))]"
+                  >
+                    <span className="text-[#64748B]">{label}</span>
+                    <span
+                      className={`font-semibold text-[#0F172A] ${cls || ''}`}
+                    >
+                      {value}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-col gap-[calc(8*var(--u))] pt-[calc(4*var(--u))]">
+                <button
+                  type="button"
+                  onClick={resetToLiveCamera}
+                  className="w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
+                >
+                  {isID ? 'Scan Struk Lagi' : 'Scan Another Receipt'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExitAfterSave}
+                  className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
+                >
+                  {isID ? 'Kembali ke Beranda' : 'Back to Home'}
+                </button>
+              </div>
+            </section>
+          </div>
+        ) : isResultMode && scanResult ? (
+          /* 2. Layar Terpadu Hasil Scan Struk & Lihat Foto (GPU-Only 60fps, Zero Flash) */
           <div className="relative flex-1 min-h-0 bg-[#FAFAFA] text-[#0F172A] overflow-hidden">
             <div
               ref={resultCollapsedSlotRef}
@@ -2848,22 +3240,38 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
               <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-[calc(16*var(--u))] pt-[calc(2*var(--u))] pb-[calc(12*var(--u))]">
                 {isAmountDetected ? (
                   <div className="space-y-[calc(14*var(--u))]">
-                    <div className="rounded-[calc(12*var(--u))] bg-[#FDF2F5] px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center gap-[calc(12*var(--u))]">
-                      <ReceiptText
-                        className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] text-[#730217] shrink-0"
-                        strokeWidth={1.6}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
-                          {isID ? 'Total Transaksi' : 'Total Transaction'}
-                        </p>
-                        <p className="text-[calc(22*var(--u))] font-bold tracking-[-0.025em] text-[#730217] leading-tight tabular-nums mt-[calc(3*var(--u))] truncate">
-                          {formatIDR(resultAmount)}
-                        </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(8);
+                        setDraftAmountValue(resultAmount);
+                        setResultEditSheet('amount');
+                      }}
+                      className="w-full rounded-[calc(12*var(--u))] bg-[#FDF2F5] px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-transform duration-200 active:scale-[0.985]"
+                    >
+                      <div className="flex items-center gap-[calc(12*var(--u))] min-w-0 flex-1">
+                        <ReceiptText
+                          className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] text-[#730217] shrink-0"
+                          strokeWidth={1.6}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
+                            {isID ? 'Total Transaksi' : 'Total Transaction'}
+                          </p>
+                          <p className="text-[calc(22*var(--u))] font-bold tracking-[-0.025em] text-[#730217] leading-tight tabular-nums mt-[calc(3*var(--u))] truncate">
+                            {formatIDR(resultAmount)}
+                          </p>
+                        </div>
                       </div>
-                    </div>
+                      <Pencil
+                        className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))] text-[#730217]/70 shrink-0"
+                        strokeWidth={2}
+                      />
+                    </button>
 
                     {renderDetailRowsCard()}
+
+                    {renderResultAlerts()}
 
                     <div className="rounded-[calc(10*var(--u))] bg-[#FEF5E7] px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-start gap-[calc(10*var(--u))]">
                       <Info
@@ -2947,6 +3355,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     </div>
 
                     {renderDetailRowsCard()}
+
+                    {renderResultAlerts()}
                   </div>
                 )}
               </div>
@@ -3791,15 +4201,72 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         open={resultEditSheet !== null}
         onClose={() => setResultEditSheet(null)}
         title={
-          resultEditSheet === 'wallet'
-            ? isID ? 'Pilih Wallet' : 'Select Wallet'
-            : resultEditSheet === 'category'
-              ? isID ? 'Pilih Kategori' : 'Select Category'
-              : resultEditSheet === 'date'
-                ? isID ? 'Tanggal Transaksi' : 'Transaction Date'
-                : isID ? 'Ubah Catatan' : 'Edit Note'
+          resultEditSheet === 'amount'
+            ? isID ? 'Ubah Total Transaksi' : 'Edit Total Amount'
+            : resultEditSheet === 'wallet'
+              ? isID ? 'Pilih Wallet' : 'Select Wallet'
+              : resultEditSheet === 'category'
+                ? isID ? 'Pilih Kategori' : 'Select Category'
+                : resultEditSheet === 'routine'
+                  ? isID ? 'Pilih Pos Rutin' : 'Select Routine Item'
+                  : resultEditSheet === 'date'
+                    ? isID ? 'Tanggal Transaksi' : 'Transaction Date'
+                    : isID ? 'Ubah Catatan' : 'Edit Note'
+        }
+        subtitle={
+          resultEditSheet === 'routine' && selectedCategoryObj
+            ? selectedCategoryObj.label[language]
+            : undefined
         }
       >
+        {resultEditSheet === 'amount' && (
+          <div className="space-y-[calc(12*var(--u))]">
+            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(13*var(--u))] h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus-within:border-[#730217] focus-within:bg-white transition-colors">
+              <span className="text-[calc(16*var(--u))] font-bold text-[#64748B] shrink-0">
+                Rp
+              </span>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={formatNumberID(draftAmountValue)}
+                onChange={(e) => {
+                  const digits = e.target.value.replace(/\D/g, '');
+                  const num = digits ? Number(digits) : 0;
+                  if (num <= 999_999_999_999) setDraftAmountValue(num);
+                }}
+                placeholder="0"
+                className="w-full bg-transparent text-[calc(18*var(--u))] font-bold text-[#0F172A] tabular-nums outline-none focus:outline-none select-text"
+              />
+              {draftAmountValue > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    setDraftAmountValue(0);
+                  }}
+                  aria-label={isID ? 'Hapus nominal' : 'Clear amount'}
+                  className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-white text-[#64748B] flex items-center justify-center shrink-0"
+                >
+                  <X className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]" strokeWidth={2.4} />
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              disabled={draftAmountValue <= 0}
+              onClick={() => {
+                triggerHaptic(10);
+                setResultAmount(draftAmountValue);
+                setResultEditSheet(null);
+              }}
+              className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold disabled:bg-[#CBD5E1] disabled:cursor-not-allowed transition-transform duration-200 active:scale-[0.98]"
+            >
+              {isID ? 'Simpan Nominal' : 'Save Amount'}
+            </button>
+          </div>
+        )}
+
         {resultEditSheet === 'wallet' && (
           <div className="max-h-[56dvh] overflow-y-auto no-scrollbar pb-[calc(4*var(--u))]">
             <div className={SHEET_LIST_CLS}>
@@ -3856,7 +4323,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     type="button"
                     onClick={() => {
                       triggerHaptic(8);
-                      setResultCategoryKey(cat.key);
+                      if (cat.key !== resultCategoryKey) {
+                        setResultCategoryKey(cat.key);
+                        setResultRoutineChoice(null);
+                      }
                       setResultEditSheet(null);
                     }}
                     className={`w-full px-[calc(13*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:opacity-80 ${
@@ -3874,7 +4344,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                           {cat.label[language]}
                         </span>
                         {cat.isCustom && (
-                          <span className="px-[calc(6*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-white text-[#730217] text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0">
+                          <span className="px-[calc(6*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-white text-[#475569] text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0">
                             {isID ? 'Kustom' : 'Custom'}
                           </span>
                         )}
@@ -3884,6 +4354,99 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   </button>
                 );
               })}
+            </div>
+          </div>
+        )}
+
+        {/* Opsi 2 (Hybrid): BottomSheet Pemilih Pos Rutin (Netral + Wajib Opsi) */}
+        {resultEditSheet === 'routine' && (
+          <div className="space-y-[calc(10*var(--u))] pb-[calc(4*var(--u))]">
+            <div className={SHEET_LIST_CLS}>
+              {matchingRoutineItems.map((item) => {
+                const isSelected = resultRoutineChoice === item.id;
+                const estMonthly =
+                  Math.max(0, Math.round(item.amountPerCycle)) *
+                  ROUTINE_FREQ_MULTIPLIER[item.frequency];
+                const liveSpent = transactions
+                  ? spentByRoutineId.get(item.id) || 0
+                  : Math.max(0, item.spentThisMonth);
+
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      setResultRoutineChoice(item.id);
+                      setResultEditSheet(null);
+                    }}
+                    className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors active:opacity-80 ${
+                      isSelected ? 'bg-[#F1F5F9]' : 'bg-[#FAFAFA]'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+                        <p
+                          className={`text-[calc(13.5*var(--u))] font-semibold leading-snug truncate ${
+                            isSelected ? 'text-[#730217]' : 'text-[#0F172A]'
+                          }`}
+                        >
+                          {item.name}
+                        </p>
+                        <span
+                          className={`px-[calc(6.5*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-white text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0 ${
+                            isSelected ? 'text-[#730217]' : 'text-[#475569]'
+                          }`}
+                        >
+                          {ROUTINE_FREQ_LABELS[item.frequency][language]}
+                        </span>
+                      </div>
+                      <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] truncate tabular-nums mt-[calc(2*var(--u))]">
+                        {transactions
+                          ? `${formatIDR(liveSpent)} / ${formatIDR(estMonthly)}`
+                          : `${isID ? 'Estimasi' : 'Est.'} ${formatIDR(estMonthly)}/${isID ? 'bln' : 'mo'}`}
+                      </p>
+                    </div>
+                    {isSelected && <SelectedCheckBadge />}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className={SHEET_LIST_CLS}>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  setResultRoutineChoice(NON_ROUTINE_CHOICE);
+                  setResultEditSheet(null);
+                }}
+                className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors active:opacity-80 ${
+                  resultRoutineChoice === NON_ROUTINE_CHOICE
+                    ? 'bg-[#F1F5F9]'
+                    : 'bg-[#FAFAFA]'
+                }`}
+              >
+                <div className="min-w-0 flex-1">
+                  <p
+                    className={`text-[calc(13.5*var(--u))] font-semibold leading-snug ${
+                      resultRoutineChoice === NON_ROUTINE_CHOICE
+                        ? 'text-[#730217]'
+                        : 'text-[#0F172A]'
+                    }`}
+                  >
+                    {isID ? 'Bukan Pos Rutin' : 'Non-Routine'}
+                  </p>
+                  <p className="text-[calc(11.5*var(--u))] font-normal text-[#64748B] mt-[calc(2*var(--u))]">
+                    {isID
+                      ? 'Pengeluaran insidental, tidak masuk progres pos rutin.'
+                      : 'One-off expense, not linked to routine progress.'}
+                  </p>
+                </div>
+                {resultRoutineChoice === NON_ROUTINE_CHOICE && (
+                  <SelectedCheckBadge />
+                )}
+              </button>
             </div>
           </div>
         )}
@@ -3929,7 +4492,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                 type="text"
                 value={draftNoteText}
                 onChange={(e) => setDraftNoteText(e.target.value)}
-                placeholder={isID ? 'Contoh: Alfamart' : 'e.g. Alfamart'}
+                placeholder={isID ? 'Contoh: Susu Mbok Darmi' : 'e.g. Susu Mbok Darmi'}
                 className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
               />
               {draftNoteText.length > 0 && (
