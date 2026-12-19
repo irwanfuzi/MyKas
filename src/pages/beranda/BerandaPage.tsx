@@ -719,7 +719,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
       {/* Konten Utama */}
       <div className="relative z-10">
-        {/* 1. Bagian Sapaan + Kartu Total Saldo (Header Maroon Turun +4px) */}
+        {/* 1. Bagian Sapaan + Kartu Total Saldo (Tinggi Kartu Saldo Seperti Sebelumnya) */}
         <section className="relative">
           <div className="bg-[#730217] text-white -mt-[2px] px-[calc(16*var(--u))] pt-[calc(24*var(--u)+2px)] pb-[calc(87*var(--u))]">
             <div className="pl-[2px]">
@@ -749,11 +749,11 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               hasData={hasBalanceData}
               fallback={<SkeletonBalance showSummaryRow />}
             >
-              <div className="bg-white rounded-[calc(10*var(--u))] px-[calc(15*var(--u))] py-[calc(12.5*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+              <div className="bg-white rounded-[calc(10*var(--u))] p-[calc(16*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
                 <div className="flex items-start justify-between gap-[calc(8*var(--u))]">
                   <div>
-                    <div className="flex items-center gap-[calc(5*var(--u))]">
-                      <p className="text-[calc(10.5*var(--u))] font-medium tracking-[0.01em] text-[#64748B] leading-none">
+                    <div className="flex items-center gap-[calc(6*var(--u))]">
+                      <p className="text-[calc(10.5*var(--u))] font-medium tracking-[0.01em] text-[#64748B]">
                         {t.beranda.totalBalance}
                       </p>
                       <button
@@ -769,7 +769,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                               : 'Hide amounts'
                         }
                         aria-pressed={hideAmounts}
-                        className="relative w-[calc(22*var(--u))] h-[calc(22*var(--u))] -my-[calc(5*var(--u))] rounded-full text-[#64748B] hover:bg-[#FAFAFA] active:bg-[#E2E8F0]/70 flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                        className="relative w-[calc(24*var(--u))] h-[calc(24*var(--u))] -my-[calc(4*var(--u))] rounded-full text-[#64748B] hover:bg-[#FAFAFA] active:bg-[#E2E8F0]/70 flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
                       >
                         <Eye
                           className={`absolute w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] transition-[opacity,transform] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
@@ -789,14 +789,14 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                         />
                       </button>
                     </div>
-                    <p className="text-[calc(24*var(--u))] font-bold text-[#0F172A] tracking-[-0.03em] leading-tight mt-[calc(2.5*var(--u))] tabular-nums">
+                    <p className="text-[calc(24*var(--u))] font-bold text-[#0F172A] tracking-[-0.03em] leading-tight mt-[calc(4*var(--u))] tabular-nums">
                       <span className={amountMotionClass}>
                         {displayAmount(totalBalance, 'Rp ••••••••')}
                       </span>
                     </p>
                   </div>
 
-                  <span className="inline-flex items-center gap-[calc(3*var(--u))] px-[calc(7.5*var(--u))] py-[calc(2.5*var(--u))] rounded-[calc(6*var(--u))] bg-[#059669]/[0.09] text-[#059669] text-[calc(10.5*var(--u))] font-semibold tabular-nums shrink-0">
+                  <span className="inline-flex items-center gap-[calc(3*var(--u))] px-[calc(8*var(--u))] py-[calc(3*var(--u))] rounded-[calc(6*var(--u))] bg-[#059669]/[0.09] text-[#059669] text-[calc(10.5*var(--u))] font-semibold tabular-nums shrink-0">
                     <ArrowUp
                       className="w-[calc(10.5*var(--u))] h-[calc(10.5*var(--u))]"
                       strokeWidth={2.5}
@@ -805,7 +805,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-[calc(8*var(--u))] mt-[calc(10.5*var(--u))]">
+                <div className="grid grid-cols-2 gap-[calc(10*var(--u))] mt-[calc(14*var(--u))]">
                   {(
                     [
                       {
@@ -828,13 +828,13 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   ).map(({ key, label, amount, boxCls, iconCls, Icon }) => (
                     <div
                       key={key}
-                      className={`min-w-0 rounded-[calc(8*var(--u))] ${boxCls} px-[calc(10*var(--u))] py-[calc(7.5*var(--u))] flex items-center gap-[calc(8*var(--u))]`}
+                      className={`min-w-0 rounded-[calc(8*var(--u))] ${boxCls} px-[calc(11*var(--u))] py-[calc(10*var(--u))] flex items-center gap-[calc(9*var(--u))]`}
                     >
                       <span
-                        className={`w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-full ${iconCls} flex items-center justify-center shrink-0`}
+                        className={`w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-full ${iconCls} flex items-center justify-center shrink-0`}
                       >
                         <Icon
-                          className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]"
+                          className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]"
                           strokeWidth={2.4}
                         />
                       </span>
@@ -842,7 +842,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                         <p className="text-[calc(10*var(--u))] font-medium text-[#64748B] leading-none">
                           {label}
                         </p>
-                        <p className="text-[calc(13*var(--u))] font-semibold tracking-[-0.02em] text-[#0F172A] leading-tight truncate mt-[calc(3*var(--u))] tabular-nums">
+                        <p className="text-[calc(13*var(--u))] font-semibold tracking-[-0.02em] text-[#0F172A] truncate mt-[calc(4*var(--u))] tabular-nums">
                           <span className={amountMotionClass}>
                             {displayAmount(amount)}
                           </span>
