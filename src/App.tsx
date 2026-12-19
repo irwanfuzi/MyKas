@@ -66,7 +66,9 @@ import {
   createAtomicTransaction,
   deleteAtomicTransaction,
   deleteUserCustomCategory,
+  deleteUserGoal,
   deleteUserRoutineItem,
+  depositToUserGoalAtomic,
   isFirebaseConfigured,
   logoutMyKas,
   removeCustomWallet,
@@ -75,6 +77,7 @@ import {
   subscribeAuthUser,
   subscribeMonthlyBudget,
   subscribeUserCustomCategories,
+  subscribeUserGoals,
   subscribeUserHiddenCategoryKeys,
   subscribeUserProfile,
   subscribeUserRoutineHistory,
@@ -83,10 +86,13 @@ import {
   subscribeUserWallets,
   updateUserProfileData,
   upsertUserCustomCategory,
+  upsertUserGoal,
   upsertUserRoutineItem,
   upsertUserWallet
 } from './lib/firebase';
 import {
+  CategoryBudgetItem,
+  FinancialGoal,
   MonthlyBudgetPlan,
   MyKasNotification,
   MyKasTransaction,
@@ -283,6 +289,9 @@ export default function App() {
   );
   const [hiddenCategoryKeys, setHiddenCategoryKeys] = useState<string[]>(() =>
     readContextPreference<string[]>('mykas_hidden_category_keys_v1', [])
+  );
+  const [goals, setGoals] = useState<FinancialGoal[]>(() =>
+    readContextPreference<FinancialGoal[]>('mykas_financial_goals_v1', [])
   );
   const [monthlyBudget, setMonthlyBudget] =
     useState<MonthlyBudgetPlan | null>(null);
@@ -621,6 +630,11 @@ export default function App() {
       }
     );
 
+    const unsubGoals = subscribeUserGoals(uid, (cloudGoals) => {
+      setGoals(cloudGoals);
+      writeContextPreference('mykas_financial_goals_v1', cloudGoals);
+    });
+
     return () => {
       unsubProfile();
       unsubWallets();
@@ -630,6 +644,7 @@ export default function App() {
       unsubRoutineHistory();
       unsubCustomCategories();
       unsubHiddenCategoryKeys();
+      unsubGoals();
     };
   }, [firebaseUser, currentPeriodKey]);
 
@@ -1033,7 +1048,7 @@ export default function App() {
     [firebaseUser, wallets.length]
   );
 
-  // Handler Simpan Batas Anggaran Bulanan
+  // Handler Simpan Batas Anggaran Total Bulanan
   const handleSaveBudgetLimit = useCallback(
     async (periodKey: string, totalLimit: number) => {
       const plan: MonthlyBudgetPlan = {
@@ -1050,6 +1065,109 @@ export default function App() {
       }
     },
     [firebaseUser, monthlyBudget?.categories]
+  );
+
+  // Handler Simpan Batas Anggaran per Kategori (Firestore + Lokal)
+  const handleSaveCategoryBudget = useCallback(
+    async (periodKey: string, item: CategoryBudgetItem) => {
+      const existingCats = monthlyBudget?.categories || [];
+      const filtered = existingCats.filter(
+        (c) => c.categoryKey !== item.categoryKey
+      );
+      const nextCategories =
+        item.limit > 0 ? [...filtered, item] : filtered;
+
+      const plan: MonthlyBudgetPlan = {
+        periodKey,
+        totalLimit: monthlyBudget?.totalLimit || 12000000,
+        categories: nextCategories,
+        updatedAt: new Date().toISOString()
+      };
+
+      if (firebaseUser) {
+        await saveMonthlyBudget(firebaseUser.uid, plan);
+      } else {
+        setMonthlyBudget(plan);
+      }
+    },
+    [firebaseUser, monthlyBudget]
+  );
+
+  // Handler Tujuan Finansial / Goals (Firestore + Lokal)
+  const handleSaveGoal = useCallback(
+    async (goal: FinancialGoal, isNew: boolean) => {
+      setGoals((prev) => {
+        const next = isNew
+          ? [goal, ...prev]
+          : prev.map((it) => (it.id === goal.id ? goal : it));
+        writeContextPreference('mykas_financial_goals_v1', next);
+        return next;
+      });
+
+      if (firebaseUser) {
+        await upsertUserGoal(firebaseUser.uid, goal);
+      }
+    },
+    [firebaseUser]
+  );
+
+  const handleDeleteGoal = useCallback(
+    async (goalId: string) => {
+      setGoals((prev) => {
+        const next = prev.filter((it) => it.id !== goalId);
+        writeContextPreference('mykas_financial_goals_v1', next);
+        return next;
+      });
+
+      if (firebaseUser) {
+        await deleteUserGoal(firebaseUser.uid, goalId);
+      }
+    },
+    [firebaseUser]
+  );
+
+  const handleDepositGoal = useCallback(
+    async (payload: { goalId: string; amount: number; walletId?: string }) => {
+      const cleanAmount = Math.max(0, Math.round(payload.amount));
+      if (cleanAmount <= 0) return;
+
+      if (firebaseUser) {
+        await depositToUserGoalAtomic(firebaseUser.uid, {
+          goalId: payload.goalId,
+          amount: cleanAmount,
+          walletId: payload.walletId
+        });
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      setGoals((prev) => {
+        const next = prev.map((g) =>
+          g.id === payload.goalId
+            ? { ...g, savedAmount: g.savedAmount + cleanAmount, updatedAt: nowIso }
+            : g
+        );
+        writeContextPreference('mykas_financial_goals_v1', next);
+        return next;
+      });
+
+      if (payload.walletId) {
+        setWallets((prev) => {
+          const next = prev.map((w) =>
+            w.id === payload.walletId
+              ? {
+                  ...w,
+                  balance: Math.max(0, w.balance - cleanAmount),
+                  updatedAt: nowIso
+                }
+              : w
+          );
+          writeContextPreference('local_wallets_v1', next);
+          return next;
+        });
+      }
+    },
+    [firebaseUser]
   );
 
   // Handler Simpan Profil Pengguna
@@ -1512,10 +1630,16 @@ export default function App() {
                     transactions={transactions}
                     wallets={wallets}
                     customCategories={customCategories}
+                    hiddenCategoryKeys={hiddenCategoryKeys}
                     monthlyBudget={monthlyBudget}
+                    goals={goals}
                     isRefreshing={isRefreshing}
                     exportTriggerSignal={analisisExportSignal}
                     onSaveBudgetLimit={handleSaveBudgetLimit}
+                    onSaveCategoryBudget={handleSaveCategoryBudget}
+                    onSaveGoal={handleSaveGoal}
+                    onDeleteGoal={handleDeleteGoal}
+                    onDepositGoal={handleDepositGoal}
                   />
                 )}
               </MkPullToRefresh>
