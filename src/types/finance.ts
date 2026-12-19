@@ -84,6 +84,16 @@ export interface MonthlyBudgetPlan {
   updatedAt: string;
 }
 
+export interface FinancialGoal {
+  id: string;
+  title: string;
+  targetAmount: number;
+  savedAmount: number;
+  deadlineISO?: string;
+  createdAt: number;
+  updatedAt?: string;
+}
+
 export type MyKasNotificationCategory =
   | 'recurring_bills'
   | 'budget'
