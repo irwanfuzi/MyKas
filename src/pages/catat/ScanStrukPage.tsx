@@ -262,13 +262,6 @@ const BTN_OUTLINE_CLS =
 const BTN_PRIMARY_CLS =
   'rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-200 active:scale-[0.97]';
 
-const ROUTINE_FREQ_MULTIPLIER: Record<RoutineFrequency, number> = {
-  daily: 30,
-  weekly: 4,
-  biweekly: 2,
-  monthly: 1
-};
-
 const ROUTINE_FREQ_LABELS: Record<
   RoutineFrequency,
   Record<AppLanguage, string>
@@ -664,7 +657,6 @@ const WalletLogoAvatar: React.FC<{
 
 export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   wallets = [],
-  transactions,
   routineItems: controlledRoutineItems,
   customCategories: controlledCustomCategories,
   hiddenCategoryKeys: controlledHiddenKeys,
@@ -930,19 +922,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     if (!resultCategoryKey) return [];
     return routineItems.filter((item) => item.categoryKey === resultCategoryKey);
   }, [resultCategoryKey, routineItems]);
-
-  // Progres terpakai real-time bulan transaksi untuk daftar di Bottom Sheet Pos Rutin
-  const spentByRoutineId = useMemo(() => {
-    const map = new Map<string, number>();
-    if (!transactions) return map;
-    const periodKey = resultDateISO.slice(0, 7);
-    transactions.forEach((tx) => {
-      if (tx.type === 'expense' && tx.routineId && tx.periodKey === periodKey) {
-        map.set(tx.routineId, (map.get(tx.routineId) || 0) + tx.amount);
-      }
-    });
-    return map;
-  }, [resultDateISO, transactions]);
 
   const selectedRoutineItem = useMemo(() => {
     if (!resultRoutineChoice || resultRoutineChoice === NON_ROUTINE_CHOICE) {
@@ -2552,7 +2531,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     );
   };
 
-  // Urutan baru: Tanggal Transaksi -> Wallet -> Kategori -> Pos Rutin (jika ada) -> Catatan
+  // Urutan: Tanggal Transaksi -> Wallet -> Kategori -> Pos Rutin (jika ada) -> Catatan
   const renderDetailRowsCard = () => {
     const rows: Array<{
       key: ResultEditSheetType;
@@ -4213,11 +4192,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                     ? isID ? 'Tanggal Transaksi' : 'Transaction Date'
                     : isID ? 'Ubah Catatan' : 'Edit Note'
         }
-        subtitle={
-          resultEditSheet === 'routine' && selectedCategoryObj
-            ? selectedCategoryObj.label[language]
-            : undefined
-        }
       >
         {resultEditSheet === 'amount' && (
           <div className="space-y-[calc(12*var(--u))]">
@@ -4358,19 +4332,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           </div>
         )}
 
-        {/* Opsi 2 (Hybrid): BottomSheet Pemilih Pos Rutin (Netral + Wajib Opsi) */}
+        {/* Opsi 2 (Hybrid): BottomSheet Pemilih Pos Rutin — Ringkas Nama Pos Saja */}
         {resultEditSheet === 'routine' && (
           <div className="space-y-[calc(10*var(--u))] pb-[calc(4*var(--u))]">
             <div className={SHEET_LIST_CLS}>
               {matchingRoutineItems.map((item) => {
                 const isSelected = resultRoutineChoice === item.id;
-                const estMonthly =
-                  Math.max(0, Math.round(item.amountPerCycle)) *
-                  ROUTINE_FREQ_MULTIPLIER[item.frequency];
-                const liveSpent = transactions
-                  ? spentByRoutineId.get(item.id) || 0
-                  : Math.max(0, item.spentThisMonth);
-
                 return (
                   <button
                     key={item.id}
@@ -4380,33 +4347,19 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                       setResultRoutineChoice(item.id);
                       setResultEditSheet(null);
                     }}
-                    className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors active:opacity-80 ${
+                    className={`w-full px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors active:opacity-80 ${
                       isSelected ? 'bg-[#F1F5F9]' : 'bg-[#FAFAFA]'
                     }`}
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
-                        <p
-                          className={`text-[calc(13.5*var(--u))] font-semibold leading-snug truncate ${
-                            isSelected ? 'text-[#730217]' : 'text-[#0F172A]'
-                          }`}
-                        >
-                          {item.name}
-                        </p>
-                        <span
-                          className={`px-[calc(6.5*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-white text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0 ${
-                            isSelected ? 'text-[#730217]' : 'text-[#475569]'
-                          }`}
-                        >
-                          {ROUTINE_FREQ_LABELS[item.frequency][language]}
-                        </span>
-                      </div>
-                      <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] truncate tabular-nums mt-[calc(2*var(--u))]">
-                        {transactions
-                          ? `${formatIDR(liveSpent)} / ${formatIDR(estMonthly)}`
-                          : `${isID ? 'Estimasi' : 'Est.'} ${formatIDR(estMonthly)}/${isID ? 'bln' : 'mo'}`}
-                      </p>
-                    </div>
+                    <span
+                      className={`text-[calc(13.5*var(--u))] leading-snug truncate ${
+                        isSelected
+                          ? 'font-semibold text-[#730217]'
+                          : 'font-medium text-[#0F172A]'
+                      }`}
+                    >
+                      {item.name}
+                    </span>
                     {isSelected && <SelectedCheckBadge />}
                   </button>
                 );
@@ -4421,28 +4374,21 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   setResultRoutineChoice(NON_ROUTINE_CHOICE);
                   setResultEditSheet(null);
                 }}
-                className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors active:opacity-80 ${
+                className={`w-full px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors active:opacity-80 ${
                   resultRoutineChoice === NON_ROUTINE_CHOICE
                     ? 'bg-[#F1F5F9]'
                     : 'bg-[#FAFAFA]'
                 }`}
               >
-                <div className="min-w-0 flex-1">
-                  <p
-                    className={`text-[calc(13.5*var(--u))] font-semibold leading-snug ${
-                      resultRoutineChoice === NON_ROUTINE_CHOICE
-                        ? 'text-[#730217]'
-                        : 'text-[#0F172A]'
-                    }`}
-                  >
-                    {isID ? 'Bukan Pos Rutin' : 'Non-Routine'}
-                  </p>
-                  <p className="text-[calc(11.5*var(--u))] font-normal text-[#64748B] mt-[calc(2*var(--u))]">
-                    {isID
-                      ? 'Pengeluaran insidental, tidak masuk progres pos rutin.'
-                      : 'One-off expense, not linked to routine progress.'}
-                  </p>
-                </div>
+                <span
+                  className={`text-[calc(13.5*var(--u))] leading-snug ${
+                    resultRoutineChoice === NON_ROUTINE_CHOICE
+                      ? 'font-semibold text-[#730217]'
+                      : 'font-medium text-[#0F172A]'
+                  }`}
+                >
+                  {isID ? 'Bukan Pos Rutin' : 'Non-Routine'}
+                </span>
                 {resultRoutineChoice === NON_ROUTINE_CHOICE && (
                   <SelectedCheckBadge />
                 )}
