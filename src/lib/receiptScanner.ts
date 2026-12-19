@@ -128,6 +128,16 @@ interface ParsedAmountResult {
   evidence?: ReceiptAmountEvidence;
 }
 
+interface ScoredTotalCandidate {
+  value: number;
+  rawText: string;
+  labelText: string;
+  tier: 'primary' | 'payment';
+  lineIdx: number;
+  arithmeticMatched: boolean;
+  score: number;
+}
+
 const MyKasOcr = registerPlugin<MyKasOcrPlugin>('MyKasOcr');
 
 const VALID_CATEGORIES = new Set<ReceiptCategoryKey>([
@@ -156,6 +166,30 @@ const TESSERACT_STAGE_TIMEOUT_MS = 6_500;
 const DIGIT_TOKEN_CHARS = '0-9OoQDecuIl|!\\[\\])ZzSsGbBgq';
 const MERCHANT_MEMORY_KEY = 'mykas_merchant_memory_v1';
 const MERCHANT_MEMORY_LIMIT = 200;
+
+const PRESERVE_UPPERCASE_WORDS = new Set([
+  'SPBU',
+  'KFC',
+  'J.CO',
+  'PLN',
+  'PDAM',
+  'BPJS',
+  'PT',
+  'CV',
+  'UD',
+  'RM',
+  'TB',
+  'K24',
+  'ATM',
+  'BCA',
+  'BNI',
+  'BRI',
+  'BSI',
+  'GM',
+  'XI',
+  'II',
+  'III'
+]);
 
 const MONTH_MAP_ID_EN: Record<string, string> = {
   jan: '01',
@@ -211,12 +245,13 @@ const CATEGORY_RULES: ReadonlyArray<[RegExp, ReceiptCategoryKey]> = [
     'bills'
   ],
   [
-    /\b(tar[oa][bt]un|s[o0]laria|bakmi\s*gm|mie\s*gacoan|gacoan|richeese|es\s*teler|kopi|coffee|cafe|kafe|resto|restaurant|restoran|warung|warteg|mie|bakso|ayam|bebek|padang|soto|sate|mcd|kfc|hokben|mixue|starbucks|chatime|fore|kenangan|janji\s*jiwa|tomoro|j\.?co|breadtalk|bakery|roti|nasi|es\s*teh|matcha|raspberry|latte|boba)\b/i,
+    /\b(susu|milk|mbok\s*d['’]?armi|darmi|strawberry|coklat|chocolate|vanil[la]a|sugar|ice|minuman|makanan|beverage|drink|kuliner|kedai|depot|rumah\s*makan|tar[oa][bt]un|s[o0]laria|bakmi|mie\s*gacoan|gacoan|richeese|es\s*teler|kopi|coffee|tuku|cafe|kafe|resto|restaurant|restoran|warung|warteg|mie|bakso|ayam|bebek|padang|soto|sate|mcd|kfc|hokben|mixue|starbucks|chatime|fore|kenangan|janji\s*jiwa|tomoro|j\.?co|breadtalk|bakery|roti|nasi|es\s*teh|teh|tea|jus|juice|matcha|raspberry|latte|boba|ramen|sushi|dimsum|pizza|burger|kebab|martabak|bubur|gudeg|pecel|ketoprak|gado|haus)\b/i,
     'food_drink'
   ]
 ];
 
 const KNOWN_MERCHANTS: ReadonlyArray<[RegExp, string]> = [
+  [/susu\s*mbok\s*d['’]?armi|mbok\s*\|?\s*d['’]?armi/i, 'Susu Mbok Darmi'],
   [/alf[a-z0-9]{1,3}mid[il1]|alfamidi|alfmhid|midi\s*utama|alfacare/i, 'Alfamidi'],
   [/alf[a-z0-9]{1,3}mart|alfamart|alfagift|sumber\s*alfaria/i, 'Alfamart'],
   [/ind[o0]m[a-z0-9]{1,3}ret|indomaret|indomarco/i, 'Indomaret'],
@@ -225,6 +260,9 @@ const KNOWN_MERCHANTS: ReadonlyArray<[RegExp, string]> = [
   [/super\s*ind[o0]|superindo/i, 'Super Indo'],
   [/l[o0]zy\s*warehouse/i, 'Lozy Warehouse Sale'],
   [/h[o0]l\s*l\s*and\s*bakery/i, 'Holland Bakery'],
+  [/toko\s*kopi\s*tuku|kopi\s*tuku/i, 'Toko Kopi Tuku'],
+  [/point\s*coffee/i, 'Point Coffee'],
+  [/roti\s*['’]?\s*o\b/i, "Roti'O"],
   [/hypermart/i, 'Hypermart'],
   [/transmart/i, 'Transmart'],
   [/family\s*mart|familymart/i, 'FamilyMart'],
@@ -259,16 +297,20 @@ const computeLuma = (r: number, g: number, b: number): number =>
   r * 0.299 + g * 0.587 + b * 0.114;
 
 function median(values: number[]): number {
+  if (values.length === 0) return 0;
   const sorted = [...values].sort((a, b) => a - b);
   return sorted[Math.floor(sorted.length / 2)] ?? 0;
 }
 
 // Susun ulang blok OCR (sering per kolom) menjadi baris struk berdasarkan posisi & kemiringan
 function rebuildRows(lines: OcrLine[]): string {
+  const wideLines = lines.filter((l) => l.width > l.height * 2);
+  const angleSource = wideLines.length >= 3 ? wideLines : lines;
   const slope = Math.tan(
-    (median(lines.map((l) => l.angle ?? 0)) * Math.PI) / 180
+    (median(angleSource.map((l) => l.angle ?? 0)) * Math.PI) / 180
   );
-  const tolerance = median(lines.map((l) => l.height)) * 0.6;
+  const tolerance = Math.max(8, median(lines.map((l) => l.height)) * 0.65);
+
   const items = lines
     .map((l) => ({
       text: l.text,
@@ -277,16 +319,21 @@ function rebuildRows(lines: OcrLine[]): string {
     }))
     .sort((a, b) => a.y - b.y);
 
-  const rows: Array<typeof items> = [];
+  const rows: Array<{ avgY: number; items: typeof items }> = [];
   for (const item of items) {
     const row = rows[rows.length - 1];
-    if (row && item.y - row[row.length - 1].y <= tolerance) row.push(item);
-    else rows.push([item]);
+    if (row && Math.abs(item.y - row.avgY) <= tolerance) {
+      row.items.push(item);
+      row.avgY =
+        row.items.reduce((sum, entry) => sum + entry.y, 0) / row.items.length;
+    } else {
+      rows.push({ avgY: item.y, items: [item] });
+    }
   }
 
   return rows
     .map((row) =>
-      row
+      row.items
         .sort((a, b) => a.x - b.x)
         .map((i) => i.text)
         .join('  ')
@@ -926,126 +973,208 @@ const isAmountOnlyLine = (line: string): boolean =>
   /^\s*(rp\.?\s*)?[\d.,]+(,-)?\s*$/i.test(line);
 
 function parseReceiptAmountWithEvidence(lines: string[]): ParsedAmountResult {
-  const found = findLabeledAmount(lines);
-  if (found.amount <= 0 || found.arithmeticMatched) return found;
-
-  const read = (pattern: RegExp): number => {
-    const line = lines.find((l) => pattern.test(l));
-    return line
-      ? (pickBestCandidate(extractMoneyCandidatesFromLine(line))?.value ?? 0)
-      : 0;
-  };
-  const cash = read(/\b(tun[a4][i1l]|cash)/i);
-  const change = read(/(kemb[a4]l|change)/i);
-  const paid = cash > change && change > 0 ? cash - change : 0;
-
-  return paid > 0 && paid !== found.amount
-    ? { ...found, arithmeticConflict: true }
-    : found;
-}
-
-function findLabeledAmount(lines: string[]): ParsedAmountResult {
   const nonTotalLinePattern =
-    /(kemb[a4]l[i1l][a4]n|kemb[a4]l[i1l]|change|tun[a4][i1l]|cash|debit|kredit|credit|qris|ovo|gopay|dana|shopeepay|d[i1l]sk[o0]n|d[i1l]sc[o0]unt|d[i1l]sc\.?|hem[a4]t|p[o0]t[o0]ng[a4]n|t[o0]t[a4]l\s*[i1l]tem|t[o0]t[a4]l\s*qty|t[o0]t[a4]l\s*b[a4]r[a4]ng|t[o0]t[a4]l\s*pcs|t[o0]t[a4]l\s*sebelum|ppn|pajak|tax|pb1|pembulatan|rounding|dpp|voucher|poin|point|trx|receipt|no\.?\s*trans|kasir|cashier|table|meja|telp|phone|npwp|member)/i;
+    /(kemb[a4]l[i1l][a4]n|kemb[a4]l[i1l]|change|tun[a4][i1l]|cash|debit|kredit|credit|qris|ovo|gopay|dana|shopeepay|d[i1l]sk[o0]n|d[i1l]sc[o0]unt|d[i1l]sc\.?|hem[a4]t|p[o0]t[o0]ng[a4]n|t[o0]t[a4]l\s*[i1l]tem|t[o0]t[a4]l\s*qty|t[o0]t[a4]l\s*produk|t[o0]t[a4]l\s*b[a4]r[a4]ng|t[o0]t[a4]l\s*pcs|t[o0]t[a4]l\s*sebelum|ppn|pajak|tax|pb1|service|layanan|pembulatan|rounding|dpp|voucher|poin|point|trx|receipt|no\.?\s*trans|no\.?\s*nota|kasir|cashier|table|meja|telp|phone|npwp|member)/i;
   const subtotalPattern =
-    /(sub\s*t[o0]t[a4]l|subt[o0]t[a4]l|t[o0]t[a4]l\s*[i1l]tem|t[o0]t[a4]l\s*b[a4]r[a4]ng)/i;
+    /(sub\s*t[o0]t[a4]l|subt[o0]t[a4]l|t[o0]t[a4]l\s*[i1l]tem|t[o0]t[a4]l\s*produk|t[o0]t[a4]l\s*b[a4]r[a4]ng)/i;
+  const primaryTotalPattern =
+    /(grand\s*t[o0]t[a4]l|t[o0]t[a4]l\s*b[ae]l[a4]n[ji1l][a4]|t[o0]t[a4]l\s*h[a4]rg[a4]|t[o0]t[a4]l\s*tr[a4]ns[a4]ks[i1l]|t[o0]t[a4]l\s*t[a4]g[i1l]h[a4]n|t[o0]t[a4]l\s*[a4]kh[i1l]r|t[o0]t[a4]l\s*setelah\s*diskon|t[o0]t[a4]l\s*due|amount\s*due|net\s*t[o0]t[a4]l|\bnetto\b)/i;
+  const paymentTotalPattern =
+    /(t[o0]t[a4]l\s*b[a4]y[a4]r|t[o0]t[a4]l\s*pemb[a4]y[a4]r[a4]n|juml[a4]h\s*b[a4]y[a4]r|juml[a4]h\s*pemb[a4]y[a4]r[a4]n)/i;
   const standaloneTotalPattern = /\bt[o0]t[a4]l\b/i;
-  const grandTotalPattern =
-    /(grand\s*t[o0]t[a4]l|t[o0]t[a4]l\s*b[ae]l[a4]n[ji1l][a4]|t[o0]t[a4]l\s*b[a4]y[a4]r|t[o0]t[a4]l\s*h[a4]rg[a4]|t[o0]t[a4]l\s*tr[a4]ns[a4]ks[i1l]|t[o0]t[a4]l\s*t[a4]g[i1l]h[a4]n|t[o0]t[a4]l\s*[a4]kh[i1l]r|t[o0]t[a4]l\s*setelah\s*diskon|juml[a4]h\s*b[a4]y[a4]r|juml[a4]h\s*pemb[a4]y[a4]r[a4]n|t[o0]t[a4]l\s*due|amount\s*due|net\s*t[o0]t[a4]l|\bnetto\b)/i;
 
   let cashPaid = 0;
   let changeAmount = -1;
   let subtotalVal = 0;
   let taxVal = 0;
+  let serviceVal = 0;
   let discountVal = 0;
+  let paymentTotalTenderCandidate = 0;
 
-  for (const line of lines) {
+  const pickAmountNearLine = (
+    idx: number,
+    allowPlain = false
+  ): ParsedMoneyCandidate | null => {
+    const same = pickBestCandidate(
+      extractMoneyCandidatesFromLine(lines[idx], allowPlain)
+    );
+    if (same && same.value > 0) return same;
+    if (
+      idx + 1 < lines.length &&
+      isAmountOnlyLine(lines[idx + 1]) &&
+      !isAmountOnlyLine(lines[idx + 2] ?? '')
+    ) {
+      return pickBestCandidate(
+        extractMoneyCandidatesFromLine(lines[idx + 1], allowPlain)
+      );
+    }
+    return null;
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     if (
       /(tun[a4][i1l]|cash|bayar\b)/i.test(line) &&
-      !grandTotalPattern.test(line) &&
+      !primaryTotalPattern.test(line) &&
+      !paymentTotalPattern.test(line) &&
       !standaloneTotalPattern.test(line)
     ) {
-      const c = pickBestCandidate(extractMoneyCandidatesFromLine(line));
+      const c = pickAmountNearLine(i);
       if (c && c.value > 0) cashPaid = c.value;
     } else if (/(kemb[a4]l[i1l][a4]n|kemb[a4]l[i1l]|change)/i.test(line)) {
-      const c = pickBestCandidate(extractMoneyCandidatesFromLine(line));
+      const c = pickAmountNearLine(i);
       if (c) changeAmount = c.value;
     } else if (subtotalPattern.test(line)) {
-      const c = pickBestCandidate(extractMoneyCandidatesFromLine(line));
+      const c = pickAmountNearLine(i);
       if (c && c.value > 0) subtotalVal = c.value;
     } else if (/(pajak|ppn|pb1|tax)/i.test(line) && !/dpp/i.test(line)) {
-      const c = pickBestCandidate(extractMoneyCandidatesFromLine(line));
+      const c = pickAmountNearLine(i);
       if (c && c.value > 0) taxVal = c.value;
+    } else if (/(service|layanan)/i.test(line) && !/charge\s*card/i.test(line)) {
+      const c = pickAmountNearLine(i);
+      if (c && c.value > 0) serviceVal = c.value;
     } else if (
       /(?:t[o0]t[a4]l\s*|o?tal\s*)?(d[i1l]sk[o0]n|d[i1l]sc[o0]unt|d[i1l]sc\.?|hem[a4]t|p[o0]t[o0]ng[a4]n)/i.test(
         line
       )
     ) {
-      const c = pickBestCandidate(extractMoneyCandidatesFromLine(line));
+      const c = pickAmountNearLine(i);
       if (c && c.value > 0) discountVal = c.value;
+    } else if (paymentTotalPattern.test(line)) {
+      const c = pickAmountNearLine(i);
+      if (c && c.value > 0) paymentTotalTenderCandidate = c.value;
     }
   }
 
+  const effectiveTender =
+    cashPaid > 0
+      ? cashPaid
+      : changeAmount > 0 && paymentTotalTenderCandidate > changeAmount
+        ? paymentTotalTenderCandidate
+        : 0;
   const cashComputed =
-    cashPaid > 0 && changeAmount >= 0 && cashPaid > changeAmount
-      ? cashPaid - changeAmount
+    effectiveTender > 0 && changeAmount > 0 && effectiveTender > changeAmount
+      ? effectiveTender - changeAmount
       : 0;
   const subtotalComputed =
-    subtotalVal > 0 ? Math.max(0, subtotalVal + taxVal - discountVal) : 0;
+    subtotalVal > 0
+      ? Math.max(0, subtotalVal + taxVal + serviceVal - discountVal)
+      : 0;
+
+  const isApproxMatch = (a: number, b: number): boolean =>
+    a > 0 && b > 0 && Math.abs(a - b) <= 10;
 
   const checkArithmeticMatch = (val: number): boolean =>
-    val > 0 &&
-    ((cashComputed >= 500 && cashComputed === val) ||
-      (subtotalComputed >= 500 && subtotalComputed === val));
+    val >= 500 &&
+    ((cashComputed >= 500 && isApproxMatch(cashComputed, val)) ||
+      (subtotalComputed >= 500 && isApproxMatch(subtotalComputed, val)));
 
-  const extractLabeledResult = (
-    lineIdx: number,
-    labelText: string
-  ): ParsedAmountResult | null => {
-    const pick = (target: string) =>
-      pickBestCandidate(extractMoneyCandidatesFromLine(target, true));
-    const sameLine = pick(lines[lineIdx]);
-    const candidate =
-      sameLine && sameLine.value > 0
-        ? sameLine
-        : lineIdx + 1 < lines.length &&
-            isAmountOnlyLine(lines[lineIdx + 1]) &&
-            !isAmountOnlyLine(lines[lineIdx + 2] ?? '')
-          ? pick(lines[lineIdx + 1])
-          : null;
+  const scoredCandidates: ScoredTotalCandidate[] = [];
 
-    if (!candidate || candidate.value <= 0) return null;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (subtotalPattern.test(line)) continue;
+
+    const primaryMatch = line.match(primaryTotalPattern);
+    const paymentMatch = !primaryMatch ? line.match(paymentTotalPattern) : null;
+    const isStandalone =
+      !primaryMatch &&
+      !paymentMatch &&
+      !nonTotalLinePattern.test(line) &&
+      standaloneTotalPattern.test(line);
+
+    if (!primaryMatch && !paymentMatch && !isStandalone) continue;
+
+    const candidate = pickAmountNearLine(i, true);
+    if (!candidate || candidate.value <= 0) continue;
+
+    const tier: 'primary' | 'payment' = paymentMatch ? 'payment' : 'primary';
+    const labelText = (
+      primaryMatch?.[0] ||
+      paymentMatch?.[0] ||
+      'TOTAL'
+    ).toUpperCase();
     const arith = checkArithmeticMatch(candidate.value);
-    return {
-      amount: candidate.value,
-      hasStrongTotalLabel: true,
-      arithmeticMatched: arith,
-      evidence: {
-        amountLabel: labelText,
-        amountText: candidate.rawText,
-        arithmeticMatched: arith
-      }
-    };
-  };
 
-  // Prioritas 1: Label Kuat
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const labelMatch = lines[i].match(grandTotalPattern);
-    if (labelMatch) {
-      const res = extractLabeledResult(i, labelMatch[0].toUpperCase());
-      if (res) return res;
+    let score = tier === 'primary' ? 100 : 60;
+    if (primaryMatch) score += 15;
+    if (arith) score += 160;
+    if (cashComputed >= 500 && isApproxMatch(cashComputed, candidate.value)) {
+      score += 40;
     }
+    if (
+      subtotalComputed >= 500 &&
+      isApproxMatch(subtotalComputed, candidate.value)
+    ) {
+      score += 40;
+    }
+
+    // Penalti kuat jika "Total Bayar" sebenarnya uang tunai yang dibayarkan (sama dengan Tunai + ada Kembalian)
+    if (
+      tier === 'payment' &&
+      changeAmount > 0 &&
+      (candidate.value === cashPaid ||
+        (cashComputed > 0 && candidate.value > cashComputed))
+    ) {
+      score -= 130;
+    }
+
+    // Penalti kuat jika angka sama dengan Kembalian padahal tidak cocok rumus total
+    if (changeAmount > 0 && candidate.value === changeAmount && !arith) {
+      score -= 120;
+    }
+
+    // Sedikit tie-breaker urutan posisi pada struk
+    score += i * 0.05;
+
+    scoredCandidates.push({
+      value: candidate.value,
+      rawText: candidate.rawText,
+      labelText,
+      tier,
+      lineIdx: i,
+      arithmeticMatched: arith,
+      score
+    });
   }
 
-  // Prioritas 2: Baris "Total" berdiri sendiri
-  for (let i = lines.length - 1; i >= 0; i--) {
-    if (subtotalPattern.test(lines[i]) || nonTotalLinePattern.test(lines[i])) {
-      continue;
-    }
-    if (standaloneTotalPattern.test(lines[i])) {
-      const res = extractLabeledResult(i, 'TOTAL');
-      if (res) return res;
-    }
+  if (scoredCandidates.length > 0) {
+    scoredCandidates.sort((a, b) => b.score - a.score);
+    const winner = scoredCandidates[0];
+    const hasConflict =
+      !winner.arithmeticMatched &&
+      cashComputed >= 500 &&
+      !isApproxMatch(cashComputed, winner.value);
+
+    return {
+      amount: winner.value,
+      hasStrongTotalLabel: true,
+      arithmeticMatched: winner.arithmeticMatched,
+      arithmeticConflict: hasConflict,
+      evidence: {
+        amountLabel: winner.labelText,
+        amountText: winner.rawText,
+        arithmeticMatched: winner.arithmeticMatched
+      }
+    };
+  }
+
+  // Fallback aritmetika kuat jika label Total terpotong OCR namun Subtotal+Pajak == Tunai-Kembalian
+  if (
+    cashComputed >= 500 &&
+    subtotalComputed >= 500 &&
+    isApproxMatch(cashComputed, subtotalComputed)
+  ) {
+    return {
+      amount: subtotalComputed,
+      hasStrongTotalLabel: true,
+      arithmeticMatched: true,
+      evidence: {
+        amountLabel: 'TOTAL',
+        amountText: String(subtotalComputed),
+        arithmeticMatched: true
+      }
+    };
   }
 
   return {
@@ -1055,15 +1184,59 @@ function findLabeledAmount(lines: string[]): ParsedAmountResult {
   };
 }
 
-function isCleanMerchantHeaderLine(rawLine: string): string | null {
+function formatMerchantDisplayName(raw: string): string {
+  const spaced = raw
+    .replace(/[|/\\]+/g, ' ')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/\b([A-Z]{3,})([a-z]{1,2})\b/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!spaced) return 'Struk Belanja';
+
+  const lettersOnly = spaced.replace(/[^a-zA-Z]/g, '');
+  const upperCount = (lettersOnly.match(/[A-Z]/g) || []).length;
+  const mostlyAllCaps =
+    lettersOnly.length >= 3 && upperCount / lettersOnly.length >= 0.85;
+
+  if (!mostlyAllCaps) return spaced;
+
+  return spaced
+    .split(/\s+/)
+    .map((word) => {
+      const upper = word.toUpperCase();
+      if (PRESERVE_UPPERCASE_WORDS.has(upper)) return upper;
+      if (/^[A-Z0-9.&'-]{1,2}$/.test(upper)) return upper;
+      return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+    })
+    .join(' ');
+}
+
+function isLocationOrBranchLine(text: string): boolean {
+  return /^(jl\.?|jln\.?|jalan|stasiun|terminal|bandara|mall|plaza|gedung|lt\.?|lantai|blok|komplek|kec\.?|kel\.?|kab\.?|kota|pasar\s+|ruko\s+|cabang|outlet|branch)\b/i.test(
+    text.trim()
+  );
+}
+
+function parseCleanMerchantHeaderLine(rawLine: string): {
+  cleaned: string;
+  hasNoiseCase: boolean;
+  isLocation: boolean;
+  wordCount: number;
+  isTitleCase: boolean;
+} | null {
+  const hasNoiseCase = /\b[A-Z]{3,}[a-z]{1,2}\b/.test(rawLine);
   const cleaned = rawLine
+    .replace(/[|/\\]+/g, ' ')
+    .replace(/\b([A-Z]{3,})([a-z]{1,2})\b/g, '$1')
     .replace(/[^a-zA-Z0-9\s.&'-]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
-  if (cleaned.length < 3 || cleaned.length > 36) return null;
+
+  if (cleaned.length < 3 || cleaned.length > 40) return null;
 
   if (
-    /(jl\.|jalan|raya|rt\.?|rw\.?|kec\.?|kel\.?|kota|kab\.?|tanggal|tgl|date|kasir|cashier|bon\b|transaksi|receipt|struk\s*pembelian|nota|npwp|telp|wa\/sms|kritik|saran|table|meja|pelanggan|karyawan|terima\s*kasih|reguler|dpp|ppn|inv-|re-?print|cetak\s*ulang)/i.test(
+    /(rt\.?|rw\.?|kec\.?|kel\.?|tanggal|tgl|date|waktu|kasir|cashier|order\b|bon\b|transaksi|receipt|struk\s*pembelian|no\.?\s*nota|\bnota\b|npwp|telp|wa\/sms|kritik|saran|table|meja|pelanggan|karyawan|terima\s*kasih|reguler|dpp|ppn|inv-|re-?print|cetak\s*ulang)/i.test(
       cleaned
     )
   ) {
@@ -1080,16 +1253,22 @@ function isCleanMerchantHeaderLine(rawLine: string): string | null {
   const upperRatio =
     (lettersOnly.match(/[A-Z]/g) || []).length / lettersOnly.length;
   const isTitleCase = tokens.every(
-    (tok) => /^[A-Z][a-z]{1,}$/.test(tok) || /^[A-Z0-9.&'-]+$/.test(tok)
+    (tok) => /^[A-Z][a-z'’-]{1,}$/.test(tok) || /^[A-Z0-9.&'-]+$/.test(tok)
   );
   if (upperRatio < 0.7 && !isTitleCase) return null;
 
   const noisyShortTokens = tokens.filter(
-    (tok) => tok.length <= 2 && !/^(PT|CV|UD|TB|RM|KM|ID|K24)$/i.test(tok)
+    (tok) => tok.length <= 2 && !/^(PT|CV|UD|TB|RM|KM|ID|K24|GM)$/i.test(tok)
   );
   if (noisyShortTokens.length >= 2) return null;
 
-  return cleaned;
+  return {
+    cleaned,
+    hasNoiseCase,
+    isLocation: isLocationOrBranchLine(cleaned),
+    wordCount: tokens.length,
+    isTitleCase
+  };
 }
 
 function detectMerchantAndCategory(lines: string[]): {
@@ -1113,15 +1292,52 @@ function detectMerchantAndCategory(lines: string[]): {
     return { merchantName: knownHit[1], merchantDetected: true, categoryKey };
   }
 
-  for (const line of lines.slice(0, 6)) {
-    const cleanHeader = isCleanMerchantHeaderLine(line);
-    if (cleanHeader) {
-      return {
-        merchantName: cleanHeader,
-        merchantDetected: true,
-        categoryKey
-      };
-    }
+  const headerCandidates = lines
+    .slice(0, 8)
+    .map((line, index) => {
+      const parsed = parseCleanMerchantHeaderLine(line);
+      return parsed ? { ...parsed, index } : null;
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
+
+  if (headerCandidates.length > 0) {
+    const scored = headerCandidates.map((cand) => {
+      const candCompact = cand.cleaned.toLowerCase().replace(/[^a-z]/g, '');
+      let score = 50 - cand.index * 3;
+
+      if (cand.wordCount >= 2 && cand.wordCount <= 4) score += 28;
+      else if (cand.wordCount === 1) score -= 12;
+
+      if (cand.isTitleCase && /[a-z]/.test(cand.cleaned)) score += 22;
+      if (cand.hasNoiseCase) score -= 24;
+      if (cand.isLocation) score -= 45;
+
+      // Jika baris berspasi normal cocok dengan teks logo yang menempel (mis. "Susu Mbok Darmi" vs "MBOKDARMI")
+      if (cand.wordCount >= 2 && candCompact.length >= 5) {
+        const matchesGluedLogo = headerCandidates.some((other) => {
+          if (other === cand || other.wordCount >= cand.wordCount) return false;
+          const otherCompact = other.cleaned
+            .toLowerCase()
+            .replace(/[^a-z]/g, '');
+          return (
+            otherCompact.length >= 4 &&
+            (candCompact.includes(otherCompact) ||
+              otherCompact.includes(candCompact))
+          );
+        });
+        if (matchesGluedLogo) score += 45;
+      }
+
+      return { cand, score };
+    });
+
+    scored.sort((a, b) => b.score - a.score);
+    const best = scored[0].cand;
+    return {
+      merchantName: formatMerchantDisplayName(best.cleaned),
+      merchantDetected: true,
+      categoryKey
+    };
   }
 
   return {
@@ -1225,9 +1441,11 @@ function parseIndonesianReceiptText(
   const amountConf =
     amountParsed.amount <= 0
       ? 0
-      : amountParsed.hasStrongTotalLabel
-        ? baseConf
-        : Math.min(0.7, baseConf);
+      : amountParsed.arithmeticMatched
+        ? Math.max(baseConf, 0.92)
+        : amountParsed.hasStrongTotalLabel
+          ? baseConf
+          : Math.min(0.7, baseConf);
 
   const fieldConfidence: ReceiptFieldConfidence = {
     merchant: merchantParsed.merchantDetected ? baseConf : 0.45,
@@ -1452,7 +1670,7 @@ async function tryGeminiReceiptApi(
     const merchantName =
       typeof payload.result.merchantName === 'string' &&
       payload.result.merchantName.trim()
-        ? payload.result.merchantName.trim()
+        ? formatMerchantDisplayName(payload.result.merchantName.trim())
         : 'Struk Belanja';
 
     if (amount <= 0 && merchantName === 'Struk Belanja') return null;
@@ -1597,7 +1815,7 @@ export async function scanReceiptHybrid(
           otherLocal.amount > 0 &&
           otherLocal.amount !== chosen.amount
       );
-      if (!otherDisagrees) {
+      if (!otherDisagrees || chosen.arithmeticMatched) {
         onProgress?.('offline_ocr', 1);
         return finalizeResult(
           chosen,
@@ -1658,10 +1876,11 @@ export async function scanReceiptHybrid(
     const candidates = [mlKitDraft, tesseractDraft, geminiDraft].filter(
       (item): item is ParsedReceiptDraft => Boolean(item && item.amount > 0)
     );
+    const verifiedArith = candidates.find((item) => item.arithmeticMatched);
     const amountValues = new Set(candidates.map((item) => item.amount));
-    let bestDraft = candidates[0] || createEmptyDraft();
+    let bestDraft = verifiedArith || candidates[0] || createEmptyDraft();
 
-    if (amountValues.size > 1) {
+    if (!verifiedArith && amountValues.size > 1) {
       bestDraft = {
         ...bestDraft,
         amount: 0,
@@ -1671,7 +1890,7 @@ export async function scanReceiptHybrid(
         fieldConfidence: { ...bestDraft.fieldConfidence, amount: 0 },
         confidence: Math.min(bestDraft.confidence, 0.4)
       };
-    } else if (candidates.length > 1) {
+    } else if (!verifiedArith && candidates.length > 1) {
       bestDraft = candidates.find((item) => item.evidence) || bestDraft;
     }
 
