@@ -29,6 +29,7 @@ import {
   Trash2,
   TrendingUp,
   Utensils,
+  Wallet,
   X
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
@@ -60,6 +61,8 @@ import {
   resolveCustomCategoryImageSrc
 } from '../kategori/KelolaKategoriPage';
 import {
+  CategoryBudgetItem,
+  FinancialGoal,
   MonthlyBudgetPlan,
   MyKasTransaction,
   MyKasWallet
@@ -82,24 +85,28 @@ interface CategoryStyleMeta {
   Icon: IconCompType;
 }
 
-interface FinancialGoalItem {
-  id: string;
-  title: string;
-  targetAmount: number;
-  savedAmount: number;
-  deadlineISO?: string;
-  createdAt: number;
-}
-
 export interface AnalisisPageProps {
   transactions: MyKasTransaction[];
   wallets?: MyKasWallet[];
   customCategories?: CustomCategoryItem[];
+  hiddenCategoryKeys?: string[];
   monthlyBudget: MonthlyBudgetPlan | null;
+  goals?: FinancialGoal[];
   isLoading?: boolean;
   isRefreshing?: boolean;
   exportTriggerSignal?: number;
   onSaveBudgetLimit?: (periodKey: string, totalLimit: number) => Promise<void>;
+  onSaveCategoryBudget?: (
+    periodKey: string,
+    item: CategoryBudgetItem
+  ) => Promise<void>;
+  onSaveGoal?: (goal: FinancialGoal, isNew: boolean) => Promise<void>;
+  onDeleteGoal?: (goalId: string) => Promise<void>;
+  onDepositGoal?: (payload: {
+    goalId: string;
+    amount: number;
+    walletId?: string;
+  }) => Promise<void>;
   /** @deprecated Ditangani otomatis oleh Global Back Handler (src/lib/back.ts) via BottomSheet */
   onOverlayOpenChange?: (
     overlayId: string,
@@ -109,8 +116,8 @@ export interface AnalisisPageProps {
 }
 
 const CUSTOM_CATEGORIES_PREF_KEY = 'mykas_custom_categories_v1';
+const HIDDEN_CATEGORIES_PREF_KEY = 'mykas_hidden_category_keys_v1';
 const GOALS_PREF_KEY = 'mykas_financial_goals_v1';
-const CATEGORY_BUDGETS_PREF_KEY = 'mykas_category_budgets_v1';
 const EXPENSE_ICON_DIR = '/images/mykas/transaksi/pengeluaran/';
 const INCOME_ICON_DIR = '/images/mykas/transaksi/pemasukan/';
 
@@ -147,6 +154,24 @@ const CUSTOM_BAR_COLOR_MAP: Record<CustomCategoryColorKey, string> = {
   slate: 'bg-[#64748B]'
 };
 
+const SYSTEM_EXPENSE_META: ReadonlyArray<{
+  key: string;
+  label: Record<AppLanguage, string>;
+}> = [
+  { key: 'food_drink', label: { id: 'Konsumsi', en: 'Food' } },
+  { key: 'household', label: { id: 'Rumah Tangga', en: 'Household' } },
+  { key: 'shopping', label: { id: 'Belanja', en: 'Shopping' } },
+  { key: 'transport', label: { id: 'Transportasi', en: 'Transport' } },
+  { key: 'bills', label: { id: 'Tagihan', en: 'Bills' } },
+  { key: 'housing', label: { id: 'Hunian', en: 'Housing' } },
+  { key: 'health', label: { id: 'Kesehatan', en: 'Healthcare' } },
+  { key: 'entertainment', label: { id: 'Hiburan', en: 'Entertainment' } },
+  { key: 'travel', label: { id: 'Travel', en: 'Travel' } },
+  { key: 'education', label: { id: 'Pendidikan', en: 'Education' } },
+  { key: 'social', label: { id: 'Sosial', en: 'Social' } },
+  { key: 'other_expense', label: { id: 'Lainnya', en: 'Others' } }
+];
+
 const CATEGORY_SPECS: Record<
   string,
   ['exp' | 'inc', string, string, string, string, string, IconCompType]
@@ -170,17 +195,6 @@ const CATEGORY_SPECS: Record<
   gift: ['inc', 'hadiah.png', '#BF0B2C', 'bg-[#BF0B2C]', 'bg-[#BF0B2C]/[0.08]', 'text-[#BF0B2C]', Gift],
   other_income: ['inc', 'lainnya.png', '#64748B', 'bg-[#64748B]', 'bg-[#64748B]/[0.09]', 'text-[#64748B]', MoreHorizontal]
 };
-
-const DEFAULT_GOALS: FinancialGoalItem[] = [
-  {
-    id: 'goal-dana-darurat',
-    title: 'Dana Darurat',
-    targetAmount: 15000000,
-    savedAmount: 8500000,
-    deadlineISO: '2027-06-30',
-    createdAt: 1
-  }
-];
 
 const formatIDR = (val: number): string =>
   `Rp ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Math.round(val))}`;
@@ -299,11 +313,17 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   transactions,
   wallets = [],
   customCategories: controlledCustomCategories,
+  hiddenCategoryKeys: controlledHiddenCategoryKeys,
   monthlyBudget,
+  goals: controlledGoals,
   isLoading = false,
   isRefreshing = false,
   exportTriggerSignal = 0,
-  onSaveBudgetLimit
+  onSaveBudgetLimit,
+  onSaveCategoryBudget,
+  onSaveGoal,
+  onDeleteGoal,
+  onDepositGoal
 }) => {
   const { language, t } = useAppLanguage();
   const isID = language === 'id';
@@ -313,9 +333,9 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const periodOptions = useMemo(() => getRecentMonths(language), [language]);
   const defaultPeriodKey = periodOptions[0].key;
 
-  const [selectedPeriodKey, setSelectedPeriodKey] = useState<string>(() =>
-    readContextPreference<string>('analisis_period_key', defaultPeriodKey)
-  );
+  // Selalu mulai dari bulan berjalan agar sinkron dengan BerandaPage
+  const [selectedPeriodKey, setSelectedPeriodKey] =
+    useState<string>(defaultPeriodKey);
   const [periodSheetOpen, setPeriodSheetOpen] = useState(false);
 
   // State Ringkasan
@@ -324,7 +344,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const [trendType, setTrendType] = useState<FlowKindKey>('expense');
   const [trendTypeSheetOpen, setTrendTypeSheetOpen] = useState(false);
   const [selectedTrendMonthKey, setSelectedTrendMonthKey] =
-    useState<string>(selectedPeriodKey);
+    useState<string>(defaultPeriodKey);
   const [cashflowInfoOpen, setCashflowInfoOpen] = useState(false);
   const [selectedCompositionCatKey, setSelectedCompositionCatKey] = useState<
     string | null
@@ -335,31 +355,29 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const [budgetLimitInput, setBudgetLimitInput] = useState<number>(12000000);
   const [savingBudget, setSavingBudget] = useState(false);
   const [isBudgetInputFocused, setIsBudgetInputFocused] = useState(false);
-  const [categoryLimits, setCategoryLimits] = useState<Record<string, number>>(
-    () =>
-      readContextPreference<Record<string, number>>(
-        CATEGORY_BUDGETS_PREF_KEY,
-        {}
-      )
-  );
   const [editingCategoryBudget, setEditingCategoryBudget] = useState<{
     key: string;
-    label: string;
+    label: Record<AppLanguage, string>;
+    spent: number;
   } | null>(null);
   const [categoryBudgetInput, setCategoryBudgetInput] = useState<number>(0);
 
-  // State Tujuan Finansial (Goals)
-  const [goals, setGoals] = useState<FinancialGoalItem[]>(() =>
-    readContextPreference<FinancialGoalItem[]>(GOALS_PREF_KEY, DEFAULT_GOALS)
+  // State Tujuan Finansial (Sinkron Firestore + Fallback Lokal)
+  const [localGoals, setLocalGoals] = useState<FinancialGoal[]>(() =>
+    readContextPreference<FinancialGoal[]>(GOALS_PREF_KEY, [])
   );
+  const activeGoals = controlledGoals ?? localGoals;
+
   const [goalFormOpen, setGoalFormOpen] = useState(false);
   const [editingGoalId, setEditingGoalId] = useState<string | null>(null);
   const [goalTitleInput, setGoalTitleInput] = useState('');
   const [goalTargetInput, setGoalTargetInput] = useState<number>(0);
   const [goalSavedInput, setGoalSavedInput] = useState<number>(0);
   const [depositGoalTarget, setDepositGoalTarget] =
-    useState<FinancialGoalItem | null>(null);
+    useState<FinancialGoal | null>(null);
   const [depositAmountInput, setDepositAmountInput] = useState<number>(0);
+  const [depositWalletId, setDepositWalletId] = useState<string>('');
+  const [savingDeposit, setSavingDeposit] = useState(false);
 
   // State Ekspor Laporan
   const [exportSheetOpen, setExportSheetOpen] = useState(false);
@@ -371,6 +389,11 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   >({});
   const [, setCategoryAssetTick] = useState(0);
   const budgetInputRef = useRef<HTMLInputElement | null>(null);
+
+  const sortedWallets = useMemo(
+    () => [...wallets].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
+    [wallets]
+  );
 
   useEffect(() => {
     if (exportTriggerSignal !== prevExportSignalRef.current) {
@@ -387,16 +410,27 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     setSelectedCompositionCatKey(null);
   }, [selectedPeriodKey]);
 
-  const customCategoryByKey = useMemo(() => {
-    const list =
+  const activeCustomCategories = useMemo(
+    () =>
       controlledCustomCategories ??
-      readContextPreference<CustomCategoryItem[]>(CUSTOM_CATEGORIES_PREF_KEY, []);
+      readContextPreference<CustomCategoryItem[]>(CUSTOM_CATEGORIES_PREF_KEY, []),
+    [controlledCustomCategories]
+  );
+
+  const hiddenCategorySet = useMemo(() => {
+    const keys =
+      controlledHiddenCategoryKeys ??
+      readContextPreference<string[]>(HIDDEN_CATEGORIES_PREF_KEY, []);
+    return new Set(keys);
+  }, [controlledHiddenCategoryKeys]);
+
+  const customCategoryByKey = useMemo(() => {
     const map = new Map<string, CustomCategoryItem>();
-    list.forEach((cat) => {
+    activeCustomCategories.forEach((cat) => {
       map.set(cat.key, cat);
     });
     return map;
-  }, [controlledCustomCategories, transactions]);
+  }, [activeCustomCategories]);
 
   // Pre-decode seluruh 18 kategori utama & 22 ikon PNG kategori kustom
   useEffect(() => {
@@ -448,7 +482,8 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     prevIncome,
     prevExpense,
     expenseBreakdown,
-    incomeBreakdown
+    incomeBreakdown,
+    expenseByCategoryKey
   } = useMemo(() => {
     let totalInc = 0;
     let totalExp = 0;
@@ -523,7 +558,8 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       ),
       incomeBreakdown: Array.from(incMap.values()).sort(
         (a, b) => b.amount - a.amount
-      )
+      ),
+      expenseByCategoryKey: expMap
     };
   }, [transactions, activePeriod.key, prevMonthMeta.key]);
 
@@ -536,7 +572,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const expenseDeltaPct =
     prevExpense > 0 ? ((expense - prevExpense) / prevExpense) * 100 : null;
 
-  // Data Komposisi Keuangan (Maks 4 segmen untuk Donut, sisanya digabung ke Lainnya)
+  // Data Komposisi Keuangan (Maks 4 segmen untuk Donut)
   const activeCompositionList =
     compositionType === 'expense' ? expenseBreakdown : incomeBreakdown;
   const activeCompositionTotal =
@@ -576,6 +612,78 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       };
     });
   }, [activeCompositionList, activeCompositionTotal]);
+
+  // Daftar Kategori untuk Tab Budget (Sinkron Firestore monthlyBudget.categories + Kategori Aktif)
+  const categoryBudgetRows = useMemo(() => {
+    const limitMap = new Map<string, number>();
+    if (monthlyBudget?.categories) {
+      monthlyBudget.categories.forEach((c) => {
+        if (c.limit > 0) limitMap.set(c.categoryKey, c.limit);
+      });
+    }
+
+    const rowMap = new Map<
+      string,
+      {
+        key: string;
+        label: Record<AppLanguage, string>;
+        spent: number;
+        limit: number;
+      }
+    >();
+
+    // 1. Kategori pengeluaran utama yang tidak disembunyikan
+    SYSTEM_EXPENSE_META.forEach((sys) => {
+      if (hiddenCategorySet.has(sys.key) && !expenseByCategoryKey.has(sys.key)) {
+        return;
+      }
+      rowMap.set(sys.key, {
+        key: sys.key,
+        label: sys.label,
+        spent: expenseByCategoryKey.get(sys.key)?.amount || 0,
+        limit: limitMap.get(sys.key) || 0
+      });
+    });
+
+    // 2. Kategori pengeluaran kustom yang tidak disembunyikan
+    activeCustomCategories
+      .filter((c) => c.type === 'expense')
+      .forEach((cat) => {
+        if (hiddenCategorySet.has(cat.key) && !expenseByCategoryKey.has(cat.key)) {
+          return;
+        }
+        rowMap.set(cat.key, {
+          key: cat.key,
+          label: { id: cat.name, en: cat.name },
+          spent: expenseByCategoryKey.get(cat.key)?.amount || 0,
+          limit: limitMap.get(cat.key) || 0
+        });
+      });
+
+    // 3. Pastikan kategori dari transaksi yang sudah terjadi tetap masuk
+    expenseByCategoryKey.forEach((val, key) => {
+      if (!rowMap.has(key)) {
+        rowMap.set(key, {
+          key,
+          label: val.label,
+          spent: val.amount,
+          limit: limitMap.get(key) || 0
+        });
+      }
+    });
+
+    return Array.from(rowMap.values()).sort((a, b) => {
+      if (b.spent !== a.spent) return b.spent - a.spent;
+      if (b.limit !== a.limit) return b.limit - a.limit;
+      return a.label[language].localeCompare(b.label[language]);
+    });
+  }, [
+    activeCustomCategories,
+    expenseByCategoryKey,
+    hiddenCategorySet,
+    language,
+    monthlyBudget?.categories
+  ]);
 
   // Data Tren 6 Bulan Terakhir (kronologis terlama -> terbaru)
   const trendMonthsChronological = useMemo(
@@ -645,11 +753,8 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       : 'Your cashflow is well controlled this month. Keep recording transactions to stay within your budget limit.';
   }, [expense, expenseBreakdown, expenseDeltaPct, income, isID, language, savingRate]);
 
-  // Kalkulasi Budget
-  const totalBudget =
-    monthlyBudget && monthlyBudget.periodKey === activePeriod.key
-      ? monthlyBudget.totalLimit
-      : 12000000;
+  // Kalkulasi Budget Total
+  const totalBudget = monthlyBudget?.totalLimit || 12000000;
   const budgetUsagePct =
     totalBudget > 0
       ? Math.min(100, Math.round((expense / totalBudget) * 100))
@@ -679,22 +784,21 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     }
   };
 
-  const handleSaveCategoryLimit = (e: React.FormEvent) => {
+  const handleSaveCategoryLimit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingCategoryBudget) return;
     triggerHaptic(10);
-    const next = { ...categoryLimits };
-    if (categoryBudgetInput > 0) {
-      next[editingCategoryBudget.key] = categoryBudgetInput;
-    } else {
-      delete next[editingCategoryBudget.key];
-    }
-    setCategoryLimits(next);
-    writeContextPreference(CATEGORY_BUDGETS_PREF_KEY, next);
+    const payload: CategoryBudgetItem = {
+      categoryKey: editingCategoryBudget.key,
+      categoryLabel: editingCategoryBudget.label,
+      limit: Math.max(0, Math.round(categoryBudgetInput)),
+      spent: editingCategoryBudget.spent
+    };
+    await onSaveCategoryBudget?.(activePeriod.key, payload);
     setEditingCategoryBudget(null);
   };
 
-  // Handler Tujuan Finansial (Goals)
+  // Handler Tujuan Finansial (Firestore + Fallback Lokal)
   const openCreateGoalSheet = () => {
     triggerHaptic(10);
     setEditingGoalId(null);
@@ -704,7 +808,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     setGoalFormOpen(true);
   };
 
-  const openEditGoalSheet = (goal: FinancialGoalItem) => {
+  const openEditGoalSheet = (goal: FinancialGoal) => {
     triggerHaptic(8);
     setEditingGoalId(goal.id);
     setGoalTitleInput(goal.title);
@@ -713,58 +817,86 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     setGoalFormOpen(true);
   };
 
-  const handleSaveGoal = (e: React.FormEvent) => {
+  const handleSaveGoalForm = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = goalTitleInput.trim();
     if (!trimmed || goalTargetInput <= 0) return;
     triggerHaptic([10, 22, 12]);
-    const next = editingGoalId
-      ? goals.map((g) =>
-          g.id === editingGoalId
-            ? {
-                ...g,
-                title: trimmed,
-                targetAmount: goalTargetInput,
-                savedAmount: Math.min(goalTargetInput, goalSavedInput)
-              }
-            : g
-        )
-      : [
-          {
-            id: `goal-${Date.now()}`,
-            title: trimmed,
-            targetAmount: goalTargetInput,
-            savedAmount: Math.min(goalTargetInput, goalSavedInput),
-            createdAt: Date.now()
-          },
-          ...goals
-        ];
-    setGoals(next);
-    writeContextPreference(GOALS_PREF_KEY, next);
+    const existing = activeGoals.find((g) => g.id === editingGoalId);
+    const isNew = !existing;
+    const payload: FinancialGoal = existing
+      ? {
+          ...existing,
+          title: trimmed,
+          targetAmount: goalTargetInput,
+          savedAmount: Math.min(goalTargetInput, goalSavedInput),
+          updatedAt: new Date().toISOString()
+        }
+      : {
+          id: `goal-${Date.now()}`,
+          title: trimmed,
+          targetAmount: goalTargetInput,
+          savedAmount: Math.min(goalTargetInput, goalSavedInput),
+          createdAt: Date.now(),
+          updatedAt: new Date().toISOString()
+        };
+
+    if (!controlledGoals) {
+      setLocalGoals((prev) => {
+        const next = isNew
+          ? [payload, ...prev]
+          : prev.map((it) => (it.id === payload.id ? payload : it));
+        writeContextPreference(GOALS_PREF_KEY, next);
+        return next;
+      });
+    }
+
+    await Promise.resolve(onSaveGoal?.(payload, isNew));
     setGoalFormOpen(false);
   };
 
-  const handleDeleteGoal = (goalId: string) => {
+  const handleDeleteGoalAction = async (goalId: string) => {
     triggerHaptic(12);
-    const next = goals.filter((g) => g.id !== goalId);
-    setGoals(next);
-    writeContextPreference(GOALS_PREF_KEY, next);
+    if (!controlledGoals) {
+      setLocalGoals((prev) => {
+        const next = prev.filter((it) => it.id !== goalId);
+        writeContextPreference(GOALS_PREF_KEY, next);
+        return next;
+      });
+    }
+    await Promise.resolve(onDeleteGoal?.(goalId));
     setGoalFormOpen(false);
   };
 
-  const handleConfirmGoalDeposit = (e: React.FormEvent) => {
+  const handleConfirmGoalDeposit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!depositGoalTarget || depositAmountInput <= 0) return;
+    if (!depositGoalTarget || depositAmountInput <= 0 || savingDeposit) return;
     triggerHaptic([12, 24, 12]);
-    const next = goals.map((g) =>
-      g.id === depositGoalTarget.id
-        ? { ...g, savedAmount: g.savedAmount + depositAmountInput }
-        : g
-    );
-    setGoals(next);
-    writeContextPreference(GOALS_PREF_KEY, next);
-    setDepositGoalTarget(null);
-    setDepositAmountInput(0);
+    setSavingDeposit(true);
+    try {
+      if (!controlledGoals) {
+        setLocalGoals((prev) => {
+          const next = prev.map((g) =>
+            g.id === depositGoalTarget.id
+              ? { ...g, savedAmount: g.savedAmount + depositAmountInput }
+              : g
+          );
+          writeContextPreference(GOALS_PREF_KEY, next);
+          return next;
+        });
+      }
+      await Promise.resolve(
+        onDepositGoal?.({
+          goalId: depositGoalTarget.id,
+          amount: depositAmountInput,
+          walletId: depositWalletId || undefined
+        })
+      );
+      setDepositGoalTarget(null);
+      setDepositAmountInput(0);
+    } finally {
+      setSavingDeposit(false);
+    }
   };
 
   // Handler Ekspor Laporan Keuangan
@@ -916,7 +1048,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
           })}
         </svg>
 
-        {/* Label Persentase di Atas Segmen Donut */}
         {donutSegments.map((seg) => {
           if (seg.pct < 8) return null;
           const midPct = seg.startPct + seg.rawPct / 2;
@@ -938,7 +1069,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
           );
         })}
 
-        {/* Total Nominal di Tengah Donut */}
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-[calc(26*var(--u))]">
           <span className="text-[calc(11*var(--u))] font-semibold text-[#0F172A] leading-none">
             Rp
@@ -1020,7 +1150,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               </linearGradient>
             </defs>
 
-            {/* Label Sumbu Y */}
             {yTicks.map((val, i) => {
               const yPos = chartTop + (plotH / 6) * i;
               return (
@@ -1037,7 +1166,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               );
             })}
 
-            {/* Garis Putus-Putus Rata-Rata */}
             {trendAverage > 0 && (
               <line
                 x1={chartLeft - 6}
@@ -1050,7 +1178,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               />
             )}
 
-            {/* Area Gradasi & Garis Tren */}
             {areaPath && <path d={areaPath} fill="url(#mykasTrendAreaGrad)" />}
             {linePath && (
               <path
@@ -1062,7 +1189,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               />
             )}
 
-            {/* Titik Interaktif Bulanan */}
             {coords.map((pt) => {
               const isSelected = pt.key === activeCoord?.key;
               return (
@@ -1087,7 +1213,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               );
             })}
 
-            {/* Tooltip Pill Nominal Titik Aktif */}
             {activeCoord && (
               <g
                 transform={`translate(${Math.max(
@@ -1116,7 +1241,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             )}
           </svg>
 
-          {/* Label Sumbu X Bulan */}
           <div className="flex items-center justify-between pl-[calc(42*var(--u))] pr-[calc(6*var(--u))] -mt-[calc(14*var(--u))]">
             {coords.map((pt) => {
               const isSelected = pt.key === activeCoord?.key;
@@ -1141,7 +1265,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
           </div>
         </div>
 
-        {/* Keterangan Rata-Rata */}
         <div className="flex items-center justify-center gap-[calc(7*var(--u))] pt-[calc(2*var(--u))]">
           <span
             aria-hidden="true"
@@ -1189,7 +1312,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         })}
       </div>
 
-      {/* 2. Bar Pemilih Periode Bulanan (Inset Pill) */}
+      {/* 2. Bar Pemilih Periode Bulanan */}
       <button
         type="button"
         onClick={() => {
@@ -1265,7 +1388,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               </div>
 
               <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
-                {/* Kartu Pemasukan */}
                 <div className="rounded-[calc(10*var(--u))] bg-[#059669]/[0.06] p-[calc(11*var(--u))] flex items-start gap-[calc(9*var(--u))] min-w-0">
                   <span className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full bg-[#059669]/[0.15] text-[#059669] flex items-center justify-center shrink-0 mt-[calc(2*var(--u))]">
                     <ArrowDown
@@ -1309,7 +1431,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   </div>
                 </div>
 
-                {/* Kartu Pengeluaran */}
                 <div className="rounded-[calc(10*var(--u))] bg-[#BF0B2C]/[0.05] p-[calc(11*var(--u))] flex items-start gap-[calc(9*var(--u))] min-w-0">
                   <span className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full bg-[#BF0B2C]/[0.14] text-[#BF0B2C] flex items-center justify-center shrink-0 mt-[calc(2*var(--u))]">
                     <ArrowUp
@@ -1354,7 +1475,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                 </div>
               </div>
 
-              {/* Baris Selisih Arus Kas */}
               <div className="rounded-[calc(8*var(--u))] bg-[#F1F5F9]/85 px-[calc(13*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
                 <span className="text-[calc(13*var(--u))] font-semibold text-[#475569]">
                   {isID ? 'Selisih' : 'Net Difference'}
@@ -1371,7 +1491,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             </section>
           </SkeletonSection>
 
-          {/* Kartu Komposisi Keuangan (Donut + Legenda Ikon PNG MyKas) */}
+          {/* Kartu Komposisi Keuangan */}
           <SkeletonSection
             isLoading={showSkeleton}
             hasData={hasTransactionData}
@@ -1615,83 +1735,79 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               </span>
             </div>
 
-            {expenseBreakdown.length === 0 ? (
-              <p className="py-[calc(18*var(--u))] text-center text-[calc(12.5*var(--u))] text-[#64748B]">
-                {isID
-                  ? 'Belum ada pengeluaran tercatat pada periode ini.'
-                  : 'No expenses recorded in this period.'}
-              </p>
-            ) : (
-              <div className="space-y-[calc(14*var(--u))]">
-                {expenseBreakdown.map((cat) => {
-                  const customCat = customCategoryByKey.get(cat.key);
-                  const style = getCategoryStyle(cat.key, 'expense', customCat);
-                  const catLimit = categoryLimits[cat.key] || 0;
-                  const ratioPct =
-                    catLimit > 0
-                      ? Math.min(100, Math.round((cat.amount / catLimit) * 100))
-                      : expense > 0
-                        ? Math.min(100, Math.round((cat.amount / expense) * 100))
-                        : 0;
-                  const isOverLimit = catLimit > 0 && cat.amount > catLimit;
+            <div className="space-y-[calc(14*var(--u))]">
+              {categoryBudgetRows.map((cat) => {
+                const customCat = customCategoryByKey.get(cat.key);
+                const style = getCategoryStyle(cat.key, 'expense', customCat);
+                const ratioPct =
+                  cat.limit > 0
+                    ? Math.min(100, Math.round((cat.spent / cat.limit) * 100))
+                    : expense > 0 && cat.spent > 0
+                      ? Math.min(100, Math.round((cat.spent / expense) * 100))
+                      : 0;
+                const isOverLimit = cat.limit > 0 && cat.spent > cat.limit;
 
-                  return (
-                    <button
-                      key={cat.key}
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic(8);
-                        setEditingCategoryBudget({
-                          key: cat.key,
-                          label: cat.label[language]
-                        });
-                        setCategoryBudgetInput(catLimit);
-                      }}
-                      className="w-full text-left space-y-[calc(7*var(--u))] transition-opacity active:opacity-80"
-                    >
-                      <div className="flex items-center justify-between gap-[calc(10*var(--u))]">
-                        <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
-                          {renderCategoryIcon(
-                            cat.key,
-                            'expense',
-                            cat.label[language],
-                            'w-[calc(44*var(--u))] h-[calc(44*var(--u))]'
-                          )}
-                          <div className="min-w-0">
-                            <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] truncate">
-                              {cat.label[language]}
-                            </p>
-                            <p className="text-[calc(11*var(--u))] text-[#64748B] mt-[calc(1.5*var(--u))] tabular-nums">
-                              {formatIDR(cat.amount)}
-                              {catLimit > 0 ? ` / ${formatIDR(catLimit)}` : ''}
-                            </p>
-                          </div>
+                return (
+                  <button
+                    key={cat.key}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      setEditingCategoryBudget({
+                        key: cat.key,
+                        label: cat.label,
+                        spent: cat.spent
+                      });
+                      setCategoryBudgetInput(cat.limit);
+                    }}
+                    className="w-full text-left space-y-[calc(7*var(--u))] transition-opacity active:opacity-80"
+                  >
+                    <div className="flex items-center justify-between gap-[calc(10*var(--u))]">
+                      <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
+                        {renderCategoryIcon(
+                          cat.key,
+                          'expense',
+                          cat.label[language],
+                          'w-[calc(44*var(--u))] h-[calc(44*var(--u))]'
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] truncate">
+                            {cat.label[language]}
+                          </p>
+                          <p className="text-[calc(11*var(--u))] text-[#64748B] mt-[calc(1.5*var(--u))] tabular-nums">
+                            {formatIDR(cat.spent)}
+                            {cat.limit > 0
+                              ? ` / ${formatIDR(cat.limit)}`
+                              : isID
+                                ? ' • Tanpa batas'
+                                : ' • No limit'}
+                          </p>
                         </div>
-
-                        <span
-                          className={`px-[calc(7*var(--u))] py-[calc(2.5*var(--u))] rounded-[calc(6*var(--u))] text-[calc(11*var(--u))] font-semibold tabular-nums shrink-0 ${
-                            isOverLimit
-                              ? 'bg-[#BF0B2C]/10 text-[#BF0B2C]'
-                              : 'bg-[#FAFAFA] text-[#0F172A]'
-                          }`}
-                        >
-                          {ratioPct}%
-                        </span>
                       </div>
 
-                      <div className="relative h-[calc(7*var(--u))] rounded-full bg-[#F1F5F9] overflow-hidden">
-                        <div
-                          style={{ transform: `scaleX(${ratioPct / 100})` }}
-                          className={`absolute inset-y-0 left-0 w-full rounded-full origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                            isOverLimit ? 'bg-[#BF0B2C]' : style.barColor
-                          }`}
-                        />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+                      <span
+                        className={`px-[calc(7*var(--u))] py-[calc(2.5*var(--u))] rounded-[calc(6*var(--u))] text-[calc(11*var(--u))] font-semibold tabular-nums shrink-0 ${
+                          isOverLimit
+                            ? 'bg-[#BF0B2C]/10 text-[#BF0B2C]'
+                            : 'bg-[#FAFAFA] text-[#0F172A]'
+                        }`}
+                      >
+                        {ratioPct}%
+                      </span>
+                    </div>
+
+                    <div className="relative h-[calc(7*var(--u))] rounded-full bg-[#F1F5F9] overflow-hidden">
+                      <div
+                        style={{ transform: `scaleX(${ratioPct / 100})` }}
+                        className={`absolute inset-y-0 left-0 w-full rounded-full origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                          isOverLimit ? 'bg-[#BF0B2C]' : style.barColor
+                        }`}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </section>
         </div>
       )}
@@ -1724,8 +1840,10 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             </button>
           </div>
 
-          {goals.length === 0 ? (
-            <div className={`${CARD_CLS} py-[calc(28*var(--u))] text-center space-y-[calc(8*var(--u))]`}>
+          {activeGoals.length === 0 ? (
+            <div
+              className={`${CARD_CLS} py-[calc(28*var(--u))] text-center space-y-[calc(8*var(--u))]`}
+            >
               <span className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center mx-auto">
                 <PiggyBank
                   className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
@@ -1743,7 +1861,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             </div>
           ) : (
             <div className="space-y-[calc(12*var(--u))]">
-              {goals.map((goal) => {
+              {activeGoals.map((goal) => {
                 const pct =
                   goal.targetAmount > 0
                     ? Math.min(
@@ -1825,6 +1943,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                           triggerHaptic(8);
                           setDepositGoalTarget(goal);
                           setDepositAmountInput(0);
+                          setDepositWalletId(sortedWallets[0]?.id || '');
                         }}
                         className="h-[calc(32*var(--u))] px-[calc(12*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217]/[0.08] active:bg-[#730217]/[0.15] text-[#730217] text-[calc(11.5*var(--u))] font-semibold transition-transform active:scale-95"
                       >
@@ -1858,7 +1977,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   onClick={() => {
                     triggerHaptic(10);
                     setSelectedPeriodKey(item.key);
-                    writeContextPreference('analisis_period_key', item.key);
                     setPeriodSheetOpen(false);
                   }}
                   className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] capitalize text-left transition-colors active:opacity-80 ${
@@ -2095,18 +2213,18 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         </form>
       </BottomSheet>
 
-      {/* 6. BottomSheet Batas Anggaran per Kategori */}
+      {/* 6. BottomSheet Batas Anggaran per Kategori (Firestore Sync) */}
       <BottomSheet
         open={editingCategoryBudget !== null}
         onClose={() => setEditingCategoryBudget(null)}
         title={
           editingCategoryBudget
-            ? `${isID ? 'Batas Anggaran' : 'Budget Limit'}: ${editingCategoryBudget.label}`
+            ? `${isID ? 'Batas Anggaran' : 'Budget Limit'}: ${editingCategoryBudget.label[language]}`
             : ''
         }
       >
         <form
-          onSubmit={handleSaveCategoryLimit}
+          onSubmit={(e) => void handleSaveCategoryLimit(e)}
           className="space-y-[calc(14*var(--u))]"
         >
           <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(14*var(--u))] h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white">
@@ -2141,7 +2259,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         </form>
       </BottomSheet>
 
-      {/* 7. BottomSheet Tambah / Ubah Tujuan Finansial */}
+      {/* 7. BottomSheet Tambah / Ubah Tujuan Finansial (Firestore Sync) */}
       <BottomSheet
         open={goalFormOpen}
         onClose={() => setGoalFormOpen(false)}
@@ -2155,7 +2273,10 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               : 'Add Goal'
         }
       >
-        <form onSubmit={handleSaveGoal} className="space-y-[calc(12*var(--u))]">
+        <form
+          onSubmit={(e) => void handleSaveGoalForm(e)}
+          className="space-y-[calc(12*var(--u))]"
+        >
           <div className="space-y-[calc(6*var(--u))]">
             <label className="text-[calc(12*var(--u))] font-semibold text-[#0F172A]">
               {isID ? 'Nama Tujuan' : 'Goal Name'}
@@ -2238,7 +2359,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
           {editingGoalId && (
             <button
               type="button"
-              onClick={() => handleDeleteGoal(editingGoalId)}
+              onClick={() => void handleDeleteGoalAction(editingGoalId)}
               className="w-full h-[calc(42*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] text-[#BF0B2C] text-[calc(13*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))]"
             >
               <Trash2 className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" />
@@ -2248,7 +2369,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         </form>
       </BottomSheet>
 
-      {/* 8. BottomSheet Setor Dana ke Tujuan */}
+      {/* 8. BottomSheet Setor Dana ke Tujuan (Potong Saldo Wallet Atomik) */}
       <BottomSheet
         open={depositGoalTarget !== null}
         onClose={() => setDepositGoalTarget(null)}
@@ -2259,25 +2380,74 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         }
       >
         <form
-          onSubmit={handleConfirmGoalDeposit}
+          onSubmit={(e) => void handleConfirmGoalDeposit(e)}
           className="space-y-[calc(14*var(--u))]"
         >
-          <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(14*var(--u))] h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white">
-            <span className="text-[calc(17*var(--u))] font-bold text-[#0F172A]">
-              Rp
-            </span>
-            <input
-              type="text"
-              inputMode="numeric"
-              value={formatNumberID(depositAmountInput)}
-              onChange={(e) => {
-                const num = Number(e.target.value.replace(/\D/g, '') || 0);
-                if (num <= 999_999_999_999) setDepositAmountInput(num);
-              }}
-              placeholder="0"
-              className="w-full bg-transparent text-[calc(18*var(--u))] font-bold text-[#0F172A] tabular-nums outline-none focus:outline-none select-text"
-            />
+          <div className="space-y-[calc(6*var(--u))]">
+            <label className="text-[calc(12*var(--u))] font-semibold text-[#0F172A]">
+              {isID ? 'Nominal Setoran' : 'Deposit Amount'}
+            </label>
+            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(14*var(--u))] h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white">
+              <span className="text-[calc(17*var(--u))] font-bold text-[#0F172A]">
+                Rp
+              </span>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={formatNumberID(depositAmountInput)}
+                onChange={(e) => {
+                  const num = Number(e.target.value.replace(/\D/g, '') || 0);
+                  if (num <= 999_999_999_999) setDepositAmountInput(num);
+                }}
+                placeholder="0"
+                className="w-full bg-transparent text-[calc(18*var(--u))] font-bold text-[#0F172A] tabular-nums outline-none focus:outline-none select-text"
+              />
+            </div>
           </div>
+
+          {sortedWallets.length > 0 && (
+            <div className="space-y-[calc(6*var(--u))]">
+              <p className="text-[calc(12*var(--u))] font-semibold text-[#0F172A]">
+                {isID ? 'Sumber Dana (Wallet)' : 'Funding Source (Wallet)'}
+              </p>
+              <div className={`${SHEET_LIST_CLS} max-h-[calc(156*var(--u))] overflow-y-auto`}>
+                {sortedWallets.map((w) => {
+                  const selected = w.id === depositWalletId;
+                  return (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(6);
+                        setDepositWalletId(w.id);
+                      }}
+                      className={`w-full px-[calc(12*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(8*var(--u))] text-left ${
+                        selected ? 'bg-[#F1F5F9]' : 'bg-[#FAFAFA]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-[calc(8*var(--u))] min-w-0">
+                        <Wallet
+                          className={`w-[calc(15*var(--u))] h-[calc(15*var(--u))] shrink-0 ${
+                            selected ? 'text-[#730217]' : 'text-[#64748B]'
+                          }`}
+                        />
+                        <span
+                          className={`text-[calc(13*var(--u))] font-semibold truncate ${
+                            selected ? 'text-[#730217]' : 'text-[#0F172A]'
+                          }`}
+                        >
+                          {w.name}
+                        </span>
+                      </div>
+                      <span className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] tabular-nums shrink-0">
+                        {formatIDR(w.balance)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
             <button
@@ -2289,10 +2459,14 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             </button>
             <button
               type="submit"
-              disabled={depositAmountInput <= 0}
+              disabled={depositAmountInput <= 0 || savingDeposit}
               className={`${PRIMARY_BTN_CLS} disabled:bg-[#CBD5E1] disabled:cursor-not-allowed`}
             >
-              {isID ? 'Simpan Setoran' : 'Save Deposit'}
+              {savingDeposit
+                ? t.common.loading
+                : isID
+                  ? 'Simpan Setoran'
+                  : 'Save Deposit'}
             </button>
           </div>
         </form>
