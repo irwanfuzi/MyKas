@@ -17,10 +17,7 @@ import ProfilPage, { UserProfileData } from './pages/profil/ProfilPage';
 import NotifikasiPage from './pages/notifikasi/NotifikasiPage';
 import RincianWalletPage from './pages/wallet/RincianWalletPage';
 import TransferDanaPage from './pages/wallet/TransferDanaPage';
-import PosRutinPage, {
-  RoutineHistoryEntry,
-  RoutineItem
-} from './pages/rutin/PosRutinPage';
+import PosRutinPage, { RoutineItem } from './pages/rutin/PosRutinPage';
 import KelolaKategoriPage, {
   CustomCategoryItem
 } from './pages/kategori/KelolaKategoriPage';
@@ -62,7 +59,6 @@ import {
   markNotificationAsRead
 } from './lib/notifications';
 import {
-  addUserRoutineHistoryEntry,
   createAtomicTransaction,
   deleteAtomicTransaction,
   deleteUserCustomCategory,
@@ -80,7 +76,6 @@ import {
   subscribeUserGoals,
   subscribeUserHiddenCategoryKeys,
   subscribeUserProfile,
-  subscribeUserRoutineHistory,
   subscribeUserRoutineItems,
   subscribeUserTransactions,
   subscribeUserWallets,
@@ -180,7 +175,7 @@ const LOCAL_FALLBACK_ROUTINE_ITEMS: RoutineItem[] = [
     categoryKey: 'food_drink',
     frequency: 'daily',
     amountPerCycle: 46500,
-    spentThisMonth: 945000,
+    spentThisMonth: 0,
     walletId: 'wallet-gopay',
     recordedThisPeriod: false,
     createdAt: 4
@@ -191,9 +186,9 @@ const LOCAL_FALLBACK_ROUTINE_ITEMS: RoutineItem[] = [
     categoryKey: 'transport',
     frequency: 'weekly',
     amountPerCycle: 35000,
-    spentThisMonth: 105000,
+    spentThisMonth: 0,
     walletId: 'wallet-cash',
-    recordedThisPeriod: true,
+    recordedThisPeriod: false,
     createdAt: 3
   },
   {
@@ -202,7 +197,7 @@ const LOCAL_FALLBACK_ROUTINE_ITEMS: RoutineItem[] = [
     categoryKey: 'bills',
     frequency: 'biweekly',
     amountPerCycle: 100000,
-    spentThisMonth: 100000,
+    spentThisMonth: 0,
     walletId: 'wallet-bca',
     recordedThisPeriod: false,
     createdAt: 2
@@ -213,9 +208,9 @@ const LOCAL_FALLBACK_ROUTINE_ITEMS: RoutineItem[] = [
     categoryKey: 'housing',
     frequency: 'monthly',
     amountPerCycle: 1500000,
-    spentThisMonth: 1500000,
+    spentThisMonth: 0,
     walletId: 'wallet-bca',
-    recordedThisPeriod: true,
+    recordedThisPeriod: false,
     createdAt: 1
   }
 ];
@@ -271,13 +266,6 @@ export default function App() {
       'mykas_routine_items_v1',
       LOCAL_FALLBACK_ROUTINE_ITEMS
     )
-  );
-  const [routineHistory, setRoutineHistory] = useState<RoutineHistoryEntry[]>(
-    () =>
-      readContextPreference<RoutineHistoryEntry[]>(
-        'mykas_routine_history_v1',
-        []
-      )
   );
   const [customCategories, setCustomCategories] = useState<
     CustomCategoryItem[]
@@ -606,14 +594,6 @@ export default function App() {
       writeContextPreference('mykas_routine_items_v1', cloudItems);
     });
 
-    const unsubRoutineHistory = subscribeUserRoutineHistory(
-      uid,
-      (cloudHistory) => {
-        setRoutineHistory(cloudHistory);
-        writeContextPreference('mykas_routine_history_v1', cloudHistory);
-      }
-    );
-
     const unsubCustomCategories = subscribeUserCustomCategories(
       uid,
       (cloudCategories) => {
@@ -641,14 +621,13 @@ export default function App() {
       unsubTx();
       unsubBudget();
       unsubRoutineItems();
-      unsubRoutineHistory();
       unsubCustomCategories();
       unsubHiddenCategoryKeys();
       unsubGoals();
     };
   }, [firebaseUser, currentPeriodKey]);
 
-  // Handler Simpan Transaksi
+  // Handler Simpan Transaksi (termasuk pengikat routineId opsional)
   const handleCreateTransaction = useCallback(
     async (input: NewTransactionInput) => {
       if (firebaseUser) {
@@ -665,8 +644,9 @@ export default function App() {
         categoryLabel: input.categoryLabel,
         walletId: input.walletId,
         walletName: input.walletName,
-        toWalletId: input.toWalletId,
-        toWalletName: input.toWalletName,
+        ...(input.toWalletId ? { toWalletId: input.toWalletId } : {}),
+        ...(input.toWalletName ? { toWalletName: input.toWalletName } : {}),
+        ...(input.routineId ? { routineId: input.routineId } : {}),
         dateISO: input.dateISO,
         periodKey: input.dateISO.slice(0, 7),
         note: (input.note || '').trim(),
@@ -740,6 +720,7 @@ export default function App() {
     [firebaseUser]
   );
 
+  // Catat langsung dari Pos Rutin -> buat transaksi utama dengan routineId (Single Source of Truth)
   const handleRecordRoutineTransaction = useCallback(
     async (payload: {
       item: RoutineItem;
@@ -755,6 +736,8 @@ export default function App() {
           (w) => w.id === (payload.walletId || payload.item.walletId)
         ) || sorted[0];
 
+      if (!targetWallet) return;
+
       const matchedSystemCategory = SYSTEM_CATEGORIES.find(
         (c) => c.key === payload.item.categoryKey
       );
@@ -762,65 +745,26 @@ export default function App() {
         (c) => c.key === payload.item.categoryKey
       );
 
-      if (targetWallet) {
-        await handleCreateTransaction({
-          type: 'expense',
-          amount: payload.amount,
-          categoryKey: payload.item.categoryKey,
-          categoryLabel: matchedSystemCategory
-            ? matchedSystemCategory.label
-            : matchedCustomCategory
-              ? {
-                  id: matchedCustomCategory.name,
-                  en: matchedCustomCategory.name
-                }
-              : { id: 'Lainnya', en: 'Others' },
-          walletId: targetWallet.id,
-          walletName: targetWallet.name,
-          dateISO: payload.dateISO,
-          note: payload.item.name
-        });
-      }
-
-      const updatedItem: RoutineItem = {
-        ...payload.item,
-        spentThisMonth: payload.item.spentThisMonth + payload.amount,
-        recordedThisPeriod: true
-      };
-
-      setRoutineItems((prev) => {
-        const next = prev.map((it) =>
-          it.id === payload.item.id ? updatedItem : it
-        );
-        writeContextPreference('mykas_routine_items_v1', next);
-        return next;
-      });
-
-      const entry: RoutineHistoryEntry = {
-        id: `rh-${Date.now()}`,
-        routineId: payload.item.id,
-        routineName: payload.item.name,
-        categoryKey: payload.item.categoryKey,
+      await handleCreateTransaction({
+        type: 'expense',
         amount: payload.amount,
-        walletName: targetWallet?.name || 'Tunai',
+        categoryKey: payload.item.categoryKey,
+        categoryLabel: matchedSystemCategory
+          ? matchedSystemCategory.label
+          : matchedCustomCategory
+            ? {
+                id: matchedCustomCategory.name,
+                en: matchedCustomCategory.name
+              }
+            : { id: 'Lainnya', en: 'Others' },
+        walletId: targetWallet.id,
+        walletName: targetWallet.name,
+        routineId: payload.item.id,
         dateISO: payload.dateISO,
-        createdAt: Date.now()
-      };
-
-      setRoutineHistory((prev) => {
-        const next = [entry, ...prev].slice(0, 60);
-        writeContextPreference('mykas_routine_history_v1', next);
-        return next;
+        note: payload.item.name
       });
-
-      if (firebaseUser) {
-        await Promise.all([
-          upsertUserRoutineItem(firebaseUser.uid, updatedItem),
-          addUserRoutineHistoryEntry(firebaseUser.uid, entry)
-        ]);
-      }
     },
-    [customCategories, firebaseUser, handleCreateTransaction, wallets]
+    [customCategories, handleCreateTransaction, wallets]
   );
 
   // Handler Kelola Kategori (Cloud Firestore + Lokal Fallback)
@@ -1375,9 +1319,10 @@ export default function App() {
       {subpage?.id === 'pos-rutin' && (
         <PosRutinPage
           items={routineItems}
-          history={routineHistory}
           wallets={wallets}
           transactions={transactions}
+          customCategories={customCategories}
+          hiddenCategoryKeys={hiddenCategoryKeys}
           onBack={stepBackSubpage}
           onSaveItem={handleSaveRoutineItem}
           onDeleteItem={handleDeleteRoutineItem}
@@ -1605,6 +1550,7 @@ export default function App() {
               <SubpageView
                 subpage={subpage}
                 transactions={transactions}
+                routineItems={routineItems}
                 language={language}
                 onBack={handleHeaderBack}
               />
@@ -1612,6 +1558,7 @@ export default function App() {
               <CatatPage
                 initialType={catatInitialType}
                 wallets={catatWallets}
+                routineItems={routineItems}
                 customCategories={customCategories}
                 hiddenCategoryKeys={hiddenCategoryKeys}
                 prefillReceipt={scannedReceiptPrefill}
@@ -1756,6 +1703,7 @@ export default function App() {
 interface SubpageViewProps {
   subpage: Exclude<SubpageRoute, null>;
   transactions: MyKasTransaction[];
+  routineItems: RoutineItem[];
   language: 'id' | 'en';
   onBack: () => void;
 }
@@ -1763,6 +1711,7 @@ interface SubpageViewProps {
 const SubpageView: React.FC<SubpageViewProps> = ({
   subpage,
   transactions,
+  routineItems,
   language,
   onBack
 }) => {
@@ -1775,6 +1724,9 @@ const SubpageView: React.FC<SubpageViewProps> = ({
   const matchedTx = transactions.find(
     (tItem) => tItem.id === subpage.transactionId
   );
+  const linkedRoutineName = matchedTx?.routineId
+    ? routineItems.find((r) => r.id === matchedTx.routineId)?.name
+    : undefined;
 
   const detailRows = matchedTx
     ? [
@@ -1783,6 +1735,15 @@ const SubpageView: React.FC<SubpageViewProps> = ({
           value: formatIDR(matchedTx.amount),
           extraClass: 'tabular-nums'
         },
+        ...(linkedRoutineName
+          ? [
+              {
+                label: isID ? 'Pos Rutin' : 'Routine Item',
+                value: linkedRoutineName,
+                extraClass: ''
+              }
+            ]
+          : []),
         {
           label: 'Wallet',
           value:
