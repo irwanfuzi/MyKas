@@ -113,14 +113,21 @@ const INCOME_ICON_DIR = '/images/mykas/transaksi/pemasukan/';
 const SHEET_LIST_CLS =
   'rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60';
 
-const ROUTINE_CYCLE_SHORT: Record<
+const ROUTINE_FREQ_MULTIPLIER: Record<RoutineFrequency, number> = {
+  daily: 30,
+  weekly: 4,
+  biweekly: 2,
+  monthly: 1
+};
+
+const ROUTINE_FREQ_LABELS: Record<
   RoutineFrequency,
   Record<AppLanguage, string>
 > = {
-  daily: { id: 'hr', en: 'day' },
-  weekly: { id: 'mgg', en: 'wk' },
-  biweekly: { id: '2 mgg', en: '2 wk' },
-  monthly: { id: 'bln', en: 'mo' }
+  daily: { id: 'Harian', en: 'Daily' },
+  weekly: { id: 'Mingguan', en: 'Weekly' },
+  biweekly: { id: '2 Mingguan', en: 'Biweekly' },
+  monthly: { id: 'Bulanan', en: 'Monthly' }
 };
 
 const WALLET_VISUAL_MAP: Record<
@@ -270,21 +277,11 @@ function renderHighlightedText(text: string, query: string): React.ReactNode {
   );
 }
 
-const SelectedCheckBadge: React.FC<{ small?: boolean }> = ({ small }) => (
-  <span
-    className={`${
-      small
-        ? 'w-[calc(15*var(--u))] h-[calc(15*var(--u))]'
-        : 'w-[calc(20*var(--u))] h-[calc(20*var(--u))]'
-    } rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0`}
-  >
+const SelectedCheckBadge: React.FC = () => (
+  <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
     <Check
-      className={
-        small
-          ? 'w-[calc(9.5*var(--u))] h-[calc(9.5*var(--u))]'
-          : 'w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]'
-      }
-      strokeWidth={2.8}
+      className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
+      strokeWidth={2.6}
     />
   </span>
 );
@@ -309,6 +306,7 @@ const ClearFieldButton: React.FC<{ label: string; onClick: () => void }> = ({
 export const CatatPage: React.FC<CatatPageProps> = ({
   initialType = 'expense',
   wallets,
+  transactions,
   routineItems: controlledRoutineItems,
   customCategories: controlledCustomCategories,
   hiddenCategoryKeys: controlledHiddenKeys,
@@ -391,6 +389,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
 
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
   const [categoryQuery, setCategoryQuery] = useState('');
+  const [routineSheetOpen, setRoutineSheetOpen] = useState(false);
   const [walletSheetMode, setWalletSheetMode] = useState<
     'source' | 'target' | null
   >(null);
@@ -458,6 +457,23 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     );
   }, [activeCategory, routineItems, txType]);
 
+  // Progres terpakai real-time bulan berjalan dari transaksi utama (Single Source of Truth)
+  const spentByRoutineId = useMemo(() => {
+    const map = new Map<string, number>();
+    if (!transactions) return map;
+    const activePeriodKey = dateISO.slice(0, 7);
+    transactions.forEach((tx) => {
+      if (
+        tx.type === 'expense' &&
+        tx.routineId &&
+        tx.periodKey === activePeriodKey
+      ) {
+        map.set(tx.routineId, (map.get(tx.routineId) || 0) + tx.amount);
+      }
+    });
+    return map;
+  }, [dateISO, transactions]);
+
   const selectedRoutineItem = useMemo(() => {
     if (
       !selectedRoutineChoice ||
@@ -471,7 +487,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     );
   }, [matchingRoutineItems, selectedRoutineChoice]);
 
-  // Smart Auto-Select saat hanya ada 1 Pos Rutin, tetap hormati pilihan "Bukan Pos Rutin"
+  // Smart Auto-Select: otomatis pilih jika hanya ada 1 Pos Rutin, tetap hormati pilihan "Bukan Pos Rutin"
   useEffect(() => {
     if (txType !== 'expense' || matchingRoutineItems.length === 0) {
       if (selectedRoutineChoice !== null) {
@@ -575,6 +591,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     amountValue > 0 || note.trim().length > 0 || Boolean(prefillReceipt);
   const isAnySheetOpen =
     categorySheetOpen ||
+    routineSheetOpen ||
     walletSheetMode !== null ||
     dateSheetOpen ||
     cancelConfirmSheetOpen;
@@ -932,8 +949,6 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     !cancelIllustrationBroken &&
     isImagePredecoded(CANCEL_CONFIRM_ILLUSTRATION_SRC);
 
-  const nonRoutineSpansFullRow = matchingRoutineItems.length % 2 === 0;
-
   return (
     <form
       ref={formRef}
@@ -1117,127 +1132,67 @@ export const CatatPage: React.FC<CatatPageProps> = ({
         </div>
       </section>
 
-      {/* 3. Detail Kategori + Sub-Pilihan Pos Rutin Tersarang, Wallet & Tanggal */}
+      {/* 3. Detail Kategori, Pos Rutin (Hybrid Smart Auto-Select), Wallet & Tanggal */}
       <section className="bg-white rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] py-[calc(4*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] divide-y divide-[#F1F5F9]">
-        {txType !== 'transfer' && activeCategory && (
-          <div>
-            {renderPickerRow(
-              renderCategoryIcon(activeCategory),
-              t.catat.category,
+        {txType !== 'transfer' &&
+          activeCategory &&
+          renderPickerRow(
+            renderCategoryIcon(activeCategory),
+            t.catat.category,
+            <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+              <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate">
+                {activeCategory.label[language]}
+              </p>
+              {activeCategory.isCustom && (
+                <span className="px-[calc(6*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#F1F5F9] text-[#475569] text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0">
+                  {isID ? 'Kustom' : 'Custom'}
+                </span>
+              )}
+            </div>,
+            () => {
+              setCategoryQuery('');
+              setCategorySheetOpen(true);
+            }
+          )}
+
+        {/* Baris Picker Pos Rutin — Container Netral (#FAFAFA) + Smart Auto-Select */}
+        {requiresRoutineDecision &&
+          renderPickerRow(
+            <span
+              className={`w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] flex items-center justify-center shrink-0 transition-colors duration-200 ${
+                selectedRoutineItem
+                  ? 'text-[#730217]'
+                  : selectedRoutineChoice === NON_ROUTINE_CHOICE
+                    ? 'text-[#64748B]'
+                    : 'text-[#475569]'
+              }`}
+            >
+              <Repeat
+                className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
+                strokeWidth={2.1}
+              />
+            </span>,
+            isID ? 'Pos Rutin' : 'Routine Item',
+            selectedRoutineItem ? (
               <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
                 <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate">
-                  {activeCategory.label[language]}
+                  {selectedRoutineItem.name}
                 </p>
-                {activeCategory.isCustom && (
-                  <span className="px-[calc(6*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#F1F5F9] text-[#475569] text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0">
-                    {isID ? 'Kustom' : 'Custom'}
-                  </span>
-                )}
-              </div>,
-              () => {
-                setCategoryQuery('');
-                setCategorySheetOpen(true);
-              }
-            )}
-
-            {/* Opsi 3: Kartu Sub-Pilihan Pos Rutin Tersarang (Netral, 1-Tap, Grid 2 Kolom) */}
-            {requiresRoutineDecision && (
-              <div className="pb-[calc(12*var(--u))] -mt-[calc(2*var(--u))]">
-                <div className="rounded-[calc(8*var(--u))] bg-[#FAFAFA] p-[calc(10*var(--u))] space-y-[calc(8*var(--u))]">
-                  <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
-                    <div className="flex items-center gap-[calc(5.5*var(--u))] text-[calc(11*var(--u))] font-semibold text-[#475569]">
-                      <Repeat
-                        className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))] text-[#64748B]"
-                        strokeWidth={2.2}
-                      />
-                      <span>{isID ? 'Pos Rutin' : 'Routine Item'}</span>
-                    </div>
-
-                    {isRoutineUnselected && (
-                      <span className="text-[calc(10.5*var(--u))] font-semibold text-[#BF0B2C]">
-                        {isID ? 'Wajib pilih' : 'Required'}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-[calc(7*var(--u))]">
-                    {matchingRoutineItems.map((item) => {
-                      const selected = selectedRoutineChoice === item.id;
-                      const unitShort =
-                        ROUTINE_CYCLE_SHORT[item.frequency][language];
-
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => {
-                            if (isFieldFocused) blurActiveField();
-                            triggerHaptic(8);
-                            setSelectedRoutineChoice(item.id);
-                          }}
-                          className={`rounded-[calc(8*var(--u))] px-[calc(10*var(--u))] py-[calc(8.5*var(--u))] text-left border transition-[transform,border-color,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] ${
-                            selected
-                              ? 'bg-[#F8FAFC] border-[#730217]'
-                              : 'bg-white border-[#E2E8F0]/80'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-[calc(6*var(--u))]">
-                            <p
-                              className={`text-[calc(12.5*var(--u))] font-semibold leading-tight truncate ${
-                                selected ? 'text-[#730217]' : 'text-[#0F172A]'
-                              }`}
-                            >
-                              {item.name}
-                            </p>
-                            {selected && <SelectedCheckBadge small />}
-                          </div>
-                          <p className="text-[calc(10.5*var(--u))] font-medium text-[#64748B] tabular-nums truncate mt-[calc(3*var(--u))]">
-                            {formatIDR(item.amountPerCycle)}/{unitShort}
-                          </p>
-                        </button>
-                      );
-                    })}
-
-                    {/* Opsi Wajib: Bukan Pos Rutin (Insidental) */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (isFieldFocused) blurActiveField();
-                        triggerHaptic(8);
-                        setSelectedRoutineChoice(NON_ROUTINE_CHOICE);
-                      }}
-                      className={`${
-                        nonRoutineSpansFullRow ? 'col-span-2' : ''
-                      } rounded-[calc(8*var(--u))] px-[calc(10*var(--u))] py-[calc(8.5*var(--u))] text-left border transition-[transform,border-color,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] ${
-                        selectedRoutineChoice === NON_ROUTINE_CHOICE
-                          ? 'bg-[#F8FAFC] border-[#730217]'
-                          : 'bg-white border-[#E2E8F0]/80'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-[calc(6*var(--u))]">
-                        <p
-                          className={`text-[calc(12.5*var(--u))] font-semibold leading-tight truncate ${
-                            selectedRoutineChoice === NON_ROUTINE_CHOICE
-                              ? 'text-[#730217]'
-                              : 'text-[#0F172A]'
-                          }`}
-                        >
-                          {isID ? 'Bukan Pos Rutin' : 'Non-Routine'}
-                        </p>
-                        {selectedRoutineChoice === NON_ROUTINE_CHOICE && (
-                          <SelectedCheckBadge small />
-                        )}
-                      </div>
-                      <p className="text-[calc(10.5*var(--u))] font-normal text-[#64748B] truncate mt-[calc(3*var(--u))]">
-                        {isID ? 'Pengeluaran insidental' : 'One-off expense'}
-                      </p>
-                    </button>
-                  </div>
-                </div>
+                <span className="px-[calc(6.5*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#F1F5F9] text-[#475569] text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0">
+                  {ROUTINE_FREQ_LABELS[selectedRoutineItem.frequency][language]}
+                </span>
               </div>
-            )}
-          </div>
-        )}
+            ) : selectedRoutineChoice === NON_ROUTINE_CHOICE ? (
+              <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#475569] truncate">
+                {isID ? 'Bukan Pos Rutin' : 'Non-Routine'}
+              </p>
+            ) : (
+              <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#BF0B2C] truncate">
+                {isID ? 'Pilih Pos Rutin' : 'Select Routine Item'}
+              </p>
+            ),
+            () => setRoutineSheetOpen(true)
+          )}
 
         {renderPickerRow(
           sourceWallet ? (
@@ -1492,6 +1447,106 @@ export const CatatPage: React.FC<CatatPageProps> = ({
             </div>
           </div>
         )}
+      </BottomSheet>
+
+      {/* Bottom Sheet Pemilih Pos Rutin (Hybrid: Auto-Select 1 Pos + Wajib Opsi) */}
+      <BottomSheet
+        open={routineSheetOpen}
+        onClose={() => setRoutineSheetOpen(false)}
+        title={isID ? 'Pilih Pos Rutin' : 'Select Routine Item'}
+        subtitle={activeCategory ? activeCategory.label[language] : undefined}
+      >
+        <div className="space-y-[calc(10*var(--u))] pb-[calc(4*var(--u))]">
+          <div className={SHEET_LIST_CLS}>
+            {matchingRoutineItems.map((item) => {
+              const selected = selectedRoutineChoice === item.id;
+              const estMonthly =
+                Math.max(0, Math.round(item.amountPerCycle)) *
+                ROUTINE_FREQ_MULTIPLIER[item.frequency];
+              const liveSpent = transactions
+                ? spentByRoutineId.get(item.id) || 0
+                : Math.max(0, item.spentThisMonth);
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(10);
+                    setSelectedRoutineChoice(item.id);
+                    setRoutineSheetOpen(false);
+                  }}
+                  className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:opacity-80 ${
+                    selected ? 'bg-[#F1F5F9]' : 'bg-[#FAFAFA]'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+                      <p
+                        className={`text-[calc(13.5*var(--u))] font-semibold leading-snug truncate ${
+                          selected ? 'text-[#730217]' : 'text-[#0F172A]'
+                        }`}
+                      >
+                        {item.name}
+                      </p>
+                      <span
+                        className={`px-[calc(6.5*var(--u))] py-[calc(1.5*var(--u))] rounded-full text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0 ${
+                          selected
+                            ? 'bg-white text-[#730217]'
+                            : 'bg-white text-[#475569]'
+                        }`}
+                      >
+                        {ROUTINE_FREQ_LABELS[item.frequency][language]}
+                      </span>
+                    </div>
+                    <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] truncate tabular-nums mt-[calc(2*var(--u))]">
+                      {transactions
+                        ? `${formatIDR(liveSpent)} / ${formatIDR(estMonthly)}`
+                        : `${isID ? 'Estimasi' : 'Est.'} ${formatIDR(estMonthly)}/${isID ? 'bln' : 'mo'}`}
+                    </p>
+                  </div>
+                  {selected && <SelectedCheckBadge />}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className={SHEET_LIST_CLS}>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(10);
+                setSelectedRoutineChoice(NON_ROUTINE_CHOICE);
+                setRoutineSheetOpen(false);
+              }}
+              className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:opacity-80 ${
+                selectedRoutineChoice === NON_ROUTINE_CHOICE
+                  ? 'bg-[#F1F5F9]'
+                  : 'bg-[#FAFAFA]'
+              }`}
+            >
+              <div className="min-w-0 flex-1">
+                <p
+                  className={`text-[calc(13.5*var(--u))] font-semibold leading-snug ${
+                    selectedRoutineChoice === NON_ROUTINE_CHOICE
+                      ? 'text-[#730217]'
+                      : 'text-[#0F172A]'
+                  }`}
+                >
+                  {isID ? 'Bukan Pos Rutin' : 'Non-Routine'}
+                </p>
+                <p className="text-[calc(11.5*var(--u))] font-normal text-[#64748B] mt-[calc(2*var(--u))]">
+                  {isID
+                    ? 'Pengeluaran insidental, tidak masuk progres pos rutin.'
+                    : 'One-off expense, not linked to routine progress.'}
+                </p>
+              </div>
+              {selectedRoutineChoice === NON_ROUTINE_CHOICE && (
+                <SelectedCheckBadge />
+              )}
+            </button>
+          </div>
+        </div>
       </BottomSheet>
 
       {/* Bottom Sheet Pemilih Wallet */}
