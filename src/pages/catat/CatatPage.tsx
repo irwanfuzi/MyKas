@@ -23,6 +23,7 @@ import {
   MoreHorizontal,
   Plane,
   Receipt,
+  Repeat,
   ScanLine,
   Search,
   ShoppingBag,
@@ -55,6 +56,7 @@ import {
   getCustomLegacyIconComponent,
   resolveCustomCategoryImageSrc
 } from '../kategori/KelolaKategoriPage';
+import { RoutineItem } from '../rutin/PosRutinPage';
 import {
   MyKasWallet,
   NewTransactionInput,
@@ -82,6 +84,7 @@ export interface CategoryOption {
 export interface CatatPageProps {
   initialType?: TransactionTypeKey;
   wallets: MyKasWallet[];
+  routineItems?: RoutineItem[];
   customCategories?: CustomCategoryItem[];
   hiddenCategoryKeys?: string[];
   prefillReceipt?: ScannedReceiptResult | null;
@@ -281,6 +284,7 @@ const ClearFieldButton: React.FC<{ label: string; onClick: () => void }> = ({
 export const CatatPage: React.FC<CatatPageProps> = ({
   initialType = 'expense',
   wallets,
+  routineItems: controlledRoutineItems,
   customCategories: controlledCustomCategories,
   hiddenCategoryKeys: controlledHiddenKeys,
   prefillReceipt = null,
@@ -297,6 +301,13 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     [wallets]
   );
   const primaryWalletId = sortedWallets[0]?.id ?? null;
+
+  const routineItems = useMemo(
+    () =>
+      controlledRoutineItems ??
+      readContextPreference<RoutineItem[]>('mykas_routine_items_v1', []),
+    [controlledRoutineItems]
+  );
 
   const customCategories = useMemo(
     () =>
@@ -327,6 +338,9 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     prefillReceipt
       ? prefillReceipt.categoryKey
       : readContextPreference<string>('catat_last_category', 'food_drink')
+  );
+  const [selectedRoutineId, setSelectedRoutineId] = useState<string | null>(
+    null
   );
   const [selectedWalletId, setSelectedWalletId] = useState<string>(() =>
     readContextPreference<string>('catat_last_wallet', 'wallet-bca')
@@ -404,6 +418,31 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     }
   }, [availableCategories, selectedCategoryKey, txType]);
 
+  const activeCategory = useMemo(
+    () =>
+      availableCategories.find((c) => c.key === selectedCategoryKey) ||
+      availableCategories[0],
+    [availableCategories, selectedCategoryKey]
+  );
+
+  // Pos Rutin kontekstual yang cocok dengan kategori pengeluaran saat ini
+  const matchingRoutineItems = useMemo(() => {
+    if (txType !== 'expense' || !activeCategory) return [];
+    return routineItems.filter(
+      (item) => item.categoryKey === activeCategory.key
+    );
+  }, [activeCategory, routineItems, txType]);
+
+  // Reset pilihan Pos Rutin jika kategori atau jenis transaksi berubah
+  useEffect(() => {
+    if (
+      selectedRoutineId &&
+      !matchingRoutineItems.some((item) => item.id === selectedRoutineId)
+    ) {
+      setSelectedRoutineId(null);
+    }
+  }, [matchingRoutineItems, selectedRoutineId]);
+
   // Pre-decode logo wallet, 18 kategori utama, 22 ikon PNG kategori kustom & ilustrasi batal
   useEffect(() => {
     let active = true;
@@ -435,6 +474,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     setTxType('expense');
     setAmountValue(Math.max(0, Math.round(prefillReceipt.amount)));
     setSelectedCategoryKey(prefillReceipt.categoryKey || 'shopping');
+    setSelectedRoutineId(null);
     setDateISO(prefillReceipt.dateISO || getRelativeDateISO(0));
     setNote((prefillReceipt.merchantName || prefillReceipt.note || '').trim());
   }, [prefillReceipt]);
@@ -455,6 +495,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     triggerHaptic(10);
     setSavedRecord(null);
     setAmountValue(0);
+    setSelectedRoutineId(null);
     setNote('');
     setSubmitError('');
     onClearPrefillReceipt?.();
@@ -464,6 +505,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     triggerHaptic(12);
     setCancelConfirmSheetOpen(false);
     setAmountValue(0);
+    setSelectedRoutineId(null);
     setNote('');
     setDateISO(getRelativeDateISO(0));
     setSubmitError('');
@@ -508,6 +550,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   useEffect(() => {
     if (prefillReceipt) return;
     setTxType(initialType);
+    setSelectedRoutineId(null);
     if (initialType === 'income') setSelectedCategoryKey('salary');
     else if (initialType === 'expense') setSelectedCategoryKey('food_drink');
   }, [initialType, prefillReceipt]);
@@ -517,6 +560,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     triggerHaptic(10);
     setSubmitError('');
     setTxType(nextType);
+    setSelectedRoutineId(null);
     if (nextType !== 'expense' && prefillReceipt) onClearPrefillReceipt?.();
     if (nextType === 'income') setSelectedCategoryKey('salary');
     else if (nextType === 'expense') setSelectedCategoryKey('food_drink');
@@ -543,13 +587,6 @@ export const CatatPage: React.FC<CatatPageProps> = ({
         )
       : availableCategories;
   }, [availableCategories, categoryQuery, language]);
-
-  const activeCategory = useMemo(
-    () =>
-      availableCategories.find((c) => c.key === selectedCategoryKey) ||
-      availableCategories[0],
-    [availableCategories, selectedCategoryKey]
-  );
 
   const sourceWallet = useMemo(
     () => sortedWallets.find((w) => w.id === selectedWalletId) || sortedWallets[0],
@@ -583,6 +620,11 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     setSubmitting(true);
     setSubmitError('');
 
+    const linkedRoutine =
+      txType === 'expense' && selectedRoutineId
+        ? matchingRoutineItems.find((r) => r.id === selectedRoutineId)
+        : undefined;
+
     const payload: NewTransactionInput = {
       type: txType,
       amount: amountValue,
@@ -595,6 +637,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
       walletName: sourceWallet.name,
       toWalletId: txType === 'transfer' ? targetWallet?.id : undefined,
       toWalletName: txType === 'transfer' ? targetWallet?.name : undefined,
+      routineId: linkedRoutine?.id,
       dateISO,
       note: note.trim()
     };
@@ -723,8 +766,20 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   );
 
   if (savedRecord) {
+    const savedRoutineName = savedRecord.routineId
+      ? routineItems.find((item) => item.id === savedRecord.routineId)?.name
+      : undefined;
+
     const summaryRows: Array<{ label: string; value: string; cls?: string }> = [
       { label: t.catat.category, value: savedRecord.categoryLabel[language] },
+      ...(savedRoutineName
+        ? [
+            {
+              label: isID ? 'Pos Rutin' : 'Routine Item',
+              value: savedRoutineName
+            }
+          ]
+        : []),
       {
         label: t.catat.wallet,
         value:
@@ -1003,7 +1058,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
         </div>
       </section>
 
-      {/* 3. Detail Kategori, Wallet & Tanggal */}
+      {/* 3. Detail Kategori, Pos Rutin Kontekstual, Wallet & Tanggal */}
       <section className="bg-white rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] py-[calc(4*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] divide-y divide-[#F1F5F9]">
         {txType !== 'transfer' &&
           activeCategory &&
@@ -1025,6 +1080,68 @@ export const CatatPage: React.FC<CatatPageProps> = ({
               setCategorySheetOpen(true);
             }
           )}
+
+        {/* Chip Opsional Pos Rutin — Hanya Muncul Saat Kategori Pengeluaran Punya Pos Rutin */}
+        {txType === 'expense' && matchingRoutineItems.length > 0 && (
+          <div className="py-[calc(11*var(--u))] space-y-[calc(8*var(--u))]">
+            <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
+              <div className="flex items-center gap-[calc(5.5*var(--u))] text-[calc(11*var(--u))] font-medium text-[#64748B]">
+                <Repeat
+                  className="w-[calc(13*var(--u))] h-[calc(13*var(--u))] text-[#730217]"
+                  strokeWidth={2.2}
+                />
+                <span>
+                  {isID ? 'Pos Rutin (Opsional)' : 'Routine Item (Optional)'}
+                </span>
+              </div>
+              {selectedRoutineId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    setSelectedRoutineId(null);
+                  }}
+                  className="text-[calc(11*var(--u))] font-semibold text-[#730217] active:opacity-65 transition-opacity"
+                >
+                  {isID ? 'Batal' : 'Clear'}
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-[calc(6*var(--u))] flex-wrap">
+              {matchingRoutineItems.map((item) => {
+                const selected = selectedRoutineId === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      setSelectedRoutineId((prev) =>
+                        prev === item.id ? null : item.id
+                      );
+                    }}
+                    className={`h-[calc(32*var(--u))] px-[calc(11*var(--u))] rounded-[calc(8*var(--u))] text-[calc(12*var(--u))] font-semibold inline-flex items-center gap-[calc(5*var(--u))] transition-[transform,background-color,color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
+                      selected
+                        ? 'bg-[#730217] text-white'
+                        : 'bg-[#FAFAFA] text-[#475569] active:bg-[#F1F5F9]'
+                    }`}
+                  >
+                    {selected && (
+                      <Check
+                        className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))] shrink-0"
+                        strokeWidth={2.6}
+                      />
+                    )}
+                    <span className="truncate max-w-[calc(180*var(--u))]">
+                      {item.name}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {renderPickerRow(
           sourceWallet ? (
