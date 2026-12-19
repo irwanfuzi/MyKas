@@ -278,18 +278,27 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
     }
   };
 
+  // Filter & urutkan kronologis dari tanggal transaksi (dateISO) terbaru, lalu waktu catat (createdAt) terbaru
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return transactions.filter((item) => {
-      if (filterType !== 'all' && item.type !== filterType) return false;
-      if (!q) return true;
-      return (
-        item.categoryLabel[language].toLowerCase().includes(q) ||
-        Boolean(item.note && item.note.toLowerCase().includes(q)) ||
-        item.walletName.toLowerCase().includes(q) ||
-        Boolean(item.toWalletName && item.toWalletName.toLowerCase().includes(q))
-      );
-    });
+    return transactions
+      .filter((item) => {
+        if (filterType !== 'all' && item.type !== filterType) return false;
+        if (!q) return true;
+        return (
+          item.categoryLabel[language].toLowerCase().includes(q) ||
+          Boolean(item.note && item.note.toLowerCase().includes(q)) ||
+          item.walletName.toLowerCase().includes(q) ||
+          Boolean(
+            item.toWalletName && item.toWalletName.toLowerCase().includes(q)
+          )
+        );
+      })
+      .sort((a, b) => {
+        const dateDiff = (b.dateISO || '').localeCompare(a.dateISO || '');
+        if (dateDiff !== 0) return dateDiff;
+        return (b.createdAt || '').localeCompare(a.createdAt || '');
+      });
   }, [transactions, filterType, searchQuery, language]);
 
   const groupedSections = useMemo(() => {
