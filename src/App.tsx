@@ -1299,10 +1299,14 @@ export default function App() {
       {subpage?.id === 'scan-receipt' && (
         <ScanStrukPage
           wallets={wallets}
+          transactions={transactions}
+          routineItems={routineItems}
           customCategories={customCategories}
           hiddenCategoryKeys={hiddenCategoryKeys}
           initialSelectedWalletId={scanSelectedWalletId}
           onBack={stepBackSubpage}
+          onDoneNavigate={() => handleSelectTab('beranda')}
+          onSubmitTransaction={handleCreateTransaction}
           onApplyReceipt={(result, selectedWalletId) => {
             setScanSelectedWalletId(selectedWalletId ?? null);
             setScannedReceiptPrefill(result);
