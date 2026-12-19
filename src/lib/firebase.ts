@@ -38,6 +38,7 @@ import {
   RoutineItem
 } from '../pages/rutin/PosRutinPage';
 import {
+  FinancialGoal,
   MonthlyBudgetPlan,
   MyKasTransaction,
   MyKasWallet,
@@ -351,7 +352,7 @@ export async function upsertUserWallet(
 export function subscribeUserTransactions(
   uid: string,
   onData: (transactions: MyKasTransaction[]) => void,
-  maxItems = 100
+  maxItems = 200
 ): () => void {
   const firestore = requireFirestore();
   const q = query(
@@ -740,4 +741,96 @@ export async function saveUserHiddenCategoryKeys(
     },
     { merge: true }
   );
+}
+
+/* ============================================================================
+ * 7. TUJUAN FINANSIAL / GOALS (CLOUD FIRESTORE SYNC & ATOMIC DEPOSIT)
+ * ========================================================================== */
+
+export function subscribeUserGoals(
+  uid: string,
+  onData: (goals: FinancialGoal[]) => void
+): () => void {
+  const firestore = requireFirestore();
+  const q = query(
+    collection(firestore, 'users', uid, 'goals'),
+    orderBy('createdAt', 'desc')
+  );
+
+  return onSnapshot(q, (snapshot) => {
+    const items: FinancialGoal[] = snapshot.docs.map((d) => ({
+      ...(d.data() as FinancialGoal),
+      id: d.id
+    }));
+    onData(items);
+  });
+}
+
+export async function upsertUserGoal(
+  uid: string,
+  goal: FinancialGoal
+): Promise<void> {
+  const firestore = requireFirestore();
+  const ref = doc(firestore, 'users', uid, 'goals', goal.id);
+  const payload: Record<string, unknown> = {
+    id: goal.id,
+    title: goal.title.trim(),
+    targetAmount: Math.max(0, Math.round(goal.targetAmount)),
+    savedAmount: Math.max(0, Math.round(goal.savedAmount)),
+    createdAt: goal.createdAt,
+    updatedAt: new Date().toISOString()
+  };
+  if (goal.deadlineISO) {
+    payload.deadlineISO = goal.deadlineISO;
+  }
+  await setDoc(ref, payload, { merge: true });
+}
+
+export async function deleteUserGoal(
+  uid: string,
+  goalId: string
+): Promise<void> {
+  const firestore = requireFirestore();
+  await deleteDoc(doc(firestore, 'users', uid, 'goals', goalId));
+}
+
+export async function depositToUserGoalAtomic(
+  uid: string,
+  params: {
+    goalId: string;
+    amount: number;
+    walletId?: string;
+  }
+): Promise<void> {
+  const firestore = requireFirestore();
+  const goalRef = doc(firestore, 'users', uid, 'goals', params.goalId);
+  const walletRef = params.walletId
+    ? doc(firestore, 'users', uid, 'wallets', params.walletId)
+    : null;
+  const cleanAmount = Math.max(0, Math.round(params.amount));
+  if (cleanAmount <= 0) return;
+
+  const nowIso = new Date().toISOString();
+
+  await runTransaction(firestore, async (transaction) => {
+    const goalSnap = await transaction.get(goalRef);
+    if (!goalSnap.exists()) return;
+
+    const currentSaved = Number(goalSnap.data().savedAmount || 0);
+    transaction.update(goalRef, {
+      savedAmount: currentSaved + cleanAmount,
+      updatedAt: nowIso
+    });
+
+    if (walletRef) {
+      const walletSnap = await transaction.get(walletRef);
+      if (walletSnap.exists()) {
+        const currentBalance = Number(walletSnap.data().balance || 0);
+        transaction.update(walletRef, {
+          balance: Math.max(0, currentBalance - cleanAmount),
+          updatedAt: nowIso
+        });
+      }
+    }
+  });
 }
