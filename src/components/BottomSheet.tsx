@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useBackAction } from '../lib/back';
 import { useAppLanguage } from '../lib/language';
@@ -162,7 +163,6 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 
   const isExcludedFromDrag = (target: EventTarget | null): boolean => {
     if (!(target instanceof HTMLElement)) return false;
-    // Kecualikan input, textarea, dan area daftar scroll dari gestur drag-to-dismiss
     if (
       target.closest(
         'input, textarea, select, button, [data-no-sheet-drag="true"], [data-sheet-scroll="true"]'
@@ -174,6 +174,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   };
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    e.stopPropagation();
     if (e.touches.length !== 1) return;
     if (isExcludedFromDrag(e.target)) {
       canDragRef.current = false;
@@ -188,6 +189,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   };
 
   const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    e.stopPropagation();
     if (!canDragRef.current || touchStartYRef.current === null) return;
     const currentY = e.touches[0].clientY;
     const delta = currentY - touchStartYRef.current;
@@ -198,7 +200,8 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     setDragY(nextY);
   };
 
-  const handleTouchEnd = () => {
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    e.stopPropagation();
     if (!canDragRef.current || touchStartYRef.current === null) return;
     const finalY = dragYRef.current;
     const elapsed = Math.max(1, performance.now() - touchStartTimeRef.current);
@@ -217,7 +220,8 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     }
   };
 
-  const handleTouchCancel = () => {
+  const handleTouchCancel = (e: React.TouchEvent<HTMLDivElement>) => {
+    e.stopPropagation();
     canDragRef.current = false;
     touchStartYRef.current = null;
     dragYRef.current = 0;
@@ -225,7 +229,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     setDragY(0);
   };
 
-  if (!rendered) return null;
+  if (!rendered || typeof document === 'undefined') return null;
 
   const translateStyle = visible
     ? `translate3d(0, ${dragY}px, 0)`
@@ -250,10 +254,14 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       ? title
       : ariaLabel || 'Bottom Sheet';
 
-  return (
+  return createPortal(
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="fixed inset-0 z-50 flex items-end justify-center select-none"
+      onTouchStart={(e) => e.stopPropagation()}
+      onTouchMove={(e) => e.stopPropagation()}
+      onTouchEnd={(e) => e.stopPropagation()}
+      onTouchCancel={(e) => e.stopPropagation()}
+      className="fixed inset-0 z-[90] flex items-end justify-center select-none"
       role="dialog"
       aria-modal="true"
       aria-label={resolvedAriaLabel}
@@ -265,7 +273,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
           opacity: visible ? Math.max(0, 1 - dragY / 380) : 0,
           transition: backdropTransitionStyle
         }}
-        className="fixed inset-0 bg-[#0F172A]/45 will-change-[opacity]"
+        className="absolute inset-0 bg-[#0F172A]/45 will-change-[opacity]"
       />
 
       {/* Panel Sheet — Semi-Rounded & Borderless */}
@@ -330,7 +338,9 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         {/* Scrollable Content Area */}
         <div
           data-sheet-scroll="true"
-          className="flex-1 overflow-y-auto overscroll-contain px-[calc(18*var(--u))] py-[calc(14*var(--u))]"
+          className={`${
+            fixedHeight ? 'flex-1' : 'flex-auto'
+          } min-h-0 overflow-y-auto overscroll-contain px-[calc(18*var(--u))] py-[calc(14*var(--u))]`}
         >
           {children}
         </div>
@@ -342,7 +352,8 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
