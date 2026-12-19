@@ -44,6 +44,7 @@ export interface MyKasTransaction {
   walletName: string;
   toWalletId?: string;
   toWalletName?: string;
+  routineId?: string;
   dateISO: string;
   periodKey: string;
   note?: string;
@@ -63,6 +64,7 @@ export interface NewTransactionInput {
   walletName: string;
   toWalletId?: string;
   toWalletName?: string;
+  routineId?: string;
   dateISO: string;
   note?: string;
 }
