@@ -719,9 +719,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
       {/* Konten Utama */}
       <div className="relative z-10">
-        {/* 1. Bagian Sapaan + Kartu Total Saldo */}
+        {/* 1. Bagian Sapaan + Kartu Total Saldo (Ramping & Proporsional) */}
         <section className="relative">
-          <div className="bg-[#730217] text-white -mt-[2px] px-[calc(16*var(--u))] pt-[calc(28*var(--u)+2px)] pb-[calc(80*var(--u))]">
+          <div className="bg-[#730217] text-white -mt-[2px] px-[calc(16*var(--u))] pt-[calc(24*var(--u)+2px)] pb-[calc(74*var(--u))]">
             <div className="pl-[2px]">
               {showSkeleton ? (
                 <div className="space-y-[calc(6*var(--u))] py-[calc(1*var(--u))]">
@@ -743,17 +743,17 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </div>
           </div>
 
-          <div className="relative px-[calc(16*var(--u))] -mt-[calc(64*var(--u))]">
+          <div className="relative px-[calc(16*var(--u))] -mt-[calc(58*var(--u))]">
             <SkeletonSection
               isLoading={showSkeleton}
               hasData={hasBalanceData}
               fallback={<SkeletonBalance showSummaryRow />}
             >
-              <div className="bg-white rounded-[calc(10*var(--u))] p-[calc(16*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+              <div className="bg-white rounded-[calc(10*var(--u))] px-[calc(15*var(--u))] py-[calc(12.5*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
                 <div className="flex items-start justify-between gap-[calc(8*var(--u))]">
                   <div>
-                    <div className="flex items-center gap-[calc(6*var(--u))]">
-                      <p className="text-[calc(10.5*var(--u))] font-medium tracking-[0.01em] text-[#64748B]">
+                    <div className="flex items-center gap-[calc(5*var(--u))]">
+                      <p className="text-[calc(10.5*var(--u))] font-medium tracking-[0.01em] text-[#64748B] leading-none">
                         {t.beranda.totalBalance}
                       </p>
                       <button
@@ -769,7 +769,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                               : 'Hide amounts'
                         }
                         aria-pressed={hideAmounts}
-                        className="relative w-[calc(24*var(--u))] h-[calc(24*var(--u))] -my-[calc(4*var(--u))] rounded-full text-[#64748B] hover:bg-[#FAFAFA] active:bg-[#E2E8F0]/70 flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                        className="relative w-[calc(22*var(--u))] h-[calc(22*var(--u))] -my-[calc(5*var(--u))] rounded-full text-[#64748B] hover:bg-[#FAFAFA] active:bg-[#E2E8F0]/70 flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
                       >
                         <Eye
                           className={`absolute w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] transition-[opacity,transform] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
@@ -789,14 +789,14 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                         />
                       </button>
                     </div>
-                    <p className="text-[calc(24*var(--u))] font-bold text-[#0F172A] tracking-[-0.03em] leading-tight mt-[calc(4*var(--u))] tabular-nums">
+                    <p className="text-[calc(24*var(--u))] font-bold text-[#0F172A] tracking-[-0.03em] leading-tight mt-[calc(2.5*var(--u))] tabular-nums">
                       <span className={amountMotionClass}>
                         {displayAmount(totalBalance, 'Rp ••••••••')}
                       </span>
                     </p>
                   </div>
 
-                  <span className="inline-flex items-center gap-[calc(3*var(--u))] px-[calc(8*var(--u))] py-[calc(3*var(--u))] rounded-[calc(6*var(--u))] bg-[#059669]/[0.09] text-[#059669] text-[calc(10.5*var(--u))] font-semibold tabular-nums shrink-0">
+                  <span className="inline-flex items-center gap-[calc(3*var(--u))] px-[calc(7.5*var(--u))] py-[calc(2.5*var(--u))] rounded-[calc(6*var(--u))] bg-[#059669]/[0.09] text-[#059669] text-[calc(10.5*var(--u))] font-semibold tabular-nums shrink-0">
                     <ArrowUp
                       className="w-[calc(10.5*var(--u))] h-[calc(10.5*var(--u))]"
                       strokeWidth={2.5}
@@ -805,7 +805,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-[calc(10*var(--u))] mt-[calc(14*var(--u))]">
+                <div className="grid grid-cols-2 gap-[calc(8*var(--u))] mt-[calc(10.5*var(--u))]">
                   {(
                     [
                       {
@@ -828,13 +828,13 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   ).map(({ key, label, amount, boxCls, iconCls, Icon }) => (
                     <div
                       key={key}
-                      className={`min-w-0 rounded-[calc(8*var(--u))] ${boxCls} px-[calc(11*var(--u))] py-[calc(10*var(--u))] flex items-center gap-[calc(9*var(--u))]`}
+                      className={`min-w-0 rounded-[calc(8*var(--u))] ${boxCls} px-[calc(10*var(--u))] py-[calc(7.5*var(--u))] flex items-center gap-[calc(8*var(--u))]`}
                     >
                       <span
-                        className={`w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-full ${iconCls} flex items-center justify-center shrink-0`}
+                        className={`w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-full ${iconCls} flex items-center justify-center shrink-0`}
                       >
                         <Icon
-                          className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]"
+                          className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]"
                           strokeWidth={2.4}
                         />
                       </span>
@@ -842,7 +842,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                         <p className="text-[calc(10*var(--u))] font-medium text-[#64748B] leading-none">
                           {label}
                         </p>
-                        <p className="text-[calc(13*var(--u))] font-semibold tracking-[-0.02em] text-[#0F172A] truncate mt-[calc(4*var(--u))] tabular-nums">
+                        <p className="text-[calc(13*var(--u))] font-semibold tracking-[-0.02em] text-[#0F172A] leading-tight truncate mt-[calc(3*var(--u))] tabular-nums">
                           <span className={amountMotionClass}>
                             {displayAmount(amount)}
                           </span>
@@ -857,7 +857,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         </section>
 
         <div className="bg-[#FAFAFA] px-[calc(16*var(--u))] pt-[calc(24*var(--u))] space-y-[calc(24*var(--u))]">
-          {/* 2. Rincian Wallet */}
+          {/* 2. Rincian Wallet (Kartu Ringkas) */}
           <section>
             {renderSectionHeader(
               isID ? 'Rincian Wallet' : 'Wallet Breakdown',
@@ -876,15 +876,15 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   {[1, 2, 3].map((item) => (
                     <SkeletonCard
                       key={item}
-                      className="min-w-[calc(150*var(--u))] shrink-0 lg:min-w-0 px-[calc(12*var(--u))] py-[calc(11*var(--u))] lg:p-4"
+                      className="min-w-[calc(150*var(--u))] shrink-0 lg:min-w-0 px-[calc(11*var(--u))] py-[calc(8.5*var(--u))] lg:p-4"
                     >
-                      <div className="space-y-[calc(10*var(--u))] lg:space-y-2.5">
+                      <div className="space-y-[calc(6*var(--u))] lg:space-y-2.5">
                         <div className="flex items-center justify-between gap-[calc(6*var(--u))]">
                           <div className="flex items-center gap-[calc(6*var(--u))] flex-1 min-w-0">
                             <SkeletonAvatar
                               size="sm"
                               shape="rounded"
-                              className="!w-[calc(22*var(--sk-u))] !h-[calc(22*var(--sk-u))] lg:!w-6 lg:!h-6"
+                              className="!w-[calc(20*var(--sk-u))] !h-[calc(20*var(--sk-u))] lg:!w-6 lg:!h-6"
                             />
                             <SkeletonText width="56%" size="xs" />
                           </div>
@@ -901,7 +901,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 <div
                   ref={walletScrollRef}
                   onScroll={handleWalletScroll}
-                  className="py-[calc(6*var(--u))] -my-[calc(6*var(--u))] flex gap-[calc(8*var(--u))] overflow-x-auto no-scrollbar snap-x snap-mandatory"
+                  className="py-[calc(5*var(--u))] -my-[calc(5*var(--u))] flex gap-[calc(8*var(--u))] overflow-x-auto no-scrollbar snap-x snap-mandatory"
                 >
                   {wallets.map((wallet, idx) => {
                     const FallbackIcon = WALLET_FALLBACK_ICONS[wallet.kind] || Wallet;
@@ -919,11 +919,11 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                           triggerHaptic(10);
                           onSelectWallet?.(wallet.id);
                         }}
-                        className="snap-start min-w-[calc(150*var(--u))] shrink-0 bg-white rounded-[calc(10*var(--u))] px-[calc(12*var(--u))] py-[calc(11*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96]"
+                        className="snap-start min-w-[calc(150*var(--u))] shrink-0 bg-white rounded-[calc(10*var(--u))] px-[calc(11*var(--u))] py-[calc(8.5*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96]"
                       >
                         <div className="flex items-center justify-between gap-[calc(6*var(--u))]">
                           <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
-                            <span className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] bg-[#FAFAFA] text-[#0F172A] flex items-center justify-center shrink-0 overflow-hidden">
+                            <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-[calc(6*var(--u))] bg-[#FAFAFA] text-[#0F172A] flex items-center justify-center shrink-0 overflow-hidden">
                               {showLogo && iconSrc ? (
                                 <img
                                   src={iconSrc}
@@ -936,16 +936,16 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                                       [wallet.id]: true
                                     }))
                                   }
-                                  className="w-[calc(18*var(--u))] h-[calc(18*var(--u))] object-contain block pointer-events-none select-none"
+                                  className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] object-contain block pointer-events-none select-none"
                                 />
                               ) : (
                                 <FallbackIcon
-                                  className="w-[calc(12*var(--u))] h-[calc(12*var(--u))] text-[#475569]"
+                                  className="w-[calc(11.5*var(--u))] h-[calc(11.5*var(--u))] text-[#475569]"
                                   strokeWidth={2.2}
                                 />
                               )}
                             </span>
-                            <span className="text-[calc(11*var(--u))] font-medium text-[#64748B] truncate">
+                            <span className="text-[calc(11*var(--u))] font-medium text-[#64748B] leading-tight truncate">
                               {wallet.name}
                             </span>
                           </div>
@@ -959,7 +959,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                           )}
                         </div>
 
-                        <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.02em] text-[#0F172A] mt-[calc(8*var(--u))] truncate tabular-nums">
+                        <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.02em] text-[#0F172A] leading-tight mt-[calc(5.5*var(--u))] truncate tabular-nums">
                           <span className={amountMotionClass}>
                             {displayAmount(wallet.balance)}
                           </span>
@@ -969,7 +969,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   })}
                 </div>
 
-                <div className="flex items-center justify-center gap-[calc(5*var(--u))] mt-[calc(10*var(--u))]">
+                <div className="flex items-center justify-center gap-[calc(5*var(--u))] mt-[calc(8*var(--u))]">
                   {(wallets.length > 0 ? wallets : [1, 2, 3]).map((item, idx) => (
                     <span
                       key={typeof item === 'number' ? item : item.id}
