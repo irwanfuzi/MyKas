@@ -611,7 +611,17 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
       ? Math.min(100, Math.round((monthlyExpense / totalBudget) * 100))
       : 0;
 
-  const recentTransactions = useMemo(() => transactions.slice(0, 3), [transactions]);
+  const recentTransactions = useMemo(
+    () =>
+      [...transactions]
+        .sort((a, b) => {
+          const dateDiff = (b.dateISO || '').localeCompare(a.dateISO || '');
+          if (dateDiff !== 0) return dateDiff;
+          return (b.createdAt || '').localeCompare(a.createdAt || '');
+        })
+        .slice(0, 3),
+    [transactions]
+  );
 
   const showSkeleton = isLoading || isRefreshing;
   const hasWalletData = !isRefreshing && wallets.length > 0;
