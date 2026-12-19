@@ -257,9 +257,12 @@ function getWalletStatusBadge(
   wallet: MyKasWallet,
   index: number,
   isID: boolean
-): { label: string; className: string } {
+): { label: string; className: string } | null {
   if (Number(wallet.balance || 0) <= 0) {
-    return { label: isID ? 'Kosong' : 'Empty', className: 'bg-[#FAFAFA] text-[#64748B]' };
+    return {
+      label: isID ? 'Kosong' : 'Empty',
+      className: 'bg-[#FAFAFA] text-[#64748B]'
+    };
   }
   if (index === 0) {
     return {
@@ -267,10 +270,7 @@ function getWalletStatusBadge(
       className: 'bg-[#730217]/[0.08] text-[#730217]'
     };
   }
-  return {
-    label: isID ? 'Aktif' : 'Active',
-    className: 'bg-[#059669]/[0.09] text-[#059669]'
-  };
+  return null;
 }
 
 function getCategoryVisual(
@@ -423,6 +423,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   const thresholdReachedRef = useRef(false);
   const walletScrollRef = useRef<HTMLDivElement | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
+  const longPressTriggeredRef = useRef(false);
   const maskAnimTimerRef = useRef<number | null>(null);
 
   const clearLongPress = () => {
@@ -556,6 +557,10 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   };
 
   const handleQuickActionTap = (actionId: BerandaQuickActionId) => {
+    if (longPressTriggeredRef.current) {
+      longPressTriggeredRef.current = false;
+      return;
+    }
     triggerHaptic(12);
     if (onTriggerQuickAction) return onTriggerQuickAction(actionId);
     if (actionId === 'financial_report' || actionId === 'manage_budget') {
@@ -873,7 +878,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                             />
                             <SkeletonText width="56%" size="xs" />
                           </div>
-                          <SkeletonText width="36px" size="xs" />
+                          {item === 1 && <SkeletonText width="36px" size="xs" />}
                         </div>
                         <SkeletonTitle width="78%" size="sm" />
                       </div>
@@ -935,11 +940,13 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                             </span>
                           </div>
 
-                          <span
-                            className={`px-[calc(5.5*var(--u))] py-[calc(2*var(--u))] rounded-[calc(5*var(--u))] text-[calc(9*var(--u))] font-semibold leading-none shrink-0 ${statusBadge.className}`}
-                          >
-                            {statusBadge.label}
-                          </span>
+                          {statusBadge && (
+                            <span
+                              className={`px-[calc(5.5*var(--u))] py-[calc(2*var(--u))] rounded-[calc(5*var(--u))] text-[calc(9*var(--u))] font-semibold leading-none shrink-0 ${statusBadge.className}`}
+                            >
+                              {statusBadge.label}
+                            </span>
+                          )}
                         </div>
 
                         <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.02em] text-[#0F172A] mt-[calc(8*var(--u))] truncate tabular-nums">
@@ -968,25 +975,8 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </SkeletonSection>
           </section>
 
-          {/* 3. Aksi Cepat */}
-          <section>
-            <div className="flex items-center justify-between mb-[calc(12*var(--u))]">
-              {showSkeleton ? (
-                <SkeletonTitle width="92px" size="sm" />
-              ) : (
-                <h2
-                  onPointerDown={() => {
-                    longPressTimerRef.current = window.setTimeout(openCustomizeSheet, 550);
-                  }}
-                  onPointerUp={clearLongPress}
-                  onPointerLeave={clearLongPress}
-                  className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] select-none mykas-skeleton-reveal"
-                >
-                  {t.beranda.quickActions}
-                </h2>
-              )}
-            </div>
-
+          {/* 3. Aksi Cepat (Tanpa Judul — Long-Press pada Grid untuk Kustomisasi) */}
+          <section aria-label={t.beranda.quickActions}>
             {showSkeleton ? (
               <div className="grid grid-cols-4 gap-[calc(4*var(--u))]">
                 {[1, 2, 3, 4].map((slot) => (
@@ -1005,7 +995,20 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 ))}
               </div>
             ) : (
-              <div className="grid grid-cols-4 gap-[calc(4*var(--u))] mykas-skeleton-reveal">
+              <div
+                onPointerDown={() => {
+                  longPressTriggeredRef.current = false;
+                  clearLongPress();
+                  longPressTimerRef.current = window.setTimeout(() => {
+                    longPressTriggeredRef.current = true;
+                    openCustomizeSheet();
+                  }, 550);
+                }}
+                onPointerUp={clearLongPress}
+                onPointerLeave={clearLongPress}
+                onPointerCancel={clearLongPress}
+                className="grid grid-cols-4 gap-[calc(4*var(--u))] mykas-skeleton-reveal"
+              >
                 {quickActionIds.map((actionId) => {
                   const meta = QUICK_ACTION_META[actionId] || DEFAULT_QUICK_ACTION;
                   const FallbackIcon = meta.FallbackIcon;
@@ -1013,7 +1016,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                     actionId === 'manage_categories'
                       ? 'w-[calc(66*var(--u))] h-[calc(66*var(--u))]'
                       : actionId === 'financial_report'
-                        ? 'w-[calc(63*var(--u))] h-[calc(63*var(--u))]'
+                        ? 'w-[calc(60*var(--u))] h-[calc(60*var(--u))]'
                         : 'w-full h-full';
 
                   return (
@@ -1201,7 +1204,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   </p>
                 </div>
               ) : (
-                <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(14*var(--u))] py-[calc(6*var(--u))] space-y-[calc(4*var(--u))]">
+                <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(14*var(--u))] py-[calc(4*var(--u))] divide-y divide-[#F1F5F9]">
                   {recentTransactions.map((tx) => {
                     const customCategory = customCategoryByKey.get(tx.categoryKey);
                     const { imageSrc, iconBg, iconText, Icon: IconComp } =
@@ -1224,9 +1227,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                           triggerHaptic(10);
                           onSelectTransaction?.(tx.id);
                         }}
-                        className="w-full py-[calc(9*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
+                        className="w-full py-[calc(7.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
                       >
-                        <div className="flex items-center gap-[calc(12*var(--u))] min-w-0 flex-1">
+                        <div className="flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1">
                           {showCatImage && imageSrc ? (
                             <span className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] p-0 flex items-center justify-center shrink-0 overflow-hidden">
                               <img
@@ -1255,10 +1258,10 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                           )}
 
                           <div className="min-w-0">
-                            <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] truncate">
+                            <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-tight truncate">
                               {tx.categoryLabel[language]}
                             </p>
-                            <p className="text-[calc(10.5*var(--u))] font-normal text-[#64748B] truncate mt-[calc(2*var(--u))]">
+                            <p className="text-[calc(10.5*var(--u))] font-normal text-[#64748B] leading-tight truncate mt-[calc(2*var(--u))]">
                               {formatTxDateLabel(tx.dateISO, isID)}
                             </p>
                           </div>
@@ -1266,7 +1269,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
                         <div className="text-right shrink-0 max-w-[44%]">
                           <p
-                            className={`text-[calc(13.5*var(--u))] font-semibold tracking-[-0.02em] tabular-nums truncate ${
+                            className={`text-[calc(13.5*var(--u))] font-semibold tracking-[-0.02em] leading-tight tabular-nums truncate ${
                               isIncome
                                 ? 'text-[#059669]'
                                 : isTransfer
@@ -1278,7 +1281,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                               {`${isIncome ? '+' : isTransfer ? '' : '-'}${displayAmount(tx.amount)}`}
                             </span>
                           </p>
-                          <p className="text-[calc(10.5*var(--u))] font-normal text-[#64748B] truncate mt-[calc(2*var(--u))]">
+                          <p className="text-[calc(10.5*var(--u))] font-normal text-[#64748B] leading-tight truncate mt-[calc(2*var(--u))]">
                             {walletLabel}
                           </p>
                         </div>
