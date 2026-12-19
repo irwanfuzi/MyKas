@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
-import { ArrowLeft, CheckCircle2, ReceiptText } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, FileDown, ReceiptText } from 'lucide-react';
 import MkBottomNavBar, { MainTabKey } from './components/MkBottomNavBar';
 import MkPullToRefresh from './components/MkPullToRefresh';
 import BottomSheet from './components/BottomSheet';
@@ -315,6 +315,7 @@ export default function App() {
   const [scanSelectedWalletId, setScanSelectedWalletId] = useState<
     string | null
   >(null);
+  const [analisisExportSignal, setAnalisisExportSignal] = useState(0);
 
   const [isLocked, setIsLocked] = useState<boolean>(() =>
     readContextPreference<boolean>('pin_lock_enabled', false)
@@ -371,6 +372,10 @@ export default function App() {
     !isLocked;
   const isBerandaRoot =
     isAppShellReady && !isSubpageOpen && activeTab === 'beranda';
+  const isAnalisisRoot =
+    isAppShellReady && !isSubpageOpen && activeTab === 'analisis';
+  const isMaroonTopShell =
+    isBerandaRoot || isAnalisisRoot || isFullScreenSubpage;
 
   // Inisialisasi izin, Android Notification Channels & Smart Reminder harian (pukul 17:00)
   useEffect(() => {
@@ -434,13 +439,12 @@ export default function App() {
   // Sinkronkan theme-color & warna dasar html/body agar bebas garis putih di status bar
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    const topColor =
-      isBerandaRoot || isFullScreenSubpage ? '#730217' : '#FAFAFA';
+    const topColor = isMaroonTopShell ? '#730217' : '#FAFAFA';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute('content', topColor);
     document.documentElement.style.backgroundColor = topColor;
     document.body.style.backgroundColor = topColor;
-  }, [isBerandaRoot, isFullScreenSubpage]);
+  }, [isMaroonTopShell]);
 
   // Simpan notifikasi secara persisten, evaluasi aturan ambang anggaran & picu Local Notification hanya untuk item baru
   useEffect(() => {
@@ -1220,7 +1224,7 @@ export default function App() {
       case 'catat':
         return t.catat.title;
       case 'analisis':
-        return isID ? 'Budget & Analisis' : 'Budget & Analytics';
+        return isID ? 'Analisis Keuangan' : 'Financial Analytics';
       case 'riwayat':
         return t.riwayat.title;
       case 'profil':
@@ -1233,6 +1237,8 @@ export default function App() {
       {subpage?.id === 'scan-receipt' && (
         <ScanStrukPage
           wallets={wallets}
+          customCategories={customCategories}
+          hiddenCategoryKeys={hiddenCategoryKeys}
           initialSelectedWalletId={scanSelectedWalletId}
           onBack={stepBackSubpage}
           onApplyReceipt={(result, selectedWalletId) => {
@@ -1317,24 +1323,59 @@ export default function App() {
       <div
         onContextMenu={(e) => e.preventDefault()}
         aria-hidden={isFullScreenSubpage}
-        className={`min-h-dvh w-full bg-[#FAFAFA] text-[#0F172A] justify-center overscroll-y-none overflow-x-clip ${
+        className={`relative min-h-dvh w-full bg-[#FAFAFA] text-[#0F172A] justify-center overscroll-y-none overflow-x-clip ${
           isFullScreenSubpage ? 'hidden' : 'flex'
         }`}
       >
+        {/* Top Bleed Maroon Solid untuk Beranda & Analisis */}
+        {(isBerandaRoot || isAnalisisRoot) && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 -top-[120px] h-[122px] bg-[#730217] pointer-events-none z-20"
+          />
+        )}
+
         <div
           style={{
-            paddingTop: isBerandaRoot
-              ? '0px'
-              : 'calc(16 * var(--u) + var(--sat))',
+            paddingTop:
+              isBerandaRoot || isAnalisisRoot
+                ? '0px'
+                : 'calc(16 * var(--u) + var(--sat))',
             paddingBottom: isSubpageOpen
               ? 'calc(24 * var(--u) + var(--sab))'
               : 'calc(88 * var(--u) + var(--sab))'
           }}
           className={`w-full max-w-[680px] flex flex-col ${
-            isBerandaRoot ? '' : 'px-[calc(16*var(--u))]'
+            isBerandaRoot || isAnalisisRoot ? '' : 'px-[calc(16*var(--u))]'
           }`}
         >
-          {!isBerandaRoot && (
+          {isAnalisisRoot && (
+            <header
+              style={{ paddingTop: 'calc(11 * var(--u) + var(--sat) + 2px)' }}
+              className="sticky top-0 z-30 shrink-0 bg-[#730217] text-white -mt-[2px] px-[calc(16*var(--u))] pb-[calc(12*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]"
+            >
+              <h1 className="text-[calc(17*var(--u))] font-semibold tracking-[-0.015em] text-white truncate">
+                {getHeaderTitle()}
+              </h1>
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  setAnalisisExportSignal((n) => n + 1);
+                }}
+                className="h-[calc(32*var(--u))] px-[calc(11*var(--u))] rounded-[calc(8*var(--u))] bg-white/[0.14] active:bg-white/[0.24] text-white text-[calc(12*var(--u))] font-semibold flex items-center gap-[calc(6*var(--u))] shrink-0 transition-[transform,background-color] duration-200 active:scale-95"
+              >
+                <FileDown
+                  className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
+                  strokeWidth={2.1}
+                />
+                <span>{isID ? 'Ekspor' : 'Export'}</span>
+              </button>
+            </header>
+          )}
+
+          {!isBerandaRoot && !isAnalisisRoot && (
             <header className="flex items-center justify-between gap-[calc(12*var(--u))] pb-[calc(14*var(--u))]">
               <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
                 {isSubpageOpen ? (
@@ -1469,9 +1510,11 @@ export default function App() {
                 {({ isRefreshing }) => (
                   <AnalisisPage
                     transactions={transactions}
+                    wallets={wallets}
                     customCategories={customCategories}
                     monthlyBudget={monthlyBudget}
                     isRefreshing={isRefreshing}
+                    exportTriggerSignal={analisisExportSignal}
                     onSaveBudgetLimit={handleSaveBudgetLimit}
                   />
                 )}
