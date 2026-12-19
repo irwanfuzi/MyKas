@@ -365,7 +365,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
     return map;
   }, [activeItems]);
 
-  // Single Source of Truth: daftar Riwayat Pos Rutin diambil langsung dari koleksi transactions
+  // Single Source of Truth: daftar Riwayat Pos Rutin diambil langsung dari koleksi transactions, urut tanggal terbaru
   const syncedHistory = useMemo<RoutineHistoryEntry[]>(() => {
     return transactions
       .filter((tx) => tx.type === 'expense' && Boolean(tx.routineId))
@@ -384,6 +384,11 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
           dateISO: tx.dateISO,
           createdAt: Date.parse(tx.createdAt) || 0
         };
+      })
+      .sort((a, b) => {
+        const dateDiff = (b.dateISO || '').localeCompare(a.dateISO || '');
+        if (dateDiff !== 0) return dateDiff;
+        return b.createdAt - a.createdAt;
       });
   }, [language, routineById, transactions]);
 
