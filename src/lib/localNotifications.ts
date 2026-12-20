@@ -5,6 +5,7 @@ import {
   LocalNotificationSchema
 } from '@capacitor/local-notifications';
 import { AppLanguage } from './language';
+import { getDailyReminderCopy } from './notifications';
 import {
   MyKasNotification,
   MyKasNotificationCategory
@@ -27,11 +28,27 @@ const DAILY_REMINDER_ID = 900101;
 const SMALL_ICON_NAME = 'ic_stat_mykas';
 const CHANNELS_INITIALIZED_FLAG = { current: false };
 
+const CATEGORY_CHANNEL_MAP: Record<
+  MyKasNotificationCategory,
+  MyKasNotificationChannelId
+> = {
+  budget: 'mykas_budget',
+  wallet: 'mykas_budget',
+  recurring_bills: 'mykas_reminder',
+  reminder: 'mykas_reminder',
+  goals: 'mykas_goals',
+  monthly_report: 'mykas_goals',
+  insight: 'mykas_goals',
+  security: 'mykas_security',
+  sync: 'mykas_sync'
+};
+
 const ANDROID_CHANNELS: ReadonlyArray<Channel> = [
   {
     id: 'mykas_budget',
-    name: 'Peringatan Anggaran',
-    description: 'Peringatan saat anggaran hampir habis, kritis, atau terlampaui.',
+    name: 'Peringatan Anggaran & Wallet',
+    description:
+      'Peringatan anggaran hampir habis, kritis, terlampaui, dan kondisi saldo wallet.',
     importance: 4,
     visibility: 1,
     vibration: true,
@@ -40,16 +57,17 @@ const ANDROID_CHANNELS: ReadonlyArray<Channel> = [
   },
   {
     id: 'mykas_reminder',
-    name: 'Pengingat & Tagihan',
-    description: 'Pengingat pencatatan pengeluaran harian dan transaksi berulang.',
+    name: 'Pengingat & Pos Rutin',
+    description: 'Pengingat pencatatan pengeluaran harian dan Pos Rutin.',
     importance: 3,
     visibility: 1,
     vibration: true
   },
   {
     id: 'mykas_goals',
-    name: 'Target & Laporan Keuangan',
-    description: 'Informasi pencapaian target keuangan dan laporan bulanan.',
+    name: 'Target & Wawasan Keuangan',
+    description:
+      'Informasi pencapaian target keuangan, wawasan arus kas, dan laporan bulanan.',
     importance: 3,
     visibility: 1,
     vibration: true
@@ -57,7 +75,8 @@ const ANDROID_CHANNELS: ReadonlyArray<Channel> = [
   {
     id: 'mykas_security',
     name: 'Keamanan Akun',
-    description: 'Peringatan login dari perangkat baru dan aktivitas keamanan akun.',
+    description:
+      'Peringatan login dari perangkat baru dan aktivitas keamanan akun.',
     importance: 4,
     visibility: 1,
     vibration: true,
@@ -73,6 +92,10 @@ const ANDROID_CHANNELS: ReadonlyArray<Channel> = [
     vibration: false
   }
 ];
+
+function formatDateISO(dt: Date): string {
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
 
 /**
  * Mengonversi dedupeKey menjadi integer positif 32-bit yang stabil
@@ -91,20 +114,7 @@ export function hashDedupeKeyToNotificationId(dedupeKey: string): number {
 export function resolveNotificationChannelId(
   category: MyKasNotificationCategory
 ): MyKasNotificationChannelId {
-  switch (category) {
-    case 'budget':
-      return 'mykas_budget';
-    case 'recurring_bills':
-      return 'mykas_reminder';
-    case 'goals':
-    case 'monthly_report':
-      return 'mykas_goals';
-    case 'security':
-      return 'mykas_security';
-    case 'sync':
-    default:
-      return 'mykas_sync';
-  }
+  return CATEGORY_CHANNEL_MAP[category] ?? 'mykas_sync';
 }
 
 export async function ensureAndroidNotificationChannels(): Promise<void> {
@@ -237,7 +247,7 @@ export async function dispatchLocalNotification(
 }
 
 /**
- * Smart Reminder Harian (bawaan pukul 17:00 waktu lokal perangkat):
+ * Smart Reminder Harian (bawaan pukul 17:00 waktu lokal perangkat) dengan variasi kalimat ramah:
  * - Jika hari ini belum ada transaksi & waktu belum melewati 17:00 -> jadwalkan hari ini 17:00.
  * - Jika hari ini sudah ada transaksi atau sudah lewat 17:00 -> batalkan hari ini & geser ke besok 17:00.
  */
@@ -273,14 +283,9 @@ export async function scheduleDailyExpenseReminder(
       target.setDate(target.getDate() + 1);
     }
 
-    const title =
-      lang === 'id'
-        ? 'Belum Mencatat Hari Ini?'
-        : "Haven't Recorded Today?";
-    const body =
-      lang === 'id'
-        ? 'Yuk catat pengeluaran atau pemasukanmu hari ini di MyKas agar keuangan tetap rapi.'
-        : "Record today's expenses or income in MyKas to keep your finances on track.";
+    const copy = getDailyReminderCopy(target);
+    const title = copy.title[lang] || copy.title.id;
+    const body = copy.body[lang] || copy.body.id;
 
     await LocalNotifications.schedule({
       notifications: [
@@ -297,7 +302,7 @@ export async function scheduleDailyExpenseReminder(
           },
           extra: {
             target: 'notifikasi',
-            dedupeKey: 'daily_expense_reminder'
+            dedupeKey: `daily_expense_reminder:${formatDateISO(target)}`
           }
         }
       ]
@@ -365,4 +370,4 @@ export function registerLocalNotificationTapListener(
       handleRef = null;
     }
   };
-} 
+}
