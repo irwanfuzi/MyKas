@@ -280,7 +280,8 @@ export function createNotificationItem(
 
 /**
  * Menambahkan notifikasi baru secara aman dengan aturan anti-duplikasi.
- * Jika dedupeKey sudah ada (atau sebelumnya dihapus pengguna), notifikasi tidak digandakan.
+ * Jika dedupeKey sudah ada, judul & isi diperbarui in-place bila copy/nominal berubah
+ * tanpa menggandakan notifikasi maupun mengubah jam & status baca aslinya.
  */
 export function appendUniqueNotification(
   existing: MyKasNotification[],
@@ -294,11 +295,32 @@ export function appendUniqueNotification(
     return existing;
   }
 
-  const alreadyExists = existing.some(
+  const existingIndex = existing.findIndex(
     (item) => item.dedupeKey === normalizedKey
   );
-  if (alreadyExists) {
-    return existing;
+  if (existingIndex >= 0) {
+    const current = existing[existingIndex];
+    const hasChanged =
+      current.category !== incoming.category ||
+      current.kind !== incoming.kind ||
+      current.title.id !== incoming.title.id ||
+      current.title.en !== incoming.title.en ||
+      current.body.id !== incoming.body.id ||
+      current.body.en !== incoming.body.en;
+
+    if (!hasChanged) return existing;
+
+    return existing.map((item, idx) =>
+      idx === existingIndex
+        ? {
+            ...item,
+            category: incoming.category,
+            kind: incoming.kind,
+            title: incoming.title,
+            body: incoming.body
+          }
+        : item
+    );
   }
 
   const nextItem = createNotificationItem({
@@ -394,16 +416,18 @@ function diffCalendarDays(fromISO: string, toISO: string): number | null {
  * 7. Apresiasi/Surplus 8. Target Keuangan (Goals)       9. Pengingat Harian & Laporan
  *
  * Setiap jenis notifikasi berulang memiliki variasi judul & isi tanpa tanda petik
- * agar dua item sejenis yang muncul bersamaan tidak tampak seperti notifikasi ganda.
+ * yang stabil per item dan dijamin tidak bentrok saat beberapa item muncul bersamaan.
  */
 export function evaluateSystemNotifications(
   params: EvaluateNotificationsParams
 ): MyKasNotification[] {
   const dismissedKeys = readDismissedKeys();
   // Bersihkan notifikasi dummy lama (notif-seed-*) secara otomatis
-  let next = params.existing.filter(
+  const cleaned = params.existing.filter(
     (item) => !item.id.startsWith('notif-seed-')
   );
+  let next =
+    cleaned.length === params.existing.length ? params.existing : cleaned;
 
   const now = new Date();
   const todayISO = getLocalDateISO(0);
@@ -416,15 +440,34 @@ export function evaluateSystemNotifications(
   const currentPeriodKey = `${currentYear}-${String(currentMonth).padStart(2, '0')}`;
   const prevPeriodKey = getPreviousPeriodKey(currentPeriodKey);
 
-  // Penghitung slot per jenis agar item sejenis yang terpicu bersamaan selalu beda copy
-  const kindSlotCounter = new Map<string, number>();
-  const nextSlot = (groupKey: string, baseSeed: string): number => {
-    const used = kindSlotCounter.get(groupKey) ?? 0;
-    kindSlotCounter.set(groupKey, used + 1);
-    return (hashSeed(baseSeed) + used) % 1000;
+  // Pemilihan variasi stabil per item + anti-bentrok untuk item sejenis di periode sama
+  const usedVariantIndices = new Map<string, Set<number>>();
+  const pickUniqueCopy = (
+    groupKey: string,
+    itemSeed: string,
+    variants: ReadonlyArray<BilingualCopy>
+  ): BilingualCopy => {
+    let used = usedVariantIndices.get(groupKey);
+    if (!used) {
+      used = new Set<number>();
+      usedVariantIndices.set(groupKey, used);
+    }
+
+    const startIdx = hashSeed(itemSeed) % variants.length;
+    for (let offset = 0; offset < variants.length; offset++) {
+      const candidateIdx = (startIdx + offset) % variants.length;
+      if (!used.has(candidateIdx)) {
+        used.add(candidateIdx);
+        return variants[candidateIdx];
+      }
+    }
+
+    return variants[startIdx];
   };
 
-  const push = (input: Omit<CreateNotificationInput, 'dateISO' | 'timeLabel'>) => {
+  const push = (
+    input: Omit<CreateNotificationInput, 'dateISO' | 'timeLabel'>
+  ) => {
     next = appendUniqueNotification(
       next,
       {
@@ -627,7 +670,7 @@ export function evaluateSystemNotifications(
       });
     }
 
-    // 3. Anggaran Per Kategori (Variasi Copy per Kategori)
+    // 3. Anggaran Per Kategori (Variasi Copy Stabil & Anti-Bentrok)
     monthlyBudget.categories.forEach((cat) => {
       if (!cat.limit || cat.limit <= 0) return;
       const catSpent =
@@ -650,8 +693,9 @@ export function evaluateSystemNotifications(
 
       if (catSpent > cat.limit) {
         const overText = formatNotificationIDR(catSpent - cat.limit);
-        const slot = nextSlot('cat_over', `${periodKey}:cat_over`);
-        const copy = pickFrom<BilingualCopy>(
+        const copy = pickUniqueCopy(
+          'cat_over',
+          `${periodKey}:${cat.categoryKey}`,
           [
             {
               title: {
@@ -683,8 +727,7 @@ export function evaluateSystemNotifications(
                 en: `Total ${enName} expenses are now ${overText} above your monthly budget.`
               }
             }
-          ],
-          slot
+          ]
         );
         push({
           dedupeKey: `budget_exceeded:cat:${cat.categoryKey}:${periodKey}`,
@@ -693,8 +736,9 @@ export function evaluateSystemNotifications(
           ...copy
         });
       } else if (catRatio >= 1) {
-        const slot = nextSlot('cat_depleted', `${periodKey}:cat_depleted`);
-        const copy = pickFrom<BilingualCopy>(
+        const copy = pickUniqueCopy(
+          'cat_depleted',
+          `${periodKey}:${cat.categoryKey}`,
           [
             {
               title: {
@@ -716,8 +760,7 @@ export function evaluateSystemNotifications(
                 en: `Your ${enName} spending hit 100% of its limit. Watch out for extra expenses here.`
               }
             }
-          ],
-          slot
+          ]
         );
         push({
           dedupeKey: `budget_depleted:cat:${cat.categoryKey}:${periodKey}`,
@@ -727,8 +770,9 @@ export function evaluateSystemNotifications(
         });
       } else if (catRatio >= 0.8) {
         const leftText = formatNotificationIDR(Math.max(0, cat.limit - catSpent));
-        const slot = nextSlot('cat_warn', `${periodKey}:cat_warn`);
-        const copy = pickFrom<BilingualCopy>(
+        const copy = pickUniqueCopy(
+          'cat_warn',
+          `${periodKey}:${cat.categoryKey}`,
           [
             {
               title: {
@@ -760,8 +804,7 @@ export function evaluateSystemNotifications(
                 en: `${enName} is nearing its monthly limit (${catPct}% used, ${leftText} left).`
               }
             }
-          ],
-          slot
+          ]
         );
         push({
           dedupeKey: `budget_warning:cat:${cat.categoryKey}:80:${periodKey}`,
@@ -773,7 +816,7 @@ export function evaluateSystemNotifications(
     });
   }
 
-  // 4. Pos Rutin (Tanpa Tanda Petik & Variasi Copy Unik per Item)
+  // 4. Pos Rutin (Tanpa Tanda Petik & Variasi Copy Unik Stabil per Item)
   routineItems.forEach((item) => {
     const estMonthly =
       Math.max(0, Math.round(item.amountPerCycle)) *
@@ -789,8 +832,9 @@ export function evaluateSystemNotifications(
 
     if (spent > estMonthly) {
       const overText = formatNotificationIDR(spent - estMonthly);
-      const slot = nextSlot('routine_over', `${currentPeriodKey}:r_over`);
-      const copy = pickFrom<BilingualCopy>(
+      const copy = pickUniqueCopy(
+        'routine_over',
+        `${currentPeriodKey}:${item.id}`,
         [
           {
             title: {
@@ -822,8 +866,7 @@ export function evaluateSystemNotifications(
               en: `This month ${name} totaled ${spentText} (${overText} over). You may want to adjust the estimate.`
             }
           }
-        ],
-        slot
+        ]
       );
       push({
         dedupeKey: `routine_exceeded:${item.id}:${currentPeriodKey}`,
@@ -832,8 +875,9 @@ export function evaluateSystemNotifications(
         ...copy
       });
     } else if (ratio >= 0.9) {
-      const slot = nextSlot('routine_warn', `${currentPeriodKey}:r_warn`);
-      const copy = pickFrom<BilingualCopy>(
+      const copy = pickUniqueCopy(
+        'routine_warn',
+        `${currentPeriodKey}:${item.id}`,
         [
           {
             title: {
@@ -865,8 +909,7 @@ export function evaluateSystemNotifications(
               en: `You have logged ${spentText} for ${name} (${pct}% of ${estText}).`
             }
           }
-        ],
-        slot
+        ]
       );
       push({
         dedupeKey: `routine_warning:${item.id}:90:${currentPeriodKey}`,
@@ -879,8 +922,9 @@ export function evaluateSystemNotifications(
       spent === 0 &&
       dayOfMonth >= 20
     ) {
-      const slot = nextSlot('routine_unrec', `${currentPeriodKey}:r_unrec`);
-      const copy = pickFrom<BilingualCopy>(
+      const copy = pickUniqueCopy(
+        'routine_unrec',
+        `${currentPeriodKey}:${item.id}`,
         [
           {
             title: {
@@ -922,8 +966,7 @@ export function evaluateSystemNotifications(
               en: `Your ${name} estimate of ${estText} hasn't been logged yet. Add it to keep your report tidy.`
             }
           }
-        ],
-        slot
+        ]
       );
       push({
         dedupeKey: `routine_unrecorded:${item.id}:${currentPeriodKey}`,
@@ -934,7 +977,7 @@ export function evaluateSystemNotifications(
     }
   });
 
-  // 5. Kondisi Wallet (Variasi Copy per Wallet)
+  // 5. Kondisi Wallet (Variasi Copy Stabil & Anti-Bentrok)
   if (transactions.length > 0 && wallets.length > 0) {
     wallets.forEach((wallet) => {
       const bal = Math.max(0, Math.round(wallet.balance || 0));
@@ -942,8 +985,9 @@ export function evaluateSystemNotifications(
       const wName = wallet.name.trim();
 
       if (bal === 0) {
-        const slot = nextSlot('wallet_empty', `${currentPeriodKey}:w_empty`);
-        const copy = pickFrom<BilingualCopy>(
+        const copy = pickUniqueCopy(
+          'wallet_empty',
+          `${currentPeriodKey}:${wallet.id}`,
           [
             {
               title: {
@@ -975,8 +1019,7 @@ export function evaluateSystemNotifications(
                 en: `${wName} now sits at ${formatNotificationIDR(0)}. Check it or move funds from your primary wallet.`
               }
             }
-          ],
-          slot
+          ]
         );
         push({
           dedupeKey: `wallet_empty:${wallet.id}:${currentPeriodKey}`,
@@ -985,8 +1028,9 @@ export function evaluateSystemNotifications(
           ...copy
         });
       } else if (bal <= WALLET_LOW_THRESHOLD) {
-        const slot = nextSlot('wallet_low', `${currentPeriodKey}:w_low`);
-        const copy = pickFrom<BilingualCopy>(
+        const copy = pickUniqueCopy(
+          'wallet_low',
+          `${currentPeriodKey}:${wallet.id}`,
           [
             {
               title: {
@@ -1018,8 +1062,7 @@ export function evaluateSystemNotifications(
                 en: `${wName} currently holds ${balText}. Top up ahead of time to avoid running short.`
               }
             }
-          ],
-          slot
+          ]
         );
         push({
           dedupeKey: `wallet_low:${wallet.id}:${currentPeriodKey}`,
@@ -1149,8 +1192,9 @@ export function evaluateSystemNotifications(
     );
 
     if (saved >= goal.targetAmount) {
-      const slot = nextSlot('goal_done', `${currentPeriodKey}:g_done`);
-      const copy = pickFrom<BilingualCopy>(
+      const copy = pickUniqueCopy(
+        'goal_done',
+        `${currentPeriodKey}:${goal.id}`,
         [
           {
             title: {
@@ -1172,8 +1216,7 @@ export function evaluateSystemNotifications(
               en: `Well done! You completed your ${title} goal of ${targetText}.`
             }
           }
-        ],
-        slot
+        ]
       );
       push({
         dedupeKey: `goal_achieved:${goal.id}`,
@@ -1182,8 +1225,9 @@ export function evaluateSystemNotifications(
         ...copy
       });
     } else if (ratio >= 0.85) {
-      const slot = nextSlot('goal_near', `${currentPeriodKey}:g_near`);
-      const copy = pickFrom<BilingualCopy>(
+      const copy = pickUniqueCopy(
+        'goal_near',
+        `${currentPeriodKey}:${goal.id}`,
         [
           {
             title: {
@@ -1205,8 +1249,7 @@ export function evaluateSystemNotifications(
               en: `So close! Just ${remainingText} more to complete ${title}.`
             }
           }
-        ],
-        slot
+        ]
       );
       push({
         dedupeKey: `goal_near_complete:${goal.id}:85`,
@@ -1215,8 +1258,9 @@ export function evaluateSystemNotifications(
         ...copy
       });
     } else if (ratio >= 0.5) {
-      const slot = nextSlot('goal_half', `${currentPeriodKey}:g_half`);
-      const copy = pickFrom<BilingualCopy>(
+      const copy = pickUniqueCopy(
+        'goal_half',
+        `${currentPeriodKey}:${goal.id}`,
         [
           {
             title: {
@@ -1238,8 +1282,7 @@ export function evaluateSystemNotifications(
               en: `You have saved ${savedText} of ${targetText} for ${title}. Great consistency!`
             }
           }
-        ],
-        slot
+        ]
       );
       push({
         dedupeKey: `goal_approaching:${goal.id}:50`,
@@ -1252,8 +1295,9 @@ export function evaluateSystemNotifications(
     if (goal.deadlineISO && ratio < 0.75) {
       const daysLeft = diffCalendarDays(todayISO, goal.deadlineISO);
       if (daysLeft !== null && daysLeft >= 1 && daysLeft <= 14) {
-        const slot = nextSlot('goal_risk', `${currentPeriodKey}:g_risk`);
-        const copy = pickFrom<BilingualCopy>(
+        const copy = pickUniqueCopy(
+          'goal_risk',
+          `${currentPeriodKey}:${goal.id}`,
           [
             {
               title: {
@@ -1275,8 +1319,7 @@ export function evaluateSystemNotifications(
                 en: `Your ${title} deadline is in ${daysLeft} days with ${remainingText} remaining.`
               }
             }
-          ],
-          slot
+          ]
         );
         push({
           dedupeKey: `goal_at_risk:${goal.id}:${currentPeriodKey}`,
@@ -1320,4 +1363,4 @@ export function evaluateSystemNotifications(
   }
 
   return next;
-}  
+}
