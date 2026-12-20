@@ -1,18 +1,15 @@
 export type WalletKind = 'cash' | 'bank' | 'ewallet' | 'investment' | 'other';
 
 export type WalletCategoryKey =
-  | 'daily_needs'
-  | 'food'
-  | 'transport'
-  | 'bills'
-  | 'shopping'
-  | 'entertainment'
+  | 'daily_fund'
+  | 'routine_bills'
   | 'savings'
   | 'emergency_fund'
-  | 'education'
-  | 'health'
-  | 'business'
   | 'investment'
+  | 'goals'
+  | 'lifestyle'
+  | 'business'
+  | 'family_fund'
   | 'other';
 
 export interface MyKasWallet {
