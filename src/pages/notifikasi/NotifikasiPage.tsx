@@ -1066,8 +1066,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
             : {
                 paddingBottom:
                   groupedSections.length === 0
-                    ? 'calc(56 * var(--u) + var(--sab))'
-                    : 'calc(96 * var(--u) + var(--sab))'
+                    ? 'calc(72 * var(--u) + var(--sab))'
+                    : 'calc(108 * var(--u) + var(--sab))'
               }
         }
         className={
@@ -1531,7 +1531,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
         </div>
       )}
 
-      {/* Toast / Snackbar Smooth + Bar Hitung Mundur (Posisi Konsisten di Bawah) */}
+      {/* Toast / Snackbar Smooth + Bar Hitung Mundur (Posisi Proporsional di Atas Gesture Bar) */}
       {snackbar && (
         <div
           key={snackbar.id}
@@ -1558,7 +1558,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                   }`
                 }
               : {
-                  bottom: 'calc(16 * var(--u) + var(--sab))',
+                  bottom: 'calc(34 * var(--u) + var(--sab))',
                   transform:
                     isSnackbarEntered && !isSnackbarClosing
                       ? 'translate3d(0, 0, 0)'
@@ -1608,7 +1608,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                 className={
                   isDesktop
                     ? 'text-xs font-semibold text-[#F28C0F] hover:opacity-85 transition-opacity shrink-0 cursor-pointer'
-                    : 'text-[calc(12*var(--u))] font-semibold text-[#F28C0F] active:opacity-70 transition-opacity shrink-0'
+                    : 'text-[calc(12*var(--u))] font-semibold text-[#F28C0F] px-[calc(6*var(--u))] py-[calc(4*var(--u))] -mr-[calc(6*var(--u))] active:opacity-70 transition-opacity shrink-0'
                 }
               >
                 {undoLabel}
