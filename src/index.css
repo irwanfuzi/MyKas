@@ -1,9 +1,12 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 :root {
   --u: clamp(0.88px, 0.256vw, 1.12px);
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
+  color-scheme: light;
 }
 
 html,
@@ -75,6 +78,132 @@ img {
     height: 0px !important;
     background: transparent !important;
   }
+}
+
+/* === Mode Gelap Global MyKas (Dikendalikan Sakelar Profil) === */
+html[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+html[data-theme='dark'],
+html[data-theme='dark'] body,
+html[data-theme='dark'] #root {
+  background-color: #0b1120;
+  color: #f8fafc;
+}
+
+/* Kanvas & Permukaan */
+html[data-theme='dark'] .bg-\[\#FAFAFA\],
+html[data-theme='dark'] .bg-\[\#fafafa\] {
+  background-color: #0b1120;
+}
+
+html[data-theme='dark'] .bg-white {
+  background-color: #161e2e;
+}
+
+html[data-theme='dark'] .bg-white\/95,
+html[data-theme='dark'] .bg-white\/90,
+html[data-theme='dark'] .bg-white\/85,
+html[data-theme='dark'] .bg-white\/80 {
+  background-color: rgba(22, 30, 46, 0.94);
+}
+
+/* Sub-kartu / input di dalam kartu putih atau BottomSheet */
+html[data-theme='dark'] .bg-white .bg-\[\#FAFAFA\],
+html[data-theme='dark'] .bg-white .bg-\[\#fafafa\],
+html[data-theme='dark'] .bg-\[\#F8FAFC\],
+html[data-theme='dark'] .bg-\[\#F1F5F9\] {
+  background-color: #1e293b;
+}
+
+html[data-theme='dark'] .bg-\[\#E2E8F0\],
+html[data-theme='dark'] .bg-\[\#CBD5E1\] {
+  background-color: #334155;
+}
+
+html[data-theme='dark'] .focus-within\:bg-white:focus-within,
+html[data-theme='dark'] .focus\:bg-white:focus {
+  background-color: #0f172a;
+}
+
+html[data-theme='dark'] .active\:bg-\[\#FAFAFA\]:active,
+html[data-theme='dark'] .active\:bg-\[\#F1F5F9\]:active {
+  background-color: #1e293b;
+}
+
+/* Pertahankan kenop putih pada sakelar toggle */
+html[data-theme='dark'] [role='switch'] > span.bg-white {
+  background-color: #ffffff;
+}
+
+/* Tipografi & Warna Teks */
+html[data-theme='dark'] .text-\[\#0F172A\],
+html[data-theme='dark'] .text-\[\#1E293B\],
+html[data-theme='dark'] .text-slate-900,
+html[data-theme='dark'] .text-slate-800 {
+  color: #f8fafc;
+}
+
+html[data-theme='dark'] .text-\[\#334155\],
+html[data-theme='dark'] .text-\[\#475569\],
+html[data-theme='dark'] .text-slate-700,
+html[data-theme='dark'] .text-slate-600 {
+  color: #cbd5e1;
+}
+
+html[data-theme='dark'] .text-\[\#64748B\],
+html[data-theme='dark'] .text-slate-500 {
+  color: #94a3b8;
+}
+
+html[data-theme='dark'] .text-\[\#94A3B8\],
+html[data-theme='dark'] .text-slate-400 {
+  color: #64748b;
+}
+
+html[data-theme='dark'] .text-\[\#730217\] {
+  color: #f87171;
+}
+
+html[data-theme='dark'] input::placeholder,
+html[data-theme='dark'] textarea::placeholder {
+  color: #64748b;
+}
+
+/* Garis Pemisah & Border */
+html[data-theme='dark'] .border-\[\#F1F5F9\],
+html[data-theme='dark'] .border-\[\#E2E8F0\],
+html[data-theme='dark'] .border-\[\#CBD5E1\],
+html[data-theme='dark'] .border-slate-100,
+html[data-theme='dark'] .border-slate-200 {
+  border-color: #1e293b;
+}
+
+html[data-theme='dark'] .border-white {
+  border-color: #161e2e;
+}
+
+html[data-theme='dark'] .divide-\[\#F1F5F9\] > :not(:last-child),
+html[data-theme='dark'] .divide-\[\#E2E8F0\] > :not(:last-child),
+html[data-theme='dark'] .divide-\[\#E2E8F0\]\/60 > :not(:last-child),
+html[data-theme='dark'] .divide-\[\#E2E8F0\]\/70 > :not(:last-child),
+html[data-theme='dark'] .divide-slate-100 > :not(:last-child) {
+  border-color: #1e293b;
+}
+
+/* Skeleton Mode Gelap */
+html[data-theme='dark'] .mk-skeleton {
+  background-color: #1e293b;
+}
+
+html[data-theme='dark'] .mk-skeleton::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.08) 50%,
+    transparent 100%
+  );
 }
 
 /* === Standar Motion 60fps MyKas (GPU-Only: transform & opacity) === */
