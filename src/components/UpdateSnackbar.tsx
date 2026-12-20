@@ -8,7 +8,7 @@ declare const __APP_BUILD_ID__: string;
 export interface UpdateSnackbarProps {
   /**
    * Beri nilai true saat MkBottomNavBar sedang tampil agar snackbar
-   * naik rapi di atas bottom navbar (Mobile + PWA).
+   * naik rapi di atas puncak Docked FAB (Mobile + PWA).
    */
   hasBottomNav?: boolean;
   /**
@@ -647,8 +647,8 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
         onContextMenu={(e) => e.preventDefault()}
         style={{
           bottom: hasBottomNav
-            ? 'calc(70 * var(--u) + var(--sab))'
-            : 'calc(16 * var(--u) + var(--sab))'
+            ? 'calc(96 * var(--u) + var(--sab))'
+            : 'calc(34 * var(--u) + var(--sab))'
         }}
         className="fixed inset-x-0 z-[70] px-[calc(16*var(--u))] flex justify-center pointer-events-none select-none"
       >
