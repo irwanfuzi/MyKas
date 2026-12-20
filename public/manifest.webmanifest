@@ -23,7 +23,7 @@
       "purpose": "any"
     },
     {
-      "src": "/images/mykas/logo/icon-512-maskable.png",
+      "src": "public/images/mykas/logo/icon-512-maskable.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
