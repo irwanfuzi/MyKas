@@ -77,55 +77,210 @@ const DAILY_REMINDER_VARIANTS: ReadonlyArray<{
 }> = [
   {
     title: {
-      id: 'Belum Mencatat Hari Ini?',
-      en: "Haven't Recorded Today?"
+      id: 'Belum sempat catat hari ini?',
+      en: "Haven't logged anything today?"
     },
     body: {
-      id: 'Yuk luangkan 10 detik untuk mencatat pengeluaran atau pemasukan hari ini biar arus kasmu tetap rapi.',
-      en: "Take 10 seconds to log today's expenses or income so your cash flow stays tidy."
+      id: 'Cukup 10 detik untuk merapikan pengeluaran atau pemasukan hari ini di MyKas.',
+      en: "Take 10 seconds to tidy up today's expenses or income in MyKas."
     }
   },
   {
     title: {
-      id: 'Ada Transaksi Hari Ini?',
-      en: 'Any Transactions Today?'
+      id: 'Ada transaksi yang lewat hari ini?',
+      en: 'Any quick spend to note today?'
     },
     body: {
-      id: 'Jajan kopi, makan siang, atau ongkos hari ini? Catat sekarang di MyKas selagi masih ingat ya.',
-      en: 'Coffee, lunch, or commute today? Log them in MyKas while they are still fresh.'
+      id: 'Makan, ongkos, atau jajan hari ini bisa langsung kamu catat selagi masih ingat.',
+      en: 'Meals, fares, or snacks today are easy to log while still fresh.'
     }
   },
   {
     title: {
-      id: 'Jaga Kebiasaan Rapi Keuangan',
-      en: 'Keep Your Money Habit Going'
+      id: 'Jaga ritme catatan keuanganmu',
+      en: 'Keep your money log flowing'
     },
     body: {
-      id: 'Catatan kecil setiap hari bantu kamu lihat arah keuangan bulan ini dengan jauh lebih jelas.',
-      en: 'Small daily logs help you see where your monthly finances are heading much more clearly.'
+      id: 'Catatan harian yang konsisten bikin evaluasi akhir bulan jauh lebih ringan.',
+      en: 'Steady daily entries make end-of-month reviews much easier.'
     }
   },
   {
     title: {
-      id: 'Cek Struk & Belanja Hari Ini',
-      en: "Check Today's Receipts"
+      id: 'Ada struk belanja hari ini?',
+      en: 'Got a receipt from today?'
     },
     body: {
-      id: 'Kalau hari ini ada belanja atau bayar kebutuhan, kamu bisa langsung catat atau scan struknya di MyKas.',
-      en: 'If you shopped or paid for anything today, quickly record or scan the receipt in MyKas.'
+      id: 'Scan atau tulis nominalnya di MyKas supaya saldo wallet tetap sinkron.',
+      en: 'Scan or enter the total in MyKas so your wallet balances stay accurate.'
     }
   },
   {
     title: {
-      id: 'Sore Nyaman, Catatan Aman',
-      en: 'Quick Evening Check-In'
+      id: 'Cek singkat sebelum malam',
+      en: 'Quick evening check-in'
     },
     body: {
-      id: 'Belum ada transaksi tercatat hari ini. Kalau memang tidak ada pengeluaran, mantap—kamu berhasil hemat hari ini!',
-      en: 'No transactions logged today yet. If you spent nothing, awesome—you stayed frugal today!'
+      id: 'Belum ada transaksi hari ini. Kalau memang nihil pengeluaran, berarti aman terkendali!',
+      en: 'No entries yet today. If you spent nothing, nice work staying on track!'
     }
   }
 ];
+
+function hashStringSeed(input: string): number {
+  let hash = 0;
+  for (let i = 0; i < input.length; i++) {
+    hash = (hash * 31 + input.charCodeAt(i)) >>> 0;
+  }
+  return hash;
+}
+
+function pickVariant<T>(variants: ReadonlyArray<T>, seedKey: string): T {
+  const idx = hashStringSeed(seedKey) % variants.length;
+  return variants[idx];
+}
+
+function buildRoutineUnrecordedCopy(
+  name: string,
+  estMonthlyText: string,
+  seedKey: string
+): { title: { id: string; en: string }; body: { id: string; en: string } } {
+  const variants: ReadonlyArray<{
+    title: { id: string; en: string };
+    body: { id: string; en: string };
+  }> = [
+    {
+      title: {
+        id: `Jadwal ${name} menanti dicatat`,
+        en: `${name} is waiting to be logged`
+      },
+      body: {
+        id: `Estimasi bulan ini sekitar ${estMonthlyText}. Sudah dibayarkan atau masih dijadwalkan?`,
+        en: `Estimated around ${estMonthlyText} this month. Paid already or still upcoming?`
+      }
+    },
+    {
+      title: {
+        id: `Jangan lupa cek ${name} bulan ini`,
+        en: `Time to check ${name} this month`
+      },
+      body: {
+        id: `Belum ada catatan masuk untuk ${name} (patokan ${estMonthlyText}).`,
+        en: `No entry recorded yet for ${name} (benchmark ${estMonthlyText}).`
+      }
+    },
+    {
+      title: {
+        id: `${name} belum masuk di MyKas`,
+        en: `${name} isn't on the board yet`
+      },
+      body: {
+        id: `Siapkan alokasi sekitar ${estMonthlyText} kalau pengeluaran ini memang berjalan.`,
+        en: `Keep about ${estMonthlyText} in mind if this bill is going through.`
+      }
+    },
+    {
+      title: {
+        id: `Pengingat santai untuk ${name}`,
+        en: `Gentle nudge for ${name}`
+      },
+      body: {
+        id: `Periode sudah masuk akhir bulan dan ${name} (est. ${estMonthlyText}) belum tercatat.`,
+        en: `Late in the month and ${name} (est. ${estMonthlyText}) still has no entry.`
+      }
+    }
+  ];
+  return pickVariant(variants, seedKey);
+}
+
+function buildRoutineWarningCopy(
+  name: string,
+  pct: number,
+  spentText: string,
+  estMonthlyText: string,
+  seedKey: string
+): { title: { id: string; en: string }; body: { id: string; en: string } } {
+  const variants: ReadonlyArray<{
+    title: { id: string; en: string };
+    body: { id: string; en: string };
+  }> = [
+    {
+      title: {
+        id: `${name} sudah menyentuh ${pct}%`,
+        en: `${name} just hit ${pct}%`
+      },
+      body: {
+        id: `Sudah terpakai ${spentText} dari estimasi ${estMonthlyText} bulan ini.`,
+        en: `${spentText} used out of the ${estMonthlyText} monthly estimate.`
+      }
+    },
+    {
+      title: {
+        id: `Jatah ${name} hampir penuh`,
+        en: `${name} allowance is nearly full`
+      },
+      body: {
+        id: `Realisasi ${name} berada di ${pct}% (${spentText} / ${estMonthlyText}).`,
+        en: `${name} is sitting at ${pct}% (${spentText} / ${estMonthlyText}).`
+      }
+    },
+    {
+      title: {
+        id: `Pantau laju ${name} bulan ini`,
+        en: `Keep an eye on ${name}`
+      },
+      body: {
+        id: `Sisa ruang di pos ini makin tipis—${spentText} dari ${estMonthlyText}.`,
+        en: `Headroom is getting tight—${spentText} of ${estMonthlyText} used.`
+      }
+    }
+  ];
+  return pickVariant(variants, seedKey);
+}
+
+function buildRoutineExceededCopy(
+  name: string,
+  spentText: string,
+  overText: string,
+  seedKey: string
+): { title: { id: string; en: string }; body: { id: string; en: string } } {
+  const variants: ReadonlyArray<{
+    title: { id: string; en: string };
+    body: { id: string; en: string };
+  }> = [
+    {
+      title: {
+        id: `${name} lewat dari estimasi`,
+        en: `${name} passed its estimate`
+      },
+      body: {
+        id: `Tercatat ${spentText} bulan ini, selisih ${overText} di atas perkiraan.`,
+        en: `Logged ${spentText} this month, ${overText} above expectation.`
+      }
+    },
+    {
+      title: {
+        id: `Alokasi ${name} terlampaui`,
+        en: `${name} went over plan`
+      },
+      body: {
+        id: `Kelebihan ${overText} dibanding estimasi awal untuk ${name}.`,
+        en: `Extra ${overText} compared with the initial plan for ${name}.`
+      }
+    },
+    {
+      title: {
+        id: `Cek selisih pos ${name}`,
+        en: `Review ${name} overrun`
+      },
+      body: {
+        id: `Total ${spentText} sudah melewati batas estimasi sebesar ${overText}.`,
+        en: `Total ${spentText} is now ${overText} above the estimated mark.`
+      }
+    }
+  ];
+  return pickVariant(variants, seedKey);
+}
 
 export function formatNotificationIDR(amount: number): string {
   return (
@@ -267,10 +422,6 @@ export function createNotificationItem(
   };
 }
 
-/**
- * Menambahkan notifikasi baru secara aman dengan aturan anti-duplikasi.
- * Jika dedupeKey sudah ada (atau sebelumnya dihapus pengguna), notifikasi tidak digandakan.
- */
 export function appendUniqueNotification(
   existing: MyKasNotification[],
   incoming: CreateNotificationInput,
@@ -327,9 +478,6 @@ export function countUnreadNotifications(items: MyKasNotification[]): number {
   return items.filter((item) => !item.isRead).length;
 }
 
-/**
- * Daftar awal kosong — seluruh notifikasi terbentuk dinamis dari kondisi keuangan nyata.
- */
 export function buildInitialMyKasNotifications(): MyKasNotification[] {
   return [];
 }
@@ -376,17 +524,10 @@ function diffCalendarDays(fromISO: string, toISO: string): number | null {
   return Math.round((t2 - t1) / 86_400_000);
 }
 
-/**
- * Rule-Based Engine dinamis untuk 9 kelompok kondisi keuangan nyata pengguna:
- * 1. Anggaran Bulanan  2. Laju Pengeluaran (Burn Rate)  3. Anggaran Per Kategori
- * 4. Pos Rutin         5. Kondisi Wallet                6. Lonjakan Mingguan & Bulanan
- * 7. Apresiasi/Surplus 8. Target Keuangan (Goals)       9. Pengingat Harian & Laporan
- */
 export function evaluateSystemNotifications(
   params: EvaluateNotificationsParams
 ): MyKasNotification[] {
   const dismissedKeys = readDismissedKeys();
-  // Bersihkan notifikasi dummy lama (notif-seed-*) secara otomatis
   let next = params.existing.filter(
     (item) => !item.id.startsWith('notif-seed-')
   );
@@ -402,7 +543,9 @@ export function evaluateSystemNotifications(
   const currentPeriodKey = `${currentYear}-${String(currentMonth).padStart(2, '0')}`;
   const prevPeriodKey = getPreviousPeriodKey(currentPeriodKey);
 
-  const push = (input: Omit<CreateNotificationInput, 'dateISO' | 'timeLabel'>) => {
+  const push = (
+    input: Omit<CreateNotificationInput, 'dateISO' | 'timeLabel'>
+  ) => {
     next = appendUniqueNotification(
       next,
       {
@@ -423,16 +566,15 @@ export function evaluateSystemNotifications(
     syncStatus = 'idle'
   } = params;
 
-  // 0. Status Sinkronisasi Cloud
   if (syncStatus === 'success') {
     push({
       dedupeKey: `sync_success:${todayISO}:${nowTime}`,
       category: 'sync',
       kind: 'sync_success',
-      title: { id: 'Sinkronisasi Berhasil', en: 'Sync Successful' },
+      title: { id: 'Data sudah sinkron', en: 'Data is in sync' },
       body: {
-        id: 'Data keuanganmu sudah tersinkron rapi dengan cloud.',
-        en: 'Your financial data is synced safely with the cloud.'
+        id: 'Catatan keuanganmu aman tersimpan di cloud.',
+        en: 'Your financial records are safely backed up to the cloud.'
       }
     });
   } else if (syncStatus === 'failed') {
@@ -440,15 +582,14 @@ export function evaluateSystemNotifications(
       dedupeKey: `sync_failed:${todayISO}:${nowTime}`,
       category: 'sync',
       kind: 'sync_failed',
-      title: { id: 'Sinkronisasi Tertunda', en: 'Sync Paused' },
+      title: { id: 'Sinkronisasi tertunda', en: 'Sync paused' },
       body: {
-        id: 'Data belum berhasil disinkronkan. Periksa koneksi internetmu ya, nanti akan dicoba lagi otomatis.',
-        en: 'Could not sync your data yet. Check your connection and it will retry automatically.'
+        id: 'Koneksi sedang kurang stabil. Nanti akan dicoba lagi otomatis.',
+        en: 'Connection looks shaky. We will retry automatically.'
       }
     });
   }
 
-  // Agregasi transaksi bulan berjalan & bulan lalu
   let currentMonthExpense = 0;
   let currentMonthIncome = 0;
   let prevMonthExpense = 0;
@@ -509,7 +650,6 @@ export function evaluateSystemNotifications(
     }
   });
 
-  // 1. Anggaran Bulanan & 2. Laju Pengeluaran (Burn Rate)
   if (monthlyBudget && monthlyBudget.totalLimit > 0) {
     const periodKey = monthlyBudget.periodKey || currentPeriodKey;
     const periodSpent =
@@ -530,10 +670,13 @@ export function evaluateSystemNotifications(
         dedupeKey: `budget_exceeded:total:${periodKey}`,
         category: 'budget',
         kind: 'budget_exceeded',
-        title: { id: 'Anggaran Bulan Ini Terlampaui', en: 'Monthly Budget Exceeded' },
+        title: {
+          id: 'Anggaran bulan ini lewat batas',
+          en: 'Monthly budget passed'
+        },
         body: {
-          id: `Pengeluaran bulan ini sudah melewati batas anggaran sebesar ${formatNotificationIDR(over)}. Yuk rem dulu pengeluaran non-prioritas.`,
-          en: `This month's spending has exceeded your budget by ${formatNotificationIDR(over)}. Time to slow down non-essential spending.`
+          id: `Selisih ${formatNotificationIDR(over)} dari batas. Yuk tahan dulu belanja yang kurang mendesak.`,
+          en: `${formatNotificationIDR(over)} over limit. Pause non-essential spending for a bit.`
         }
       });
     } else if (ratio >= 1) {
@@ -541,10 +684,13 @@ export function evaluateSystemNotifications(
         dedupeKey: `budget_depleted:total:${periodKey}`,
         category: 'budget',
         kind: 'budget_depleted',
-        title: { id: 'Anggaran Bulan Ini Habis', en: 'Monthly Budget Depleted' },
+        title: {
+          id: 'Anggaran bulanan sudah habis',
+          en: 'Monthly budget is used up'
+        },
         body: {
-          id: `Batas anggaran bulan ini sudah terpakai 100% (sisa ${formatNotificationIDR(0)}).`,
-          en: `Your monthly budget is now 100% used (${formatNotificationIDR(0)} remaining).`
+          id: `Seluruh kuota bulan ini sudah terpakai (sisa ${formatNotificationIDR(0)}).`,
+          en: `All of this month's budget is used (${formatNotificationIDR(0)} left).`
         }
       });
     } else if (ratio >= 0.9) {
@@ -552,10 +698,13 @@ export function evaluateSystemNotifications(
         dedupeKey: `budget_critical:total:90:${periodKey}`,
         category: 'budget',
         kind: 'budget_critical',
-        title: { id: 'Anggaran Sudah Kritis', en: 'Budget Getting Critical' },
+        title: {
+          id: `Sisa anggaran tinggal ${formatNotificationIDR(remaining)}`,
+          en: `${formatNotificationIDR(remaining)} left in budget`
+        },
         body: {
-          id: `Anggaran bulan ini sudah terpakai ${pct}%. Sisa ${formatNotificationIDR(remaining)} untuk ${daysRemaining} hari ke depan.`,
-          en: `You have used ${pct}% of this month's budget, leaving ${formatNotificationIDR(remaining)} for the next ${daysRemaining} days.`
+          id: `Sudah ${pct}% terpakai untuk ${daysRemaining} hari tersisa bulan ini.`,
+          en: `${pct}% used with ${daysRemaining} days left in the month.`
         }
       });
     } else if (ratio >= 0.8) {
@@ -563,10 +712,13 @@ export function evaluateSystemNotifications(
         dedupeKey: `budget_warning:total:80:${periodKey}`,
         category: 'budget',
         kind: 'budget_warning',
-        title: { id: 'Anggaran Hampir Habis', en: 'Budget Nearly Depleted' },
+        title: {
+          id: `Anggaran sudah ${pct}% terpakai`,
+          en: `Budget is at ${pct}%`
+        },
         body: {
-          id: `Anggaran bulan ini sudah terpakai ${pct}%. Masih ada sisa ${formatNotificationIDR(remaining)} untuk ${daysRemaining} hari lagi.`,
-          en: `Your monthly budget is at ${pct}%. You still have ${formatNotificationIDR(remaining)} left for the next ${daysRemaining} days.`
+          id: `Masih ada ${formatNotificationIDR(remaining)} buat ${daysRemaining} hari ke depan.`,
+          en: `${formatNotificationIDR(remaining)} still available for the next ${daysRemaining} days.`
         }
       });
     } else if (
@@ -575,23 +727,21 @@ export function evaluateSystemNotifications(
       dayOfMonth / daysInMonth <= 0.5 &&
       ratio >= 0.62
     ) {
-      // Laju Pengeluaran (Burn Rate) lebih cepat dari separuh bulan
       push({
         dedupeKey: `budget_burn_rate:${periodKey}`,
         category: 'budget',
         kind: 'budget_burn_rate',
         title: {
-          id: 'Pengeluaran Lebih Cepat dari Biasanya',
-          en: 'Spending Faster Than Usual'
+          id: 'Belanja jalan lebih cepat',
+          en: 'Spending is moving fast'
         },
         body: {
-          id: `Di tanggal ${dayOfMonth}, anggaran bulan ini sudah terpakai ${pct}% (sisa ${formatNotificationIDR(remaining)}). Yuk atur ritmenya biar tetap aman sampai akhir bulan.`,
-          en: `By day ${dayOfMonth}, you have already used ${pct}% of your budget (${formatNotificationIDR(remaining)} left). Pace it so it lasts the month.`
+          id: `Baru tanggal ${dayOfMonth} tapi sudah ${pct}% (sisa ${formatNotificationIDR(remaining)}).`,
+          en: `Only day ${dayOfMonth} and already at ${pct}% (${formatNotificationIDR(remaining)} left).`
         }
       });
     }
 
-    // 3. Anggaran Per Kategori
     monthlyBudget.categories.forEach((cat) => {
       if (!cat.limit || cat.limit <= 0) return;
       const catSpent =
@@ -619,12 +769,12 @@ export function evaluateSystemNotifications(
           category: 'budget',
           kind: 'budget_exceeded',
           title: {
-            id: `Anggaran ${catNameId} Terlampaui`,
-            en: `${catNameEn} Budget Exceeded`
+            id: `${catNameId} lewat batas anggaran`,
+            en: `${catNameEn} passed its limit`
           },
           body: {
-            id: `Pengeluaran kategori ${catNameId} melewati batas sebesar ${formatNotificationIDR(overCat)}.`,
-            en: `Spending in ${catNameEn} has exceeded its budget by ${formatNotificationIDR(overCat)}.`
+            id: `Melebihi kuota sebesar ${formatNotificationIDR(overCat)} di periode ini.`,
+            en: `Over its cap by ${formatNotificationIDR(overCat)} this period.`
           }
         });
       } else if (catRatio >= 1) {
@@ -633,12 +783,12 @@ export function evaluateSystemNotifications(
           category: 'budget',
           kind: 'budget_depleted',
           title: {
-            id: `Anggaran ${catNameId} Habis`,
-            en: `${catNameEn} Budget Depleted`
+            id: `Kuota ${catNameId} sudah habis`,
+            en: `${catNameEn} quota is empty`
           },
           body: {
-            id: `Anggaran kategori ${catNameId} sudah terpakai penuh (sisa ${formatNotificationIDR(0)}).`,
-            en: `Your ${catNameEn} budget is fully used (${formatNotificationIDR(0)} remaining).`
+            id: `Seluruh anggaran ${catNameId} sudah terpakai bulan ini.`,
+            en: `All of your ${catNameEn} budget is used this month.`
           }
         });
       } else if (catRatio >= 0.8) {
@@ -648,19 +798,18 @@ export function evaluateSystemNotifications(
           category: 'budget',
           kind: catRatio >= 0.9 ? 'budget_critical' : 'budget_warning',
           title: {
-            id: `Anggaran ${catNameId} Hampir Habis`,
-            en: `${catNameEn} Budget Nearly Full`
+            id: `${catNameId} tinggal ${formatNotificationIDR(catLeft)}`,
+            en: `${formatNotificationIDR(catLeft)} left in ${catNameEn}`
           },
           body: {
-            id: `Kategori ${catNameId} sudah terpakai ${catPct}% (tersisa ${formatNotificationIDR(catLeft)}).`,
-            en: `${catNameEn} has reached ${catPct}% of its budget (${formatNotificationIDR(catLeft)} left).`
+            id: `Sudah ${catPct}% dari batas kategori yang kamu atur.`,
+            en: `Already at ${catPct}% of your set category limit.`
           }
         });
       }
     });
   }
 
-  // 4. Pos Rutin (Realisasi ≥90%, Melewati Estimasi, atau Pos Bulanan Belum Tercatat)
   routineItems.forEach((item) => {
     const estMonthly =
       Math.max(0, Math.round(item.amountPerCycle)) *
@@ -670,58 +819,58 @@ export function evaluateSystemNotifications(
     const spent = spentByRoutineCurrent.get(item.id) || 0;
     const ratio = spent / estMonthly;
     const pct = Math.round(ratio * 100);
+    const seedKey = `${item.id}:${item.name}:${currentPeriodKey}`;
 
     if (spent > estMonthly) {
       const over = spent - estMonthly;
+      const copy = buildRoutineExceededCopy(
+        item.name,
+        formatNotificationIDR(spent),
+        formatNotificationIDR(over),
+        seedKey
+      );
       push({
         dedupeKey: `routine_exceeded:${item.id}:${currentPeriodKey}`,
         category: 'recurring_bills',
         kind: 'routine_exceeded',
-        title: {
-          id: `Pos Rutin "${item.name}" Melewati Estimasi`,
-          en: `Routine "${item.name}" Over Estimate`
-        },
-        body: {
-          id: `Pengeluaran Pos Rutin ${item.name} bulan ini sudah ${formatNotificationIDR(spent)}, lebih tinggi ${formatNotificationIDR(over)} dari estimasi.`,
-          en: `Your ${item.name} routine reached ${formatNotificationIDR(spent)} this month, ${formatNotificationIDR(over)} above estimate.`
-        }
+        title: copy.title,
+        body: copy.body
       });
     } else if (ratio >= 0.9) {
+      const copy = buildRoutineWarningCopy(
+        item.name,
+        pct,
+        formatNotificationIDR(spent),
+        formatNotificationIDR(estMonthly),
+        seedKey
+      );
       push({
         dedupeKey: `routine_warning:${item.id}:90:${currentPeriodKey}`,
         category: 'recurring_bills',
         kind: 'routine_warning',
-        title: {
-          id: `Pos Rutin "${item.name}" Hampir Penuh`,
-          en: `Routine "${item.name}" Almost Full`
-        },
-        body: {
-          id: `Pos Rutin ${item.name} sudah terpakai ${pct}% (${formatNotificationIDR(spent)} dari estimasi ${formatNotificationIDR(estMonthly)}).`,
-          en: `Routine ${item.name} is at ${pct}% (${formatNotificationIDR(spent)} of ${formatNotificationIDR(estMonthly)} estimate).`
-        }
+        title: copy.title,
+        body: copy.body
       });
     } else if (
       item.frequency === 'monthly' &&
       spent === 0 &&
       dayOfMonth >= 20
     ) {
+      const copy = buildRoutineUnrecordedCopy(
+        item.name,
+        formatNotificationIDR(estMonthly),
+        seedKey
+      );
       push({
         dedupeKey: `routine_unrecorded:${item.id}:${currentPeriodKey}`,
         category: 'recurring_bills',
         kind: 'routine_unrecorded',
-        title: {
-          id: `Pos Bulanan "${item.name}" Belum Tercatat`,
-          en: `Monthly Routine "${item.name}" Unrecorded`
-        },
-        body: {
-          id: `Pos bulanan ${item.name} (estimasi ${formatNotificationIDR(estMonthly)}) belum tercatat bulan ini. Jangan lupa dicatat ya!`,
-          en: `Monthly routine ${item.name} (est. ${formatNotificationIDR(estMonthly)}) hasn't been logged this month yet.`
-        }
+        title: copy.title,
+        body: copy.body
       });
     }
   });
 
-  // 5. Kondisi Wallet (Saldo Habis / Menipis — hanya jika akun sudah aktif bertransaksi)
   if (transactions.length > 0 && wallets.length > 0) {
     wallets.forEach((wallet) => {
       const bal = Math.max(0, Math.round(wallet.balance || 0));
@@ -731,12 +880,12 @@ export function evaluateSystemNotifications(
           category: 'wallet',
           kind: 'wallet_empty',
           title: {
-            id: `Saldo Wallet ${wallet.name} Kosong`,
-            en: `${wallet.name} Balance Is Empty`
+            id: `${wallet.name} sedang kosong`,
+            en: `${wallet.name} is at zero`
           },
           body: {
-            id: `Saldo di ${wallet.name} saat ini ${formatNotificationIDR(0)}. Kamu bisa top up atau transfer dari wallet lain kalau masih dipakai.`,
-            en: `Your ${wallet.name} balance is currently ${formatNotificationIDR(0)}. Top up or transfer from another wallet if needed.`
+            id: `Pindahkan saldo ke ${wallet.name} kalau masih dipakai transaksi.`,
+            en: `Top up ${wallet.name} if you still plan to use it.`
           }
         });
       } else if (bal <= WALLET_LOW_THRESHOLD) {
@@ -745,19 +894,18 @@ export function evaluateSystemNotifications(
           category: 'wallet',
           kind: 'wallet_low',
           title: {
-            id: `Saldo Wallet ${wallet.name} Menipis`,
-            en: `Low Balance in ${wallet.name}`
+            id: `Saldo ${wallet.name} tinggal ${formatNotificationIDR(bal)}`,
+            en: `${wallet.name} down to ${formatNotificationIDR(bal)}`
           },
           body: {
-            id: `Saldo ${wallet.name} tinggal ${formatNotificationIDR(bal)}. Siapkan cadangan supaya transaksi harian tetap lancar.`,
-            en: `Your ${wallet.name} balance is down to ${formatNotificationIDR(bal)}. Consider topping up for daily needs.`
+            id: `Siapkan dana cadangan biar transaksi harianmu tetap lancar.`,
+            en: `Consider topping up so daily payments stay smooth.`
           }
         });
       }
     });
   }
 
-  // 6. Anomali / Lonjakan Pengeluaran Mingguan & Bulanan
   if (
     prev7Expense >= 100_000 &&
     last7Expense >= prev7Expense * 1.3 &&
@@ -776,16 +924,16 @@ export function evaluateSystemNotifications(
       category: 'insight',
       kind: 'weekly_spending_spike',
       title: {
-        id: 'Pengeluaran Minggu Ini Meningkat',
-        en: 'Weekly Spending Spiked'
+        id: `Belanja 7 hari naik ${spikePct}%`,
+        en: `7-day spend up ${spikePct}%`
       },
       body: {
         id: topCategory
-          ? `Pengeluaran 7 hari terakhir naik ${spikePct}% dibanding minggu lalu, paling besar di kategori ${topCategory.label.id}.`
-          : `Pengeluaran 7 hari terakhir naik ${spikePct}% (${formatNotificationIDR(last7Expense)}) dibanding minggu lalu.`,
+          ? `Paling terasa di ${topCategory.label.id} dibanding pekan sebelumnya.`
+          : `Total ${formatNotificationIDR(last7Expense)} dibanding pekan lalu.`,
         en: topCategory
-          ? `Spending over the last 7 days jumped ${spikePct}% vs last week, led by ${topCategory.label.en}.`
-          : `Spending over the last 7 days rose ${spikePct}% (${formatNotificationIDR(last7Expense)}) vs last week.`
+          ? `Mostly driven by ${topCategory.label.en} vs last week.`
+          : `${formatNotificationIDR(last7Expense)} compared with last week.`
       }
     });
   }
@@ -802,17 +950,16 @@ export function evaluateSystemNotifications(
       category: 'insight',
       kind: 'monthly_spending_increase',
       title: {
-        id: 'Pengeluaran Bulan Ini Lebih Tinggi',
-        en: 'Higher Spending This Month'
+        id: `Pengeluaran naik ${monthUpPct}% dari bulan lalu`,
+        en: `Spending up ${monthUpPct}% vs last month`
       },
       body: {
-        id: `Total pengeluaran bulan ini (${formatNotificationIDR(currentMonthExpense)}) naik ${monthUpPct}% dibanding bulan lalu.`,
-        en: `This month's spending (${formatNotificationIDR(currentMonthExpense)}) is up ${monthUpPct}% compared to last month.`
+        id: `Total bulan ini sudah ${formatNotificationIDR(currentMonthExpense)}.`,
+        en: `This month is already at ${formatNotificationIDR(currentMonthExpense)}.`
       }
     });
   }
 
-  // 7. Apresiasi / Surplus Keuangan
   if (
     monthlyBudget &&
     monthlyBudget.totalLimit > 0 &&
@@ -826,12 +973,12 @@ export function evaluateSystemNotifications(
       category: 'insight',
       kind: 'financial_surplus',
       title: {
-        id: 'Mantap! Anggaran Bulan Ini Terjaga',
-        en: 'Great Job Staying Under Budget!'
+        id: `Hemat ${formatNotificationIDR(savedBudget)} di anggaran`,
+        en: `Saved ${formatNotificationIDR(savedBudget)} under budget`
       },
       body: {
-        id: `Pengeluaranmu bulan ini tetap terkendali di bawah anggaran—masih hemat ${formatNotificationIDR(savedBudget)}!`,
-        en: `Your spending stayed well under budget this month—you saved ${formatNotificationIDR(savedBudget)}!`
+        id: `Menjelang tutup bulan, pengeluaranmu masih aman di bawah batas.`,
+        en: `Heading into month-end, your spending stays safely below limit.`
       }
     });
   } else if (
@@ -848,18 +995,17 @@ export function evaluateSystemNotifications(
         category: 'insight',
         kind: 'financial_surplus',
         title: {
-          id: 'Arus Kas Bulan Ini Surplus Sehat',
-          en: 'Healthy Monthly Cash Flow Surplus'
+          id: `Surplus arus kas ${formatNotificationIDR(surplus)}`,
+          en: `${formatNotificationIDR(surplus)} cash flow surplus`
         },
         body: {
-          id: `Keren! Arus kasmu surplus ${formatNotificationIDR(surplus)} (${surplusPct}% dari pemasukan). Cocok banget disisihkan ke targetmu.`,
-          en: `Awesome! You have a ${formatNotificationIDR(surplus)} surplus (${surplusPct}% of income). Great time to boost your goals.`
+          id: `Sekitar ${surplusPct}% pemasukan masih tersisa—pas buat tambah tabungan.`,
+          en: `About ${surplusPct}% of income remains—great timing to boost savings.`
         }
       });
     }
   }
 
-  // 8. Target Keuangan (Goals: 50%, 85%, 100%, & Risiko Tenggat)
   goals.forEach((goal) => {
     if (!goal.targetAmount || goal.targetAmount <= 0) return;
     const saved = Math.max(0, goal.savedAmount || 0);
@@ -872,10 +1018,13 @@ export function evaluateSystemNotifications(
         dedupeKey: `goal_achieved:${goal.id}`,
         category: 'goals',
         kind: 'goal_achieved',
-        title: { id: 'Target Keuangan Tercapai!', en: 'Financial Goal Achieved!' },
+        title: {
+          id: `${goal.title} tercapai 100%`,
+          en: `${goal.title} reached 100%`
+        },
         body: {
-          id: `Selamat! Target "${goal.title}" sudah tercapai 100% (${formatNotificationIDR(goal.targetAmount)}).`,
-          en: `Congratulations! Your goal "${goal.title}" has reached 100% (${formatNotificationIDR(goal.targetAmount)}).`
+          id: `Target ${formatNotificationIDR(goal.targetAmount)} sudah penuh.`,
+          en: `Your ${formatNotificationIDR(goal.targetAmount)} target is complete.`
         }
       });
     } else if (ratio >= 0.85) {
@@ -884,12 +1033,12 @@ export function evaluateSystemNotifications(
         category: 'goals',
         kind: 'goal_near_complete',
         title: {
-          id: `Target "${goal.title}" Hampir Tercapai`,
-          en: `Goal "${goal.title}" Almost There`
+          id: `${goal.title} kurang ${formatNotificationIDR(remainingGoal)}`,
+          en: `${formatNotificationIDR(remainingGoal)} left for ${goal.title}`
         },
         body: {
-          id: `Tinggal selangkah lagi! Progres "${goal.title}" sudah ${pct}%, kurang ${formatNotificationIDR(remainingGoal)} lagi.`,
-          en: `So close! "${goal.title}" is at ${pct}%, with only ${formatNotificationIDR(remainingGoal)} left to go.`
+          id: `Sudah ${pct}% terkumpul—tinggal sedikit lagi.`,
+          en: `Already at ${pct}%—just a final push to go.`
         }
       });
     } else if (ratio >= 0.5) {
@@ -898,12 +1047,12 @@ export function evaluateSystemNotifications(
         category: 'goals',
         kind: 'goal_approaching',
         title: {
-          id: `Target "${goal.title}" Tembus Setengah Jalan`,
-          en: `Goal "${goal.title}" Passed Halfway`
+          id: `${goal.title} tembus ${pct}%`,
+          en: `${goal.title} passed ${pct}%`
         },
         body: {
-          id: `Progres mantap! Target "${goal.title}" sudah mencapai ${pct}% (${formatNotificationIDR(saved)}). Terus lanjutkan ya.`,
-          en: `Great progress! "${goal.title}" has reached ${pct}% (${formatNotificationIDR(saved)}). Keep it up!`
+          id: `Terkumpul ${formatNotificationIDR(saved)} dari target.`,
+          en: `${formatNotificationIDR(saved)} saved toward your target.`
         }
       });
     }
@@ -916,19 +1065,18 @@ export function evaluateSystemNotifications(
           category: 'goals',
           kind: 'goal_at_risk',
           title: {
-            id: `Tenggat "${goal.title}" Semakin Dekat`,
-            en: `"${goal.title}" Deadline Approaching`
+            id: `Tenggat ${goal.title} ${daysLeft} hari lagi`,
+            en: `${daysLeft} days left for ${goal.title}`
           },
           body: {
-            id: `Sisa ${daysLeft} hari lagi menuju target "${goal.title}" (baru ${pct}%). Yuk sisihkan dana tambahan agar tetap sesuai rencana.`,
-            en: `${daysLeft} days left for "${goal.title}" (currently ${pct}%). Consider setting aside extra funds to stay on track.`
+            id: `Baru ${pct}% terkumpul—coba tambah setoran bila sempat.`,
+            en: `At ${pct}% so far—consider an extra deposit if possible.`
           }
         });
       }
     }
   });
 
-  // 9A. Laporan Bulanan Tersedia (hari 1–5 setiap awal bulan jika bulan lalu ada transaksi)
   if (dayOfMonth <= 5 && prevMonthTxCount > 0) {
     const prevLabelId = formatMonthYearLabel(prevPeriodKey, 'id');
     const prevLabelEn = formatMonthYearLabel(prevPeriodKey, 'en');
@@ -936,15 +1084,17 @@ export function evaluateSystemNotifications(
       dedupeKey: `monthly_report_available:${prevPeriodKey}`,
       category: 'monthly_report',
       kind: 'monthly_report_available',
-      title: { id: 'Laporan Bulanan Siap Dilihat', en: 'Monthly Report Is Ready' },
+      title: {
+        id: `Ringkasan ${prevLabelId} sudah siap`,
+        en: `${prevLabelEn} recap is ready`
+      },
       body: {
-        id: `Ringkasan keuangan bulan ${prevLabelId} sudah tersedia di tab Analisis. Yuk intip evaluasinya!`,
-        en: `Your ${prevLabelEn} financial summary is ready in the Analytics tab. Check out your highlights!`
+        id: 'Buka tab Analisis untuk melihat ringkasan pengeluaran dan targetmu.',
+        en: 'Open Analytics to check your spending highlights and progress.'
       }
     });
   }
 
-  // 9B. Pengingat Catatan Harian Bervariasi (muncul sore ≥17:00 jika hari ini belum mencatat)
   if (!hasRecordedToday && now.getHours() >= 17) {
     const reminderCopy = getDailyReminderCopy(now);
     push({
