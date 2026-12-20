@@ -19,6 +19,7 @@ import {
   FileBarChart2,
   Laptop,
   ShieldAlert,
+  Sparkles,
   Target,
   Trash2,
   TrendingUp,
@@ -48,13 +49,197 @@ export interface NotifikasiPageProps {
   onRestoreNotifications?: (restored: MyKasNotification[]) => void;
 }
 
+type IconCompType = React.ComponentType<{
+  className?: string;
+  strokeWidth?: number;
+}>;
+
 const SWIPE_DELETE_THRESHOLD = -68;
 const FLOATING_BAR_EXIT_MS = 280;
 const SNACKBAR_DURATION_MS = 4500;
 const SNACKBAR_ENTER_MS = 320;
 const SNACKBAR_EXIT_MS = 300;
-const EMPTY_NOTIF_ILLUSTRATION_URL =
-  '/images/mykas/notifikasi/empty-state-notifikasi.png';
+const NOTIF_IMG_DIR = '/images/mykas/notifikasi/';
+const EMPTY_NOTIF_ILLUSTRATION_URL = `${NOTIF_IMG_DIR}empty-state-notifikasi.png`;
+
+// [filename | null, badgeBg, badgeText, FallbackIcon]
+const NOTIFICATION_VISUAL_MAP: Record<
+  MyKasNotificationKind,
+  [string | null, string, string, IconCompType]
+> = {
+  recurring_reminder: [
+    'pengingat-transaksi-berulang.png',
+    'bg-[#F28C0F]/[0.12]',
+    'text-[#D97706]',
+    CalendarClock
+  ],
+  bill_due_soon: [
+    'tagihan-segera-jatuh-tempo.png',
+    'bg-[#F28C0F]/[0.12]',
+    'text-[#D97706]',
+    CalendarClock
+  ],
+  recurring_failed: [
+    'transaksi-berulang-gagal.png',
+    'bg-[#BF0B2C]/[0.10]',
+    'text-[#BF0B2C]',
+    CalendarClock
+  ],
+  routine_warning: [
+    'pengingat-transaksi-berulang.png',
+    'bg-[#F28C0F]/[0.12]',
+    'text-[#D97706]',
+    CalendarClock
+  ],
+  routine_exceeded: [
+    'anggaran-terlampaui.png',
+    'bg-[#BF0B2C]/[0.10]',
+    'text-[#BF0B2C]',
+    AlertTriangle
+  ],
+  routine_unrecorded: [
+    'pengingat-transaksi-berulang.png',
+    'bg-[#F28C0F]/[0.12]',
+    'text-[#D97706]',
+    CalendarClock
+  ],
+  budget_warning: [
+    'anggaran-hampir-habis.png',
+    'bg-[#F28C0F]/[0.12]',
+    'text-[#D97706]',
+    AlertTriangle
+  ],
+  budget_critical: [
+    'anggaran-kritis.png',
+    'bg-[#F28C0F]/[0.12]',
+    'text-[#D97706]',
+    AlertTriangle
+  ],
+  budget_depleted: [
+    'anggaran-telah-habis.png',
+    'bg-[#BF0B2C]/[0.10]',
+    'text-[#BF0B2C]',
+    Wallet
+  ],
+  budget_exceeded: [
+    'anggaran-terlampaui.png',
+    'bg-[#BF0B2C]/[0.10]',
+    'text-[#BF0B2C]',
+    Wallet
+  ],
+  budget_burn_rate: [
+    'pengeluaran-bulan-ini-meningkat.png',
+    'bg-[#F28C0F]/[0.12]',
+    'text-[#D97706]',
+    TrendingUp
+  ],
+  budget_evaluation_reminder: [
+    'pengingat-evaluasi-anggaran-bulanan.png',
+    'bg-[#730217]/[0.08]',
+    'text-[#730217]',
+    CalendarClock
+  ],
+  monthly_spending_increase: [
+    'pengeluaran-bulan-ini-meningkat.png',
+    'bg-[#F28C0F]/[0.12]',
+    'text-[#D97706]',
+    TrendingUp
+  ],
+  weekly_spending_spike: [
+    'pengeluaran-bulan-ini-meningkat.png',
+    'bg-[#F28C0F]/[0.12]',
+    'text-[#D97706]',
+    TrendingUp
+  ],
+  wallet_low: [null, 'bg-[#F28C0F]/[0.12]', 'text-[#D97706]', Wallet],
+  wallet_empty: [null, 'bg-[#BF0B2C]/[0.10]', 'text-[#BF0B2C]', Wallet],
+  financial_surplus: [null, 'bg-[#059669]/[0.12]', 'text-[#059669]', Sparkles],
+  daily_expense_reminder: [
+    'belum-mencatat-pengeluaran.png',
+    'bg-[#730217]/[0.08]',
+    'text-[#730217]',
+    Bell
+  ],
+  goal_achieved: [
+    'target-keuangan-tercapai.png',
+    'bg-[#F28C0F]/[0.14]',
+    'text-[#D97706]',
+    Trophy
+  ],
+  goal_approaching: [
+    'target-keuangan-mendekati.png',
+    'bg-[#BF0B2C]/[0.10]',
+    'text-[#BF0B2C]',
+    Target
+  ],
+  goal_near_complete: [
+    'target-hampir-tercapai.png',
+    'bg-[#BF0B2C]/[0.10]',
+    'text-[#BF0B2C]',
+    Target
+  ],
+  goal_schedule_reminder: [
+    'jangan-lupa-sisihkan-dana.png',
+    'bg-[#F28C0F]/[0.12]',
+    'text-[#D97706]',
+    Target
+  ],
+  goal_at_risk: [
+    'target-berpotensi-terlambat.png',
+    'bg-[#BF0B2C]/[0.10]',
+    'text-[#BF0B2C]',
+    Target
+  ],
+  monthly_report_available: [
+    'laporan-bulanan-tersedia.png',
+    'bg-[#730217]/[0.08]',
+    'text-[#730217]',
+    FileBarChart2
+  ],
+  new_device_login: [
+    'login-dari-perangkat-baru.png',
+    'bg-[#730217]/[0.08]',
+    'text-[#730217]',
+    Laptop
+  ],
+  security_alert: [
+    'peringatan-keamanan-akun.png',
+    'bg-[#BF0B2C]/[0.10]',
+    'text-[#BF0B2C]',
+    ShieldAlert
+  ],
+  sync_success: [
+    'sinkronisasi-berhasil.png',
+    'bg-[#059669]/[0.10]',
+    'text-[#059669]',
+    CloudUpload
+  ],
+  sync_failed: [
+    'sinkronisasi-gagal.png',
+    'bg-[#BF0B2C]/[0.10]',
+    'text-[#BF0B2C]',
+    CloudOff
+  ]
+};
+
+function getNotificationVisual(kind: MyKasNotificationKind) {
+  const entry = NOTIFICATION_VISUAL_MAP[kind];
+  if (!entry) {
+    return {
+      imageSrc: `${NOTIF_IMG_DIR}pengingat-pencatatan-pengeluaran.png`,
+      badgeBg: 'bg-[#730217]/[0.08]',
+      badgeText: 'text-[#730217]',
+      Icon: Bell
+    };
+  }
+  const [file, badgeBg, badgeText, Icon] = entry;
+  return {
+    imageSrc: file ? `${NOTIF_IMG_DIR}${file}` : null,
+    badgeBg,
+    badgeText,
+    Icon
+  };
+}
 
 function AnimatedTrashHinged({
   active,
@@ -129,155 +314,6 @@ function AnimatedTrashHinged({
       </g>
     </svg>
   );
-}
-
-function getNotificationVisual(kind: MyKasNotificationKind) {
-  switch (kind) {
-    case 'recurring_reminder':
-      return {
-        imageSrc:
-          '/images/mykas/notifikasi/pengingat-transaksi-berulang.png',
-        badgeBg: 'bg-[#F28C0F]/[0.12]',
-        badgeText: 'text-[#D97706]',
-        Icon: CalendarClock
-      };
-    case 'bill_due_soon':
-      return {
-        imageSrc: '/images/mykas/notifikasi/tagihan-segera-jatuh-tempo.png',
-        badgeBg: 'bg-[#F28C0F]/[0.12]',
-        badgeText: 'text-[#D97706]',
-        Icon: CalendarClock
-      };
-    case 'recurring_failed':
-      return {
-        imageSrc: '/images/mykas/notifikasi/transaksi-berulang-gagal.png',
-        badgeBg: 'bg-[#BF0B2C]/[0.10]',
-        badgeText: 'text-[#BF0B2C]',
-        Icon: CalendarClock
-      };
-    case 'budget_warning':
-      return {
-        imageSrc: '/images/mykas/notifikasi/anggaran-hampir-habis.png',
-        badgeBg: 'bg-[#F28C0F]/[0.12]',
-        badgeText: 'text-[#D97706]',
-        Icon: AlertTriangle
-      };
-    case 'budget_critical':
-      return {
-        imageSrc: '/images/mykas/notifikasi/anggaran-kritis.png',
-        badgeBg: 'bg-[#F28C0F]/[0.12]',
-        badgeText: 'text-[#D97706]',
-        Icon: AlertTriangle
-      };
-    case 'budget_depleted':
-      return {
-        imageSrc: '/images/mykas/notifikasi/anggaran-telah-habis.png',
-        badgeBg: 'bg-[#BF0B2C]/[0.10]',
-        badgeText: 'text-[#BF0B2C]',
-        Icon: Wallet
-      };
-    case 'budget_exceeded':
-      return {
-        imageSrc: '/images/mykas/notifikasi/anggaran-terlampaui.png',
-        badgeBg: 'bg-[#BF0B2C]/[0.10]',
-        badgeText: 'text-[#BF0B2C]',
-        Icon: Wallet
-      };
-    case 'budget_evaluation_reminder':
-      return {
-        imageSrc:
-          '/images/mykas/notifikasi/pengingat-evaluasi-anggaran-bulanan.png',
-        badgeBg: 'bg-[#730217]/[0.08]',
-        badgeText: 'text-[#730217]',
-        Icon: CalendarClock
-      };
-    case 'monthly_spending_increase':
-      return {
-        imageSrc:
-          '/images/mykas/notifikasi/pengeluaran-bulan-ini-meningkat.png',
-        badgeBg: 'bg-[#F28C0F]/[0.12]',
-        badgeText: 'text-[#D97706]',
-        Icon: TrendingUp
-      };
-    case 'goal_achieved':
-      return {
-        imageSrc: '/images/mykas/notifikasi/target-keuangan-tercapai.png',
-        badgeBg: 'bg-[#F28C0F]/[0.14]',
-        badgeText: 'text-[#D97706]',
-        Icon: Trophy
-      };
-    case 'goal_approaching':
-      return {
-        imageSrc: '/images/mykas/notifikasi/target-keuangan-mendekati.png',
-        badgeBg: 'bg-[#BF0B2C]/[0.10]',
-        badgeText: 'text-[#BF0B2C]',
-        Icon: Target
-      };
-    case 'goal_near_complete':
-      return {
-        imageSrc: '/images/mykas/notifikasi/target-hampir-tercapai.png',
-        badgeBg: 'bg-[#BF0B2C]/[0.10]',
-        badgeText: 'text-[#BF0B2C]',
-        Icon: Target
-      };
-    case 'goal_schedule_reminder':
-      return {
-        imageSrc: '/images/mykas/notifikasi/jangan-lupa-sisihkan-dana.png',
-        badgeBg: 'bg-[#F28C0F]/[0.12]',
-        badgeText: 'text-[#D97706]',
-        Icon: Target
-      };
-    case 'goal_at_risk':
-      return {
-        imageSrc: '/images/mykas/notifikasi/target-berpotensi-terlambat.png',
-        badgeBg: 'bg-[#BF0B2C]/[0.10]',
-        badgeText: 'text-[#BF0B2C]',
-        Icon: Target
-      };
-    case 'monthly_report_available':
-      return {
-        imageSrc: '/images/mykas/notifikasi/laporan-bulanan-tersedia.png',
-        badgeBg: 'bg-[#730217]/[0.08]',
-        badgeText: 'text-[#730217]',
-        Icon: FileBarChart2
-      };
-    case 'new_device_login':
-      return {
-        imageSrc: '/images/mykas/notifikasi/login-dari-perangkat-baru.png',
-        badgeBg: 'bg-[#730217]/[0.08]',
-        badgeText: 'text-[#730217]',
-        Icon: Laptop
-      };
-    case 'security_alert':
-      return {
-        imageSrc: '/images/mykas/notifikasi/peringatan-keamanan-akun.png',
-        badgeBg: 'bg-[#BF0B2C]/[0.10]',
-        badgeText: 'text-[#BF0B2C]',
-        Icon: ShieldAlert
-      };
-    case 'sync_success':
-      return {
-        imageSrc: '/images/mykas/notifikasi/sinkronisasi-berhasil.png',
-        badgeBg: 'bg-[#059669]/[0.10]',
-        badgeText: 'text-[#059669]',
-        Icon: CloudUpload
-      };
-    case 'sync_failed':
-      return {
-        imageSrc: '/images/mykas/notifikasi/sinkronisasi-gagal.png',
-        badgeBg: 'bg-[#BF0B2C]/[0.10]',
-        badgeText: 'text-[#BF0B2C]',
-        Icon: CloudOff
-      };
-    default:
-      return {
-        imageSrc:
-          '/images/mykas/notifikasi/pengingat-pencatatan-pengeluaran.png',
-        badgeBg: 'bg-[#730217]/[0.08]',
-        badgeText: 'text-[#730217]',
-        Icon: Bell
-      };
-  }
 }
 
 export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
@@ -363,7 +399,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   useBackAction(isSelectionMode, clearSelection);
   useScreenBack(true, safeBack);
 
-  // Pre-decode aset ilustrasi notifikasi via cache sesi agar bebas garis tepi <img>
+  // Pre-decode aset ilustrasi notifikasi via cache sesi agar tampil instan
   useEffect(() => {
     let active = true;
     MYKAS_NOTIFICATION_ASSETS.forEach((src) => {
@@ -463,9 +499,11 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   }, [unreadCount]);
 
   const groupedSections = useMemo(() => {
-    const sorted = [...notifications].sort((a, b) =>
-      b.createdAt.localeCompare(a.createdAt)
-    );
+    const sorted = [...notifications].sort((a, b) => {
+      const dateDiff = (b.dateISO || '').localeCompare(a.dateISO || '');
+      if (dateDiff !== 0) return dateDiff;
+      return b.createdAt.localeCompare(a.createdAt);
+    });
 
     const groups: Array<{
       dateKey: string;
@@ -884,14 +922,21 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   const displaySelectedCount =
     selectedCount > 0 ? selectedCount : lastSelectedCount;
   const showReadAllButton = !isSelectionMode && unreadCount > 0;
-  const showEmptyIllustration =
-    !emptyIllustrationError && isImagePredecoded(EMPTY_NOTIF_ILLUSTRATION_URL);
+  const showEmptyIllustration = !emptyIllustrationError;
 
   const canUndoSnackbar = Boolean(
     snackbar &&
       ((onRestoreNotifications && snackbar.deleted.length > 0) ||
         (!isDesktop && onMarkAsUnread && snackbar.markedReadIds.length > 0))
   );
+
+  const undoLabel = isDesktop
+    ? language === 'id'
+      ? 'URUNGKAN'
+      : 'UNDO'
+    : language === 'id'
+      ? 'Urungkan'
+      : 'Undo';
 
   return (
     <div
@@ -1102,8 +1147,9 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                     const isChecked = selectedIds.includes(item.id);
                     const isMarkingRead = markingReadIds.includes(item.id);
                     const isRestoring = restoringIds.includes(item.id);
-                    const showNotifImage =
-                      !brokenImages[item.kind] && isImagePredecoded(imageSrc);
+                    const showNotifImage = Boolean(
+                      imageSrc && !brokenImages[item.kind]
+                    );
                     const isSlidingOut = slidingOutIds.includes(item.id);
                     const isSwipeDeleting = swipeDeletingIds.includes(item.id);
                     const isCollapsing = collapsingIds.includes(item.id);
@@ -1258,7 +1304,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                                       style={{ backfaceVisibility: 'hidden' }}
                                       className={`absolute inset-0 rounded-full overflow-hidden ${badgeBg} ${badgeText} flex items-center justify-center`}
                                     >
-                                      {showNotifImage ? (
+                                      {showNotifImage && imageSrc ? (
                                         <img
                                           src={imageSrc}
                                           alt={item.title[language]}
@@ -1565,7 +1611,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                     : 'text-[calc(12*var(--u))] font-semibold text-[#F28C0F] active:opacity-70 transition-opacity shrink-0'
                 }
               >
-                {language === 'id' ? 'URUNGKAN' : 'UNDO'}
+                {undoLabel}
               </button>
             )}
           </div>
