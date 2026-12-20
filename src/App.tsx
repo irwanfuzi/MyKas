@@ -373,6 +373,8 @@ export default function App() {
     isAppShellReady && !isSubpageOpen && activeTab === 'beranda';
   const isAnalisisRoot =
     isAppShellReady && !isSubpageOpen && activeTab === 'analisis';
+  const isProfilRoot =
+    isAppShellReady && !isSubpageOpen && activeTab === 'profil';
   const isMaroonTopShell =
     isBerandaRoot || isAnalisisRoot || isFullScreenSubpage;
 
@@ -1319,7 +1321,7 @@ export default function App() {
       case 'riwayat':
         return t.riwayat.title;
       case 'profil':
-        return t.profil.title;
+        return isID ? 'Profil' : 'Profile';
     }
   };
 
@@ -1471,7 +1473,15 @@ export default function App() {
             </header>
           )}
 
-          {!isBerandaRoot && !isAnalisisRoot && (
+          {isProfilRoot && (
+            <header className="pb-[calc(14*var(--u))]">
+              <h1 className="text-[calc(22*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] leading-tight">
+                {getHeaderTitle()}
+              </h1>
+            </header>
+          )}
+
+          {!isBerandaRoot && !isAnalisisRoot && !isProfilRoot && (
             <header className="flex items-center justify-between gap-[calc(12*var(--u))] pb-[calc(14*var(--u))]">
               <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
                 {isSubpageOpen ? (
