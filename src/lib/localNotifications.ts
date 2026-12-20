@@ -5,10 +5,16 @@ import {
   LocalNotificationSchema
 } from '@capacitor/local-notifications';
 import { AppLanguage } from './language';
-import { getDailyReminderCopy } from './notifications';
 import {
+  formatNotificationIDR,
+  getDailyReminderCopy,
+  NotifiableRoutineItem
+} from './notifications';
+import {
+  FinancialGoal,
   MyKasNotification,
-  MyKasNotificationCategory
+  MyKasNotificationCategory,
+  MyKasTransaction
 } from '../types/finance';
 
 export type MyKasNotificationChannelId =
@@ -24,9 +30,22 @@ export interface LocalNotificationTapPayload {
   dedupeKey?: string;
 }
 
+export interface OfflineSmartScheduleParams {
+  lang: AppLanguage;
+  transactions: MyKasTransaction[];
+  routineItems?: NotifiableRoutineItem[];
+  goals?: FinancialGoal[];
+  dailyReminderEnabled?: boolean;
+  routineAlertEnabled?: boolean;
+  dailyHour?: number;
+  dailyMinute?: number;
+}
+
 const DAILY_REMINDER_ID = 900101;
+const DAILY_REMINDER_ROLLING_DAYS = 7;
 const APP_UPDATE_NOTIFICATION_ID = 900201;
 const NOTIFIED_UPDATE_VERSION_KEY = 'mykas_notified_update_version_v1';
+const SCHEDULED_SMART_IDS_KEY = 'mykas_scheduled_smart_notif_ids_v1';
 const SMALL_ICON_NAME = 'ic_stat_mykas';
 const LARGE_ICON_NAME = 'ic_notif_large_mykas';
 const PWA_NOTIFICATION_ICON = '/images/mykas/logo/logo-baru-mykas.png';
@@ -56,6 +75,7 @@ const ANDROID_CHANNELS: ReadonlyArray<Channel> = [
       'Peringatan anggaran hampir habis, kritis, terlampaui, dan kondisi saldo wallet.',
     importance: 4,
     visibility: 1,
+    sound: 'default',
     vibration: true,
     lights: true,
     lightColor: '#730217'
@@ -64,17 +84,21 @@ const ANDROID_CHANNELS: ReadonlyArray<Channel> = [
     id: 'mykas_reminder',
     name: 'Pengingat & Pos Rutin',
     description: 'Pengingat pencatatan pengeluaran harian dan Pos Rutin.',
-    importance: 3,
+    importance: 4,
     visibility: 1,
-    vibration: true
+    sound: 'default',
+    vibration: true,
+    lights: true,
+    lightColor: '#730217'
   },
   {
     id: 'mykas_goals',
     name: 'Target & Wawasan Keuangan',
     description:
       'Informasi pencapaian target keuangan, wawasan arus kas, dan laporan bulanan.',
-    importance: 3,
+    importance: 4,
     visibility: 1,
+    sound: 'default',
     vibration: true
   },
   {
@@ -84,6 +108,7 @@ const ANDROID_CHANNELS: ReadonlyArray<Channel> = [
       'Peringatan login dari perangkat baru dan aktivitas keamanan akun.',
     importance: 4,
     visibility: 1,
+    sound: 'default',
     vibration: true,
     lights: true,
     lightColor: '#BF0B2C'
@@ -100,6 +125,35 @@ const ANDROID_CHANNELS: ReadonlyArray<Channel> = [
 
 function formatDateISO(dt: Date): string {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
+function formatMonthYearLabel(dt: Date, lang: AppLanguage): string {
+  return dt.toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', {
+    month: 'long',
+    year: 'numeric'
+  });
+}
+
+function readStoredScheduledIds(): number[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(SCHEDULED_SMART_IDS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is number => typeof id === 'number')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredScheduledIds(ids: number[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(SCHEDULED_SMART_IDS_KEY, JSON.stringify(ids));
+  } catch {
+    // Abaikan jika penyimpanan penuh
+  }
 }
 
 /**
@@ -207,6 +261,8 @@ export async function dispatchLocalNotification(
         smallIcon: SMALL_ICON_NAME,
         largeIcon: LARGE_ICON_NAME,
         iconColor: '#730217',
+        sound: 'default',
+        autoCancel: true,
         extra: {
           target: 'notifikasi',
           notificationId: item.id,
@@ -299,6 +355,8 @@ export async function dispatchAppUpdateNotification(
             smallIcon: SMALL_ICON_NAME,
             largeIcon: LARGE_ICON_NAME,
             iconColor: '#730217',
+            sound: 'default',
+            autoCancel: true,
             extra: {
               target: 'update',
               versionKey
@@ -351,9 +409,9 @@ export async function cancelAppUpdateNotification(): Promise<void> {
 }
 
 /**
- * Smart Reminder Harian (bawaan pukul 17:00 waktu lokal perangkat) dengan variasi kalimat ramah:
- * - Jika hari ini belum ada transaksi & waktu belum melewati 17:00 -> jadwalkan hari ini 17:00.
- * - Jika hari ini sudah ada transaksi atau sudah lewat 17:00 -> batalkan hari ini & geser ke besok 17:00.
+ * Smart Reminder Harian bergulir 7 hari (bawaan pukul 17:00 waktu lokal perangkat):
+ * - Tetap bunyi di lockscreen saat offline / aplikasi ditutup selama 7 hari ke depan.
+ * - Jika hari ini sudah ada transaksi atau lewat pukul 17:00, slot hari ini dilewati.
  */
 export async function scheduleDailyExpenseReminder(
   lang: AppLanguage,
@@ -368,50 +426,53 @@ export async function scheduleDailyExpenseReminder(
 
   try {
     await ensureAndroidNotificationChannels();
-    await LocalNotifications.cancel({
-      notifications: [{ id: DAILY_REMINDER_ID }]
-    });
+    await cancelDailyExpenseReminder();
 
     const now = new Date();
-    const target = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-      hour,
-      minute,
-      0,
-      0
-    );
+    const notifications: LocalNotificationSchema[] = [];
 
-    if (hasRecordedToday || target.getTime() <= now.getTime()) {
-      target.setDate(target.getDate() + 1);
+    for (let offset = 0; offset < DAILY_REMINDER_ROLLING_DAYS; offset++) {
+      const target = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + offset,
+        hour,
+        minute,
+        0,
+        0
+      );
+
+      if (offset === 0 && (hasRecordedToday || target.getTime() <= now.getTime())) {
+        continue;
+      }
+
+      const copy = getDailyReminderCopy(target);
+      const dateISO = formatDateISO(target);
+
+      notifications.push({
+        id: DAILY_REMINDER_ID + offset,
+        title: copy.title[lang] || copy.title.id,
+        body: copy.body[lang] || copy.body.id,
+        channelId: 'mykas_reminder',
+        smallIcon: SMALL_ICON_NAME,
+        largeIcon: LARGE_ICON_NAME,
+        iconColor: '#730217',
+        sound: 'default',
+        autoCancel: true,
+        schedule: {
+          at: target,
+          allowWhileIdle: true
+        },
+        extra: {
+          target: 'notifikasi',
+          dedupeKey: `daily_expense_reminder:${dateISO}`
+        }
+      });
     }
 
-    const copy = getDailyReminderCopy(target);
-    const title = copy.title[lang] || copy.title.id;
-    const body = copy.body[lang] || copy.body.id;
-
-    await LocalNotifications.schedule({
-      notifications: [
-        {
-          id: DAILY_REMINDER_ID,
-          title,
-          body,
-          channelId: 'mykas_reminder',
-          smallIcon: SMALL_ICON_NAME,
-          largeIcon: LARGE_ICON_NAME,
-          iconColor: '#730217',
-          schedule: {
-            at: target,
-            allowWhileIdle: true
-          },
-          extra: {
-            target: 'notifikasi',
-            dedupeKey: `daily_expense_reminder:${formatDateISO(target)}`
-          }
-        }
-      ]
-    });
+    if (notifications.length > 0) {
+      await LocalNotifications.schedule({ notifications });
+    }
   } catch {
     // Abaikan jika penjadwalan gagal
   }
@@ -420,11 +481,228 @@ export async function scheduleDailyExpenseReminder(
 export async function cancelDailyExpenseReminder(): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   try {
-    await LocalNotifications.cancel({
-      notifications: [{ id: DAILY_REMINDER_ID }]
-    });
+    const ids = Array.from({ length: DAILY_REMINDER_ROLLING_DAYS }, (_, idx) => ({
+      id: DAILY_REMINDER_ID + idx
+    }));
+    await LocalNotifications.cancel({ notifications: ids });
   } catch {
     // Abaikan
+  }
+}
+
+/**
+ * Menjadwalkan seluruh Smart Notification berbasis waktu ke sistem OS (Android/iOS)
+ * agar tetap muncul & berbunyi di lockscreen walaupun perangkat offline atau aplikasi ditutup:
+ * 1. Pengingat Harian bergulir 7 hari (17:00)
+ * 2. Pengingat Pos Rutin bulanan yang belum dicatat (tanggal 20 pukul 09:00)
+ * 3. Peringatan tenggat Target Keuangan / Goals (H-7 & H-3 pukul 10:00 bila progres < 75%)
+ * 4. Pengingat Ringkasan Laporan Bulanan (tanggal 1 bulan berikutnya pukul 09:00)
+ */
+export async function syncOfflineSmartNotificationSchedules(
+  params: OfflineSmartScheduleParams
+): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+
+  const granted = await checkLocalNotificationPermission();
+  if (!granted) return;
+
+  const {
+    lang,
+    transactions,
+    routineItems = [],
+    goals = [],
+    dailyReminderEnabled = true,
+    routineAlertEnabled = true,
+    dailyHour = 17,
+    dailyMinute = 0
+  } = params;
+
+  try {
+    await ensureAndroidNotificationChannels();
+
+    const now = new Date();
+    const todayISO = formatDateISO(now);
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth() + 1;
+    const currentPeriodKey = `${currentYear}-${String(currentMonth).padStart(2, '0')}`;
+
+    const hasRecordedToday = transactions.some((tx) => tx.dateISO === todayISO);
+
+    // 1. Pengingat Harian (7 hari bergulir)
+    if (dailyReminderEnabled) {
+      await scheduleDailyExpenseReminder(
+        lang,
+        hasRecordedToday,
+        dailyHour,
+        dailyMinute
+      );
+    } else {
+      await cancelDailyExpenseReminder();
+    }
+
+    // Bersihkan jadwal smart offline sebelumnya agar bebas ghost alarm
+    const prevIds = readStoredScheduledIds();
+    if (prevIds.length > 0) {
+      await LocalNotifications.cancel({
+        notifications: prevIds.map((id) => ({ id }))
+      });
+    }
+
+    const scheduled: LocalNotificationSchema[] = [];
+
+    // 2. Pre-schedule Pos Rutin bulanan (tanggal 20 pukul 09:00) bila belum tercatat
+    if (routineAlertEnabled && routineItems.length > 0) {
+      const recordedRoutineIds = new Set(
+        transactions
+          .filter(
+            (tx) =>
+              tx.periodKey === currentPeriodKey &&
+              tx.type === 'expense' &&
+              Boolean(tx.routineId)
+          )
+          .map((tx) => tx.routineId as string)
+      );
+
+      const routineTarget = new Date(
+        currentYear,
+        currentMonth - 1,
+        20,
+        9,
+        0,
+        0,
+        0
+      );
+
+      if (routineTarget.getTime() > now.getTime()) {
+        routineItems.forEach((item, index) => {
+          if (item.frequency !== 'monthly') return;
+          if (recordedRoutineIds.has(item.id)) return;
+
+          const name = item.name.trim();
+          const estText = formatNotificationIDR(item.amountPerCycle);
+          const dedupeKey = `routine_unrecorded:${item.id}:${currentPeriodKey}`;
+          const fireAt = new Date(routineTarget.getTime() + index * 60_000);
+
+          scheduled.push({
+            id: hashDedupeKeyToNotificationId(dedupeKey),
+            title:
+              lang === 'id'
+                ? `Waktunya catat ${name} nih`
+                : `Time to log ${name}`,
+            body:
+              lang === 'id'
+                ? `Rutin ${name} (${estText}) belum dicatat bulan ini. Yuk lengkapi.`
+                : `Monthly ${name} (${estText}) isn't logged yet. Add it now.`,
+            channelId: 'mykas_reminder',
+            smallIcon: SMALL_ICON_NAME,
+            largeIcon: LARGE_ICON_NAME,
+            iconColor: '#730217',
+            sound: 'default',
+            autoCancel: true,
+            schedule: {
+              at: fireAt,
+              allowWhileIdle: true
+            },
+            extra: {
+              target: 'notifikasi',
+              dedupeKey
+            }
+          });
+        });
+      }
+    }
+
+    // 3. Pre-schedule Risiko Tenggat Goals (H-7 & H-3 pukul 10:00) bila progres < 75%
+    goals.forEach((goal) => {
+      if (!goal.deadlineISO || !goal.targetAmount || goal.targetAmount <= 0) {
+        return;
+      }
+      const saved = Math.max(0, goal.savedAmount || 0);
+      const ratio = saved / goal.targetAmount;
+      if (ratio >= 0.75) return;
+
+      const [dy, dm, dd] = goal.deadlineISO.split('-').map(Number);
+      if (!dy || !dm || !dd) return;
+
+      const pct = Math.min(100, Math.round(ratio * 100));
+      const remainingText = formatNotificationIDR(
+        Math.max(0, goal.targetAmount - saved)
+      );
+      const title = goal.title.trim();
+
+      [7, 3].forEach((daysBefore) => {
+        const fireAt = new Date(dy, dm - 1, dd - daysBefore, 10, 0, 0, 0);
+        if (fireAt.getTime() <= now.getTime()) return;
+
+        const dedupeKey = `goal_at_risk:${goal.id}:${currentPeriodKey}:d${daysBefore}`;
+        scheduled.push({
+          id: hashDedupeKeyToNotificationId(dedupeKey),
+          title:
+            lang === 'id'
+              ? `Tenggat ${title} sisa ${daysBefore} hari`
+              : `${daysBefore} days left for ${title}`,
+          body:
+            lang === 'id'
+              ? `Progres ${title} baru ${pct}% (kurang ${remainingText}). Yuk tambah dana.`
+              : `${title} is at ${pct}% (${remainingText} left). Add extra to stay on track.`,
+          channelId: 'mykas_goals',
+          smallIcon: SMALL_ICON_NAME,
+          largeIcon: LARGE_ICON_NAME,
+          iconColor: '#730217',
+          sound: 'default',
+          autoCancel: true,
+          schedule: {
+            at: fireAt,
+            allowWhileIdle: true
+          },
+          extra: {
+            target: 'notifikasi',
+            dedupeKey
+          }
+        });
+      });
+    });
+
+    // 4. Pre-schedule Laporan Bulanan (tanggal 1 bulan berikutnya pukul 09:00)
+    const nextMonthFirst = new Date(currentYear, currentMonth, 1, 9, 0, 0, 0);
+    if (nextMonthFirst.getTime() > now.getTime()) {
+      const monthLabel = formatMonthYearLabel(now, lang);
+      const dedupeKey = `monthly_report_available:${currentPeriodKey}`;
+      scheduled.push({
+        id: hashDedupeKeyToNotificationId(dedupeKey),
+        title:
+          lang === 'id'
+            ? `Ringkasan ${monthLabel} sudah siap`
+            : `Your ${monthLabel} summary is ready`,
+        body:
+          lang === 'id'
+            ? `Ringkasan arus kas ${monthLabel} sudah bisa dicek di tab Analisis.`
+            : `Your ${monthLabel} cash flow summary is ready in Analytics.`,
+        channelId: 'mykas_goals',
+        smallIcon: SMALL_ICON_NAME,
+        largeIcon: LARGE_ICON_NAME,
+        iconColor: '#730217',
+        sound: 'default',
+        autoCancel: true,
+        schedule: {
+          at: nextMonthFirst,
+          allowWhileIdle: true
+        },
+        extra: {
+          target: 'notifikasi',
+          dedupeKey
+        }
+      });
+    }
+
+    if (scheduled.length > 0) {
+      await LocalNotifications.schedule({ notifications: scheduled });
+      writeStoredScheduledIds(scheduled.map((n) => n.id));
+    } else {
+      writeStoredScheduledIds([]);
+    }
+  } catch {
+    // Abaikan jika OS membatasi penjadwalan
   }
 }
 
