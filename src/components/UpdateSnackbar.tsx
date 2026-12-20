@@ -2,6 +2,10 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, CloudDownload, FileDown, Settings, X } from 'lucide-react';
 import { triggerHaptic } from '../lib/context';
 import { useAppLanguage } from '../lib/language';
+import {
+  cancelAppUpdateNotification,
+  dispatchAppUpdateNotification
+} from '../lib/localNotifications';
 
 declare const __APP_BUILD_ID__: string;
 
@@ -123,6 +127,8 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
 }) => {
   const { language } = useAppLanguage();
   const isID = language === 'id';
+  const languageRef = useRef(language);
+  languageRef.current = language;
 
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [dismissed, setDismissed] = useState(false);
@@ -163,6 +169,7 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
     if (dismissedVersionRef.current !== versionKey) {
       setDismissed(false);
     }
+    void dispatchAppUpdateNotification(versionKey, languageRef.current);
   }, []);
 
   const checkForNewBuild = useCallback(
@@ -336,6 +343,7 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
   const handleStartUpdate = async () => {
     if (isBusyRef.current) return;
     triggerHaptic([10, 24, 12]);
+    void cancelAppUpdateNotification();
     isBusyRef.current = true;
     setDismissed(false);
 
@@ -718,10 +726,10 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
 
             {stage === 'completed' &&
               renderTextBlock(
-                isID ? 'Pembaruan berhasil!' : 'Update complete!',
+                isID ? 'Pembaruan berhasil' : 'Update complete',
                 isID
-                  ? 'MyKas telah diperbarui ke versi terbaru.'
-                  : 'MyKas has been updated to the latest version.'
+                  ? 'Versi terbaru siap dipakai.'
+                  : 'Latest version is ready.'
               )}
           </div>
 
@@ -758,9 +766,9 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
               <button
                 type="button"
                 onClick={handleStartUsing}
-                className="h-[calc(32*var(--u))] px-[calc(13*var(--u))] rounded-full bg-white active:bg-[#F1F5F9] text-[#730217] text-[calc(11.5*var(--u))] font-bold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
+                className="h-[calc(32*var(--u))] px-[calc(13*var(--u))] rounded-[calc(8*var(--u))] bg-white active:bg-[#F1F5F9] text-[#730217] text-[calc(12*var(--u))] font-bold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
               >
-                {isID ? 'Mulai Gunakan' : 'Start Using'}
+                {isID ? 'Gunakan' : 'Use Now'}
               </button>
               {renderCloseButton(isID ? 'Tutup' : 'Dismiss', handleDismiss)}
             </div>
