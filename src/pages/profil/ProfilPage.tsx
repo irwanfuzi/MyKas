@@ -16,7 +16,7 @@ import {
   Mail,
   MessageSquare,
   MonitorSmartphone,
-  Moon,
+  Palette,
   RefreshCw,
   RotateCw,
   Trash2,
@@ -83,18 +83,18 @@ const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
     aria-checked={checked}
     aria-label={ariaLabel}
     onClick={onToggle}
-    className={`w-[calc(44*var(--u))] h-[calc(25*var(--u))] rounded-full p-[calc(2.5*var(--u))] transition-colors duration-[240ms] shrink-0 ${
+    className={`w-[calc(42*var(--u))] h-[calc(24*var(--u))] rounded-full p-[calc(2.5*var(--u))] transition-colors duration-[240ms] shrink-0 ${
       checked ? 'bg-[#730217]' : 'bg-[#CBD5E1]'
     }`}
   >
     <span
       style={{
         transform: checked
-          ? 'translate3d(calc(19 * var(--u)), 0, 0)'
+          ? 'translate3d(calc(18 * var(--u)), 0, 0)'
           : 'translate3d(0, 0, 0)',
         transition: 'transform 260ms cubic-bezier(0.16, 1, 0.3, 1)'
       }}
-      className="block w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-white"
+      className="block w-[calc(19*var(--u))] h-[calc(19*var(--u))] rounded-full bg-white"
     />
   </button>
 );
@@ -129,15 +129,17 @@ const MenuRow: React.FC<MenuRowProps> = ({
           {icon}
         </span>
         <span
-          className={`text-[calc(13.5*var(--u))] font-medium truncate ${
-            danger ? 'text-[#BF0B2C] font-semibold' : 'text-[#0F172A]'
+          className={`text-[calc(13.5*var(--u))] tracking-[-0.01em] truncate ${
+            danger
+              ? 'text-[#BF0B2C] font-semibold'
+              : 'text-[#0F172A] font-medium'
           }`}
         >
           {label}
         </span>
       </div>
 
-      <div className="flex items-center gap-[calc(6*var(--u))] shrink-0">
+      <div className="flex items-center gap-[calc(5*var(--u))] shrink-0">
         {rightText && (
           <span className="text-[calc(12.5*var(--u))] font-medium text-[#64748B]">
             {rightText}
@@ -145,7 +147,7 @@ const MenuRow: React.FC<MenuRowProps> = ({
         )}
         {rightNode}
         {showChevron && !rightNode && (
-          <ChevronRight className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8]" />
+          <ChevronRight className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))] text-[#94A3B8]" />
         )}
       </div>
     </>
@@ -153,7 +155,7 @@ const MenuRow: React.FC<MenuRowProps> = ({
 
   if (!onClick) {
     return (
-      <div className="w-full px-[calc(14*var(--u))] min-h-[calc(48*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+      <div className="w-full px-[calc(14*var(--u))] min-h-[calc(43*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
         {content}
       </div>
     );
@@ -163,7 +165,7 @@ const MenuRow: React.FC<MenuRowProps> = ({
     <button
       type="button"
       onClick={onClick}
-      className="w-full px-[calc(14*var(--u))] min-h-[calc(48*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[200ms] active:bg-[#FAFAFA]"
+      className="w-full px-[calc(14*var(--u))] min-h-[calc(43*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[200ms] active:bg-[#FAFAFA]"
     >
       {content}
     </button>
@@ -176,8 +178,8 @@ interface MenuGroupProps {
 }
 
 const MenuGroup: React.FC<MenuGroupProps> = ({ title, children }) => (
-  <section className="space-y-[calc(6*var(--u))]">
-    <h2 className="px-[calc(4*var(--u))] text-[calc(12*var(--u))] font-semibold text-[#64748B]">
+  <section className="space-y-[calc(5*var(--u))]">
+    <h2 className="px-[calc(2*var(--u))] text-[calc(12*var(--u))] font-semibold text-[#475569]">
       {title}
     </h2>
     <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] divide-y divide-[#F1F5F9] overflow-hidden">
@@ -528,17 +530,19 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
 
   const activeLangOption =
     LANGUAGE_OPTIONS.find((opt) => opt.code === language) || LANGUAGE_OPTIONS[0];
+  const activeLanguageDisplay =
+    language === 'id' ? 'Indonesia' : activeLangOption.label;
 
   const isProfileDraftValid =
     draftName.trim().length >= 2 &&
     draftUsername.trim().replace(/[^a-zA-Z0-9._]/g, '').length >= 3;
 
-  const iconClass = 'w-[calc(19*var(--u))] h-[calc(19*var(--u))]';
+  const iconClass = 'w-[calc(18*var(--u))] h-[calc(18*var(--u))]';
 
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="space-y-[calc(18*var(--u))] pb-[calc(20*var(--u))] select-none"
+      className="space-y-[calc(14*var(--u))] pb-[calc(16*var(--u))] select-none"
     >
       {/* Hidden input foto profil */}
       <input
@@ -560,10 +564,10 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
           setIsEditInputFocused(false);
           setPersonalDataOpen(true);
         }}
-        className="w-full bg-white rounded-[calc(10*var(--u))] p-[calc(14*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
+        className="w-full bg-white rounded-[calc(10*var(--u))] p-[calc(12*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
       >
-        <div className="flex items-center gap-[calc(13*var(--u))] min-w-0">
-          <div className="w-[calc(54*var(--u))] h-[calc(54*var(--u))] rounded-full bg-[#730217]/10 text-[#730217] overflow-hidden flex items-center justify-center shrink-0">
+        <div className="flex items-center gap-[calc(12*var(--u))] min-w-0">
+          <div className="w-[calc(48*var(--u))] h-[calc(48*var(--u))] rounded-full bg-[#730217]/10 text-[#730217] overflow-hidden flex items-center justify-center shrink-0">
             {profileData.avatarDataUrl ? (
               <img
                 src={profileData.avatarDataUrl}
@@ -574,29 +578,29 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
               />
             ) : (
               <UserRound
-                className="w-[calc(26*var(--u))] h-[calc(26*var(--u))]"
-                strokeWidth={1.9}
+                className="w-[calc(23*var(--u))] h-[calc(23*var(--u))]"
+                strokeWidth={1.8}
               />
             )}
           </div>
 
           <div className="min-w-0">
-            <p className="text-[calc(15.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
+            <p className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
               {profileData.fullName}
             </p>
-            <p className="text-[calc(12.5*var(--u))] text-[#64748B] truncate mt-[calc(1.5*var(--u))]">
+            <p className="text-[calc(12*var(--u))] text-[#64748B] truncate mt-[calc(1*var(--u))]">
               {profileData.email}
             </p>
           </div>
         </div>
 
-        <ChevronRight className="w-[calc(18*var(--u))] h-[calc(18*var(--u))] text-[#94A3B8] shrink-0" />
+        <ChevronRight className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#94A3B8] shrink-0" />
       </button>
 
       {/* 2. Grup Keamanan */}
-      <MenuGroup title={t.profil.security}>
+      <MenuGroup title={isId ? 'Keamanan' : 'Security'}>
         <MenuRow
-          icon={<Lock className={iconClass} strokeWidth={1.9} />}
+          icon={<Lock className={iconClass} strokeWidth={1.8} />}
           label={isId ? 'PIN Keamanan' : 'Security PIN'}
           rightText={
             pinEnabled
@@ -618,7 +622,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
         />
 
         <MenuRow
-          icon={<Fingerprint className={iconClass} strokeWidth={1.9} />}
+          icon={<Fingerprint className={iconClass} strokeWidth={1.8} />}
           label={isId ? 'Biometrik' : 'Biometric'}
           showChevron={false}
           rightNode={
@@ -631,7 +635,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
         />
 
         <MenuRow
-          icon={<KeyRound className={iconClass} strokeWidth={1.9} />}
+          icon={<KeyRound className={iconClass} strokeWidth={1.8} />}
           label={isId ? 'Ubah Kata Sandi' : 'Change Password'}
           onClick={() => {
             triggerHaptic(10);
@@ -641,7 +645,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
         />
 
         <MenuRow
-          icon={<MonitorSmartphone className={iconClass} strokeWidth={1.9} />}
+          icon={<MonitorSmartphone className={iconClass} strokeWidth={1.8} />}
           label={isId ? 'Perangkat Terhubung' : 'Connected Devices'}
           onClick={() => {
             triggerHaptic(10);
@@ -651,11 +655,11 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
       </MenuGroup>
 
       {/* 3. Grup Preferensi */}
-      <MenuGroup title={t.profil.preferences}>
+      <MenuGroup title={isId ? 'Preferensi' : 'Preferences'}>
         <MenuRow
-          icon={<Globe className={iconClass} strokeWidth={1.9} />}
-          label={t.profil.language}
-          rightText={activeLangOption.label}
+          icon={<Globe className={iconClass} strokeWidth={1.8} />}
+          label={isId ? 'Bahasa' : 'Language'}
+          rightText={activeLanguageDisplay}
           onClick={() => {
             triggerHaptic(10);
             setLanguageSheetOpen(true);
@@ -663,7 +667,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
         />
 
         <MenuRow
-          icon={<Moon className={iconClass} strokeWidth={1.9} />}
+          icon={<Palette className={iconClass} strokeWidth={1.8} />}
           label={isId ? 'Mode Gelap' : 'Dark Mode'}
           showChevron={false}
           rightNode={
@@ -676,7 +680,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
         />
 
         <MenuRow
-          icon={<Bell className={iconClass} strokeWidth={1.9} />}
+          icon={<Bell className={iconClass} strokeWidth={1.8} />}
           label={isId ? 'Notifikasi' : 'Notifications'}
           onClick={() => {
             triggerHaptic(10);
@@ -688,7 +692,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
       {/* 4. Grup Bantuan */}
       <MenuGroup title={isId ? 'Bantuan' : 'Help'}>
         <MenuRow
-          icon={<HelpCircle className={iconClass} strokeWidth={1.9} />}
+          icon={<HelpCircle className={iconClass} strokeWidth={1.8} />}
           label={isId ? 'Pusat Bantuan' : 'Help Center'}
           onClick={() => {
             triggerHaptic(10);
@@ -697,7 +701,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
         />
 
         <MenuRow
-          icon={<MessageSquare className={iconClass} strokeWidth={1.9} />}
+          icon={<MessageSquare className={iconClass} strokeWidth={1.8} />}
           label={isId ? 'Kirim Masukan' : 'Send Feedback'}
           onClick={() => {
             triggerHaptic(10);
@@ -712,7 +716,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
       {/* 5. Grup Lainnya */}
       <MenuGroup title={isId ? 'Lainnya' : 'More'}>
         <MenuRow
-          icon={<Database className={iconClass} strokeWidth={1.9} />}
+          icon={<Database className={iconClass} strokeWidth={1.8} />}
           label={isId ? 'Penyimpanan Data' : 'Data Storage'}
           onClick={() => {
             triggerHaptic(10);
@@ -724,7 +728,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
         />
 
         <MenuRow
-          icon={<RefreshCw className={iconClass} strokeWidth={1.9} />}
+          icon={<RefreshCw className={iconClass} strokeWidth={1.8} />}
           label={isId ? 'Cek Pembaruan' : 'Check for Updates'}
           onClick={() => {
             setUpdateSheetOpen(true);
@@ -733,7 +737,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
         />
 
         <MenuRow
-          icon={<Info className={iconClass} strokeWidth={1.9} />}
+          icon={<Info className={iconClass} strokeWidth={1.8} />}
           label={isId ? 'Tentang MyKas' : 'About MyKas'}
           onClick={() => {
             triggerHaptic(10);
@@ -743,7 +747,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
 
         {isCloudAuthenticated && onLogout ? (
           <MenuRow
-            icon={<LogOut className={iconClass} strokeWidth={1.9} />}
+            icon={<LogOut className={iconClass} strokeWidth={1.8} />}
             label={isId ? 'Keluar' : 'Sign Out'}
             danger
             showChevron={false}
@@ -755,7 +759,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
         ) : (
           onRequestLogin && (
             <MenuRow
-              icon={<LogIn className={iconClass} strokeWidth={1.9} />}
+              icon={<LogIn className={iconClass} strokeWidth={1.8} />}
               label={isId ? 'Masuk Akun' : 'Sign In'}
               showChevron={false}
               onClick={() => {
@@ -1287,7 +1291,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                           active ? 'text-[#730217]' : 'text-[#0F172A]'
                         }`}
                       >
-                        {opt.label}
+                        {opt.code === 'id' ? 'Indonesia' : opt.label}
                       </p>
                       <p className="text-[calc(11.5*var(--u))] text-[#64748B] leading-tight mt-[calc(1*var(--u))]">
                         {opt.nativeLabel}
