@@ -130,7 +130,7 @@ jobs:
           fcm_meta = (
               '        <meta-data\n'
               '            android:name="com.google.firebase.messaging.default_notification_icon"\n'
-              '            android:resource="@mipmap/ic_stat_mykas" />\n'
+              '            android:resource="@drawable/ic_stat_mykas" />\n'
               '        <meta-data\n'
               '            android:name="com.google.firebase.messaging.default_notification_color"\n'
               '            android:resource="@color/mykas_maroon" />\n'
@@ -1192,10 +1192,10 @@ jobs:
 
                   NotificationChannel budget = new NotificationChannel(
                       "mykas_budget",
-                      "Peringatan Anggaran",
+                      "Peringatan Anggaran & Wallet",
                       NotificationManager.IMPORTANCE_HIGH
                   );
-                  budget.setDescription("Peringatan saat anggaran hampir habis, kritis, atau terlampaui.");
+                  budget.setDescription("Peringatan anggaran hampir habis, kritis, terlampaui, dan kondisi saldo wallet.");
                   budget.enableVibration(true);
                   budget.enableLights(true);
                   budget.setLightColor(Color.parseColor("#730217"));
@@ -1203,19 +1203,19 @@ jobs:
 
                   NotificationChannel reminder = new NotificationChannel(
                       "mykas_reminder",
-                      "Pengingat & Tagihan",
+                      "Pengingat & Pos Rutin",
                       NotificationManager.IMPORTANCE_DEFAULT
                   );
-                  reminder.setDescription("Pengingat pencatatan pengeluaran harian dan transaksi berulang.");
+                  reminder.setDescription("Pengingat pencatatan pengeluaran harian dan Pos Rutin.");
                   reminder.enableVibration(true);
                   manager.createNotificationChannel(reminder);
 
                   NotificationChannel goals = new NotificationChannel(
                       "mykas_goals",
-                      "Target & Laporan Keuangan",
+                      "Target & Wawasan Keuangan",
                       NotificationManager.IMPORTANCE_DEFAULT
                   );
-                  goals.setDescription("Informasi pencapaian target keuangan dan laporan bulanan.");
+                  goals.setDescription("Informasi pencapaian target keuangan, wawasan arus kas, dan laporan bulanan.");
                   goals.enableVibration(true);
                   manager.createNotificationChannel(goals);
 
@@ -1384,7 +1384,7 @@ jobs:
       - name: Sync Capacitor Android
         run: npx cap sync android
 
-      - name: Generate & Enforce App Icon & Notification Small Icon Directly (Android)
+      - name: Generate & Enforce App Icon, Notification Small Icon & Notification Large Icon (Android)
         run: |
           python3 -c "import PIL" 2>/dev/null || pip3 install --break-system-packages --quiet pillow
           rm -f android/app/src/main/res/drawable/ic_launcher_foreground.xml
@@ -1394,59 +1394,106 @@ jobs:
           from pathlib import Path
           from PIL import Image
 
-          src_path = Path("public/images/mykas/logo/logo-baru-mykas.png")
-          if not src_path.exists():
-              raise FileNotFoundError(f"Logo tidak ditemukan: {src_path}")
+          src_logo_path = Path("public/images/mykas/logo/logo-baru-mykas.png")
+          src_stat_path = Path("public/images/mykas/logo/ic_stat_mykas.png")
+          if not src_logo_path.exists():
+              raise FileNotFoundError(f"Logo tidak ditemukan: {src_logo_path}")
+          if not src_stat_path.exists():
+              raise FileNotFoundError(f"Small icon notifikasi tidak ditemukan: {src_stat_path}")
 
-          src = Image.open(src_path).convert("RGBA")
+          src_logo = Image.open(src_logo_path).convert("RGBA")
+          src_stat_raw = Image.open(src_stat_path).convert("RGBA")
           bg_color = (115, 2, 23, 255)  # #730217
           res_root = Path("android/app/src/main/res")
-
-          densities = {
-              "mipmap-mdpi": (48, 108, 24),
-              "mipmap-hdpi": (72, 162, 36),
-              "mipmap-xhdpi": (96, 216, 48),
-              "mipmap-xxhdpi": (144, 324, 72),
-              "mipmap-xxxhdpi": (192, 432, 96),
-          }
 
           def fit_logo(img, box_size):
               copy = img.copy()
               copy.thumbnail((box_size, box_size), Image.Resampling.LANCZOS)
               return copy
 
-          for folder, (legacy_size, fg_size, stat_size) in densities.items():
-              out_dir = res_root / folder
-              out_dir.mkdir(parents=True, exist_ok=True)
+          def normalize_status_icon(img):
+              rgba = img.convert("RGBA")
+              alpha = rgba.getchannel("A")
+              min_a, max_a = alpha.getextrema()
+              if min_a < 250 and max_a > 0:
+                  # Pertahankan alpha asli & ubah RGB menjadi putih solid (#FFFFFF) agar tint Android tajam
+                  white = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+                  white.putalpha(alpha)
+                  bbox = alpha.getbbox()
+                  return white.crop(bbox) if bbox else white
 
-              legacy = Image.new("RGBA", (legacy_size, legacy_size), bg_color)
-              logo_legacy = fit_logo(src, int(legacy_size * 0.78))
-              offset = ((legacy_size - logo_legacy.width) // 2, (legacy_size - logo_legacy.height) // 2)
-              legacy.alpha_composite(logo_legacy, offset)
-              legacy.save(out_dir / "ic_launcher.png")
-              legacy.save(out_dir / "ic_launcher_round.png")
+              # Fallback jika gambar tidak transparan: ekstrak siluet dari kontras sudut
+              gray = rgba.convert("L")
+              w, h = gray.size
+              corners = [
+                  gray.getpixel((0, 0)),
+                  gray.getpixel((w - 1, 0)),
+                  gray.getpixel((0, h - 1)),
+                  gray.getpixel((w - 1, h - 1)),
+              ]
+              bg_luma = sum(corners) / len(corners)
+              mask = gray.point(lambda p: max(0, min(255, int(abs(p - bg_luma) * 2.2))))
+              white = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+              white.putalpha(mask)
+              bbox = mask.getbbox()
+              return white.crop(bbox) if bbox else white
 
-              fg = Image.new("RGBA", (fg_size, fg_size), (0, 0, 0, 0))
-              logo_fg = fit_logo(src, int(fg_size * 0.62))
-              offset_fg = ((fg_size - logo_fg.width) // 2, (fg_size - logo_fg.height) // 2)
-              fg.alpha_composite(logo_fg, offset_fg)
-              fg.save(out_dir / "ic_launcher_foreground.png")
+          def build_centered_icon(img, canvas_size, scale_ratio, background):
+              canvas = Image.new("RGBA", (canvas_size, canvas_size), background)
+              fitted = fit_logo(img, max(1, int(canvas_size * scale_ratio)))
+              offset = ((canvas_size - fitted.width) // 2, (canvas_size - fitted.height) // 2)
+              canvas.alpha_composite(fitted, offset)
+              return canvas
 
-              stat = Image.new("RGBA", (stat_size, stat_size), (0, 0, 0, 0))
-              logo_stat = fit_logo(src, int(stat_size * 0.82))
-              offset_stat = ((stat_size - logo_stat.width) // 2, (stat_size - logo_stat.height) // 2)
-              stat.alpha_composite(logo_stat, offset_stat)
-              stat.save(out_dir / "ic_stat_mykas.png")
+          src_stat = normalize_status_icon(src_stat_raw)
+
+          # density -> (legacy_launcher, adaptive_fg, small_stat_icon, large_notif_icon)
+          densities = {
+              "mdpi": (48, 108, 24, 64),
+              "hdpi": (72, 162, 36, 96),
+              "xhdpi": (96, 216, 48, 128),
+              "xxhdpi": (144, 324, 72, 192),
+              "xxxhdpi": (192, 432, 96, 256),
+          }
+
+          for density, (legacy_size, fg_size, stat_size, large_size) in densities.items():
+              mipmap_dir = res_root / f"mipmap-{density}"
+              drawable_density_dir = res_root / f"drawable-{density}"
+              mipmap_dir.mkdir(parents=True, exist_ok=True)
+              drawable_density_dir.mkdir(parents=True, exist_ok=True)
+
+              legacy = build_centered_icon(src_logo, legacy_size, 0.78, bg_color)
+              legacy.save(mipmap_dir / "ic_launcher.png", optimize=True)
+              legacy.save(mipmap_dir / "ic_launcher_round.png", optimize=True)
+
+              fg = build_centered_icon(src_logo, fg_size, 0.62, (0, 0, 0, 0))
+              fg.save(mipmap_dir / "ic_launcher_foreground.png", optimize=True)
+
+              stat_icon = build_centered_icon(src_stat, stat_size, 0.84, (0, 0, 0, 0))
+              stat_icon.save(drawable_density_dir / "ic_stat_mykas.png", optimize=True)
+              stat_icon.save(mipmap_dir / "ic_stat_mykas.png", optimize=True)
+
+              large_icon = build_centered_icon(src_logo, large_size, 0.78, bg_color)
+              large_icon.save(drawable_density_dir / "ic_notif_large_mykas.png", optimize=True)
 
           drawable_dir = res_root / "drawable"
           drawable_dir.mkdir(parents=True, exist_ok=True)
-          stat_fallback = Image.new("RGBA", (96, 96), (0, 0, 0, 0))
-          logo_fallback = fit_logo(src, int(96 * 0.82))
-          stat_fallback.alpha_composite(
-              logo_fallback,
-              ((96 - logo_fallback.width) // 2, (96 - logo_fallback.height) // 2)
+          build_centered_icon(src_stat, 96, 0.84, (0, 0, 0, 0)).save(
+              drawable_dir / "ic_stat_mykas.png", optimize=True
           )
-          stat_fallback.save(drawable_dir / "ic_stat_mykas.png")
+          build_centered_icon(src_logo, 192, 0.78, bg_color).save(
+              drawable_dir / "ic_notif_large_mykas.png", optimize=True
+          )
+
+          # Kunci resource notifikasi agar tidak dihapus oleh shrinkResources true
+          raw_dir = res_root / "raw"
+          raw_dir.mkdir(parents=True, exist_ok=True)
+          (raw_dir / "keep.xml").write_text(
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<resources xmlns:tools="http://schemas.android.com/tools"\n'
+              '    tools:keep="@drawable/ic_stat_mykas,@drawable/ic_notif_large_mykas,@mipmap/ic_stat_mykas" />\n',
+              encoding="utf-8"
+          )
 
           values_dir = res_root / "values"
           values_dir.mkdir(parents=True, exist_ok=True)
@@ -1469,7 +1516,7 @@ jobs:
           )
           (anydpi_dir / "ic_launcher.xml").write_text(adaptive_xml, encoding="utf-8")
           (anydpi_dir / "ic_launcher_round.xml").write_text(adaptive_xml, encoding="utf-8")
-          print("Berhasil menimpa seluruh ikon Android & small icon notifikasi MyKas.")
+          print("Berhasil menimpa ikon launcher, ic_stat_mykas (siluet putih), ic_notif_large_mykas (maskot berwarna), & keep.xml.")
           PYEOF
 
       - name: Build Optimized Release APK
