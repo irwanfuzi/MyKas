@@ -45,15 +45,18 @@ import {
   ensureAndroidNotificationChannels,
   registerLocalNotificationTapListener,
   requestLocalNotificationPermission,
-  scheduleDailyExpenseReminder
+  syncOfflineSmartNotificationSchedules
 } from './lib/localNotifications';
-import { initNativePushNotifications } from './lib/pushNotifications';
+import {
+  fetchDeliveredPushNotifications,
+  initNativePushNotifications
+} from './lib/pushNotifications';
 import {
   appendUniqueNotification,
   buildInitialMyKasNotifications,
   countUnreadNotifications,
+  CreateNotificationInput,
   evaluateSystemNotifications,
-  getLocalDateISO,
   markAllNotificationsAsRead,
   markNotificationAsRead,
   markNotificationKeysDismissed,
@@ -337,11 +340,6 @@ export default function App() {
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   }, []);
 
-  const hasRecordedToday = useMemo(() => {
-    const todayISO = getLocalDateISO(0);
-    return transactions.some((tx) => tx.dateISO === todayISO);
-  }, [transactions]);
-
   const unreadNotificationsCount = useMemo(
     () => countUnreadNotifications(notifications),
     [notifications]
@@ -378,7 +376,29 @@ export default function App() {
   const isMaroonTopShell =
     isBerandaRoot || isAnalisisRoot || isFullScreenSubpage;
 
-  // Inisialisasi izin, Android Notification Channels & Smart Reminder harian (pukul 17:00)
+  const ingestDeliveredPushItems = useCallback(
+    (items: CreateNotificationInput[]) => {
+      if (items.length === 0) return;
+      items.forEach((item) => {
+        if (item.dedupeKey.trim()) {
+          dispatchedDedupeKeysRef.current.add(item.dedupeKey.trim());
+        }
+      });
+      setNotifications((prev) => {
+        let next = prev;
+        items.forEach((incoming) => {
+          next = appendUniqueNotification(next, incoming);
+        });
+        if (next !== prev) {
+          writeContextPreference('mykas_notifications_v1', next);
+        }
+        return next;
+      });
+    },
+    []
+  );
+
+  // Inisialisasi izin, Android Notification Channels & Pre-Schedule Offline Smart Notifications
   useEffect(() => {
     if (!isAppShellReady) return;
 
@@ -388,30 +408,56 @@ export default function App() {
       if (!localNotifSetupDoneRef.current) {
         localNotifSetupDoneRef.current = true;
         const granted = await requestLocalNotificationPermission();
-        if (granted && !cancelled) {
-          await scheduleDailyExpenseReminder(language, hasRecordedToday, 17, 0);
-        }
-      } else {
-        await scheduleDailyExpenseReminder(language, hasRecordedToday, 17, 0);
+        if (!granted || cancelled) return;
       }
+
+      if (cancelled) return;
+      await syncOfflineSmartNotificationSchedules({
+        lang: language,
+        transactions,
+        routineItems,
+        goals,
+        dailyReminderEnabled: readContextPreference<boolean>(
+          'notif_daily_reminder',
+          true
+        ),
+        routineAlertEnabled: readContextPreference<boolean>(
+          'notif_budget_alert',
+          true
+        ),
+        dailyHour: 17,
+        dailyMinute: 0
+      });
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [isAppShellReady, language, hasRecordedToday]);
+  }, [
+    isAppShellReady,
+    language,
+    transactions,
+    routineItems,
+    goals,
+    notifEvalTick
+  ]);
 
-  // Evaluasi ulang aturan notifikasi berbasis waktu saat aplikasi kembali aktif (resume)
+  // Evaluasi ulang aturan notifikasi & sinkronisasi push tray saat aplikasi kembali aktif (resume)
   useEffect(() => {
     if (!isAppShellReady || typeof document === 'undefined') return;
     const onResume = () => {
       if (document.visibilityState === 'visible') {
         setNotifEvalTick((n) => n + 1);
+        void fetchDeliveredPushNotifications().then((delivered) => {
+          if (delivered.length > 0) {
+            ingestDeliveredPushItems(delivered);
+          }
+        });
       }
     };
     document.addEventListener('visibilitychange', onResume);
     return () => document.removeEventListener('visibilitychange', onResume);
-  }, [isAppShellReady]);
+  }, [isAppShellReady, ingestDeliveredPushItems]);
 
   // Tap-to-open dari notifikasi lokal di system tray langsung menuju halaman Notifikasi
   useEffect(() => {
@@ -434,12 +480,18 @@ export default function App() {
           return next;
         });
       },
-      onNotificationTap: () => {
+      onDeliveredNotifications: (delivered) => {
+        ingestDeliveredPushItems(delivered);
+      },
+      onNotificationTap: (payload) => {
+        if (payload.incoming) {
+          ingestDeliveredPushItems([payload.incoming]);
+        }
         pushBackGuardNow();
         setSubpage({ id: 'notifications' });
       }
     });
-  }, [isAppShellReady]);
+  }, [isAppShellReady, ingestDeliveredPushItems]);
 
   // Sinkronkan theme-color & warna dasar html/body agar bebas garis putih di status bar
   useEffect(() => {
@@ -1829,7 +1881,10 @@ const SubpageView: React.FC<SubpageViewProps> = ({
       {matchedTx ? (
         <div className="p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] space-y-[calc(8*var(--u))] text-[calc(12.5*var(--u))]">
           {detailRows.map((row) => (
-            <div key={row.label} className="flex justify-between gap-[calc(10*var(--u))]">
+            <div
+              key={row.label}
+              className="flex justify-between gap-[calc(10*var(--u))]"
+            >
               <span className="text-[#64748B]">{row.label}</span>
               <span
                 className={`font-semibold text-[#0F172A] ${row.extraClass}`.trim()}
