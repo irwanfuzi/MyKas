@@ -26,6 +26,9 @@ export interface LocalNotificationTapPayload {
 
 const DAILY_REMINDER_ID = 900101;
 const SMALL_ICON_NAME = 'ic_stat_mykas';
+const LARGE_ICON_NAME = 'ic_notif_large_mykas';
+const PWA_NOTIFICATION_ICON = '/images/mykas/logo/logo-baru-mykas.png';
+const PWA_NOTIFICATION_BADGE = '/images/mykas/logo/ic_stat_mykas.png';
 const CHANNELS_INITIALIZED_FLAG = { current: false };
 
 const CATEGORY_CHANNEL_MAP: Record<
@@ -200,6 +203,7 @@ export async function dispatchLocalNotification(
         body,
         channelId: resolveNotificationChannelId(item.category),
         smallIcon: SMALL_ICON_NAME,
+        largeIcon: LARGE_ICON_NAME,
         iconColor: '#730217',
         extra: {
           target: 'notifikasi',
@@ -223,8 +227,8 @@ export async function dispatchLocalNotification(
   const options: NotificationOptions = {
     body,
     tag: item.dedupeKey,
-    icon: '/images/mykas/logo/icon-192.png',
-    badge: '/images/mykas/logo/icon-192.png',
+    icon: PWA_NOTIFICATION_ICON,
+    badge: PWA_NOTIFICATION_BADGE,
     data: {
       target: 'notifikasi',
       notificationId: item.id,
@@ -295,6 +299,7 @@ export async function scheduleDailyExpenseReminder(
           body,
           channelId: 'mykas_reminder',
           smallIcon: SMALL_ICON_NAME,
+          largeIcon: LARGE_ICON_NAME,
           iconColor: '#730217',
           schedule: {
             at: target,
