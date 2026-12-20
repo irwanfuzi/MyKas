@@ -25,6 +25,8 @@ export interface LocalNotificationTapPayload {
 }
 
 const DAILY_REMINDER_ID = 900101;
+const APP_UPDATE_NOTIFICATION_ID = 900201;
+const NOTIFIED_UPDATE_VERSION_KEY = 'mykas_notified_update_version_v1';
 const SMALL_ICON_NAME = 'ic_stat_mykas';
 const LARGE_ICON_NAME = 'ic_notif_large_mykas';
 const PWA_NOTIFICATION_ICON = '/images/mykas/logo/logo-baru-mykas.png';
@@ -251,6 +253,104 @@ export async function dispatchLocalNotification(
 }
 
 /**
+ * Menampilkan notifikasi sistem (status bar + notification center) 1x per versi
+ * saat pembaruan MyKas terbaru tersedia. Tindakan update tetap dilakukan di UpdateSnackbar.
+ */
+export async function dispatchAppUpdateNotification(
+  versionKey: string,
+  lang: AppLanguage
+): Promise<void> {
+  if (!versionKey || typeof window === 'undefined') return;
+
+  try {
+    if (window.localStorage.getItem(NOTIFIED_UPDATE_VERSION_KEY) === versionKey) {
+      return;
+    }
+  } catch {
+    // Lanjut jika localStorage tidak tersedia
+  }
+
+  const granted = await checkLocalNotificationPermission();
+  if (!granted) return;
+
+  try {
+    window.localStorage.setItem(NOTIFIED_UPDATE_VERSION_KEY, versionKey);
+  } catch {
+    // Abaikan jika kuota storage penuh
+  }
+
+  const title =
+    lang === 'id' ? 'Pembaruan MyKas Tersedia' : 'MyKas Update Available';
+  const body =
+    lang === 'id'
+      ? 'Buka MyKas dan ketuk Perbarui di bawah layar.'
+      : 'Open MyKas and tap Update at the bottom.';
+
+  if (Capacitor.isNativePlatform()) {
+    try {
+      await ensureAndroidNotificationChannels();
+      await LocalNotifications.schedule({
+        notifications: [
+          {
+            id: APP_UPDATE_NOTIFICATION_ID,
+            title,
+            body,
+            channelId: 'mykas_reminder',
+            smallIcon: SMALL_ICON_NAME,
+            largeIcon: LARGE_ICON_NAME,
+            iconColor: '#730217',
+            extra: {
+              target: 'update',
+              versionKey
+            }
+          }
+        ]
+      });
+    } catch {
+      // Abaikan jika penjadwalan lokal gagal
+    }
+    return;
+  }
+
+  if (!('Notification' in window)) return;
+
+  const options: NotificationOptions = {
+    body,
+    tag: 'mykas_app_update',
+    icon: PWA_NOTIFICATION_ICON,
+    badge: PWA_NOTIFICATION_BADGE,
+    data: {
+      target: 'update',
+      versionKey
+    }
+  };
+
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg && typeof reg.showNotification === 'function') {
+        await reg.showNotification(title, options);
+        return;
+      }
+    }
+    new window.Notification(title, options);
+  } catch {
+    // Abaikan jika browser membatasi tampilan notifikasi
+  }
+}
+
+export async function cancelAppUpdateNotification(): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    await LocalNotifications.cancel({
+      notifications: [{ id: APP_UPDATE_NOTIFICATION_ID }]
+    });
+  } catch {
+    // Abaikan
+  }
+}
+
+/**
  * Smart Reminder Harian (bawaan pukul 17:00 waktu lokal perangkat) dengan variasi kalimat ramah:
  * - Jika hari ini belum ada transaksi & waktu belum melewati 17:00 -> jadwalkan hari ini 17:00.
  * - Jika hari ini sudah ada transaksi atau sudah lewat 17:00 -> batalkan hari ini & geser ke besok 17:00.
@@ -330,7 +430,8 @@ export async function cancelDailyExpenseReminder(): Promise<void> {
 
 /**
  * Mendaftarkan listener saat pengguna mengetuk notifikasi lokal di tray HP
- * agar aplikasi langsung membuka halaman Notifikasi.
+ * agar aplikasi langsung membuka halaman Notifikasi (kecuali notifikasi update
+ * yang cukup membuka layar aktif tempat UpdateSnackbar tampil).
  */
 export function registerLocalNotificationTapListener(
   onTap: (payload: LocalNotificationTapPayload) => void
@@ -350,6 +451,9 @@ export function registerLocalNotificationTapListener(
         string,
         unknown
       >;
+      if (extra.target === 'update') {
+        return;
+      }
       onTap({
         target: 'notifikasi',
         notificationId:
