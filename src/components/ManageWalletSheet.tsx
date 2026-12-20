@@ -1,12 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Briefcase,
-  Car,
   Check,
   ChevronRight,
-  Film,
-  GraduationCap,
-  HeartPulse,
+  HeartHandshake,
   Landmark,
   MoreHorizontal,
   PiggyBank,
@@ -14,10 +11,10 @@ import {
   Search,
   ShieldAlert,
   ShoppingBag,
-  ShoppingBasket,
   Smartphone,
+  Sparkles,
+  Target,
   TrendingUp,
-  Utensils,
   Wallet,
   X
 } from 'lucide-react';
@@ -26,25 +23,17 @@ import { useBackAction } from '../lib/back';
 import { useAppLanguage } from '../lib/language';
 import { triggerHaptic } from '../lib/context';
 import {
+  MYKAS_WALLET_CATEGORY_ASSETS,
   isImagePredecoded,
   preloadAndDecodeImage
 } from '../lib/imagePreload';
-import { MyKasWallet, WalletKind } from '../types/finance';
+import {
+  MyKasWallet,
+  WalletCategoryKey,
+  WalletKind
+} from '../types/finance';
 
-export type WalletCategoryKey =
-  | 'daily_needs'
-  | 'food'
-  | 'transport'
-  | 'bills'
-  | 'shopping'
-  | 'entertainment'
-  | 'savings'
-  | 'emergency_fund'
-  | 'education'
-  | 'health'
-  | 'business'
-  | 'investment'
-  | 'other';
+export type { WalletCategoryKey };
 
 export interface WalletEditableData extends MyKasWallet {
   category?: WalletCategoryKey | string | null;
@@ -75,9 +64,18 @@ interface ProviderPreset {
   keywords: string[];
 }
 
+export interface WalletCategoryOption {
+  key: WalletCategoryKey;
+  label: { id: string; en: string };
+  desc: { id: string; en: string };
+  imageSrc: string;
+  Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+}
+
 type ProviderFilterKey = 'all' | 'bank' | 'ewallet' | 'cash';
 
 const CASH_WALLET_LOGO_SRC = '/images/mykas/wallets/wallet-tunai.png';
+const WALLET_CATEGORY_IMG_DIR = '/images/mykas/kategori wallet/';
 
 const PROVIDER_FILTER_CHIPS: ReadonlyArray<{
   key: ProviderFilterKey;
@@ -128,91 +126,126 @@ const PROVIDER_PRESETS: ReadonlyArray<ProviderPreset> = [
   { id: 'doku', name: 'DOKU', kind: 'ewallet', logoFile: 'doku.svg', keywords: ['doku'] }
 ];
 
-const WALLET_CATEGORY_OPTIONS: ReadonlyArray<{
-  key: WalletCategoryKey;
-  label: { id: string; en: string };
-  desc: { id: string; en: string };
-  Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
-}> = [
+export const WALLET_CATEGORY_OPTIONS: ReadonlyArray<WalletCategoryOption> = [
   {
-    key: 'daily_needs',
-    label: { id: 'Kebutuhan Harian', en: 'Daily Needs' },
-    desc: { id: 'Pengeluaran sehari-hari', en: 'Everyday expenses' },
-    Icon: ShoppingBasket
+    key: 'daily_fund',
+    label: { id: 'Dana Harian', en: 'Daily Fund' },
+    desc: { id: 'Pengeluaran rutin sehari-hari', en: 'Everyday operational expenses' },
+    imageSrc: `${WALLET_CATEGORY_IMG_DIR}dana-harian.png`,
+    Icon: Wallet
   },
   {
-    key: 'food',
-    label: { id: 'Makanan', en: 'Food' },
-    desc: { id: 'Makan dan kebutuhan konsumsi', en: 'Meals and daily consumption' },
-    Icon: Utensils
-  },
-  {
-    key: 'transport',
-    label: { id: 'Transportasi', en: 'Transport' },
-    desc: { id: 'BBM, parkir, dan transportasi', en: 'Fuel, parking, and commuting' },
-    Icon: Car
-  },
-  {
-    key: 'bills',
-    label: { id: 'Tagihan', en: 'Bills' },
-    desc: { id: 'Listrik, internet, air, dan cicilan', en: 'Utilities, internet, and installments' },
+    key: 'routine_bills',
+    label: { id: 'Tagihan Rutin', en: 'Routine Bills' },
+    desc: { id: 'Kos, listrik, internet, dan cicilan', en: 'Rent, utilities, internet, and installments' },
+    imageSrc: `${WALLET_CATEGORY_IMG_DIR}tagihan-rutin.png`,
     Icon: Receipt
-  },
-  {
-    key: 'shopping',
-    label: { id: 'Belanja', en: 'Shopping' },
-    desc: { id: 'Kebutuhan pribadi dan rumah tangga', en: 'Personal and household shopping' },
-    Icon: ShoppingBag
-  },
-  {
-    key: 'entertainment',
-    label: { id: 'Hiburan', en: 'Entertainment' },
-    desc: { id: 'Rekreasi dan langganan hiburan', en: 'Leisure and entertainment subscriptions' },
-    Icon: Film
   },
   {
     key: 'savings',
     label: { id: 'Tabungan', en: 'Savings' },
-    desc: { id: 'Penyimpanan dana jangka panjang', en: 'Long-term savings allocation' },
+    desc: { id: 'Simpanan dana jangka panjang', en: 'Long-term savings allocation' },
+    imageSrc: `${WALLET_CATEGORY_IMG_DIR}tabungan.png`,
     Icon: PiggyBank
   },
   {
     key: 'emergency_fund',
     label: { id: 'Dana Darurat', en: 'Emergency Fund' },
-    desc: { id: 'Dana untuk kebutuhan tidak terduga', en: 'Reserve for unexpected needs' },
+    desc: { id: 'Cadangan khusus kondisi mendesak', en: 'Reserve for unexpected needs' },
+    imageSrc: `${WALLET_CATEGORY_IMG_DIR}dana-darurat.png`,
     Icon: ShieldAlert
-  },
-  {
-    key: 'education',
-    label: { id: 'Pendidikan', en: 'Education' },
-    desc: { id: 'Biaya sekolah dan pengembangan diri', en: 'Tuition and self-development' },
-    Icon: GraduationCap
-  },
-  {
-    key: 'health',
-    label: { id: 'Kesehatan', en: 'Health' },
-    desc: { id: 'Kebutuhan medis dan kesehatan', en: 'Medical and wellness expenses' },
-    Icon: HeartPulse
-  },
-  {
-    key: 'business',
-    label: { id: 'Usaha / Bisnis', en: 'Business' },
-    desc: { id: 'Dana operasional usaha', en: 'Business operational funds' },
-    Icon: Briefcase
   },
   {
     key: 'investment',
     label: { id: 'Investasi', en: 'Investment' },
-    desc: { id: 'Dana untuk instrumen investasi', en: 'Funds for investment instruments' },
+    desc: { id: 'Dana khusus aset dan instrumen investasi', en: 'Funds for investment instruments' },
+    imageSrc: `${WALLET_CATEGORY_IMG_DIR}investasi.png`,
     Icon: TrendingUp
+  },
+  {
+    key: 'goals',
+    label: { id: 'Target', en: 'Goals' },
+    desc: { id: 'Dana khusus impian dan rencana tertentu', en: 'Dedicated fund for specific goals' },
+    imageSrc: `${WALLET_CATEGORY_IMG_DIR}target.png`,
+    Icon: Target
+  },
+  {
+    key: 'lifestyle',
+    label: { id: 'Gaya Hidup', en: 'Lifestyle' },
+    desc: { id: 'Belanja tersier, hobi, dan hiburan', en: 'Leisure, hobbies, and lifestyle spending' },
+    imageSrc: `${WALLET_CATEGORY_IMG_DIR}gaya-hidup.png`,
+    Icon: Sparkles
+  },
+  {
+    key: 'business',
+    label: { id: 'Bisnis', en: 'Business' },
+    desc: { id: 'Modal dan operasional usaha', en: 'Business capital and operations' },
+    imageSrc: `${WALLET_CATEGORY_IMG_DIR}bisnis.png`,
+    Icon: Briefcase
+  },
+  {
+    key: 'family_fund',
+    label: { id: 'Dana Keluarga', en: 'Family Fund' },
+    desc: { id: 'Dana bersama rumah tangga dan keluarga', en: 'Shared household and family funds' },
+    imageSrc: `${WALLET_CATEGORY_IMG_DIR}dana-keluarga.png`,
+    Icon: HeartHandshake
   },
   {
     key: 'other',
     label: { id: 'Lainnya', en: 'Other' },
-    desc: { id: 'Kebutuhan di luar kategori tersedia', en: 'Other custom allocation' },
+    desc: { id: 'Peruntukan khusus di luar daftar', en: 'Other custom allocation' },
+    imageSrc: `${WALLET_CATEGORY_IMG_DIR}lainnya.png`,
     Icon: MoreHorizontal
   }
 ];
+
+const LEGACY_WALLET_CATEGORY_MAP: Record<string, WalletCategoryKey> = {
+  daily_needs: 'daily_fund',
+  'kebutuhan harian': 'daily_fund',
+  'daily needs': 'daily_fund',
+  food: 'daily_fund',
+  makanan: 'daily_fund',
+  transport: 'daily_fund',
+  transportasi: 'daily_fund',
+  bills: 'routine_bills',
+  tagihan: 'routine_bills',
+  shopping: 'lifestyle',
+  belanja: 'lifestyle',
+  entertainment: 'lifestyle',
+  hiburan: 'lifestyle',
+  education: 'goals',
+  pendidikan: 'goals',
+  health: 'emergency_fund',
+  kesehatan: 'emergency_fund',
+  'usaha / bisnis': 'business'
+};
+
+export function normalizeWalletCategoryKey(
+  raw: string | null | undefined
+): WalletCategoryKey | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const lower = trimmed.toLowerCase();
+
+  const direct = WALLET_CATEGORY_OPTIONS.find(
+    (item) =>
+      item.key === lower ||
+      item.label.id.toLowerCase() === lower ||
+      item.label.en.toLowerCase() === lower
+  );
+  if (direct) return direct.key;
+
+  return LEGACY_WALLET_CATEGORY_MAP[lower] ?? null;
+}
+
+export function resolveWalletCategoryMeta(
+  raw: string | null | undefined
+): WalletCategoryOption | null {
+  const key = normalizeWalletCategoryKey(raw);
+  if (!key) return null;
+  return WALLET_CATEGORY_OPTIONS.find((item) => item.key === key) || null;
+}
 
 function resolveLogoByProviderName(
   name: string,
@@ -235,8 +268,12 @@ function resolveLogoByProviderName(
   if (!normalized) return null;
 
   const ordered = [
-    ...PROVIDER_PRESETS.filter((p) => p.id.includes('syariah') || p.keywords.some((k) => k.includes(' '))),
-    ...PROVIDER_PRESETS.filter((p) => !p.id.includes('syariah') && !p.keywords.some((k) => k.includes(' ')))
+    ...PROVIDER_PRESETS.filter(
+      (p) => p.id.includes('syariah') || p.keywords.some((k) => k.includes(' '))
+    ),
+    ...PROVIDER_PRESETS.filter(
+      (p) => !p.id.includes('syariah') && !p.keywords.some((k) => k.includes(' '))
+    )
   ];
 
   for (const preset of ordered) {
@@ -308,7 +345,7 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
   const [name, setName] = useState('BCA');
   const [kind, setKind] = useState<WalletKind>('bank');
   const [providerName, setProviderName] = useState('BCA');
-  const [category, setCategory] = useState<string | null>(null);
+  const [category, setCategory] = useState<WalletCategoryKey | null>(null);
   const [balance, setBalance] = useState<number>(0);
   const [isPrimary, setIsPrimary] = useState<boolean>(false);
   const [saving, setSaving] = useState(false);
@@ -318,15 +355,24 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
   const [providerSearch, setProviderSearch] = useState('');
   const [providerFilter, setProviderFilter] = useState<ProviderFilterKey>('all');
   const [brokenLogos, setBrokenLogos] = useState<Record<string, boolean>>({});
+  const [brokenCategoryImages, setBrokenCategoryImages] = useState<
+    Record<string, boolean>
+  >({});
   const [isBalanceFocused, setIsBalanceFocused] = useState(false);
 
   const balanceInputRef = useRef<HTMLInputElement | null>(null);
   const providerSearchRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (open && !isImagePredecoded(CASH_WALLET_LOGO_SRC)) {
+    if (!open) return;
+    if (!isImagePredecoded(CASH_WALLET_LOGO_SRC)) {
       void preloadAndDecodeImage(CASH_WALLET_LOGO_SRC);
     }
+    MYKAS_WALLET_CATEGORY_ASSETS.forEach((src) => {
+      if (!isImagePredecoded(src)) {
+        void preloadAndDecodeImage(src);
+      }
+    });
   }, [open]);
 
   useEffect(() => {
@@ -349,7 +395,7 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
             : 'Cash'
           : editingWallet.providerName?.trim() || editingWallet.name
       );
-      setCategory(editingWallet.category || null);
+      setCategory(normalizeWalletCategoryKey(editingWallet.category));
       setBalance(editingWallet.balance);
       setIsPrimary(isEditingPrimary);
     } else {
@@ -384,17 +430,10 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
     clearProviderSearch
   );
 
-  const selectedCategoryMeta = useMemo(() => {
-    if (!category) return null;
-    return (
-      WALLET_CATEGORY_OPTIONS.find(
-        (item) =>
-          item.key === category ||
-          item.label.id.toLowerCase() === category.toLowerCase() ||
-          item.label.en.toLowerCase() === category.toLowerCase()
-      ) || null
-    );
-  }, [category]);
+  const selectedCategoryMeta = useMemo(
+    () => resolveWalletCategoryMeta(category),
+    [category]
+  );
 
   const filteredProviders = useMemo(() => {
     const q = providerSearch.trim().toLowerCase();
@@ -486,7 +525,7 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
             alt={label}
             draggable={false}
             loading="eager"
-            decoding="async"
+            decoding="sync"
             onError={() =>
               setBrokenLogos((prev) => ({
                 ...prev,
@@ -511,7 +550,46 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
     );
   };
 
-  const SelectedCategoryIcon = selectedCategoryMeta?.Icon || ShoppingBasket;
+  const renderCategoryAvatar = (
+    opt: WalletCategoryOption | null,
+    sizeClass: string,
+    fallbackBgClass: string
+  ) => {
+    if (opt && !brokenCategoryImages[opt.key]) {
+      return (
+        <span
+          className={`${sizeClass} p-0 overflow-hidden rounded-[calc(8*var(--u))] flex items-center justify-center shrink-0`}
+        >
+          <img
+            src={opt.imageSrc}
+            alt={opt.label[language]}
+            draggable={false}
+            loading="eager"
+            decoding="sync"
+            onError={() =>
+              setBrokenCategoryImages((prev) => ({
+                ...prev,
+                [opt.key]: true
+              }))
+            }
+            className="w-full h-full object-contain scale-[1.12] pointer-events-none select-none"
+          />
+        </span>
+      );
+    }
+
+    const FallbackIcon = opt?.Icon || ShoppingBag;
+    return (
+      <span
+        className={`${sizeClass} rounded-[calc(8*var(--u))] ${fallbackBgClass} text-[#730217] flex items-center justify-center shrink-0`}
+      >
+        <FallbackIcon
+          className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]"
+          strokeWidth={2}
+        />
+      </span>
+    );
+  };
 
   return (
     <>
@@ -585,25 +663,23 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
               className="w-full h-[calc(48*var(--u))] px-[calc(12*var(--u))] rounded-[calc(10*var(--u))] bg-white border border-[#E2E8F0] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
             >
               <div className="flex items-center gap-[calc(10*var(--u))] min-w-0 flex-1">
-                <span className="w-[calc(32*var(--u))] h-[calc(32*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center shrink-0">
-                  <SelectedCategoryIcon
-                    className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]"
-                    strokeWidth={2}
-                  />
-                </span>
+                {renderCategoryAvatar(
+                  selectedCategoryMeta,
+                  'w-[calc(34*var(--u))] h-[calc(34*var(--u))]',
+                  'bg-[#FCECEF]'
+                )}
                 <span
                   className={`text-[calc(14*var(--u))] tracking-[-0.01em] truncate ${
-                    selectedCategoryMeta || category
+                    selectedCategoryMeta
                       ? 'font-semibold text-[#0F172A]'
                       : 'font-normal text-[#94A3B8]'
                   }`}
                 >
                   {selectedCategoryMeta
                     ? selectedCategoryMeta.label[language]
-                    : category ||
-                      (language === 'id'
-                        ? 'Pilih kategori (Opsional)'
-                        : 'Select category (Optional)')}
+                    : language === 'id'
+                      ? 'Pilih kategori (Opsional)'
+                      : 'Select category (Optional)'}
                 </span>
               </div>
 
@@ -887,7 +963,7 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
         </div>
       </BottomSheet>
 
-      {/* Bottom Sheet Pemilih 13 Kategori Wallet */}
+      {/* Bottom Sheet Pemilih 10 Kategori Wallet dengan Ilustrasi PNG */}
       <BottomSheet
         open={categorySheetOpen}
         onClose={() => setCategorySheetOpen(false)}
@@ -896,12 +972,7 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
         <div className="max-h-[58dvh] overflow-y-auto no-scrollbar pb-[calc(6*var(--u))] select-none">
           <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60">
             {WALLET_CATEGORY_OPTIONS.map((opt) => {
-              const IconComp = opt.Icon;
-              const isSelected =
-                category === opt.key ||
-                (typeof category === 'string' &&
-                  (category.toLowerCase() === opt.label.id.toLowerCase() ||
-                    category.toLowerCase() === opt.label.en.toLowerCase()));
+              const isSelected = category === opt.key;
 
               return (
                 <button
@@ -912,23 +983,16 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
                     setCategory(isSelected ? null : opt.key);
                     setCategorySheetOpen(false);
                   }}
-                  className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[220ms] active:opacity-80 ${
+                  className={`w-full px-[calc(13*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[220ms] active:opacity-80 ${
                     isSelected ? 'bg-[#F1F5F9]' : 'bg-[#FAFAFA]'
                   }`}
                 >
                   <div className="flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1">
-                    <span
-                      className={`w-[calc(32*var(--u))] h-[calc(32*var(--u))] rounded-full flex items-center justify-center shrink-0 ${
-                        isSelected
-                          ? 'bg-[#FCECEF] text-[#730217]'
-                          : 'bg-white text-[#730217]'
-                      }`}
-                    >
-                      <IconComp
-                        className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]"
-                        strokeWidth={2}
-                      />
-                    </span>
+                    {renderCategoryAvatar(
+                      opt,
+                      'w-[calc(42*var(--u))] h-[calc(42*var(--u))]',
+                      isSelected ? 'bg-[#FCECEF]' : 'bg-white'
+                    )}
 
                     <div className="min-w-0 flex-1">
                       <p
