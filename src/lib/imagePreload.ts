@@ -69,6 +69,19 @@ export const MYKAS_SECONDARY_WALLET_LOGOS: ReadonlyArray<string> = [
   '/images/mykas/wallets/doku.svg'
 ];
 
+export const MYKAS_WALLET_CATEGORY_ASSETS: ReadonlyArray<string> = [
+  '/images/mykas/kategori wallet/dana-harian.png',
+  '/images/mykas/kategori wallet/tagihan-rutin.png',
+  '/images/mykas/kategori wallet/tabungan.png',
+  '/images/mykas/kategori wallet/dana-darurat.png',
+  '/images/mykas/kategori wallet/investasi.png',
+  '/images/mykas/kategori wallet/target.png',
+  '/images/mykas/kategori wallet/gaya-hidup.png',
+  '/images/mykas/kategori wallet/bisnis.png',
+  '/images/mykas/kategori wallet/dana-keluarga.png',
+  '/images/mykas/kategori wallet/lainnya.png'
+];
+
 export const MYKAS_NOTIFICATION_ASSETS: ReadonlyArray<string> = [
   '/images/mykas/notifikasi/empty-state-notifikasi.png',
   '/images/mykas/notifikasi/anggaran-hampir-habis.png',
@@ -316,11 +329,14 @@ export function preloadAndDecodeImage(url: string): Promise<void> {
 
 export function warmSecondaryMyKasAssets(): void {
   if (typeof window === 'undefined') return;
-  // Prioritaskan ikon kategori transaksi (utama + kustom) & pos rutin lebih dulu
+  // Prioritaskan ikon kategori transaksi (utama + kustom), kategori wallet & pos rutin lebih dulu
   MYKAS_TRANSACTION_CATEGORY_ASSETS.forEach((url) => {
     void enqueueImageDecode(url, false);
   });
   MYKAS_CUSTOM_CATEGORY_ASSETS.forEach((url) => {
+    void enqueueImageDecode(url, false);
+  });
+  MYKAS_WALLET_CATEGORY_ASSETS.forEach((url) => {
     void enqueueImageDecode(url, false);
   });
   MYKAS_ROUTINE_ASSETS.forEach((url) => {
