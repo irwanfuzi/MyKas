@@ -1384,7 +1384,7 @@ jobs:
       - name: Sync Capacitor Android
         run: npx cap sync android
 
-      - name: Generate & Enforce App Icon, Full-Size Notification Small Icon & Full-Bleed Notification Large Icon (Android)
+      - name: Generate & Enforce App Icon, White Silhouette Small Icon & Full-Bleed Large Icon (Android)
         run: |
           python3 -c "import PIL" 2>/dev/null || pip3 install --break-system-packages --quiet pillow
           rm -f android/app/src/main/res/drawable/ic_launcher_foreground.xml
@@ -1395,16 +1395,12 @@ jobs:
           from PIL import Image, ImageOps
 
           src_logo_path = Path("public/images/mykas/logo/logo-baru-mykas.png")
-          src_stat_color_path = Path("public/images/mykas/logo/ic_stat_mykas_color.png")
-          src_stat_mono_path = Path("public/images/mykas/logo/ic_stat_mykas.png")
-          src_stat_path = src_stat_color_path if src_stat_color_path.exists() else src_stat_mono_path
+          src_stat_path = Path("public/images/mykas/logo/ic_stat_mykas.png")
 
           if not src_logo_path.exists():
               raise FileNotFoundError(f"Logo tidak ditemukan: {src_logo_path}")
           if not src_stat_path.exists():
-              raise FileNotFoundError(
-                  f"Small icon notifikasi tidak ditemukan: {src_stat_color_path} atau {src_stat_mono_path}"
-              )
+              raise FileNotFoundError(f"Small icon notifikasi tidak ditemukan: {src_stat_path}")
 
           src_logo = Image.open(src_logo_path).convert("RGBA")
           src_stat_raw = Image.open(src_stat_path).convert("RGBA")
@@ -1427,6 +1423,35 @@ jobs:
               bbox = mask.getbbox() or alpha.getbbox()
               return (rgba.crop(bbox) if bbox else rgba), True
 
+          def normalize_white_silhouette(img, alpha_threshold=24):
+              rgba = img.convert("RGBA")
+              alpha = rgba.getchannel("A")
+              min_a, max_a = alpha.getextrema()
+              if min_a < 250 and max_a > 0:
+                  # Pertahankan alpha asli & ubah RGB menjadi putih murni (#FFFFFF) agar terang & tajam
+                  white = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+                  white.putalpha(alpha)
+                  crop_mask = alpha.point(lambda p: 255 if p > alpha_threshold else 0)
+                  bbox = crop_mask.getbbox() or alpha.getbbox()
+                  return (white.crop(bbox) if bbox else white), True
+
+              # Fallback jika gambar tidak transparan: ekstrak siluet dari kontras sudut
+              gray = rgba.convert("L")
+              w, h = gray.size
+              corners = [
+                  gray.getpixel((0, 0)),
+                  gray.getpixel((w - 1, 0)),
+                  gray.getpixel((0, h - 1)),
+                  gray.getpixel((w - 1, h - 1)),
+              ]
+              bg_luma = sum(corners) / len(corners)
+              mask = gray.point(lambda p: max(0, min(255, int(abs(p - bg_luma) * 2.2))))
+              white = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+              white.putalpha(mask)
+              crop_mask = mask.point(lambda p: 255 if p > alpha_threshold else 0)
+              bbox = crop_mask.getbbox() or mask.getbbox()
+              return (white.crop(bbox) if bbox else white), True
+
           def build_centered_icon(img, canvas_size, scale_ratio, background):
               canvas = Image.new("RGBA", (canvas_size, canvas_size), background)
               fitted = fit_logo(img, max(1, int(round(canvas_size * scale_ratio))))
@@ -1446,9 +1471,7 @@ jobs:
               canvas.alpha_composite(filled)
               return canvas
 
-          src_stat, stat_is_transparent = tight_alpha_crop(src_stat_raw)
-          if not stat_is_transparent:
-              print(f"PERINGATAN: {src_stat_path} tidak memiliki piksel transparan; status bar bisa tampil kotak di Android.")
+          src_stat, stat_is_transparent = normalize_white_silhouette(src_stat_raw)
 
           # density -> (legacy_launcher, adaptive_fg, small_stat_icon, large_notif_icon)
           densities = {
@@ -1472,7 +1495,7 @@ jobs:
               fg = build_centered_icon(src_logo, fg_size, 0.62, (0, 0, 0, 0))
               fg.save(mipmap_dir / "ic_launcher_foreground.png", optimize=True)
 
-              # Skala 1.0 penuh setelah tight crop agar ikon dompet lebih besar di lingkaran kiri & status bar
+              # Siluet putih murni skala 1.0 penuh setelah tight alpha crop
               stat_icon = build_centered_icon(src_stat, stat_size, 1.0, (0, 0, 0, 0))
               stat_icon.save(drawable_density_dir / "ic_stat_mykas.png", optimize=True)
               stat_icon.save(mipmap_dir / "ic_stat_mykas.png", optimize=True)
@@ -1522,8 +1545,9 @@ jobs:
           (anydpi_dir / "ic_launcher.xml").write_text(adaptive_xml, encoding="utf-8")
           (anydpi_dir / "ic_launcher_round.xml").write_text(adaptive_xml, encoding="utf-8")
           print(
-              f"Berhasil menghasilkan ikon launcher, ic_stat_mykas full-size 1.0 (sumber={src_stat_path.name}, "
-              f"transparan={stat_is_transparent}), ic_notif_large_mykas full-bleed, & keep.xml."
+              f"Berhasil menghasilkan ikon launcher, ic_stat_mykas siluet putih 1.0 "
+              f"(sumber={src_stat_path.name}, transparan={stat_is_transparent}), "
+              f"ic_notif_large_mykas full-bleed, & keep.xml."
           )
           PYEOF
 
