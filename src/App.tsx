@@ -276,6 +276,37 @@ export default function App() {
     };
   }, [splashMascotReady]);
 
+  // State Tema Gelap per Konteks Tampilan
+  const [darkModeEnabled, setDarkModeEnabled] = useState<boolean>(() =>
+    readContextPreference<boolean>('dark_mode_enabled', false)
+  );
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.classList.toggle('dark', darkModeEnabled);
+      document.documentElement.dataset.theme = darkModeEnabled
+        ? 'dark'
+        : 'light';
+    }
+  }, [darkModeEnabled]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onThemeChange = (event: Event) => {
+      const customEvent = event as CustomEvent<{ darkMode?: boolean }>;
+      if (typeof customEvent.detail?.darkMode === 'boolean') {
+        setDarkModeEnabled(customEvent.detail.darkMode);
+      } else {
+        setDarkModeEnabled(
+          readContextPreference<boolean>('dark_mode_enabled', false)
+        );
+      }
+    };
+    window.addEventListener('mykas:theme-change', onThemeChange);
+    return () =>
+      window.removeEventListener('mykas:theme-change', onThemeChange);
+  }, []);
+
   // State Firebase Auth
   const [authReady, setAuthReady] = useState<boolean>(!isFirebaseConfigured);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -489,6 +520,9 @@ export default function App() {
 
     const onNotifPrefChange = () => {
       setNotifEvalTick((n) => n + 1);
+      setDarkModeEnabled(
+        readContextPreference<boolean>('dark_mode_enabled', false)
+      );
     };
 
     document.addEventListener('visibilitychange', onResume);
@@ -533,15 +567,19 @@ export default function App() {
     });
   }, [isAppShellReady, ingestDeliveredPushItems]);
 
-  // Sinkronkan theme-color & warna dasar html/body agar bebas garis putih di status bar
+  // Sinkronkan theme-color & warna dasar html/body sesuai halaman & Mode Gelap
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    const topColor = isMaroonTopShell ? '#730217' : '#FAFAFA';
+    const topColor = isMaroonTopShell
+      ? '#730217'
+      : darkModeEnabled
+        ? '#0B1120'
+        : '#FAFAFA';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute('content', topColor);
     document.documentElement.style.backgroundColor = topColor;
     document.body.style.backgroundColor = topColor;
-  }, [isMaroonTopShell]);
+  }, [isMaroonTopShell, darkModeEnabled]);
 
   // Evaluasi 9 kelompok aturan notifikasi dinamis secara real-time dari data keuangan nyata
   useEffect(() => {
