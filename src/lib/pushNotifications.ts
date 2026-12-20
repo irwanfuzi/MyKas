@@ -9,6 +9,7 @@ import {
   MyKasNotificationCategory,
   MyKasNotificationKind
 } from '../types/finance';
+import { ensureAndroidNotificationChannels } from './localNotifications';
 import { CreateNotificationInput } from './notifications';
 
 const FCM_TOKEN_STORAGE_KEY = 'mykas_fcm_token_v1';
@@ -17,11 +18,13 @@ export interface PushNotificationTapPayload {
   target: 'notifikasi';
   notificationId?: string;
   dedupeKey?: string;
+  incoming?: CreateNotificationInput;
 }
 
 export interface PushRegistrationCallbacks {
   onToken?: (token: string) => void;
   onForegroundNotification?: (incoming: CreateNotificationInput) => void;
+  onDeliveredNotifications?: (items: CreateNotificationInput[]) => void;
   onNotificationTap?: (payload: PushNotificationTapPayload) => void;
 }
 
@@ -30,6 +33,9 @@ const VALID_CATEGORIES = new Set<MyKasNotificationCategory>([
   'budget',
   'goals',
   'monthly_report',
+  'wallet',
+  'reminder',
+  'insight',
   'security',
   'sync'
 ]);
@@ -37,13 +43,25 @@ const VALID_CATEGORIES = new Set<MyKasNotificationCategory>([
 const VALID_KINDS = new Set<MyKasNotificationKind>([
   'recurring_reminder',
   'recurring_failed',
+  'routine_warning',
+  'routine_exceeded',
+  'routine_unrecorded',
   'budget_warning',
   'budget_critical',
   'budget_depleted',
   'budget_exceeded',
+  'budget_burn_rate',
+  'wallet_low',
+  'wallet_empty',
   'goal_approaching',
+  'goal_near_complete',
   'goal_achieved',
+  'goal_at_risk',
   'monthly_report_available',
+  'daily_expense_reminder',
+  'weekly_spending_spike',
+  'monthly_spending_increase',
+  'financial_surplus',
   'new_device_login',
   'sync_success',
   'sync_failed'
@@ -70,12 +88,18 @@ function normalizeKind(
   switch (category) {
     case 'budget':
       return 'budget_warning';
+    case 'wallet':
+      return 'wallet_low';
     case 'recurring_bills':
       return 'recurring_reminder';
+    case 'reminder':
+      return 'daily_expense_reminder';
     case 'goals':
       return 'goal_approaching';
     case 'monthly_report':
       return 'monthly_report_available';
+    case 'insight':
+      return 'weekly_spending_spike';
     case 'sync':
       return 'sync_success';
     case 'security':
@@ -148,6 +172,28 @@ function mapPushToCreateInput(
 }
 
 /**
+ * Mengambil seluruh Push Notification yang sudah masuk ke tray OS saat aplikasi
+ * sedang sleep/tertutup agar ikut tersinkron ke inbox NotifikasiPage.
+ */
+export async function fetchDeliveredPushNotifications(): Promise<
+  CreateNotificationInput[]
+> {
+  if (!Capacitor.isNativePlatform()) return [];
+  try {
+    const delivered = await PushNotifications.getDeliveredNotifications();
+    const list = delivered?.notifications ?? [];
+    return list
+      .filter((item) => {
+        const data = (item?.data || {}) as Record<string, unknown>;
+        return data.target !== 'update';
+      })
+      .map(mapPushToCreateInput);
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Menginisialisasi Push Notifications (FCM) pada platform Native Capacitor.
  * Aman dipanggil saat shell aplikasi siap; otomatis no-op di Web/PWA.
  */
@@ -196,6 +242,8 @@ export function initNativePushNotifications(
       'pushNotificationReceived',
       (notification: PushNotificationSchema) => {
         if (disposed) return;
+        const data = (notification?.data || {}) as Record<string, unknown>;
+        if (data.target === 'update') return;
         const mapped = mapPushToCreateInput(notification);
         callbacks.onForegroundNotification?.(mapped);
       }
@@ -207,10 +255,11 @@ export function initNativePushNotifications(
       'pushNotificationActionPerformed',
       (action: ActionPerformed) => {
         if (disposed) return;
-        const data = (action?.notification?.data || {}) as Record<
-          string,
-          unknown
-        >;
+        const notif = action?.notification;
+        const data = (notif?.data || {}) as Record<string, unknown>;
+        if (data.target === 'update') return;
+
+        const mapped = notif ? mapPushToCreateInput(notif) : undefined;
         callbacks.onNotificationTap?.({
           target: 'notifikasi',
           notificationId:
@@ -218,7 +267,10 @@ export function initNativePushNotifications(
               ? data.notificationId
               : undefined,
           dedupeKey:
-            typeof data.dedupeKey === 'string' ? data.dedupeKey : undefined
+            typeof data.dedupeKey === 'string'
+              ? data.dedupeKey
+              : mapped?.dedupeKey,
+          incoming: mapped
         });
       }
     )
@@ -226,18 +278,23 @@ export function initNativePushNotifications(
 
   void (async () => {
     try {
+      await ensureAndroidNotificationChannels();
+      if (disposed) return;
+
       const perm = await PushNotifications.checkPermissions();
       if (disposed) return;
 
-      if (perm.receive === 'granted') {
-        await PushNotifications.register();
-        return;
+      let granted = perm.receive === 'granted';
+      if (!granted && perm.receive === 'prompt') {
+        const requested = await PushNotifications.requestPermissions();
+        granted = !disposed && requested.receive === 'granted';
       }
 
-      if (perm.receive === 'prompt') {
-        const requested = await PushNotifications.requestPermissions();
-        if (!disposed && requested.receive === 'granted') {
-          await PushNotifications.register();
+      if (granted && !disposed) {
+        await PushNotifications.register();
+        const delivered = await fetchDeliveredPushNotifications();
+        if (!disposed && delivered.length > 0) {
+          callbacks.onDeliveredNotifications?.(delivered);
         }
       }
     } catch {
