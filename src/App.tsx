@@ -43,6 +43,8 @@ import {
 import {
   dispatchLocalNotification,
   ensureAndroidNotificationChannels,
+  isNotificationCategoryEnabled,
+  NotificationTogglePreferences,
   registerLocalNotificationTapListener,
   requestLocalNotificationPermission,
   syncOfflineSmartNotificationSchedules
@@ -226,6 +228,32 @@ const LOCAL_DEFAULT_PROFILE: UserProfileData = {
   memberId: 'MK-2026-0841',
   avatarDataUrl: null
 };
+
+function readNotificationTogglePrefs(): NotificationTogglePreferences {
+  const legacyBudgetAlert = readContextPreference<boolean>(
+    'notif_budget_alert',
+    true
+  );
+  return {
+    dailyReminderEnabled: readContextPreference<boolean>(
+      'notif_daily_reminder',
+      true
+    ),
+    budgetWalletEnabled: readContextPreference<boolean>(
+      'notif_budget_wallet',
+      legacyBudgetAlert
+    ),
+    routineAlertEnabled: readContextPreference<boolean>(
+      'notif_routine',
+      legacyBudgetAlert
+    ),
+    goalsReportEnabled: readContextPreference<boolean>(
+      'notif_goals_report',
+      true
+    ),
+    insightEnabled: readContextPreference<boolean>('notif_insight', true)
+  };
+}
 
 export default function App() {
   const { language, setLanguage, t } = useAppLanguage();
@@ -412,19 +440,15 @@ export default function App() {
       }
 
       if (cancelled) return;
+      const notifPrefs = readNotificationTogglePrefs();
       await syncOfflineSmartNotificationSchedules({
         lang: language,
         transactions,
         routineItems,
         goals,
-        dailyReminderEnabled: readContextPreference<boolean>(
-          'notif_daily_reminder',
-          true
-        ),
-        routineAlertEnabled: readContextPreference<boolean>(
-          'notif_budget_alert',
-          true
-        ),
+        dailyReminderEnabled: notifPrefs.dailyReminderEnabled,
+        routineAlertEnabled: notifPrefs.routineAlertEnabled,
+        goalsReportEnabled: notifPrefs.goalsReportEnabled,
         dailyHour: 17,
         dailyMinute: 0
       });
@@ -442,9 +466,16 @@ export default function App() {
     notifEvalTick
   ]);
 
-  // Evaluasi ulang aturan notifikasi & sinkronisasi push tray saat aplikasi kembali aktif (resume)
+  // Evaluasi ulang aturan notifikasi, push tray saat resume, & sinkronisasi instan saat 5 toggle diubah di Profil
   useEffect(() => {
-    if (!isAppShellReady || typeof document === 'undefined') return;
+    if (
+      !isAppShellReady ||
+      typeof document === 'undefined' ||
+      typeof window === 'undefined'
+    ) {
+      return;
+    }
+
     const onResume = () => {
       if (document.visibilityState === 'visible') {
         setNotifEvalTick((n) => n + 1);
@@ -455,8 +486,17 @@ export default function App() {
         });
       }
     };
+
+    const onNotifPrefChange = () => {
+      setNotifEvalTick((n) => n + 1);
+    };
+
     document.addEventListener('visibilitychange', onResume);
-    return () => document.removeEventListener('visibilitychange', onResume);
+    window.addEventListener('mykas:notif-pref-change', onNotifPrefChange);
+    return () => {
+      document.removeEventListener('visibilitychange', onResume);
+      window.removeEventListener('mykas:notif-pref-change', onNotifPrefChange);
+    };
   }, [isAppShellReady, ingestDeliveredPushItems]);
 
   // Tap-to-open dari notifikasi lokal di system tray langsung menuju halaman Notifikasi
@@ -530,18 +570,22 @@ export default function App() {
     notifEvalTick
   ]);
 
-  // Kirim Local Notification ke system tray hanya untuk item baru yang belum pernah dikirim
+  // Kirim Local Notification ke system tray hanya untuk item baru & kategori yang diaktifkan di 5 toggle Profil
   useEffect(() => {
     if (!isAppShellReady) return;
 
+    const notifPrefs = readNotificationTogglePrefs();
     notifications.forEach((item) => {
       if (item.isRead || dispatchedDedupeKeysRef.current.has(item.dedupeKey)) {
         return;
       }
       dispatchedDedupeKeysRef.current.add(item.dedupeKey);
+      if (!isNotificationCategoryEnabled(item.category, notifPrefs)) {
+        return;
+      }
       void dispatchLocalNotification(item, language);
     });
-  }, [notifications, isAppShellReady, language]);
+  }, [notifications, isAppShellReady, language, notifEvalTick]);
 
   const handleMarkNotificationAsRead = useCallback((notificationId: string) => {
     setNotifications((prev) => {
