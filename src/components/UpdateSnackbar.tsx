@@ -42,6 +42,8 @@ const NO_CACHE_INIT: RequestInit = {
   }
 };
 
+const METRIC_THROTTLE_MS = 120;
+
 const CLOSE_BTN_CLS =
   'p-[calc(3*var(--u))] -mr-[calc(2*var(--u))] text-white/90 active:text-white transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:opacity-75';
 
@@ -387,7 +389,7 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
       }
       await waitMs(450, signal);
 
-      // Proses 2: Unduh (dapat dibatalkan via tombol X)
+      // Proses 2: Unduh (dapat dibatalkan via tombol X, throttled agar scroll tetap 60fps)
       setStage('downloading');
       const versionTotal = versionTotalBytesRef.current;
       const fallbackTotal =
@@ -400,11 +402,18 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
       setProgress(8);
 
       const startedAt = performance.now();
+      let lastMetricEmitAt = 0;
       let accumulatedBytes = 0;
       let headerTotalBytes = 0;
 
-      const pushDownloadMetrics = (pctOverride?: number) => {
-        const elapsedSec = Math.max(0.15, (performance.now() - startedAt) / 1000);
+      const pushDownloadMetrics = (pctOverride?: number, force = false) => {
+        const now = performance.now();
+        if (!force && now - lastMetricEmitAt < METRIC_THROTTLE_MS) {
+          return;
+        }
+        lastMetricEmitAt = now;
+
+        const elapsedSec = Math.max(0.15, (now - startedAt) / 1000);
         const effectiveTotal = Math.max(
           versionTotal || headerTotalBytes || fallbackTotal,
           accumulatedBytes
@@ -442,11 +451,13 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
                 pushDownloadMetrics();
               }
             }
+            pushDownloadMetrics(undefined, true);
           } else {
             const blob = await res.blob();
             accumulatedBytes += blob.size;
             pushDownloadMetrics(
-              Math.min(60, Math.round(((i + 1) / urlsToDownload.length) * 60))
+              Math.min(60, Math.round(((i + 1) / urlsToDownload.length) * 60)),
+              true
             );
           }
         }
