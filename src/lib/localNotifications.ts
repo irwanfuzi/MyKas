@@ -30,6 +30,14 @@ export interface LocalNotificationTapPayload {
   dedupeKey?: string;
 }
 
+export interface NotificationTogglePreferences {
+  dailyReminderEnabled: boolean;
+  budgetWalletEnabled: boolean;
+  routineAlertEnabled: boolean;
+  goalsReportEnabled: boolean;
+  insightEnabled: boolean;
+}
+
 export interface OfflineSmartScheduleParams {
   lang: AppLanguage;
   transactions: MyKasTransaction[];
@@ -37,6 +45,7 @@ export interface OfflineSmartScheduleParams {
   goals?: FinancialGoal[];
   dailyReminderEnabled?: boolean;
   routineAlertEnabled?: boolean;
+  goalsReportEnabled?: boolean;
   dailyHour?: number;
   dailyMinute?: number;
 }
@@ -153,6 +162,34 @@ function writeStoredScheduledIds(ids: number[]): void {
     window.localStorage.setItem(SCHEDULED_SMART_IDS_KEY, JSON.stringify(ids));
   } catch {
     // Abaikan jika penyimpanan penuh
+  }
+}
+
+/**
+ * Mengecek apakah kategori notifikasi diizinkan berdasarkan 5 toggle di halaman Profil.
+ * Kategori security & sync selalu aktif sebagai standar aplikasi fintech native.
+ */
+export function isNotificationCategoryEnabled(
+  category: MyKasNotificationCategory,
+  prefs: NotificationTogglePreferences
+): boolean {
+  switch (category) {
+    case 'reminder':
+      return prefs.dailyReminderEnabled;
+    case 'budget':
+    case 'wallet':
+      return prefs.budgetWalletEnabled;
+    case 'recurring_bills':
+      return prefs.routineAlertEnabled;
+    case 'goals':
+    case 'monthly_report':
+      return prefs.goalsReportEnabled;
+    case 'insight':
+      return prefs.insightEnabled;
+    case 'security':
+    case 'sync':
+    default:
+      return true;
   }
 }
 
@@ -513,6 +550,7 @@ export async function syncOfflineSmartNotificationSchedules(
     goals = [],
     dailyReminderEnabled = true,
     routineAlertEnabled = true,
+    goalsReportEnabled = true,
     dailyHour = 17,
     dailyMinute = 0
   } = params;
@@ -613,38 +651,72 @@ export async function syncOfflineSmartNotificationSchedules(
     }
 
     // 3. Pre-schedule Risiko Tenggat Goals (H-7 & H-3 pukul 10:00) bila progres < 75%
-    goals.forEach((goal) => {
-      if (!goal.deadlineISO || !goal.targetAmount || goal.targetAmount <= 0) {
-        return;
-      }
-      const saved = Math.max(0, goal.savedAmount || 0);
-      const ratio = saved / goal.targetAmount;
-      if (ratio >= 0.75) return;
+    if (goalsReportEnabled) {
+      goals.forEach((goal) => {
+        if (!goal.deadlineISO || !goal.targetAmount || goal.targetAmount <= 0) {
+          return;
+        }
+        const saved = Math.max(0, goal.savedAmount || 0);
+        const ratio = saved / goal.targetAmount;
+        if (ratio >= 0.75) return;
 
-      const [dy, dm, dd] = goal.deadlineISO.split('-').map(Number);
-      if (!dy || !dm || !dd) return;
+        const [dy, dm, dd] = goal.deadlineISO.split('-').map(Number);
+        if (!dy || !dm || !dd) return;
 
-      const pct = Math.min(100, Math.round(ratio * 100));
-      const remainingText = formatNotificationIDR(
-        Math.max(0, goal.targetAmount - saved)
-      );
-      const title = goal.title.trim();
+        const pct = Math.min(100, Math.round(ratio * 100));
+        const remainingText = formatNotificationIDR(
+          Math.max(0, goal.targetAmount - saved)
+        );
+        const title = goal.title.trim();
 
-      [7, 3].forEach((daysBefore) => {
-        const fireAt = new Date(dy, dm - 1, dd - daysBefore, 10, 0, 0, 0);
-        if (fireAt.getTime() <= now.getTime()) return;
+        [7, 3].forEach((daysBefore) => {
+          const fireAt = new Date(dy, dm - 1, dd - daysBefore, 10, 0, 0, 0);
+          if (fireAt.getTime() <= now.getTime()) return;
 
-        const dedupeKey = `goal_at_risk:${goal.id}:${currentPeriodKey}:d${daysBefore}`;
+          const dedupeKey = `goal_at_risk:${goal.id}:${currentPeriodKey}:d${daysBefore}`;
+          scheduled.push({
+            id: hashDedupeKeyToNotificationId(dedupeKey),
+            title:
+              lang === 'id'
+                ? `Tenggat ${title} sisa ${daysBefore} hari`
+                : `${daysBefore} days left for ${title}`,
+            body:
+              lang === 'id'
+                ? `Progres ${title} baru ${pct}% (kurang ${remainingText}). Yuk tambah dana.`
+                : `${title} is at ${pct}% (${remainingText} left). Add extra to stay on track.`,
+            channelId: 'mykas_goals',
+            smallIcon: SMALL_ICON_NAME,
+            largeIcon: LARGE_ICON_NAME,
+            iconColor: '#730217',
+            sound: 'default',
+            autoCancel: true,
+            schedule: {
+              at: fireAt,
+              allowWhileIdle: true
+            },
+            extra: {
+              target: 'notifikasi',
+              dedupeKey
+            }
+          });
+        });
+      });
+
+      // 4. Pre-schedule Laporan Bulanan (tanggal 1 bulan berikutnya pukul 09:00)
+      const nextMonthFirst = new Date(currentYear, currentMonth, 1, 9, 0, 0, 0);
+      if (nextMonthFirst.getTime() > now.getTime()) {
+        const monthLabel = formatMonthYearLabel(now, lang);
+        const dedupeKey = `monthly_report_available:${currentPeriodKey}`;
         scheduled.push({
           id: hashDedupeKeyToNotificationId(dedupeKey),
           title:
             lang === 'id'
-              ? `Tenggat ${title} sisa ${daysBefore} hari`
-              : `${daysBefore} days left for ${title}`,
+              ? `Ringkasan ${monthLabel} sudah siap`
+              : `Your ${monthLabel} summary is ready`,
           body:
             lang === 'id'
-              ? `Progres ${title} baru ${pct}% (kurang ${remainingText}). Yuk tambah dana.`
-              : `${title} is at ${pct}% (${remainingText} left). Add extra to stay on track.`,
+              ? `Ringkasan arus kas ${monthLabel} sudah bisa dicek di tab Analisis.`
+              : `Your ${monthLabel} cash flow summary is ready in Analytics.`,
           channelId: 'mykas_goals',
           smallIcon: SMALL_ICON_NAME,
           largeIcon: LARGE_ICON_NAME,
@@ -652,7 +724,7 @@ export async function syncOfflineSmartNotificationSchedules(
           sound: 'default',
           autoCancel: true,
           schedule: {
-            at: fireAt,
+            at: nextMonthFirst,
             allowWhileIdle: true
           },
           extra: {
@@ -660,39 +732,7 @@ export async function syncOfflineSmartNotificationSchedules(
             dedupeKey
           }
         });
-      });
-    });
-
-    // 4. Pre-schedule Laporan Bulanan (tanggal 1 bulan berikutnya pukul 09:00)
-    const nextMonthFirst = new Date(currentYear, currentMonth, 1, 9, 0, 0, 0);
-    if (nextMonthFirst.getTime() > now.getTime()) {
-      const monthLabel = formatMonthYearLabel(now, lang);
-      const dedupeKey = `monthly_report_available:${currentPeriodKey}`;
-      scheduled.push({
-        id: hashDedupeKeyToNotificationId(dedupeKey),
-        title:
-          lang === 'id'
-            ? `Ringkasan ${monthLabel} sudah siap`
-            : `Your ${monthLabel} summary is ready`,
-        body:
-          lang === 'id'
-            ? `Ringkasan arus kas ${monthLabel} sudah bisa dicek di tab Analisis.`
-            : `Your ${monthLabel} cash flow summary is ready in Analytics.`,
-        channelId: 'mykas_goals',
-        smallIcon: SMALL_ICON_NAME,
-        largeIcon: LARGE_ICON_NAME,
-        iconColor: '#730217',
-        sound: 'default',
-        autoCancel: true,
-        schedule: {
-          at: nextMonthFirst,
-          allowWhileIdle: true
-        },
-        extra: {
-          target: 'notifikasi',
-          dedupeKey
-        }
-      });
+      }
     }
 
     if (scheduled.length > 0) {
