@@ -53,10 +53,11 @@ import {
   buildInitialMyKasNotifications,
   countUnreadNotifications,
   evaluateSystemNotifications,
-  findNewlyAddedNotifications,
   getLocalDateISO,
   markAllNotificationsAsRead,
-  markNotificationAsRead
+  markNotificationAsRead,
+  markNotificationKeysDismissed,
+  unmarkNotificationKeysDismissed
 } from './lib/notifications';
 import {
   createAtomicTransaction,
@@ -293,8 +294,9 @@ export default function App() {
     readContextPreference<MyKasNotification[]>(
       'mykas_notifications_v1',
       buildInitialMyKasNotifications()
-    )
+    ).filter((item) => !item.id.startsWith('notif-seed-'))
   );
+  const [notifEvalTick, setNotifEvalTick] = useState(0);
 
   const dispatchedDedupeKeysRef = useRef<Set<string>>(
     new Set(notifications.map((item) => item.dedupeKey))
@@ -397,6 +399,18 @@ export default function App() {
     };
   }, [isAppShellReady, language, hasRecordedToday]);
 
+  // Evaluasi ulang aturan notifikasi berbasis waktu saat aplikasi kembali aktif (resume)
+  useEffect(() => {
+    if (!isAppShellReady || typeof document === 'undefined') return;
+    const onResume = () => {
+      if (document.visibilityState === 'visible') {
+        setNotifEvalTick((n) => n + 1);
+      }
+    };
+    document.addEventListener('visibilitychange', onResume);
+    return () => document.removeEventListener('visibilitychange', onResume);
+  }, [isAppShellReady]);
+
   // Tap-to-open dari notifikasi lokal di system tray langsung menuju halaman Notifikasi
   useEffect(() => {
     if (!isAppShellReady) return;
@@ -412,18 +426,10 @@ export default function App() {
 
     return initNativePushNotifications({
       onForegroundNotification: (incoming) => {
-        let newlyAdded: MyKasNotification[] = [];
         setNotifications((prev) => {
           const next = appendUniqueNotification(prev, incoming);
-          newlyAdded = findNewlyAddedNotifications(prev, next);
           writeContextPreference('mykas_notifications_v1', next);
           return next;
-        });
-
-        newlyAdded.forEach((item) => {
-          if (dispatchedDedupeKeysRef.current.has(item.dedupeKey)) return;
-          dispatchedDedupeKeysRef.current.add(item.dedupeKey);
-          void dispatchLocalNotification(item, language);
         });
       },
       onNotificationTap: () => {
@@ -431,7 +437,7 @@ export default function App() {
         setSubpage({ id: 'notifications' });
       }
     });
-  }, [isAppShellReady, language]);
+  }, [isAppShellReady]);
 
   // Sinkronkan theme-color & warna dasar html/body agar bebas garis putih di status bar
   useEffect(() => {
@@ -443,30 +449,45 @@ export default function App() {
     document.body.style.backgroundColor = topColor;
   }, [isMaroonTopShell]);
 
-  // Simpan notifikasi secara persisten, evaluasi aturan ambang anggaran & picu Local Notification hanya untuk item baru
+  // Evaluasi 9 kelompok aturan notifikasi dinamis secara real-time dari data keuangan nyata
   useEffect(() => {
-    let newlyAdded: MyKasNotification[] = [];
+    if (!isAppShellReady) return;
 
     setNotifications((prev) => {
       const evaluated = evaluateSystemNotifications({
         existing: prev,
         transactions,
         monthlyBudget,
+        wallets,
+        routineItems,
+        goals,
         syncStatus: 'idle'
       });
-      newlyAdded = findNewlyAddedNotifications(prev, evaluated);
       writeContextPreference('mykas_notifications_v1', evaluated);
       return evaluated;
     });
+  }, [
+    isAppShellReady,
+    transactions,
+    monthlyBudget,
+    wallets,
+    routineItems,
+    goals,
+    notifEvalTick
+  ]);
 
-    if (newlyAdded.length > 0 && isAppShellReady) {
-      newlyAdded.forEach((item) => {
-        if (dispatchedDedupeKeysRef.current.has(item.dedupeKey)) return;
-        dispatchedDedupeKeysRef.current.add(item.dedupeKey);
-        void dispatchLocalNotification(item, language);
-      });
-    }
-  }, [transactions, monthlyBudget, isAppShellReady, language]);
+  // Kirim Local Notification ke system tray hanya untuk item baru yang belum pernah dikirim
+  useEffect(() => {
+    if (!isAppShellReady) return;
+
+    notifications.forEach((item) => {
+      if (item.isRead || dispatchedDedupeKeysRef.current.has(item.dedupeKey)) {
+        return;
+      }
+      dispatchedDedupeKeysRef.current.add(item.dedupeKey);
+      void dispatchLocalNotification(item, language);
+    });
+  }, [notifications, isAppShellReady, language]);
 
   const handleMarkNotificationAsRead = useCallback((notificationId: string) => {
     setNotifications((prev) => {
@@ -505,6 +526,10 @@ export default function App() {
       const removedItems = notifications.filter((item) => idSet.has(item.id));
       if (removedItems.length === 0) return [];
 
+      markNotificationKeysDismissed(
+        removedItems.map((item) => item.dedupeKey)
+      );
+
       setNotifications((prev) => {
         const next = prev.filter((item) => !idSet.has(item.id));
         writeContextPreference('mykas_notifications_v1', next);
@@ -519,6 +544,10 @@ export default function App() {
   const handleRestoreNotifications = useCallback(
     (restoredItems: MyKasNotification[]) => {
       if (restoredItems.length === 0) return;
+
+      unmarkNotificationKeysDismissed(
+        restoredItems.map((item) => item.dedupeKey)
+      );
 
       setNotifications((prev) => {
         const existingIds = new Set(prev.map((item) => item.id));
