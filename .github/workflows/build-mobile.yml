@@ -135,7 +135,7 @@ jobs:
           print(f"Konfigurasi aset selesai: suara={sound_label}, keep=@raw/mykas_notif, channel=mykas_reminder_v4")
           PY
 
-      - name: Configure Native Notification Channels v4 (Sound On, Vibration Off) in MainActivity
+      - name: Configure Native Notification Channels v4 (No Vibration) in MainActivity
         run: |
           python3 - << 'PY'
           from pathlib import Path
@@ -154,7 +154,6 @@ jobs:
           import android.app.NotificationManager;
           import android.content.ContentResolver;
           import android.media.AudioAttributes;
-          import android.media.RingtoneManager;
           import android.net.Uri;
           import android.os.Build;
           import android.os.Bundle;
@@ -188,7 +187,7 @@ jobs:
                   int soundResId = getResources().getIdentifier("mykas_notif", "raw", getPackageName());
                   Uri soundUri = soundResId != 0
                       ? Uri.parse(ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + getPackageName() + "/" + soundResId)
-                      : RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+                      : null;
 
                   AudioAttributes audioAttrs = new AudioAttributes.Builder()
                       .setUsage(AudioAttributes.USAGE_NOTIFICATION)
@@ -240,9 +239,9 @@ jobs:
                       "mykas_sync_v4",
                       "Sinkronisasi Data",
                       "Status sinkronisasi data MyKas dengan cloud.",
-                      NotificationManager.IMPORTANCE_DEFAULT,
-                      soundUri,
-                      audioAttrs
+                      NotificationManager.IMPORTANCE_LOW,
+                      null,
+                      null
                   );
               }}
 
@@ -258,8 +257,11 @@ jobs:
                   NotificationChannel channel = new NotificationChannel(id, name, importance);
                   channel.setDescription(description);
                   channel.enableVibration(false);
+                  channel.setVibrationPattern(new long[]{{0L}});
                   if (soundUri != null && audioAttrs != null) {{
                       channel.setSound(soundUri, audioAttrs);
+                  }} else {{
+                      channel.setSound(null, null);
                   }}
                   manager.createNotificationChannel(channel);
               }}
