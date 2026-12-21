@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { Check, CloudDownload, FileDown, Settings, X } from 'lucide-react';
-import { triggerHaptic } from '../lib/context';
+import { triggerHaptic, useDisplayContext } from '../lib/context';
 import { useAppLanguage } from '../lib/language';
 import {
   cancelAppUpdateNotification,
@@ -29,6 +30,15 @@ type UpdateStage =
   | 'installing'
   | 'completed';
 
+interface PendingUpdateRecord {
+  versionKey: string;
+  totalBytes?: number;
+  scriptUrls?: string[];
+  detectedAt: number;
+}
+
+const PENDING_UPDATE_STORAGE_KEY = 'mykas_pending_update_v1';
+
 const PRESERVED_CACHE_PREFIXES = [
   'mykas-static-images-',
   'mykas-google-fonts-'
@@ -46,6 +56,53 @@ const METRIC_THROTTLE_MS = 120;
 
 const CLOSE_BTN_CLS =
   'p-[calc(3*var(--u))] -mr-[calc(2*var(--u))] text-white/90 active:text-white transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:opacity-75';
+
+function readPendingUpdate(): PendingUpdateRecord | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(PENDING_UPDATE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PendingUpdateRecord>;
+    if (typeof parsed?.versionKey !== 'string' || !parsed.versionKey.trim()) {
+      return null;
+    }
+    return {
+      versionKey: parsed.versionKey.trim(),
+      totalBytes:
+        typeof parsed.totalBytes === 'number' && parsed.totalBytes > 0
+          ? parsed.totalBytes
+          : undefined,
+      scriptUrls: Array.isArray(parsed.scriptUrls)
+        ? parsed.scriptUrls.filter((u): u is string => typeof u === 'string')
+        : undefined,
+      detectedAt:
+        typeof parsed.detectedAt === 'number' ? parsed.detectedAt : Date.now()
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writePendingUpdate(record: PendingUpdateRecord): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      PENDING_UPDATE_STORAGE_KEY,
+      JSON.stringify(record)
+    );
+  } catch {
+    // Abaikan jika penyimpanan penuh
+  }
+}
+
+function clearPendingUpdate(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(PENDING_UPDATE_STORAGE_KEY);
+  } catch {
+    // Abaikan
+  }
+}
 
 function extractEntryScriptUrls(html: string): string[] {
   const matches = html.match(/\/assets\/[^"'\s>]+\.js/g);
@@ -128,23 +185,46 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
   checkIntervalMs = 2 * 60 * 1000
 }) => {
   const { language } = useAppLanguage();
+  const { context } = useDisplayContext();
   const isID = language === 'id';
   const languageRef = useRef(language);
   languageRef.current = language;
 
-  const [updateAvailable, setUpdateAvailable] = useState(false);
+  // Pembaruan permanen berlaku khusus untuk konteks Mobile + PWA
+  const isMobileOrPwa =
+    Capacitor.isNativePlatform() ||
+    context === 'pwa' ||
+    context === 'mobile-web';
+  const isMobileOrPwaRef = useRef(isMobileOrPwa);
+  isMobileOrPwaRef.current = isMobileOrPwa;
+
+  const initialPendingRef = useRef<PendingUpdateRecord | null>(
+    isMobileOrPwa ? readPendingUpdate() : null
+  );
+
+  const [updateAvailable, setUpdateAvailable] = useState<boolean>(() =>
+    Boolean(initialPendingRef.current)
+  );
   const [dismissed, setDismissed] = useState(false);
   const [stage, setStage] = useState<UpdateStage>('available');
   const [progress, setProgress] = useState(0);
   const [downloadedBytes, setDownloadedBytes] = useState(0);
   const [totalBytes, setTotalBytes] = useState(0);
   const [speedBytesPerSec, setSpeedBytesPerSec] = useState(0);
-  const [mounted, setMounted] = useState(false);
+  const [mounted, setMounted] = useState<boolean>(() =>
+    Boolean(initialPendingRef.current)
+  );
 
-  const latestScriptUrlsRef = useRef<string[]>([]);
-  const versionTotalBytesRef = useRef<number>(0);
+  const latestScriptUrlsRef = useRef<string[]>(
+    initialPendingRef.current?.scriptUrls ?? []
+  );
+  const versionTotalBytesRef = useRef<number>(
+    initialPendingRef.current?.totalBytes ?? 0
+  );
   const initialSignatureRef = useRef<string | null>(null);
-  const detectedVersionRef = useRef<string | null>(null);
+  const detectedVersionRef = useRef<string | null>(
+    initialPendingRef.current?.versionKey ?? null
+  );
   const dismissedVersionRef = useRef<string | null>(null);
   const lastSuccessCheckAtRef = useRef<number>(0);
   const retryTimerRef = useRef<number | null>(null);
@@ -154,7 +234,9 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
 
   const isFlowActive =
     stage === 'preparing' || stage === 'downloading' || stage === 'installing';
-  const shouldShowSnackbar = updateAvailable && (!dismissed || isFlowActive);
+  const effectiveDismissed = isMobileOrPwa ? false : dismissed;
+  const shouldShowSnackbar =
+    updateAvailable && (!effectiveDismissed || isFlowActive);
 
   useEffect(() => {
     if (shouldShowSnackbar) {
@@ -165,12 +247,44 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
     return () => window.clearTimeout(timer);
   }, [shouldShowSnackbar]);
 
+  // Pulihkan pembaruan tertunda saat berpindah ke konteks Mobile + PWA
+  useEffect(() => {
+    if (!isMobileOrPwa) return;
+    const saved = readPendingUpdate();
+    if (!saved) return;
+    detectedVersionRef.current = saved.versionKey;
+    if (saved.totalBytes && versionTotalBytesRef.current <= 0) {
+      versionTotalBytesRef.current = saved.totalBytes;
+    }
+    if (saved.scriptUrls?.length && latestScriptUrlsRef.current.length === 0) {
+      latestScriptUrlsRef.current = saved.scriptUrls;
+    }
+    setUpdateAvailable(true);
+    setDismissed(false);
+  }, [isMobileOrPwa]);
+
   const markUpdateDetected = useCallback((versionKey: string) => {
     detectedVersionRef.current = versionKey;
     setUpdateAvailable(true);
-    if (dismissedVersionRef.current !== versionKey) {
+
+    if (isMobileOrPwaRef.current) {
+      setDismissed(false);
+      writePendingUpdate({
+        versionKey,
+        totalBytes:
+          versionTotalBytesRef.current > 0
+            ? versionTotalBytesRef.current
+            : undefined,
+        scriptUrls:
+          latestScriptUrlsRef.current.length > 0
+            ? latestScriptUrlsRef.current
+            : undefined,
+        detectedAt: Date.now()
+      });
+    } else if (dismissedVersionRef.current !== versionKey) {
       setDismissed(false);
     }
+
     void dispatchAppUpdateNotification(versionKey, languageRef.current);
   }, []);
 
@@ -513,7 +627,8 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
       setProgress(100);
       await waitMs(260);
 
-      // Proses 4: Selesai
+      // Proses 4: Selesai — baru bersihkan status pembaruan tertunda setelah benar-benar diperbarui
+      clearPendingUpdate();
       triggerHaptic([12, 26, 14]);
       isBusyRef.current = false;
       setStage('completed');
@@ -527,12 +642,14 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
 
   const handleStartUsing = () => {
     triggerHaptic(10);
+    clearPendingUpdate();
     window.location.reload();
   };
 
   const handleDismiss = () => {
     if (stage === 'installing' || stage === 'preparing') return;
     if (stage === 'downloading') return handleCancelDownload();
+    if (isMobileOrPwa) return;
     triggerHaptic(6);
     dismissedVersionRef.current = detectedVersionRef.current;
     setDismissed(true);
@@ -754,7 +871,8 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
               >
                 {isID ? 'Perbarui' : 'Update'}
               </button>
-              {renderCloseButton(isID ? 'Tutup' : 'Dismiss', handleDismiss)}
+              {!isMobileOrPwa &&
+                renderCloseButton(isID ? 'Tutup' : 'Dismiss', handleDismiss)}
             </div>
           )}
 
@@ -781,7 +899,8 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
               >
                 {isID ? 'Gunakan' : 'Use Now'}
               </button>
-              {renderCloseButton(isID ? 'Tutup' : 'Dismiss', handleDismiss)}
+              {!isMobileOrPwa &&
+                renderCloseButton(isID ? 'Tutup' : 'Dismiss', handleDismiss)}
             </div>
           )}
         </div>
