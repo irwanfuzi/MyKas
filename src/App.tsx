@@ -20,7 +20,10 @@ import ProfilPage, { UserProfileData } from './pages/profil/ProfilPage';
 import NotifikasiPage from './pages/notifikasi/NotifikasiPage';
 import RincianWalletPage from './pages/wallet/RincianWalletPage';
 import TransferDanaPage from './pages/wallet/TransferDanaPage';
-import PosRutinPage, { RoutineItem } from './pages/rutin/PosRutinPage';
+import PosRutinPage, {
+  RoutineFrequency,
+  RoutineItem
+} from './pages/rutin/PosRutinPage';
 import KelolaKategoriPage, {
   CustomCategoryItem
 } from './pages/kategori/KelolaKategoriPage';
@@ -138,6 +141,13 @@ const NOTIF_EVAL_DEBOUNCE_MS = 450;
 const SMART_SCHEDULE_DEBOUNCE_MS = 800;
 const MAX_TRAY_DISPATCH_PER_BATCH = 3;
 
+const ROUTINE_FREQ_MULTIPLIER: Record<RoutineFrequency, number> = {
+  daily: 30,
+  weekly: 4,
+  biweekly: 2,
+  monthly: 1
+};
+
 const FULL_SCREEN_SUBPAGE_IDS = new Set([
   'scan-receipt',
   'pos-rutin',
@@ -161,6 +171,21 @@ const LOCAL_DEFAULT_PROFILE: UserProfileData = {
   memberId: 'MK-2026',
   avatarDataUrl: null
 };
+
+function computeRoutineEstimateByCategory(
+  items: RoutineItem[]
+): Map<string, number> {
+  const map = new Map<string, number>();
+  items.forEach((item) => {
+    const est =
+      Math.max(0, Math.round(item.amountPerCycle || 0)) *
+      (ROUTINE_FREQ_MULTIPLIER[item.frequency] || 1);
+    if (est > 0) {
+      map.set(item.categoryKey, (map.get(item.categoryKey) || 0) + est);
+    }
+  });
+  return map;
+}
 
 function readNotificationTogglePrefs(): NotificationTogglePreferences {
   const legacyBudgetAlert = readContextPreference<boolean>(
@@ -321,30 +346,28 @@ export default function App() {
     readContextPreference<boolean>('offline_demo_mode', false)
   );
 
+  const isLocalOnlyMode = !isFirebaseConfigured || offlineDemoMode;
+
   // State Data Cloud & Lokal (Akun baru selalu mulai bersih dari 0 wallet & 0 pos rutin)
   const [wallets, setWallets] = useState<MyKasWallet[]>(() =>
-    !isFirebaseConfigured ||
-    readContextPreference<boolean>('offline_demo_mode', false)
+    isLocalOnlyMode
       ? readContextPreference<MyKasWallet[]>('local_wallets_v1', [])
       : []
   );
   const [transactions, setTransactions] = useState<MyKasTransaction[]>(() =>
-    !isFirebaseConfigured ||
-    readContextPreference<boolean>('offline_demo_mode', false)
+    isLocalOnlyMode
       ? readContextPreference<MyKasTransaction[]>('local_transactions_v1', [])
       : []
   );
   const [routineItems, setRoutineItems] = useState<RoutineItem[]>(() =>
-    !isFirebaseConfigured ||
-    readContextPreference<boolean>('offline_demo_mode', false)
+    isLocalOnlyMode
       ? readContextPreference<RoutineItem[]>('mykas_routine_items_v1', [])
       : []
   );
   const [customCategories, setCustomCategories] = useState<
     CustomCategoryItem[]
   >(() =>
-    !isFirebaseConfigured ||
-    readContextPreference<boolean>('offline_demo_mode', false)
+    isLocalOnlyMode
       ? readContextPreference<CustomCategoryItem[]>(
           'mykas_custom_categories_v1',
           []
@@ -352,19 +375,24 @@ export default function App() {
       : []
   );
   const [hiddenCategoryKeys, setHiddenCategoryKeys] = useState<string[]>(() =>
-    !isFirebaseConfigured ||
-    readContextPreference<boolean>('offline_demo_mode', false)
+    isLocalOnlyMode
       ? readContextPreference<string[]>('mykas_hidden_category_keys_v1', [])
       : []
   );
   const [goals, setGoals] = useState<FinancialGoal[]>(() =>
-    !isFirebaseConfigured ||
-    readContextPreference<boolean>('offline_demo_mode', false)
+    isLocalOnlyMode
       ? readContextPreference<FinancialGoal[]>('mykas_financial_goals_v1', [])
       : []
   );
   const [monthlyBudget, setMonthlyBudget] =
-    useState<MonthlyBudgetPlan | null>(null);
+    useState<MonthlyBudgetPlan | null>(() =>
+      isLocalOnlyMode
+        ? readContextPreference<MonthlyBudgetPlan | null>(
+            'mykas_monthly_budget_v1',
+            null
+          )
+        : null
+    );
   const [profileData, setProfileData] = useState<UserProfileData>(() =>
     readContextPreference<UserProfileData>(
       'user_profile_data',
@@ -426,6 +454,76 @@ export default function App() {
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   }, []);
 
+  // Gabungan otomatis Pos Rutin + Budget Kategori (Single Source of Truth lintas Beranda, Analisis & Notifikasi)
+  const effectiveMonthlyBudget = useMemo<MonthlyBudgetPlan | null>(() => {
+    const routineEstByCat = computeRoutineEstimateByCategory(routineItems);
+
+    if (!monthlyBudget && routineEstByCat.size === 0) return null;
+
+    const mergedCategories: CategoryBudgetItem[] = [];
+    const seenKeys = new Set<string>();
+
+    (monthlyBudget?.categories || []).forEach((cat) => {
+      seenKeys.add(cat.categoryKey);
+      const routineEst = routineEstByCat.get(cat.categoryKey) || 0;
+      const savedLimit = Math.round(cat.limit || 0);
+      const isRoutineSynced =
+        Boolean(cat.syncedFromRoutine) ||
+        (routineEst > 0 && savedLimit === routineEst);
+
+      const effectiveLimit = isRoutineSynced
+        ? routineEst
+        : savedLimit > 0
+          ? savedLimit
+          : routineEst;
+
+      if (effectiveLimit > 0) {
+        mergedCategories.push({
+          ...cat,
+          limit: effectiveLimit,
+          syncedFromRoutine: isRoutineSynced
+        });
+      }
+    });
+
+    routineEstByCat.forEach((est, catKey) => {
+      if (seenKeys.has(catKey) || est <= 0) return;
+      const sysCat = SYSTEM_CATEGORIES.find((c) => c.key === catKey);
+      const customCat = customCategories.find((c) => c.key === catKey);
+      mergedCategories.push({
+        categoryKey: catKey,
+        categoryLabel: sysCat
+          ? sysCat.label
+          : customCat
+            ? { id: customCat.name, en: customCat.name }
+            : { id: 'Lainnya', en: 'Others' },
+        limit: est,
+        spent: 0,
+        syncedFromRoutine: true
+      });
+    });
+
+    const sumCategories = mergedCategories.reduce((acc, c) => acc + c.limit, 0);
+    const effectiveTotalLimit =
+      monthlyBudget?.isCustomTotal && monthlyBudget.totalLimit > 0
+        ? Math.round(monthlyBudget.totalLimit)
+        : sumCategories > 0
+          ? sumCategories
+          : Math.max(0, Math.round(monthlyBudget?.totalLimit || 0));
+
+    if (effectiveTotalLimit <= 0 && mergedCategories.length === 0) {
+      return null;
+    }
+
+    return {
+      periodKey: monthlyBudget?.periodKey || currentPeriodKey,
+      totalLimit: effectiveTotalLimit,
+      isCustomTotal: monthlyBudget?.isCustomTotal,
+      categories: mergedCategories,
+      updatedAt: monthlyBudget?.updatedAt || new Date().toISOString()
+    };
+  }, [currentPeriodKey, customCategories, monthlyBudget, routineItems]);
+
   const unreadNotificationsCount = useMemo(
     () => countUnreadNotifications(notifications),
     [notifications]
@@ -484,7 +582,7 @@ export default function App() {
     []
   );
 
-  // Inisialisasi izin, Android Notification Channels & Anti-Dobel Offline Smart Schedules (Debounced agar scroll 60fps)
+  // Inisialisasi izin, Android Notification Channels & Anti-Dobel Offline Smart Schedules
   useEffect(() => {
     if (!isAppShellReady) return;
 
@@ -656,7 +754,7 @@ export default function App() {
         const evaluated = evaluateSystemNotifications({
           existing: prev,
           transactions,
-          monthlyBudget,
+          monthlyBudget: effectiveMonthlyBudget,
           wallets,
           routineItems,
           goals,
@@ -672,7 +770,7 @@ export default function App() {
   }, [
     isAppShellReady,
     transactions,
-    monthlyBudget,
+    effectiveMonthlyBudget,
     wallets,
     routineItems,
     goals,
@@ -821,7 +919,7 @@ export default function App() {
     };
   }, []);
 
-  // 2. Langganan Data Firestore Real-Time saat User Login (tanpa tulis localStorage berulang yang memblokir scroll)
+  // 2. Langganan Data Firestore Real-Time saat User Login
   useEffect(() => {
     if (!firebaseUser) return;
 
@@ -963,39 +1061,123 @@ export default function App() {
     [firebaseUser]
   );
 
-  // Handler Pos Rutin (Cloud Firestore + Lokal Fallback)
+  // Sinkronkan dokumen monthlyBudget setiap kali daftar Pos Rutin berubah
+  const syncBudgetPlanFromRoutines = useCallback(
+    async (prevRoutines: RoutineItem[], nextRoutines: RoutineItem[]) => {
+      const prevEstByCat = computeRoutineEstimateByCategory(prevRoutines);
+      const nextEstByCat = computeRoutineEstimateByCategory(nextRoutines);
+      const nextCategories: CategoryBudgetItem[] = [];
+      const seenKeys = new Set<string>();
+
+      (monthlyBudget?.categories || []).forEach((cat) => {
+        seenKeys.add(cat.categoryKey);
+        const prevEst = prevEstByCat.get(cat.categoryKey) || 0;
+        const nextEst = nextEstByCat.get(cat.categoryKey) || 0;
+        const savedLimit = Math.round(cat.limit || 0);
+        const wasRoutineSynced =
+          Boolean(cat.syncedFromRoutine) ||
+          (prevEst > 0 && savedLimit === prevEst);
+
+        if (wasRoutineSynced) {
+          if (nextEst > 0) {
+            nextCategories.push({
+              ...cat,
+              limit: nextEst,
+              syncedFromRoutine: true
+            });
+          }
+        } else if (savedLimit > 0) {
+          nextCategories.push(cat);
+        }
+      });
+
+      nextEstByCat.forEach((est, catKey) => {
+        if (seenKeys.has(catKey) || est <= 0) return;
+        const sysCat = SYSTEM_CATEGORIES.find((c) => c.key === catKey);
+        const customCat = customCategories.find((c) => c.key === catKey);
+        nextCategories.push({
+          categoryKey: catKey,
+          categoryLabel: sysCat
+            ? sysCat.label
+            : customCat
+              ? { id: customCat.name, en: customCat.name }
+              : { id: 'Lainnya', en: 'Others' },
+          limit: est,
+          spent: 0,
+          syncedFromRoutine: true
+        });
+      });
+
+      const sumCategories = nextCategories.reduce((acc, c) => acc + c.limit, 0);
+      const nextTotalLimit =
+        monthlyBudget?.isCustomTotal && monthlyBudget.totalLimit > 0
+          ? Math.round(monthlyBudget.totalLimit)
+          : sumCategories;
+
+      const plan: MonthlyBudgetPlan = {
+        periodKey: monthlyBudget?.periodKey || currentPeriodKey,
+        totalLimit: nextTotalLimit,
+        ...(monthlyBudget?.isCustomTotal !== undefined
+          ? { isCustomTotal: monthlyBudget.isCustomTotal }
+          : {}),
+        categories: nextCategories,
+        updatedAt: new Date().toISOString()
+      };
+
+      if (firebaseUser) {
+        await saveMonthlyBudget(firebaseUser.uid, plan);
+      } else {
+        setMonthlyBudget(plan);
+        writeContextPreference('mykas_monthly_budget_v1', plan);
+      }
+    },
+    [
+      currentPeriodKey,
+      customCategories,
+      firebaseUser,
+      monthlyBudget
+    ]
+  );
+
+  // Handler Pos Rutin (Cloud Firestore + Lokal Fallback + Auto-Sync Budget)
   const handleSaveRoutineItem = useCallback(
     async (item: RoutineItem, isNew: boolean) => {
+      const nextRoutines = isNew
+        ? [item, ...routineItems]
+        : routineItems.map((it) => (it.id === item.id ? item : it));
+
       if (firebaseUser) {
-        await upsertUserRoutineItem(firebaseUser.uid, item);
+        await Promise.all([
+          upsertUserRoutineItem(firebaseUser.uid, item),
+          syncBudgetPlanFromRoutines(routineItems, nextRoutines)
+        ]);
         return;
       }
 
-      setRoutineItems((prev) => {
-        const next = isNew
-          ? [item, ...prev]
-          : prev.map((it) => (it.id === item.id ? item : it));
-        writeContextPreference('mykas_routine_items_v1', next);
-        return next;
-      });
+      setRoutineItems(nextRoutines);
+      writeContextPreference('mykas_routine_items_v1', nextRoutines);
+      await syncBudgetPlanFromRoutines(routineItems, nextRoutines);
     },
-    [firebaseUser]
+    [firebaseUser, routineItems, syncBudgetPlanFromRoutines]
   );
 
   const handleDeleteRoutineItem = useCallback(
     async (itemId: string) => {
+      const nextRoutines = routineItems.filter((it) => it.id !== itemId);
+
       if (firebaseUser) {
-        await deleteUserRoutineItem(firebaseUser.uid, itemId);
+        await Promise.all([
+          deleteUserRoutineItem(firebaseUser.uid, itemId),
+          syncBudgetPlanFromRoutines(routineItems, nextRoutines)
+        ]);
         return;
       }
 
-      setRoutineItems((prev) => {
-        const next = prev.filter((it) => it.id !== itemId);
-        writeContextPreference('mykas_routine_items_v1', next);
-        return next;
-      });
+      setRoutineItems(nextRoutines);
+      writeContextPreference('mykas_routine_items_v1', nextRoutines);
+      await syncBudgetPlanFromRoutines(routineItems, nextRoutines);
     },
-    [firebaseUser]
+    [firebaseUser, routineItems, syncBudgetPlanFromRoutines]
   );
 
   // Catat langsung dari Pos Rutin -> buat transaksi utama dengan routineId (Single Source of Truth)
@@ -1112,7 +1294,7 @@ export default function App() {
     [customCategories, firebaseUser, hiddenCategoryKeys]
   );
 
-  // Handler Hapus Transaksi
+  // Handler Hapus Transaksi (dipakai di RiwayatPage maupun hapus riwayat langsung di PosRutinPage)
   const handleDeleteTransaction = useCallback(
     async (txId: string) => {
       if (firebaseUser) {
@@ -1272,13 +1454,15 @@ export default function App() {
     [firebaseUser, wallets.length]
   );
 
-  // Handler Simpan Batas Anggaran Total Bulanan
+  // Handler Simpan Batas Anggaran Total Bulanan (mendukung mode manual maupun otomatis)
   const handleSaveBudgetLimit = useCallback(
-    async (periodKey: string, totalLimit: number) => {
+    async (periodKey: string, totalLimit: number, isCustomTotal = true) => {
       const plan: MonthlyBudgetPlan = {
         periodKey,
-        totalLimit,
-        categories: monthlyBudget?.categories || [],
+        totalLimit: Math.max(0, Math.round(totalLimit)),
+        isCustomTotal,
+        categories:
+          effectiveMonthlyBudget?.categories || monthlyBudget?.categories || [],
         updatedAt: new Date().toISOString()
       };
 
@@ -1286,24 +1470,35 @@ export default function App() {
         await saveMonthlyBudget(firebaseUser.uid, plan);
       } else {
         setMonthlyBudget(plan);
+        writeContextPreference('mykas_monthly_budget_v1', plan);
       }
     },
-    [firebaseUser, monthlyBudget?.categories]
+    [firebaseUser, effectiveMonthlyBudget?.categories, monthlyBudget?.categories]
   );
 
-  // Handler Simpan Batas Anggaran per Kategori (Firestore + Lokal)
+  // Handler Simpan Batas Anggaran per Kategori (mendukung kustom & sinkron Pos Rutin)
   const handleSaveCategoryBudget = useCallback(
     async (periodKey: string, item: CategoryBudgetItem) => {
-      const existingCats = monthlyBudget?.categories || [];
+      const existingCats =
+        effectiveMonthlyBudget?.categories || monthlyBudget?.categories || [];
       const filtered = existingCats.filter(
         (c) => c.categoryKey !== item.categoryKey
       );
       const nextCategories =
-        item.limit > 0 ? [...filtered, item] : filtered;
+        item.limit > 0 || item.syncedFromRoutine ? [...filtered, item] : filtered;
+
+      const sumCategories = nextCategories.reduce((acc, c) => acc + c.limit, 0);
+      const nextTotalLimit =
+        monthlyBudget?.isCustomTotal && monthlyBudget.totalLimit > 0
+          ? Math.round(monthlyBudget.totalLimit)
+          : sumCategories;
 
       const plan: MonthlyBudgetPlan = {
         periodKey,
-        totalLimit: monthlyBudget?.totalLimit || 0,
+        totalLimit: nextTotalLimit,
+        ...(monthlyBudget?.isCustomTotal !== undefined
+          ? { isCustomTotal: monthlyBudget.isCustomTotal }
+          : {}),
         categories: nextCategories,
         updatedAt: new Date().toISOString()
       };
@@ -1312,9 +1507,10 @@ export default function App() {
         await saveMonthlyBudget(firebaseUser.uid, plan);
       } else {
         setMonthlyBudget(plan);
+        writeContextPreference('mykas_monthly_budget_v1', plan);
       }
     },
-    [firebaseUser, monthlyBudget]
+    [firebaseUser, effectiveMonthlyBudget?.categories, monthlyBudget]
   );
 
   // Handler Tujuan Finansial / Goals (Firestore + Lokal)
@@ -1615,6 +1811,7 @@ export default function App() {
           onSaveItem={handleSaveRoutineItem}
           onDeleteItem={handleDeleteRoutineItem}
           onRecordRoutineTx={handleRecordRoutineTransaction}
+          onDeleteHistoryEntry={handleDeleteTransaction}
         />
       )}
 
@@ -1800,6 +1997,7 @@ export default function App() {
                 userName={profileData.fullName}
                 wallets={wallets}
                 transactions={transactions}
+                routineItems={routineItems}
                 customCategories={customCategories}
                 monthlyBudget={monthlyBudget}
                 unreadNotifications={unreadNotificationsCount}
@@ -1873,6 +2071,7 @@ export default function App() {
                   <AnalisisPage
                     transactions={transactions}
                     wallets={wallets}
+                    routineItems={routineItems}
                     customCategories={customCategories}
                     hiddenCategoryKeys={hiddenCategoryKeys}
                     monthlyBudget={monthlyBudget}
@@ -1923,6 +2122,7 @@ export default function App() {
                   setMonthlyBudget(null);
                   setNotifications([]);
                   writeContextPreference('mykas_notifications_v1', []);
+                  writeContextPreference('mykas_monthly_budget_v1', null);
                   setOfflineDemoMode(false);
                   writeContextPreference('offline_demo_mode', false);
                 }}
