@@ -102,6 +102,7 @@ export interface PosRutinPageProps {
     walletId?: string;
     dateISO: string;
   }) => Promise<void> | void;
+  onDeleteHistoryEntry?: (transactionId: string) => Promise<void> | void;
 }
 
 interface RoutineCategoryOption {
@@ -250,6 +251,12 @@ const getMonthlyEstimate = (
   Math.max(0, Math.round(item.amountPerCycle)) *
   FREQUENCY_MULTIPLIER[item.frequency];
 
+function releaseStuckPageScrollLock(): void {
+  if (typeof document === 'undefined') return;
+  document.body.style.overflow = '';
+  document.documentElement.style.overflow = '';
+}
+
 export const PosRutinPage: React.FC<PosRutinPageProps> = ({
   items: controlledItems,
   wallets = [],
@@ -259,7 +266,8 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
   onBack,
   onSaveItem,
   onDeleteItem,
-  onRecordRoutineTx
+  onRecordRoutineTx,
+  onDeleteHistoryEntry
 }) => {
   const { language } = useAppLanguage();
   const isID = language === 'id';
@@ -365,7 +373,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
     return map;
   }, [activeItems]);
 
-  // Single Source of Truth: daftar Riwayat Pos Rutin diambil langsung dari koleksi transactions, urut tanggal terbaru
+  // Single Source of Truth: daftar Riwayat Pos Rutin diambil langsung dari koleksi transactions
   const syncedHistory = useMemo<RoutineHistoryEntry[]>(() => {
     return transactions
       .filter((tx) => tx.type === 'expense' && Boolean(tx.routineId))
@@ -406,6 +414,11 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
   const [infoSheetOpen, setInfoSheetOpen] = useState(false);
   const [detailItemId, setDetailItemId] = useState<string | null>(null);
   const [deleteConfirmInDetail, setDeleteConfirmInDetail] = useState(false);
+  const [pendingDeleteHistory, setPendingDeleteHistory] =
+    useState<RoutineHistoryEntry | null>(null);
+  const [deletingHistoryId, setDeletingHistoryId] = useState<string | null>(
+    null
+  );
 
   const [formSheetOpen, setFormSheetOpen] = useState(false);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
@@ -423,11 +436,16 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
     () => sortedWallets[0]?.id || ''
   );
 
+  const [bannerImgReady, setBannerImgReady] = useState<boolean>(() =>
+    isImagePredecoded(ESTIMASI_BANNER_IMG)
+  );
   const [bannerImgBroken, setBannerImgBroken] = useState(false);
   const [brokenCatIcons, setBrokenCatIcons] = useState<Record<string, boolean>>(
     {}
   );
-  const [, setAssetTick] = useState(0);
+
+  const editTransitionTimerRef = useRef<number | null>(null);
+  const submittingFormRef = useRef(false);
 
   // Sinkronkan warna status bar Maroon solid (#730217)
   useEffect(() => {
@@ -438,24 +456,30 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
     document.body.style.backgroundColor = '#FAFAFA';
 
     return () => {
+      if (editTransitionTimerRef.current !== null) {
+        window.clearTimeout(editTransitionTimerRef.current);
+      }
+      releaseStuckPageScrollLock();
       if (metaTheme) metaTheme.setAttribute('content', '#FAFAFA');
       document.documentElement.style.backgroundColor = '#FAFAFA';
       document.body.style.backgroundColor = '#FAFAFA';
     };
   }, []);
 
-  // Pre-decode banner Estimasi Bulanan, 18 kategori utama & 22 ikon PNG kategori kustom
+  // Pre-decode banner & ikon kategori secara ringan tanpa puluhan re-render beruntun
   useEffect(() => {
     let active = true;
+    if (!isImagePredecoded(ESTIMASI_BANNER_IMG)) {
+      void preloadAndDecodeImage(ESTIMASI_BANNER_IMG).then(() => {
+        if (active) setBannerImgReady(true);
+      });
+    }
     [
-      ESTIMASI_BANNER_IMG,
       ...MYKAS_TRANSACTION_CATEGORY_ASSETS,
       ...MYKAS_CUSTOM_CATEGORY_PNG_ASSETS
     ].forEach((src) => {
       if (!isImagePredecoded(src)) {
-        void preloadAndDecodeImage(src).then(() => {
-          if (active) setAssetTick((n) => n + 1);
-        });
+        void preloadAndDecodeImage(src);
       }
     });
     return () => {
@@ -471,7 +495,18 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
   }, []);
 
   const isAnySheetOpen =
-    sortSheetOpen || infoSheetOpen || detailItemId !== null || formSheetOpen;
+    sortSheetOpen ||
+    infoSheetOpen ||
+    detailItemId !== null ||
+    formSheetOpen ||
+    pendingDeleteHistory !== null;
+
+  // Pengaman Anti-Freeze: pastikan scroll halaman selalu terbuka kembali setelah semua sheet ditutup
+  useEffect(() => {
+    if (isAnySheetOpen) return;
+    const unlockTimer = window.setTimeout(releaseStuckPageScrollLock, 320);
+    return () => window.clearTimeout(unlockTimer);
+  }, [isAnySheetOpen]);
 
   useBackAction(searchOpen && !isAnySheetOpen, closeSearch);
   useBackAction(detailItemId !== null && deleteConfirmInDetail, () => {
@@ -570,6 +605,10 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
   const openAddForm = useCallback(
     (prefill?: Partial<RoutineItem>) => {
       triggerHaptic(10);
+      if (editTransitionTimerRef.current !== null) {
+        window.clearTimeout(editTransitionTimerRef.current);
+        editTransitionTimerRef.current = null;
+      }
       setEditingItemId(null);
       setFormName(prefill?.name ? toTitleCase(prefill.name) : '');
       setFormFrequency(prefill?.frequency || 'monthly');
@@ -583,9 +622,13 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
     [pickerCategories, sortedWallets]
   );
 
+  // Jeda 320ms setelah Detail Sheet tutup agar cleanup scroll-lock & back stack tuntas (anti-freeze)
   const openEditForm = useCallback(
     (item: RoutineItem) => {
       triggerHaptic(8);
+      if (editTransitionTimerRef.current !== null) {
+        window.clearTimeout(editTransitionTimerRef.current);
+      }
       setDetailItemId(null);
       setDeleteConfirmInDetail(false);
       setEditingItemId(item.id);
@@ -594,7 +637,12 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
       setFormAmount(item.amountPerCycle);
       setFormCategoryKey(item.categoryKey);
       setFormWalletId(item.walletId || sortedWallets[0]?.id || '');
-      setFormSheetOpen(true);
+
+      editTransitionTimerRef.current = window.setTimeout(() => {
+        editTransitionTimerRef.current = null;
+        releaseStuckPageScrollLock();
+        setFormSheetOpen(true);
+      }, 320);
     },
     [sortedWallets]
   );
@@ -610,14 +658,17 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
     [sortedWallets]
   );
 
-  const handleSubmitForm = async (e: React.FormEvent) => {
+  const handleSubmitForm = (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingFormRef.current) return;
+
     const cleanName = toTitleCase(formName.trim());
     if (!cleanName || formAmount <= 0) {
       triggerHaptic([20, 30, 20]);
       return;
     }
 
+    submittingFormRef.current = true;
     triggerHaptic([10, 24, 12]);
     const isNew = editingItemId === null;
     const existing = activeItems.find((i) => i.id === editingItemId);
@@ -642,21 +693,40 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
       );
     }
 
-    await Promise.resolve(onSaveItem?.(payload, isNew));
+    // Tutup sheet segera secara optimistis agar UI 60fps tidak pernah menggantung menunggu jaringan
     setFormSheetOpen(false);
+    setEditingItemId(null);
+
+    void Promise.resolve(onSaveItem?.(payload, isNew))
+      .catch(() => {})
+      .finally(() => {
+        submittingFormRef.current = false;
+      });
   };
 
-  const handleConfirmDelete = async (itemId: string) => {
+  const handleConfirmDelete = (itemId: string) => {
     triggerHaptic([14, 28, 14]);
     if (!controlledItems) {
       setLocalItems((prev) => prev.filter((it) => it.id !== itemId));
     }
-    await Promise.resolve(onDeleteItem?.(itemId));
     setDeleteConfirmInDetail(false);
     setDetailItemId(null);
+    void Promise.resolve(onDeleteItem?.(itemId)).catch(() => {});
   };
 
-  const handleQuickRecord = async (
+  const handleConfirmDeleteHistory = (entry: RoutineHistoryEntry) => {
+    if (!onDeleteHistoryEntry || deletingHistoryId === entry.id) return;
+    triggerHaptic([14, 26, 14]);
+    setDeletingHistoryId(entry.id);
+    setPendingDeleteHistory(null);
+    void Promise.resolve(onDeleteHistoryEntry(entry.id))
+      .catch(() => {})
+      .finally(() => {
+        setDeletingHistoryId(null);
+      });
+  };
+
+  const handleQuickRecord = (
     item: RoutineItem,
     customAmount?: number,
     customWalletId?: string
@@ -673,16 +743,16 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
       sortedWallets.find((w) => w.id === (customWalletId || item.walletId)) ||
       sortedWallets[0];
 
-    await Promise.resolve(
+    setDetailItemId(null);
+
+    void Promise.resolve(
       onRecordRoutineTx?.({
         item,
         amount: amountToRecord,
         walletId: chosenWallet?.id,
         dateISO: today
       })
-    );
-
-    setDetailItemId(null);
+    ).catch(() => {});
   };
 
   const renderCategoryIcon = (
@@ -792,7 +862,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                void handleQuickRecord(item);
+                handleQuickRecord(item);
               }}
               className="px-[calc(8*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-[#730217]/[0.09] text-[#730217] active:bg-[#730217] active:text-white text-[calc(10.5*var(--u))] font-semibold transition-colors duration-200"
             >
@@ -808,8 +878,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
     SORT_OPTIONS.find((s) => s.key === sortKey)?.label[language] ||
     SORT_OPTIONS[0].label[language];
 
-  const showBannerImg =
-    !bannerImgBroken && isImagePredecoded(ESTIMASI_BANNER_IMG);
+  const showBannerImg = !bannerImgBroken && bannerImgReady;
 
   const formEstimatedMonthly =
     formAmount > 0 ? formAmount * FREQUENCY_MULTIPLIER[formFrequency] : 0;
@@ -850,7 +919,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
       />
 
       <div className="relative w-full max-w-[680px] min-h-dvh flex flex-col bg-[#FAFAFA]">
-        {/* 1. Bold Color-Block Header Solid (#730217) — Tanpa Tombol + */}
+        {/* 1. Bold Color-Block Header Solid (#730217) */}
         <header
           style={{ paddingTop: 'calc(11 * var(--u) + var(--sat) + 2px)' }}
           className="sticky top-0 z-30 shrink-0 bg-[#730217] text-white -mt-[2px] px-[calc(16*var(--u))] pb-[calc(12*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]"
@@ -1061,7 +1130,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                 )}
               </section>
 
-              {/* 3B. Kartu Ringkasan 3 Kolom — Proporsi Tipografi Lega & Jelas */}
+              {/* 3B. Kartu Ringkasan 3 Kolom */}
               <section className="rounded-[calc(10*var(--u))] bg-[#FDF2F5] px-[calc(6*var(--u))] py-[calc(12*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] grid grid-cols-3 divide-x divide-[#730217]/[0.10]">
                 {summaryStatsList.map(({ Icon, label, value }) => (
                   <div
@@ -1131,8 +1200,8 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                       {searchQuery
                         ? searchQuery
                         : isID
-                          ? 'Tambahkan kebutuhan rutinmu lewat tab Daftar Pos untuk memantau estimasi bulanan.'
-                          : 'Add your recurring expenses via the Item List tab to track monthly estimates.'}
+                          ? 'Tambahkan kebutuhan rutinmu agar estimasi bulanan dan anggaran kategori langsung tersinkron.'
+                          : 'Add recurring expenses so monthly estimates and category budgets sync automatically.'}
                     </p>
                     {!searchQuery && (
                       <button
@@ -1173,12 +1242,12 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
 
                 <div className="min-w-0 flex-1">
                   <p className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] leading-snug">
-                    {isID ? 'Kelola Pos Rutin' : 'Manage Routine Items'}
+                    {isID ? 'Sinkron Otomatis dengan Budget' : 'Auto-Synced with Budget'}
                   </p>
                   <p className="text-[calc(11.5*var(--u))] text-[#64748B] leading-[1.4] mt-[calc(2*var(--u))]">
                     {isID
-                      ? 'Setiap pengeluaran yang dihubungkan ke Pos Rutin otomatis tersinkron dengan progres dan riwayat transaksi.'
-                      : 'Every expense linked to a Routine Item automatically syncs with your monthly progress and transaction history.'}
+                      ? 'Nominal dan kategori Pos Rutin otomatis menjadi alokasi anggaran bulanan dan tersinkron saat pencatatan.'
+                      : 'Routine amounts and categories automatically feed into monthly budgets and stay synced when logged.'}
                   </p>
                 </div>
               </section>
@@ -1312,7 +1381,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                       key={entry.id}
                       className="py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]"
                     >
-                      <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
+                      <div className="flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1">
                         {renderCategoryIcon(
                           entry.categoryKey,
                           'w-[calc(44*var(--u))] h-[calc(44*var(--u))]'
@@ -1327,9 +1396,32 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                           </p>
                         </div>
                       </div>
-                      <p className="text-[calc(13.5*var(--u))] font-bold text-[#BF0B2C] tabular-nums shrink-0">
-                        -{formatIDR(entry.amount)}
-                      </p>
+
+                      <div className="flex items-center gap-[calc(8*var(--u))] shrink-0">
+                        <p className="text-[calc(13.5*var(--u))] font-bold text-[#BF0B2C] tabular-nums">
+                          -{formatIDR(entry.amount)}
+                        </p>
+
+                        {onDeleteHistoryEntry && (
+                          <button
+                            type="button"
+                            disabled={deletingHistoryId === entry.id}
+                            onClick={() => {
+                              triggerHaptic(8);
+                              setPendingDeleteHistory(entry);
+                            }}
+                            aria-label={
+                              isID ? 'Hapus riwayat ini' : 'Delete this record'
+                            }
+                            className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] active:bg-[#FCECEF] text-[#BF0B2C] flex items-center justify-center shrink-0 disabled:opacity-45 transition-transform duration-200 active:scale-90"
+                          >
+                            <Trash2
+                              className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]"
+                              strokeWidth={2}
+                            />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -1447,6 +1539,57 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
         </div>
       </BottomSheet>
 
+      {/* BottomSheet Konfirmasi Hapus Riwayat Pencatatan Rutin */}
+      <BottomSheet
+        open={pendingDeleteHistory !== null}
+        onClose={() => setPendingDeleteHistory(null)}
+        title={isID ? 'Hapus Riwayat Ini?' : 'Delete This Record?'}
+      >
+        {pendingDeleteHistory && (
+          <div className="space-y-[calc(14*var(--u))] pt-[calc(2*var(--u))]">
+            <div className="rounded-[calc(10*var(--u))] bg-[#FDF2F5] p-[calc(14*var(--u))] space-y-[calc(6*var(--u))]">
+              <div className="flex items-center justify-between gap-[calc(10*var(--u))]">
+                <p className="text-[calc(14*var(--u))] font-bold text-[#0F172A] truncate">
+                  {pendingDeleteHistory.routineName}
+                </p>
+                <p className="text-[calc(14*var(--u))] font-bold text-[#BF0B2C] tabular-nums shrink-0">
+                  -{formatIDR(pendingDeleteHistory.amount)}
+                </p>
+              </div>
+              <p className="text-[calc(11.5*var(--u))] text-[#64748B]">
+                {formatDisplayDate(pendingDeleteHistory.dateISO, language)} •{' '}
+                {pendingDeleteHistory.walletName}
+              </p>
+              <p className="text-[calc(12*var(--u))] text-[#475569] leading-relaxed pt-[calc(2*var(--u))]">
+                {isID
+                  ? 'Transaksi akan dihapus dari Riwayat, progres Pos Rutin & anggaran disesuaikan ulang, dan saldo wallet otomatis dikembalikan.'
+                  : 'This transaction will be deleted from History, routine & budget progress will adjust, and wallet balance will be restored.'}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  setPendingDeleteHistory(null);
+                }}
+                className={OUTLINE_BTN_CLS}
+              >
+                {isID ? 'Batal' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleConfirmDeleteHistory(pendingDeleteHistory)}
+                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold active:scale-[0.98] transition-transform"
+              >
+                {isID ? 'Hapus' : 'Delete'}
+              </button>
+            </div>
+          </div>
+        )}
+      </BottomSheet>
+
       {/* BottomSheet Detail & Catat Cepat Pos Rutin */}
       <BottomSheet
         open={activeDetailItem !== null}
@@ -1490,7 +1633,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleConfirmDelete(activeDetailItem.id)}
+                  onClick={() => handleConfirmDelete(activeDetailItem.id)}
                   className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold active:scale-[0.98] transition-transform"
                 >
                   {isID ? 'Hapus' : 'Delete'}
@@ -1602,9 +1745,9 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
 
               <button
                 type="button"
-                disabled={quickRecordAmount <= 0}
+                disabled={quickRecordAmount <= 0 || sortedWallets.length === 0}
                 onClick={() =>
-                  void handleQuickRecord(
+                  handleQuickRecord(
                     activeDetailItem,
                     quickRecordAmount,
                     quickRecordWalletId
@@ -1612,9 +1755,13 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                 }
                 className="w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14*var(--u))] font-semibold disabled:opacity-45 transition-[transform,background-color] duration-200 active:scale-[0.98]"
               >
-                {isID
-                  ? 'Catat Transaksi Sekarang'
-                  : 'Record Transaction Now'}
+                {sortedWallets.length === 0
+                  ? isID
+                    ? 'Tambah Wallet Dulu untuk Mencatat'
+                    : 'Add a Wallet First to Record'
+                  : isID
+                    ? 'Catat Transaksi Sekarang'
+                    : 'Record Transaction Now'}
               </button>
 
               <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
@@ -1645,7 +1792,10 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
       {/* BottomSheet Tambah / Ubah Pos Rutin */}
       <BottomSheet
         open={formSheetOpen}
-        onClose={() => setFormSheetOpen(false)}
+        onClose={() => {
+          setFormSheetOpen(false);
+          setEditingItemId(null);
+        }}
         title={
           editingItemId
             ? isID
@@ -1657,7 +1807,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
         }
       >
         <form
-          onSubmit={(e) => void handleSubmitForm(e)}
+          onSubmit={handleSubmitForm}
           className="space-y-[calc(13*var(--u))] pb-[calc(4*var(--u))]"
         >
           {/* Nama Pos — Otomatis Huruf Kapital di Awal Setiap Kata */}
@@ -1800,6 +1950,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
               onClick={() => {
                 triggerHaptic(8);
                 setFormSheetOpen(false);
+                setEditingItemId(null);
               }}
               className={OUTLINE_BTN_CLS}
             >
