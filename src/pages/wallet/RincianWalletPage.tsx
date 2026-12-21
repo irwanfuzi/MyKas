@@ -56,6 +56,7 @@ export interface RincianWalletPageProps {
 }
 
 const CASH_WALLET_LOGO_SRC = '/images/mykas/wallets/wallet-tunai.png';
+const WALLET_BANNER_IMG_SRC = '/images/mykas/wallets/banner-wallet.png';
 
 const WALLET_LOGO_MATCHERS: Array<{ keywords: string[]; file: string }> = [
   { keywords: ['bca syariah', 'bcasyariah'], file: 'bank-bca-syariah.svg' },
@@ -199,6 +200,7 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
   onTransferWallet
 }) => {
   const { language, t } = useAppLanguage();
+  const isID = language === 'id';
 
   const [bannerError, setBannerError] = useState(false);
   const [brokenLogos, setBrokenLogos] = useState<Record<string, boolean>>({});
@@ -219,9 +221,11 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
   onBackRef.current = onBack;
 
   useEffect(() => {
-    if (!isImagePredecoded(CASH_WALLET_LOGO_SRC)) {
-      void preloadAndDecodeImage(CASH_WALLET_LOGO_SRC);
-    }
+    [CASH_WALLET_LOGO_SRC, WALLET_BANNER_IMG_SRC].forEach((src) => {
+      if (!isImagePredecoded(src)) {
+        void preloadAndDecodeImage(src);
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -315,7 +319,7 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
               triggerHaptic(10);
               safeBack();
             }}
-            aria-label={language === 'id' ? 'Kembali' : 'Back'}
+            aria-label={isID ? 'Kembali' : 'Back'}
             className="p-[calc(3*var(--u))] -ml-[calc(3*var(--u))] text-white transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:opacity-75 shrink-0"
           >
             <ArrowLeft
@@ -325,7 +329,7 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
           </button>
 
           <h1 className="text-[calc(17*var(--u))] font-semibold tracking-[-0.015em] text-white truncate">
-            {language === 'id' ? 'Rincian Wallet' : 'Wallet Details'}
+            {isID ? 'Rincian Wallet' : 'Wallet Details'}
           </h1>
         </div>
       </header>
@@ -341,12 +345,12 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
         <section className="relative overflow-hidden rounded-[calc(10*var(--u))] bg-gradient-to-r from-[#FDF3F5] via-[#FCECEF] to-[#F9E3E8] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(16*var(--u))] py-[calc(18*var(--u))] min-h-[calc(124*var(--u))] flex items-center">
           <div className="relative z-10 w-[58%] pr-[calc(4*var(--u))]">
             <h2 className="text-[calc(15.5*var(--u))] font-bold tracking-[-0.02em] text-[#730217] leading-[1.24]">
-              {language === 'id'
+              {isID
                 ? 'Kelola Semua Wallet dalam Satu Tempat'
                 : 'Manage All Wallets in One Place'}
             </h2>
             <p className="mt-[calc(6*var(--u))] text-[calc(11.5*var(--u))] font-normal text-[#475569] leading-[1.4]">
-              {language === 'id'
+              {isID
                 ? 'Atur saldo, pantau penggunaan, dan kelola keuanganmu lebih rapi.'
                 : 'Manage balances, track usage, and keep your finances neatly organized.'}
             </p>
@@ -354,7 +358,7 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
 
           {!bannerError && (
             <img
-              src="/images/mykas/wallets/banner-wallet.png"
+              src={WALLET_BANNER_IMG_SRC}
               alt=""
               aria-hidden="true"
               draggable={false}
@@ -366,96 +370,128 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
           )}
         </section>
 
-        {/* Daftar Semua Wallet — Borderless + Ambient Shadow 3% + Tinggi Proporsional */}
+        {/* Daftar Semua Wallet atau Empty State */}
         <section>
           <h3 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] mb-[calc(12*var(--u))]">
-            {language === 'id'
+            {isID
               ? `Semua Wallet (${sortedWallets.length})`
               : `All Wallets (${sortedWallets.length})`}
           </h3>
 
-          <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] overflow-hidden divide-y divide-[#F1F5F9]">
-            {sortedWallets.map((w, index) => {
-              const { bg, text, Icon: IconComp } = getWalletVisual(w.kind);
-              const logoSrc = resolveWalletLogoSrc(w);
-              const showLogo = Boolean(logoSrc && !brokenLogos[w.id]);
-              const isHighlighted = highlightedWalletId === w.id;
-              const isPrimary = index === 0;
+          {sortedWallets.length === 0 ? (
+            <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(20*var(--u))] py-[calc(28*var(--u))] flex flex-col items-center text-center space-y-[calc(10*var(--u))]">
+              <span className="w-[calc(54*var(--u))] h-[calc(54*var(--u))] rounded-[calc(14*var(--u))] bg-[#FCECEF] text-[#730217] flex items-center justify-center">
+                <Wallet
+                  className="w-[calc(26*var(--u))] h-[calc(26*var(--u))]"
+                  strokeWidth={2}
+                />
+              </span>
+              <div className="space-y-[calc(4*var(--u))]">
+                <p className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A]">
+                  {isID ? 'Belum Ada Wallet' : 'No Wallets Yet'}
+                </p>
+                <p className="text-[calc(12*var(--u))] text-[#64748B] max-w-[calc(260*var(--u))] leading-[1.45]">
+                  {isID
+                    ? 'Tambahkan rekening gaji, bank, e-wallet, atau tunai untuk mulai mencatat saldo.'
+                    : 'Add a salary account, bank, e-wallet, or cash wallet to start tracking balances.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={openAddWallet}
+                className="mt-[calc(4*var(--u))] h-[calc(40*var(--u))] px-[calc(18*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold inline-flex items-center gap-[calc(6*var(--u))] transition-[transform,background-color] duration-200 active:scale-[0.97]"
+              >
+                <Plus
+                  className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]"
+                  strokeWidth={2.4}
+                />
+                <span>{isID ? 'Tambah Wallet Pertama' : 'Add First Wallet'}</span>
+              </button>
+            </div>
+          ) : (
+            <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] overflow-hidden divide-y divide-[#F1F5F9]">
+              {sortedWallets.map((w, index) => {
+                const { bg, text, Icon: IconComp } = getWalletVisual(w.kind);
+                const logoSrc = resolveWalletLogoSrc(w);
+                const showLogo = Boolean(logoSrc && !brokenLogos[w.id]);
+                const isHighlighted = highlightedWalletId === w.id;
+                const isPrimary = index === 0;
 
-              return (
-                <button
-                  key={w.id}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(8);
-                    setHideDetailBalance(false);
-                    setSelectedWallet(w);
-                  }}
-                  className={`w-full px-[calc(13*var(--u))] py-[calc(10.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[220ms] active:bg-[#FAFAFA] ${
-                    isHighlighted ? 'bg-[#730217]/[0.03]' : 'bg-white'
-                  }`}
-                >
-                  <div className="flex items-center gap-[calc(10*var(--u))] min-w-0 flex-1">
-                    {showLogo && logoSrc ? (
-                      <span className="w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-full bg-[#FAFAFA] p-[calc(4*var(--u))] flex items-center justify-center shrink-0 overflow-hidden">
-                        <img
-                          src={logoSrc}
-                          alt={w.name}
-                          draggable={false}
-                          loading="eager"
-                          decoding="sync"
-                          onError={() =>
-                            setBrokenLogos((prev) => ({
-                              ...prev,
-                              [w.id]: true
-                            }))
-                          }
-                          className="w-full h-full object-contain pointer-events-none select-none"
-                        />
-                      </span>
-                    ) : (
-                      <span
-                        className={`w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-full ${bg} ${text} flex items-center justify-center shrink-0`}
-                      >
-                        <IconComp
-                          className="w-[calc(17.5*var(--u))] h-[calc(17.5*var(--u))]"
-                          strokeWidth={2}
-                        />
-                      </span>
-                    )}
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
-                        <span className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-snug truncate">
-                          {w.name}
+                return (
+                  <button
+                    key={w.id}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      setHideDetailBalance(false);
+                      setSelectedWallet(w);
+                    }}
+                    className={`w-full px-[calc(13*var(--u))] py-[calc(10.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[220ms] active:bg-[#FAFAFA] ${
+                      isHighlighted ? 'bg-[#730217]/[0.03]' : 'bg-white'
+                    }`}
+                  >
+                    <div className="flex items-center gap-[calc(10*var(--u))] min-w-0 flex-1">
+                      {showLogo && logoSrc ? (
+                        <span className="w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-full bg-[#FAFAFA] p-[calc(4*var(--u))] flex items-center justify-center shrink-0 overflow-hidden">
+                          <img
+                            src={logoSrc}
+                            alt={w.name}
+                            draggable={false}
+                            loading="eager"
+                            decoding="sync"
+                            onError={() =>
+                              setBrokenLogos((prev) => ({
+                                ...prev,
+                                [w.id]: true
+                              }))
+                            }
+                            className="w-full h-full object-contain pointer-events-none select-none"
+                          />
                         </span>
+                      ) : (
+                        <span
+                          className={`w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-full ${bg} ${text} flex items-center justify-center shrink-0`}
+                        >
+                          <IconComp
+                            className="w-[calc(17.5*var(--u))] h-[calc(17.5*var(--u))]"
+                            strokeWidth={2}
+                          />
+                        </span>
+                      )}
 
-                        {isPrimary && (
-                          <span className="px-[calc(6.5*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0">
-                            {language === 'id' ? 'Utama' : 'Primary'}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+                          <span className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-snug truncate">
+                            {w.name}
                           </span>
-                        )}
+
+                          {isPrimary && (
+                            <span className="px-[calc(6.5*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0">
+                              {isID ? 'Utama' : 'Primary'}
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="text-[calc(11.5*var(--u))] font-normal text-[#64748B] leading-tight mt-[calc(1.5*var(--u))] truncate">
+                          {getWalletCategoryLabel(w.category, language)}
+                        </p>
                       </div>
-
-                      <p className="text-[calc(11.5*var(--u))] font-normal text-[#64748B] leading-tight mt-[calc(1.5*var(--u))] truncate">
-                        {getWalletCategoryLabel(w.category, language)}
-                      </p>
                     </div>
-                  </div>
 
-                  <div className="flex items-center gap-[calc(5*var(--u))] shrink-0">
-                    <span className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] tabular-nums">
-                      {formatIDR(w.balance)}
-                    </span>
-                    <ChevronRight
-                      className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))] text-[#94A3B8] shrink-0"
-                      strokeWidth={2}
-                    />
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+                    <div className="flex items-center gap-[calc(5*var(--u))] shrink-0">
+                      <span className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] tabular-nums">
+                        {formatIDR(w.balance)}
+                      </span>
+                      <ChevronRight
+                        className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))] text-[#94A3B8] shrink-0"
+                        strokeWidth={2}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </section>
       </main>
 
@@ -476,18 +512,16 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
               className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
               strokeWidth={2.4}
             />
-            <span>
-              {language === 'id' ? 'Tambah Wallet' : 'Add Wallet'}
-            </span>
+            <span>{isID ? 'Tambah Wallet' : 'Add Wallet'}</span>
           </button>
         </div>
       </div>
 
-      {/* Bottom Sheet Detail Wallet — Tinggi Proporsional dengan Ikon & Tulisan */}
+      {/* Bottom Sheet Detail Wallet */}
       <BottomSheet
         open={selectedWallet !== null}
         onClose={() => setSelectedWallet(null)}
-        title={language === 'id' ? 'Detail Wallet' : 'Wallet Detail'}
+        title={isID ? 'Detail Wallet' : 'Wallet Detail'}
       >
         {selectedWallet && selectedWalletVisual && (
           <div className="space-y-[calc(12*var(--u))]">
@@ -528,7 +562,7 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
 
                   {isSelectedPrimary && (
                     <span className="px-[calc(6.5*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-white text-[#730217] text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0">
-                      {language === 'id' ? 'Utama' : 'Primary'}
+                      {isID ? 'Utama' : 'Primary'}
                     </span>
                   )}
                 </div>
@@ -549,10 +583,10 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
                   }}
                   aria-label={
                     hideDetailBalance
-                      ? language === 'id'
+                      ? isID
                         ? 'Tampilkan saldo'
                         : 'Show balance'
-                      : language === 'id'
+                      : isID
                         ? 'Sembunyikan saldo'
                         : 'Hide balance'
                   }
@@ -579,7 +613,7 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
               onClick={() => handleTransferFromDetail(selectedWallet)}
               className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white px-[calc(16*var(--u))] flex items-center justify-center text-[calc(13.5*var(--u))] font-semibold disabled:opacity-45 transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
             >
-              {language === 'id' ? 'Transfer Dana' : 'Transfer Funds'}
+              {isID ? 'Transfer Dana' : 'Transfer Funds'}
             </button>
 
             <div className="rounded-[calc(10*var(--u))] bg-[#FAFAFA] divide-y divide-[#F1F5F9] overflow-hidden">
@@ -590,7 +624,7 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
                     strokeWidth={2}
                   />
                   <span className="text-[calc(12.5*var(--u))] font-normal text-[#64748B] leading-snug truncate">
-                    {language === 'id' ? 'Jenis Wallet' : 'Wallet Type'}
+                    {isID ? 'Jenis Wallet' : 'Wallet Type'}
                   </span>
                 </div>
                 <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] leading-snug shrink-0">
@@ -614,10 +648,10 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
                     )}
                     <span className="text-[calc(12.5*var(--u))] font-normal text-[#64748B] leading-snug truncate">
                       {selectedWallet.kind === 'bank'
-                        ? language === 'id'
+                        ? isID
                           ? 'Nama Bank'
                           : 'Bank Name'
-                        : language === 'id'
+                        : isID
                           ? 'Nama Penyedia'
                           : 'Provider Name'}
                     </span>
@@ -635,7 +669,7 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
                     strokeWidth={2}
                   />
                   <span className="text-[calc(12.5*var(--u))] font-normal text-[#64748B] leading-snug truncate">
-                    {language === 'id' ? 'Kategori Wallet' : 'Wallet Category'}
+                    {isID ? 'Kategori Wallet' : 'Wallet Category'}
                   </span>
                 </div>
                 <span
@@ -656,7 +690,7 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
                     strokeWidth={2}
                   />
                   <span className="text-[calc(12.5*var(--u))] font-normal text-[#64748B] leading-snug truncate">
-                    {language === 'id' ? 'Terakhir Diperbarui' : 'Last Updated'}
+                    {isID ? 'Terakhir Diperbarui' : 'Last Updated'}
                   </span>
                 </div>
                 <span className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] leading-snug tabular-nums shrink-0">
@@ -671,7 +705,7 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
                 onClick={() => openEditWallet(selectedWallet)}
                 className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
               >
-                {language === 'id' ? 'Ubah Wallet' : 'Edit Wallet'}
+                {isID ? 'Ubah Wallet' : 'Edit Wallet'}
               </button>
 
               <button
@@ -680,7 +714,7 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
                 onClick={() => openDeleteConfirm(selectedWallet)}
                 className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center disabled:opacity-45 transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
               >
-                {language === 'id' ? 'Hapus Wallet' : 'Delete Wallet'}
+                {isID ? 'Hapus Wallet' : 'Delete Wallet'}
               </button>
             </div>
           </div>
@@ -700,9 +734,9 @@ export const RincianWalletPage: React.FC<RincianWalletPageProps> = ({
       <BottomSheet
         open={pendingDeleteWallet !== null}
         onClose={() => setPendingDeleteWallet(null)}
-        title={language === 'id' ? 'Hapus Wallet Ini?' : 'Delete This Wallet?'}
+        title={isID ? 'Hapus Wallet Ini?' : 'Delete This Wallet?'}
         subtitle={
-          language === 'id'
+          isID
             ? 'Wallet akan dihapus dari daftar akun aktif Anda.'
             : 'This wallet will be removed from your active accounts.'
         }
