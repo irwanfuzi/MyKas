@@ -18,11 +18,14 @@ import {
 } from '../types/finance';
 
 export type MyKasNotificationChannelId =
-  | 'mykas_budget'
-  | 'mykas_reminder'
-  | 'mykas_goals'
-  | 'mykas_security'
-  | 'mykas_sync';
+  | 'mykas_budget_v2'
+  | 'mykas_reminder_v2'
+  | 'mykas_goals_v2'
+  | 'mykas_security_v2'
+  | 'mykas_sync_v2';
+
+export const DEFAULT_FCM_CHANNEL_ID: MyKasNotificationChannelId =
+  'mykas_reminder_v2';
 
 export interface LocalNotificationTapPayload {
   target: 'notifikasi';
@@ -61,24 +64,32 @@ const PWA_NOTIFICATION_ICON = '/images/mykas/logo/logo-baru-mykas.png';
 const PWA_NOTIFICATION_BADGE = '/images/mykas/logo/ic_stat_mykas.png';
 const CHANNELS_INITIALIZED_FLAG = { current: false };
 
+const LEGACY_ANDROID_CHANNEL_IDS: ReadonlyArray<string> = [
+  'mykas_budget',
+  'mykas_reminder',
+  'mykas_goals',
+  'mykas_security',
+  'mykas_sync'
+];
+
 const CATEGORY_CHANNEL_MAP: Record<
   MyKasNotificationCategory,
   MyKasNotificationChannelId
 > = {
-  budget: 'mykas_budget',
-  wallet: 'mykas_budget',
-  recurring_bills: 'mykas_reminder',
-  reminder: 'mykas_reminder',
-  goals: 'mykas_goals',
-  monthly_report: 'mykas_goals',
-  insight: 'mykas_goals',
-  security: 'mykas_security',
-  sync: 'mykas_sync'
+  budget: 'mykas_budget_v2',
+  wallet: 'mykas_budget_v2',
+  recurring_bills: 'mykas_reminder_v2',
+  reminder: 'mykas_reminder_v2',
+  goals: 'mykas_goals_v2',
+  monthly_report: 'mykas_goals_v2',
+  insight: 'mykas_goals_v2',
+  security: 'mykas_security_v2',
+  sync: 'mykas_sync_v2'
 };
 
 const ANDROID_CHANNELS: ReadonlyArray<Channel> = [
   {
-    id: 'mykas_budget',
+    id: 'mykas_budget_v2',
     name: 'Peringatan Anggaran & Wallet',
     description:
       'Peringatan anggaran hampir habis, kritis, terlampaui, dan kondisi saldo wallet.',
@@ -90,7 +101,7 @@ const ANDROID_CHANNELS: ReadonlyArray<Channel> = [
     lightColor: '#730217'
   },
   {
-    id: 'mykas_reminder',
+    id: 'mykas_reminder_v2',
     name: 'Pengingat & Pos Rutin',
     description: 'Pengingat pencatatan pengeluaran harian dan Pos Rutin.',
     importance: 4,
@@ -101,7 +112,7 @@ const ANDROID_CHANNELS: ReadonlyArray<Channel> = [
     lightColor: '#730217'
   },
   {
-    id: 'mykas_goals',
+    id: 'mykas_goals_v2',
     name: 'Target & Wawasan Keuangan',
     description:
       'Informasi pencapaian target keuangan, wawasan arus kas, dan laporan bulanan.',
@@ -111,7 +122,7 @@ const ANDROID_CHANNELS: ReadonlyArray<Channel> = [
     vibration: true
   },
   {
-    id: 'mykas_security',
+    id: 'mykas_security_v2',
     name: 'Keamanan Akun',
     description:
       'Peringatan login dari perangkat baru dan aktivitas keamanan akun.',
@@ -123,7 +134,7 @@ const ANDROID_CHANNELS: ReadonlyArray<Channel> = [
     lightColor: '#BF0B2C'
   },
   {
-    id: 'mykas_sync',
+    id: 'mykas_sync_v2',
     name: 'Sinkronisasi Data',
     description: 'Status sinkronisasi data MyKas dengan cloud.',
     importance: 2,
@@ -210,7 +221,7 @@ export function hashDedupeKeyToNotificationId(dedupeKey: string): number {
 export function resolveNotificationChannelId(
   category: MyKasNotificationCategory
 ): MyKasNotificationChannelId {
-  return CATEGORY_CHANNEL_MAP[category] ?? 'mykas_sync';
+  return CATEGORY_CHANNEL_MAP[category] ?? 'mykas_sync_v2';
 }
 
 export async function ensureAndroidNotificationChannels(): Promise<void> {
@@ -220,6 +231,14 @@ export async function ensureAndroidNotificationChannels(): Promise<void> {
   if (CHANNELS_INITIALIZED_FLAG.current) return;
 
   try {
+    for (const legacyId of LEGACY_ANDROID_CHANNEL_IDS) {
+      try {
+        await LocalNotifications.deleteChannel({ id: legacyId });
+      } catch {
+        // Abaikan jika channel lama belum pernah dibuat
+      }
+    }
+
     for (const channel of ANDROID_CHANNELS) {
       await LocalNotifications.createChannel(channel);
     }
@@ -388,7 +407,7 @@ export async function dispatchAppUpdateNotification(
             id: APP_UPDATE_NOTIFICATION_ID,
             title,
             body,
-            channelId: 'mykas_reminder',
+            channelId: 'mykas_reminder_v2',
             smallIcon: SMALL_ICON_NAME,
             largeIcon: LARGE_ICON_NAME,
             iconColor: '#730217',
@@ -490,7 +509,7 @@ export async function scheduleDailyExpenseReminder(
         id: DAILY_REMINDER_ID + offset,
         title: copy.title[lang] || copy.title.id,
         body: copy.body[lang] || copy.body.id,
-        channelId: 'mykas_reminder',
+        channelId: 'mykas_reminder_v2',
         smallIcon: SMALL_ICON_NAME,
         largeIcon: LARGE_ICON_NAME,
         iconColor: '#730217',
@@ -631,7 +650,7 @@ export async function syncOfflineSmartNotificationSchedules(
               lang === 'id'
                 ? `Rutin ${name} (${estText}) belum dicatat bulan ini. Yuk lengkapi.`
                 : `Monthly ${name} (${estText}) isn't logged yet. Add it now.`,
-            channelId: 'mykas_reminder',
+            channelId: 'mykas_reminder_v2',
             smallIcon: SMALL_ICON_NAME,
             largeIcon: LARGE_ICON_NAME,
             iconColor: '#730217',
@@ -684,7 +703,7 @@ export async function syncOfflineSmartNotificationSchedules(
               lang === 'id'
                 ? `Progres ${title} baru ${pct}% (kurang ${remainingText}). Yuk tambah dana.`
                 : `${title} is at ${pct}% (${remainingText} left). Add extra to stay on track.`,
-            channelId: 'mykas_goals',
+            channelId: 'mykas_goals_v2',
             smallIcon: SMALL_ICON_NAME,
             largeIcon: LARGE_ICON_NAME,
             iconColor: '#730217',
@@ -717,7 +736,7 @@ export async function syncOfflineSmartNotificationSchedules(
             lang === 'id'
               ? `Ringkasan arus kas ${monthLabel} sudah bisa dicek di tab Analisis.`
               : `Your ${monthLabel} cash flow summary is ready in Analytics.`,
-          channelId: 'mykas_goals',
+          channelId: 'mykas_goals_v2',
           smallIcon: SMALL_ICON_NAME,
           largeIcon: LARGE_ICON_NAME,
           iconColor: '#730217',
