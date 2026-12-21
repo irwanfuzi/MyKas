@@ -7,6 +7,13 @@ import {
   cancelAppUpdateNotification,
   dispatchAppUpdateNotification
 } from '../lib/localNotifications';
+import {
+  clearDeliveredUpdatePushNotifications,
+  clearPendingUpdatePushSignal,
+  MYKAS_UPDATE_PUSH_EVENT,
+  readPendingUpdatePushSignal,
+  UpdatePushSignal
+} from '../lib/pushNotifications';
 
 declare const __APP_BUILD_ID__: string;
 
@@ -32,12 +39,14 @@ type UpdateStage =
 
 interface PendingUpdateRecord {
   versionKey: string;
+  buildId?: string;
   totalBytes?: number;
   scriptUrls?: string[];
   detectedAt: number;
 }
 
 const PENDING_UPDATE_STORAGE_KEY = 'mykas_pending_update_v1';
+const CONFIRMED_BUILD_ID_STORAGE_KEY = 'mykas_confirmed_build_id_v1';
 
 const PRESERVED_CACHE_PREFIXES = [
   'mykas-static-images-',
@@ -57,6 +66,43 @@ const METRIC_THROTTLE_MS = 120;
 const CLOSE_BTN_CLS =
   'p-[calc(3*var(--u))] -mr-[calc(2*var(--u))] text-white/90 active:text-white transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:opacity-75';
 
+function getCurrentBuildId(): string | null {
+  if (typeof __APP_BUILD_ID__ === 'undefined') return null;
+  const trimmed = __APP_BUILD_ID__.trim();
+  return trimmed && trimmed !== 'dev' ? trimmed : null;
+}
+
+function extractBuildIdFromKey(versionKey?: string | null): string | null {
+  if (!versionKey) return null;
+  if (versionKey.startsWith('build:')) {
+    const clean = versionKey.slice(6).trim();
+    return clean || null;
+  }
+  return null;
+}
+
+function readConfirmedBuildId(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(CONFIRMED_BUILD_ID_STORAGE_KEY);
+    return raw && raw.trim() ? raw.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeConfirmedBuildId(buildId: string | null | undefined): void {
+  if (typeof window === 'undefined' || !buildId || !buildId.trim()) return;
+  try {
+    window.localStorage.setItem(
+      CONFIRMED_BUILD_ID_STORAGE_KEY,
+      buildId.trim()
+    );
+  } catch {
+    // Abaikan jika penyimpanan penuh
+  }
+}
+
 function readPendingUpdate(): PendingUpdateRecord | null {
   if (typeof window === 'undefined') return null;
   try {
@@ -68,6 +114,10 @@ function readPendingUpdate(): PendingUpdateRecord | null {
     }
     return {
       versionKey: parsed.versionKey.trim(),
+      buildId:
+        typeof parsed.buildId === 'string' && parsed.buildId.trim()
+          ? parsed.buildId.trim()
+          : extractBuildIdFromKey(parsed.versionKey) || undefined,
       totalBytes:
         typeof parsed.totalBytes === 'number' && parsed.totalBytes > 0
           ? parsed.totalBytes
@@ -102,6 +152,70 @@ function clearPendingUpdate(): void {
   } catch {
     // Abaikan
   }
+}
+
+function resolveInitialPendingRecord(
+  isMobileOrPwa: boolean
+): PendingUpdateRecord | null {
+  if (!isMobileOrPwa) return null;
+
+  const currentBuildId = getCurrentBuildId();
+  const confirmedBuildId = readConfirmedBuildId();
+  const savedPending = readPendingUpdate();
+  const pushSignal = readPendingUpdatePushSignal();
+
+  if (pushSignal) {
+    const signalBuildId = extractBuildIdFromKey(pushSignal.versionKey);
+    if (
+      confirmedBuildId &&
+      signalBuildId &&
+      confirmedBuildId === signalBuildId &&
+      (!currentBuildId || currentBuildId === signalBuildId)
+    ) {
+      clearPendingUpdatePushSignal();
+    } else {
+      const record: PendingUpdateRecord = {
+        versionKey: pushSignal.versionKey,
+        buildId: signalBuildId || currentBuildId || undefined,
+        totalBytes: savedPending?.totalBytes,
+        scriptUrls: savedPending?.scriptUrls,
+        detectedAt: pushSignal.receivedAt
+      };
+      writePendingUpdate(record);
+      return record;
+    }
+  }
+
+  if (savedPending) {
+    const savedBuildId =
+      savedPending.buildId || extractBuildIdFromKey(savedPending.versionKey);
+    if (
+      confirmedBuildId &&
+      savedBuildId &&
+      confirmedBuildId === savedBuildId &&
+      (!currentBuildId || currentBuildId === savedBuildId)
+    ) {
+      clearPendingUpdate();
+    } else {
+      return savedPending;
+    }
+  }
+
+  if (currentBuildId) {
+    if (!confirmedBuildId) {
+      writeConfirmedBuildId(currentBuildId);
+    } else if (confirmedBuildId !== currentBuildId) {
+      const coldStartRecord: PendingUpdateRecord = {
+        versionKey: `build:${currentBuildId}`,
+        buildId: currentBuildId,
+        detectedAt: Date.now()
+      };
+      writePendingUpdate(coldStartRecord);
+      return coldStartRecord;
+    }
+  }
+
+  return null;
 }
 
 function extractEntryScriptUrls(html: string): string[] {
@@ -199,7 +313,7 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
   isMobileOrPwaRef.current = isMobileOrPwa;
 
   const initialPendingRef = useRef<PendingUpdateRecord | null>(
-    isMobileOrPwa ? readPendingUpdate() : null
+    resolveInitialPendingRecord(isMobileOrPwa)
   );
 
   const [updateAvailable, setUpdateAvailable] = useState<boolean>(() =>
@@ -220,6 +334,11 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
   );
   const versionTotalBytesRef = useRef<number>(
     initialPendingRef.current?.totalBytes ?? 0
+  );
+  const latestBuildIdRef = useRef<string | null>(
+    initialPendingRef.current?.buildId ??
+      extractBuildIdFromKey(initialPendingRef.current?.versionKey) ??
+      getCurrentBuildId()
   );
   const initialSignatureRef = useRef<string | null>(null);
   const detectedVersionRef = useRef<string | null>(
@@ -247,46 +366,45 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
     return () => window.clearTimeout(timer);
   }, [shouldShowSnackbar]);
 
-  // Pulihkan pembaruan tertunda saat berpindah ke konteks Mobile + PWA
-  useEffect(() => {
-    if (!isMobileOrPwa) return;
-    const saved = readPendingUpdate();
-    if (!saved) return;
-    detectedVersionRef.current = saved.versionKey;
-    if (saved.totalBytes && versionTotalBytesRef.current <= 0) {
-      versionTotalBytesRef.current = saved.totalBytes;
-    }
-    if (saved.scriptUrls?.length && latestScriptUrlsRef.current.length === 0) {
-      latestScriptUrlsRef.current = saved.scriptUrls;
-    }
-    setUpdateAvailable(true);
-    setDismissed(false);
-  }, [isMobileOrPwa]);
+  const markUpdateDetected = useCallback(
+    (
+      versionKey: string,
+      options?: { buildId?: string | null; skipLocalNotif?: boolean }
+    ) => {
+      const resolvedBuildId =
+        options?.buildId || extractBuildIdFromKey(versionKey) || undefined;
+      if (resolvedBuildId) {
+        latestBuildIdRef.current = resolvedBuildId;
+      }
 
-  const markUpdateDetected = useCallback((versionKey: string) => {
-    detectedVersionRef.current = versionKey;
-    setUpdateAvailable(true);
+      detectedVersionRef.current = versionKey;
+      setUpdateAvailable(true);
 
-    if (isMobileOrPwaRef.current) {
-      setDismissed(false);
-      writePendingUpdate({
-        versionKey,
-        totalBytes:
-          versionTotalBytesRef.current > 0
-            ? versionTotalBytesRef.current
-            : undefined,
-        scriptUrls:
-          latestScriptUrlsRef.current.length > 0
-            ? latestScriptUrlsRef.current
-            : undefined,
-        detectedAt: Date.now()
-      });
-    } else if (dismissedVersionRef.current !== versionKey) {
-      setDismissed(false);
-    }
+      if (isMobileOrPwaRef.current) {
+        setDismissed(false);
+        writePendingUpdate({
+          versionKey,
+          buildId: resolvedBuildId,
+          totalBytes:
+            versionTotalBytesRef.current > 0
+              ? versionTotalBytesRef.current
+              : undefined,
+          scriptUrls:
+            latestScriptUrlsRef.current.length > 0
+              ? latestScriptUrlsRef.current
+              : undefined,
+          detectedAt: Date.now()
+        });
+      } else if (dismissedVersionRef.current !== versionKey) {
+        setDismissed(false);
+      }
 
-    void dispatchAppUpdateNotification(versionKey, languageRef.current);
-  }, []);
+      if (!options?.skipLocalNotif) {
+        void dispatchAppUpdateNotification(versionKey, languageRef.current);
+      }
+    },
+    []
+  );
 
   const checkForNewBuild = useCallback(
     async (force = false): Promise<boolean> => {
@@ -306,12 +424,12 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
       let checkedOk = false;
 
       try {
-        const currentBuildId =
-          typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : null;
+        const currentBuildId = getCurrentBuildId();
+        const confirmedBuildId = readConfirmedBuildId();
 
         // 1. Cek ringan via /version.json tanpa memanggil reg.update()
         // agar Service Worker baru tidak terunduh/aktif otomatis saat aplikasi ditutup total.
-        if (currentBuildId && currentBuildId !== 'dev') {
+        if (currentBuildId) {
           try {
             const versionRes = await fetch(
               `/version.json?t=${Date.now()}`,
@@ -327,10 +445,21 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
                 versionTotalBytesRef.current = data.totalBytes;
               }
               if (typeof data?.buildId === 'string' && data.buildId.trim()) {
+                const remoteBuildId = data.buildId.trim();
+                latestBuildIdRef.current = remoteBuildId;
                 checkedOk = true;
                 lastSuccessCheckAtRef.current = Date.now();
-                if (data.buildId !== currentBuildId) {
-                  markUpdateDetected(`build:${data.buildId}`);
+
+                const differsFromRunning = remoteBuildId !== currentBuildId;
+                const differsFromConfirmed =
+                  isMobileOrPwaRef.current &&
+                  Boolean(confirmedBuildId) &&
+                  remoteBuildId !== confirmedBuildId;
+
+                if (differsFromRunning || differsFromConfirmed) {
+                  markUpdateDetected(`build:${remoteBuildId}`, {
+                    buildId: remoteBuildId
+                  });
                 }
                 return true;
               }
@@ -391,6 +520,71 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
     },
     [markUpdateDetected]
   );
+
+  // Pulihkan pembaruan tertunda saat berpindah ke konteks Mobile + PWA
+  useEffect(() => {
+    if (!isMobileOrPwa) return;
+    const resolved = resolveInitialPendingRecord(true);
+    if (!resolved) return;
+
+    detectedVersionRef.current = resolved.versionKey;
+    if (resolved.buildId) {
+      latestBuildIdRef.current = resolved.buildId;
+    }
+    if (resolved.totalBytes && versionTotalBytesRef.current <= 0) {
+      versionTotalBytesRef.current = resolved.totalBytes;
+    }
+    if (resolved.scriptUrls?.length && latestScriptUrlsRef.current.length === 0) {
+      latestScriptUrlsRef.current = resolved.scriptUrls;
+    }
+    setUpdateAvailable(true);
+    setDismissed(false);
+  }, [isMobileOrPwa]);
+
+  // Tangkap sinyal FCM pembaruan (terima di foreground / ketuk dari Notification Center)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const applyPushSignal = (signal: UpdatePushSignal) => {
+      if (isBusyRef.current) return;
+      const currentBuildId = getCurrentBuildId();
+      const confirmedBuildId = readConfirmedBuildId();
+      const signalBuildId = extractBuildIdFromKey(signal.versionKey);
+
+      if (
+        confirmedBuildId &&
+        signalBuildId &&
+        confirmedBuildId === signalBuildId &&
+        (!currentBuildId || currentBuildId === signalBuildId)
+      ) {
+        clearPendingUpdatePushSignal();
+        return;
+      }
+
+      markUpdateDetected(signal.versionKey, {
+        buildId: signalBuildId || currentBuildId,
+        skipLocalNotif: true
+      });
+      void checkForNewBuild(true);
+    };
+
+    const existingSignal = readPendingUpdatePushSignal();
+    if (existingSignal) {
+      applyPushSignal(existingSignal);
+    }
+
+    const onPushUpdateEvent = (event: Event) => {
+      const detail = (event as CustomEvent<UpdatePushSignal>).detail;
+      if (detail?.versionKey) {
+        applyPushSignal(detail);
+      }
+    };
+
+    window.addEventListener(MYKAS_UPDATE_PUSH_EVENT, onPushUpdateEvent);
+    return () => {
+      window.removeEventListener(MYKAS_UPDATE_PUSH_EVENT, onPushUpdateEvent);
+    };
+  }, [markUpdateDetected, checkForNewBuild]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -460,6 +654,7 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
     if (isBusyRef.current) return;
     triggerHaptic([10, 24, 12]);
     void cancelAppUpdateNotification();
+    void clearDeliveredUpdatePushNotifications();
     isBusyRef.current = true;
     setDismissed(false);
 
@@ -472,22 +667,26 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
       setStage('preparing');
       setProgress(0);
 
-      if (versionTotalBytesRef.current <= 0) {
-        try {
-          const versionRes = await fetch(`/version.json?t=${Date.now()}`, {
-            ...NO_CACHE_INIT,
-            signal
-          });
-          const contentType = versionRes.headers.get('content-type') || '';
-          if (versionRes.ok && contentType.includes('json')) {
-            const data = (await versionRes.json()) as { totalBytes?: number };
-            if (typeof data?.totalBytes === 'number' && data.totalBytes > 0) {
-              versionTotalBytesRef.current = data.totalBytes;
-            }
+      try {
+        const versionRes = await fetch(`/version.json?t=${Date.now()}`, {
+          ...NO_CACHE_INIT,
+          signal
+        });
+        const contentType = versionRes.headers.get('content-type') || '';
+        if (versionRes.ok && contentType.includes('json')) {
+          const data = (await versionRes.json()) as {
+            buildId?: string;
+            totalBytes?: number;
+          };
+          if (typeof data?.buildId === 'string' && data.buildId.trim()) {
+            latestBuildIdRef.current = data.buildId.trim();
           }
-        } catch {
-          // Abaikan jika gagal mengambil metadata ukuran
+          if (typeof data?.totalBytes === 'number' && data.totalBytes > 0) {
+            versionTotalBytesRef.current = data.totalBytes;
+          }
         }
+      } catch {
+        // Abaikan jika gagal mengambil metadata ukuran
       }
 
       let urlsToDownload = latestScriptUrlsRef.current;
@@ -627,8 +826,10 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
       setProgress(100);
       await waitMs(260);
 
-      // Proses 4: Selesai — baru bersihkan status pembaruan tertunda setelah benar-benar diperbarui
+      // Proses 4: Selesai — kunci versi terkonfirmasi & bersihkan status pembaruan tertunda
+      writeConfirmedBuildId(latestBuildIdRef.current || getCurrentBuildId());
       clearPendingUpdate();
+      clearPendingUpdatePushSignal();
       triggerHaptic([12, 26, 14]);
       isBusyRef.current = false;
       setStage('completed');
@@ -642,7 +843,9 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
 
   const handleStartUsing = () => {
     triggerHaptic(10);
+    writeConfirmedBuildId(latestBuildIdRef.current || getCurrentBuildId());
     clearPendingUpdate();
+    clearPendingUpdatePushSignal();
     window.location.reload();
   };
 
