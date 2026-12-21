@@ -116,10 +116,10 @@ jobs:
             echo "Secret GOOGLE_SERVICES_JSON_BASE64 belum diisi. Lewati injeksi FCM sementara."
           fi
 
-      - name: Configure Status Bar Color, FCM Notification Icon & Android Permissions
+      - name: Configure Status Bar Color, FCM Notification Channel & Android Permissions
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          sed -i '/<manifest/a \    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />' "$MANIFEST"
+          sed -i '/<manifest/a \    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />' "$MANIFEST"
 
           python3 - << 'PYEOF'
           from pathlib import Path
@@ -134,9 +134,12 @@ jobs:
               '        <meta-data\n'
               '            android:name="com.google.firebase.messaging.default_notification_color"\n'
               '            android:resource="@color/mykas_maroon" />\n'
+              '        <meta-data\n'
+              '            android:name="com.google.firebase.messaging.default_notification_channel_id"\n'
+              '            android:value="mykas_reminder_v2" />\n'
           )
 
-          if "com.google.firebase.messaging.default_notification_icon" not in txt and "</application>" in txt:
+          if "com.google.firebase.messaging.default_notification_channel_id" not in txt and "</application>" in txt:
               txt = txt.replace("</application>", fcm_meta + "    </application>", 1)
               manifest_path.write_text(txt, encoding="utf-8")
           PYEOF
@@ -169,7 +172,7 @@ jobs:
           '
           fi
 
-      - name: Inject Native Plugins, Offline Asset Interceptor, Notification Channels, Back Handler & Hide WebView Scrollbars (Android)
+      - name: Inject Native Plugins, Offline Asset Interceptor, Notification Channels v2, Back Handler & Hide WebView Scrollbars (Android)
         run: |
           python3 - << 'PYEOF'
           from pathlib import Path
@@ -1124,6 +1127,7 @@ jobs:
           main_code = f'''package {pkg};
 
           import android.Manifest;
+          import android.app.Notification;
           import android.app.NotificationChannel;
           import android.app.NotificationManager;
           import android.content.Context;
@@ -1190,52 +1194,73 @@ jobs:
                       return;
                   }}
 
-                  NotificationChannel budget = new NotificationChannel(
+                  String[] legacyIds = new String[]{{
                       "mykas_budget",
+                      "mykas_reminder",
+                      "mykas_goals",
+                      "mykas_security",
+                      "mykas_sync"
+                  }};
+                  for (String legacyId : legacyIds) {{
+                      try {{
+                          manager.deleteNotificationChannel(legacyId);
+                      }} catch (Throwable ignored) {{
+                      }}
+                  }}
+
+                  NotificationChannel budget = new NotificationChannel(
+                      "mykas_budget_v2",
                       "Peringatan Anggaran & Wallet",
                       NotificationManager.IMPORTANCE_HIGH
                   );
                   budget.setDescription("Peringatan anggaran hampir habis, kritis, terlampaui, dan kondisi saldo wallet.");
+                  budget.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
                   budget.enableVibration(true);
                   budget.enableLights(true);
                   budget.setLightColor(Color.parseColor("#730217"));
                   manager.createNotificationChannel(budget);
 
                   NotificationChannel reminder = new NotificationChannel(
-                      "mykas_reminder",
+                      "mykas_reminder_v2",
                       "Pengingat & Pos Rutin",
-                      NotificationManager.IMPORTANCE_DEFAULT
+                      NotificationManager.IMPORTANCE_HIGH
                   );
                   reminder.setDescription("Pengingat pencatatan pengeluaran harian dan Pos Rutin.");
+                  reminder.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
                   reminder.enableVibration(true);
+                  reminder.enableLights(true);
+                  reminder.setLightColor(Color.parseColor("#730217"));
                   manager.createNotificationChannel(reminder);
 
                   NotificationChannel goals = new NotificationChannel(
-                      "mykas_goals",
+                      "mykas_goals_v2",
                       "Target & Wawasan Keuangan",
-                      NotificationManager.IMPORTANCE_DEFAULT
+                      NotificationManager.IMPORTANCE_HIGH
                   );
                   goals.setDescription("Informasi pencapaian target keuangan, wawasan arus kas, dan laporan bulanan.");
+                  goals.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
                   goals.enableVibration(true);
                   manager.createNotificationChannel(goals);
 
                   NotificationChannel security = new NotificationChannel(
-                      "mykas_security",
+                      "mykas_security_v2",
                       "Keamanan Akun",
                       NotificationManager.IMPORTANCE_HIGH
                   );
                   security.setDescription("Peringatan login dari perangkat baru dan aktivitas keamanan akun.");
+                  security.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
                   security.enableVibration(true);
                   security.enableLights(true);
                   security.setLightColor(Color.parseColor("#BF0B2C"));
                   manager.createNotificationChannel(security);
 
                   NotificationChannel sync = new NotificationChannel(
-                      "mykas_sync",
+                      "mykas_sync_v2",
                       "Sinkronisasi Data",
                       NotificationManager.IMPORTANCE_LOW
                   );
                   sync.setDescription("Status sinkronisasi data MyKas dengan cloud.");
+                  sync.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
                   sync.enableVibration(false);
                   manager.createNotificationChannel(sync);
               }}
@@ -1332,7 +1357,7 @@ jobs:
           '''
 
           main_activity.write_text(main_code, encoding="utf-8")
-          print(f"Berhasil menyuntikkan MyKasCameraPlugin, MyKasGalleryPlugin, MyKasOcrPlugin, Offline Asset Interceptor, 5 Notification Channels, Back Handler & Hide Scrollbars ke package {pkg}")
+          print(f"Berhasil menyuntikkan MyKasCameraPlugin, MyKasGalleryPlugin, MyKasOcrPlugin, Offline Asset Interceptor, 5 Notification Channels v2, Back Handler & Hide Scrollbars ke package {pkg}")
           PYEOF
 
       - name: Configure CameraX & Google ML Kit Dependencies, arm64-v8a ABI Filter, R8 Minify, Resource Shrinking & Release Signing
@@ -1635,11 +1660,13 @@ jobs:
       - name: Add iOS platform
         run: npx cap add ios
 
-      - name: Inject Camera & Photo Library Permissions (Info.plist)
+      - name: Inject Camera, Photo Library & Background Push Permissions (Info.plist)
         run: |
           PLIST="ios/App/App/Info.plist"
           /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'MyKas membutuhkan akses kamera untuk memindai struk transaksi.'" "$PLIST" || /usr/libexec/PlistBuddy -c "Set :NSCameraUsageDescription string 'MyKas membutuhkan akses kamera untuk memindai struk transaksi.'" "$PLIST"
           /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'MyKas membutuhkan akses galeri untuk memilih foto struk transaksi.'" "$PLIST" || /usr/libexec/PlistBuddy -c "Set :NSPhotoLibraryUsageDescription string 'MyKas membutuhkan akses galeri untuk memilih foto struk transaksi.'" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string 'remote-notification'" "$PLIST" 2>/dev/null || true
 
       - name: Sync Capacitor iOS
         run: npx cap sync ios
