@@ -94,6 +94,7 @@ interface BudgetCategoryRow {
   spent: number;
   limit: number;
   routineEstimate: number;
+  routineNames: string[];
   source: 'routine' | 'manual' | 'none';
 }
 
@@ -633,15 +634,24 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     });
   }, [activeCompositionList, activeCompositionTotal]);
 
-  // Agregasi Estimasi Bulanan Pos Rutin per Kategori (Sinkronisasi Pos Rutin <-> Budget)
-  const routineEstimateByCategoryKey = useMemo(() => {
-    const map = new Map<string, number>();
+  // Agregasi Estimasi Bulanan & Nama Item Pos Rutin per Kategori (Sinkronisasi Pos Rutin <-> Budget)
+  const routineSummaryByCategoryKey = useMemo(() => {
+    const map = new Map<string, { estimate: number; names: string[] }>();
     routineItems.forEach((item) => {
       const est =
         Math.max(0, Math.round(item.amountPerCycle || 0)) *
         (ROUTINE_FREQ_MULTIPLIER[item.frequency] || 1);
       if (est > 0) {
-        map.set(item.categoryKey, (map.get(item.categoryKey) || 0) + est);
+        const prev = map.get(item.categoryKey);
+        if (prev) {
+          prev.estimate += est;
+          prev.names.push(item.name);
+        } else {
+          map.set(item.categoryKey, {
+            estimate: est,
+            names: [item.name]
+          });
+        }
       }
     });
     return map;
@@ -690,21 +700,30 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     ) => {
       if (rowMap.has(key)) return;
       const saved = savedBudgetMap.get(key);
-      const routineEst = routineEstimateByCategoryKey.get(key) || 0;
+      const routineInfo = routineSummaryByCategoryKey.get(key);
+      const routineEst = routineInfo?.estimate || 0;
+      const routineNames = routineInfo?.names || [];
       const spent = expenseByCategoryKey.get(key)?.amount || 0;
+      const savedLimit = saved ? Math.round(saved.limit || 0) : 0;
+
+      const isRoutineSynced = Boolean(
+        saved &&
+          (saved.syncedFromRoutine ||
+            (routineEst > 0 && savedLimit === routineEst))
+      );
 
       let limit = 0;
       let source: BudgetCategoryRow['source'] = 'none';
 
-      if (saved && !saved.syncedFromRoutine && saved.limit > 0) {
-        limit = Math.round(saved.limit);
+      if (isRoutineSynced && routineEst > 0) {
+        limit = routineEst;
+        source = 'routine';
+      } else if (savedLimit > 0) {
+        limit = savedLimit;
         source = 'manual';
       } else if (routineEst > 0) {
         limit = routineEst;
         source = 'routine';
-      } else if (saved && saved.limit > 0) {
-        limit = Math.round(saved.limit);
-        source = 'manual';
       }
 
       rowMap.set(key, {
@@ -713,6 +732,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         spent,
         limit,
         routineEstimate: routineEst,
+        routineNames,
         source
       });
     };
@@ -722,7 +742,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     );
 
     // Pastikan kategori dari Pos Rutin, Budget tersimpan, atau Transaksi tetap tampil meski disembunyikan
-    routineEstimateByCategoryKey.forEach((_est, key) => {
+    routineSummaryByCategoryKey.forEach((_info, key) => {
       if (rowMap.has(key)) return;
       const custom = customCategoryByKey.get(key);
       const sys = SYSTEM_EXPENSE_META.find((s) => s.key === key);
@@ -753,7 +773,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     customCategoryByKey,
     expenseByCategoryKey,
     monthlyBudget?.categories,
-    routineEstimateByCategoryKey,
+    routineSummaryByCategoryKey,
     selectableBudgetCategories
   ]);
 
@@ -943,6 +963,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       spent: 0,
       limit: 0,
       routineEstimate: 0,
+      routineNames: [],
       source: 'none' as const
     };
   }, [
@@ -2617,6 +2638,17 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {activeCategoryBudgetRow.routineNames.length > 0 && (
+            <div className="rounded-[calc(8*var(--u))] bg-[#FAFAFA] px-[calc(12*var(--u))] py-[calc(9*var(--u))] space-y-[calc(3*var(--u))]">
+              <p className="text-[calc(10.5*var(--u))] font-semibold text-[#730217]">
+                {isID ? 'Pos Rutin di kategori ini:' : 'Routine items in this category:'}
+              </p>
+              <p className="text-[calc(11.5*var(--u))] text-[#475569] leading-snug">
+                {activeCategoryBudgetRow.routineNames.join(', ')}
+              </p>
             </div>
           )}
 
