@@ -69,6 +69,7 @@ import {
   evaluateSystemNotifications,
   filterOutDismissedNotifications,
   getDismissedNotificationKeys,
+  isAppUpdateDedupeKey,
   markAllNotificationsAsRead,
   markNotificationAsRead,
   markNotificationKeysDismissed,
@@ -404,7 +405,7 @@ export default function App() {
       readContextPreference<MyKasNotification[]>(
         'mykas_notifications_v1',
         buildInitialMyKasNotifications()
-      ).filter((item) => !item.id.startsWith('notif-seed-'))
+      )
     )
   );
   const [notifEvalTick, setNotifEvalTick] = useState(0);
@@ -562,15 +563,20 @@ export default function App() {
 
   const ingestDeliveredPushItems = useCallback(
     (items: CreateNotificationInput[]) => {
-      if (items.length === 0) return;
-      items.forEach((item) => {
+      const nonUpdateItems = items.filter(
+        (item) => !isAppUpdateDedupeKey(item.dedupeKey)
+      );
+      if (nonUpdateItems.length === 0) return;
+
+      nonUpdateItems.forEach((item) => {
         if (item.dedupeKey.trim()) {
           dispatchedDedupeKeysRef.current.add(item.dedupeKey.trim());
         }
       });
+
       setNotifications((prev) => {
         let next = prev;
-        items.forEach((incoming) => {
+        nonUpdateItems.forEach((incoming) => {
           next = appendUniqueNotification(next, incoming);
         });
         if (next !== prev) {
@@ -686,6 +692,7 @@ export default function App() {
         setFcmToken(token);
       },
       onForegroundNotification: (incoming) => {
+        if (isAppUpdateDedupeKey(incoming.dedupeKey)) return;
         setNotifications((prev) => {
           const next = appendUniqueNotification(prev, incoming);
           if (next !== prev) {
@@ -698,6 +705,14 @@ export default function App() {
         ingestDeliveredPushItems(delivered);
       },
       onNotificationTap: (payload) => {
+        const isUpdateTap =
+          payload.target === 'update' ||
+          Boolean(
+            payload.incoming &&
+              isAppUpdateDedupeKey(payload.incoming.dedupeKey)
+          );
+        if (isUpdateTap) return;
+
         if (payload.incoming) {
           ingestDeliveredPushItems([payload.incoming]);
         }
@@ -785,7 +800,11 @@ export default function App() {
     let dispatchedInBatch = 0;
 
     notifications.forEach((item) => {
-      if (item.isRead || dispatchedDedupeKeysRef.current.has(item.dedupeKey)) {
+      if (
+        item.isRead ||
+        isAppUpdateDedupeKey(item.dedupeKey) ||
+        dispatchedDedupeKeysRef.current.has(item.dedupeKey)
+      ) {
         return;
       }
       dispatchedDedupeKeysRef.current.add(item.dedupeKey);
@@ -1131,12 +1150,7 @@ export default function App() {
         writeContextPreference('mykas_monthly_budget_v1', plan);
       }
     },
-    [
-      currentPeriodKey,
-      customCategories,
-      firebaseUser,
-      monthlyBudget
-    ]
+    [currentPeriodKey, customCategories, firebaseUser, monthlyBudget]
   );
 
   // Handler Pos Rutin (Cloud Firestore + Lokal Fallback + Auto-Sync Budget)
