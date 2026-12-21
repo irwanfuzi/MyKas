@@ -835,3 +835,93 @@ export async function depositToUserGoalAtomic(
     }
   });
 }
+
+/* ============================================================================
+ * 8. PUSH NOTIFICATIONS (FCM TOKEN & PREFERENSI SERVER HIGH-PRIORITY)
+ * ========================================================================== */
+
+export interface UserNotificationCloudPrefs {
+  dailyReminderEnabled: boolean;
+  budgetWalletEnabled: boolean;
+  routineAlertEnabled: boolean;
+  goalsReportEnabled: boolean;
+  insightEnabled: boolean;
+}
+
+function hashFcmTokenToDocId(token: string): string {
+  let h1 = 2166136261;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < token.length; i++) {
+    const code = token.charCodeAt(i);
+    h1 ^= code;
+    h1 = Math.imul(h1, 16777619);
+    h2 ^= code + ((h2 << 6) + (h2 >> 2));
+    h2 = Math.imul(h2, 2246822519);
+  }
+  return `fcm_${(h1 >>> 0).toString(16)}_${(h2 >>> 0).toString(16)}`;
+}
+
+export async function upsertUserFcmToken(
+  uid: string,
+  params: {
+    token: string;
+    platform: 'android' | 'ios' | 'web';
+    language?: 'id' | 'en';
+    notifPrefs?: UserNotificationCloudPrefs;
+  }
+): Promise<void> {
+  const cleanToken = params.token.trim();
+  if (!cleanToken) return;
+
+  const firestore = requireFirestore();
+  const tokenDocId = hashFcmTokenToDocId(cleanToken);
+  const ref = doc(firestore, 'users', uid, 'fcmTokens', tokenDocId);
+  const nowIso = new Date().toISOString();
+
+  await setDoc(
+    ref,
+    {
+      token: cleanToken,
+      platform: params.platform,
+      language: params.language ?? 'id',
+      ...(params.notifPrefs ? { notifPrefs: params.notifPrefs } : {}),
+      enabled: true,
+      updatedAt: nowIso,
+      serverUpdatedAt: serverTimestamp()
+    },
+    { merge: true }
+  );
+}
+
+export async function removeUserFcmToken(
+  uid: string,
+  token: string
+): Promise<void> {
+  const cleanToken = token.trim();
+  if (!cleanToken) return;
+
+  const firestore = requireFirestore();
+  const tokenDocId = hashFcmTokenToDocId(cleanToken);
+  await deleteDoc(doc(firestore, 'users', uid, 'fcmTokens', tokenDocId));
+}
+
+export async function saveUserNotificationPreferences(
+  uid: string,
+  params: {
+    language: 'id' | 'en';
+    prefs: UserNotificationCloudPrefs;
+  }
+): Promise<void> {
+  const firestore = requireFirestore();
+  const ref = doc(firestore, 'users', uid, 'preferences', 'notifications');
+  await setDoc(
+    ref,
+    {
+      language: params.language,
+      ...params.prefs,
+      updatedAt: new Date().toISOString(),
+      serverUpdatedAt: serverTimestamp()
+    },
+    { merge: true }
+  );
+}
