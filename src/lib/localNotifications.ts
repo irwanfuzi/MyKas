@@ -494,7 +494,6 @@ export async function dispatchAppUpdateNotification(
   const options: NotificationOptions = {
     body,
     tag: 'mykas_app_update',
-    renotify: false,
     icon: PWA_NOTIFICATION_ICON,
     badge: PWA_NOTIFICATION_BADGE,
     data: {
