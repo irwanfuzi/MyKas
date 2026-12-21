@@ -15,6 +15,7 @@ export interface NotifiableRoutineItem {
   frequency: 'daily' | 'weekly' | 'biweekly' | 'monthly';
   amountPerCycle: number;
   spentThisMonth?: number;
+  createdAt?: number | string;
 }
 
 export interface CreateNotificationInput {
@@ -45,8 +46,12 @@ interface BilingualCopy {
 }
 
 const DISMISSED_KEYS_STORAGE = 'mykas_dismissed_notif_keys_v1';
-const DISMISSED_KEYS_LIMIT = 300;
+const DISMISSED_KEYS_LIMIT = 1000;
+const MAX_STORED_NOTIFICATIONS = 150;
 const WALLET_LOW_THRESHOLD = 50_000;
+const ROUTINE_GRACE_PERIOD_MS = 48 * 60 * 60 * 1000;
+
+let dismissedKeysCache: Set<string> | null = null;
 
 const ROUTINE_FREQ_MULTIPLIER: Record<
   NotifiableRoutineItem['frequency'],
@@ -142,6 +147,58 @@ function pickFrom<T>(variants: ReadonlyArray<T>, index: number): T {
   return variants[Math.abs(index) % variants.length];
 }
 
+function parseTimestampMs(raw?: number | string): number | null {
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    if (raw > 1_000_000_000_000) return raw;
+    if (raw > 1_000_000_000) return raw * 1000;
+    return null;
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    const ms = Date.parse(raw);
+    return Number.isNaN(ms) ? null : ms;
+  }
+  return null;
+}
+
+function extractRoutineCreatedMs(item: NotifiableRoutineItem): number | null {
+  const fromField = parseTimestampMs(item.createdAt);
+  if (fromField !== null) return fromField;
+  const match = item.id.match(/(\d{13})/);
+  if (match) {
+    const parsed = Number(match[1]);
+    if (Number.isFinite(parsed) && parsed > 1_000_000_000_000) {
+      return parsed;
+    }
+  }
+  return null;
+}
+
+function isRoutineInGracePeriod(
+  item: NotifiableRoutineItem,
+  nowMs: number,
+  currentPeriodKey: string
+): boolean {
+  const createdMs = extractRoutineCreatedMs(item);
+  if (createdMs === null) return false;
+
+  // Jangan langsung memicu notifikasi dalam 48 jam pertama sejak Pos Rutin dibuat
+  if (nowMs - createdMs < ROUTINE_GRACE_PERIOD_MS) {
+    return true;
+  }
+
+  // Jika Pos Rutin bulanan baru dibuat di bulan berjalan pada tgl >= 18,
+  // tunda pengingat belum tercatat ke siklus bulan berikutnya
+  const createdDate = new Date(createdMs);
+  const createdPeriodKey = `${createdDate.getFullYear()}-${String(
+    createdDate.getMonth() + 1
+  ).padStart(2, '0')}`;
+  if (createdPeriodKey === currentPeriodKey && createdDate.getDate() >= 18) {
+    return true;
+  }
+
+  return false;
+}
+
 export function formatNotificationIDR(amount: number): string {
   return (
     'Rp ' +
@@ -213,47 +270,98 @@ export function getDailyReminderCopy(date: Date = new Date()): BilingualCopy {
 }
 
 function readDismissedKeys(): Set<string> {
+  if (dismissedKeysCache) return dismissedKeysCache;
   if (typeof window === 'undefined') return new Set();
   try {
     const raw = window.localStorage.getItem(DISMISSED_KEYS_STORAGE);
     const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed)
-      ? new Set(parsed.filter((k): k is string => typeof k === 'string'))
+    dismissedKeysCache = Array.isArray(parsed)
+      ? new Set(
+          parsed
+            .filter((k): k is string => typeof k === 'string')
+            .map((k) => k.trim())
+            .filter(Boolean)
+        )
       : new Set();
   } catch {
-    return new Set();
+    dismissedKeysCache = new Set();
   }
+  return dismissedKeysCache;
 }
 
-function writeDismissedKeys(keys: Set<string>): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(
-      DISMISSED_KEYS_STORAGE,
-      JSON.stringify(Array.from(keys).slice(-DISMISSED_KEYS_LIMIT))
-    );
-  } catch {
-    // Abaikan jika penyimpanan penuh
+function writeDismissedKeys(keys: Set<string>): string[] {
+  const trimmedList = Array.from(keys).slice(-DISMISSED_KEYS_LIMIT);
+  dismissedKeysCache = new Set(trimmedList);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(
+        DISMISSED_KEYS_STORAGE,
+        JSON.stringify(trimmedList)
+      );
+    } catch {
+      // Abaikan jika penyimpanan penuh
+    }
   }
+  return trimmedList;
 }
 
-export function markNotificationKeysDismissed(dedupeKeys: string[]): void {
-  if (dedupeKeys.length === 0) return;
-  const set = readDismissedKeys();
-  dedupeKeys.forEach((key) => {
-    if (key.trim()) set.add(key.trim());
+export function getDismissedNotificationKeys(): string[] {
+  return Array.from(readDismissedKeys());
+}
+
+export function mergeDismissedNotificationKeys(keys: string[]): string[] {
+  const set = new Set(readDismissedKeys());
+  let changed = false;
+  keys.forEach((rawKey) => {
+    const clean = rawKey.trim();
+    if (clean && !set.has(clean)) {
+      set.add(clean);
+      changed = true;
+    }
   });
-  writeDismissedKeys(set);
+  return changed ? writeDismissedKeys(set) : Array.from(set);
 }
 
-export function unmarkNotificationKeysDismissed(dedupeKeys: string[]): void {
-  if (dedupeKeys.length === 0) return;
-  const set = readDismissedKeys();
+export function markNotificationKeysDismissed(dedupeKeys: string[]): string[] {
+  if (dedupeKeys.length === 0) return getDismissedNotificationKeys();
+  const set = new Set(readDismissedKeys());
+  let changed = false;
+  dedupeKeys.forEach((key) => {
+    const clean = key.trim();
+    if (clean && !set.has(clean)) {
+      set.add(clean);
+      changed = true;
+    }
+  });
+  return changed ? writeDismissedKeys(set) : Array.from(set);
+}
+
+export function unmarkNotificationKeysDismissed(
+  dedupeKeys: string[]
+): string[] {
+  if (dedupeKeys.length === 0) return getDismissedNotificationKeys();
+  const set = new Set(readDismissedKeys());
   let changed = false;
   dedupeKeys.forEach((key) => {
     if (set.delete(key.trim())) changed = true;
   });
-  if (changed) writeDismissedKeys(set);
+  return changed ? writeDismissedKeys(set) : Array.from(set);
+}
+
+export function filterOutDismissedNotifications(
+  items: MyKasNotification[]
+): MyKasNotification[] {
+  const dismissed = readDismissedKeys();
+  if (dismissed.size === 0) return items;
+  let hasDismissed = false;
+  for (let i = 0; i < items.length; i++) {
+    if (dismissed.has(items[i].dedupeKey.trim())) {
+      hasDismissed = true;
+      break;
+    }
+  }
+  if (!hasDismissed) return items;
+  return items.filter((item) => !dismissed.has(item.dedupeKey.trim()));
 }
 
 export function createNotificationItem(
@@ -279,9 +387,8 @@ export function createNotificationItem(
 }
 
 /**
- * Menambahkan notifikasi baru secara aman dengan aturan anti-duplikasi.
- * Jika dedupeKey sudah ada, judul & isi diperbarui in-place bila copy/nominal berubah
- * tanpa menggandakan notifikasi maupun mengubah jam & status baca aslinya.
+ * Menambahkan notifikasi baru secara aman dengan aturan anti-duplikasi & anti-hidup kembali.
+ * Secara otomatis menolak dedupeKey yang pernah dihapus oleh pengguna (dismissedKeys).
  */
 export function appendUniqueNotification(
   existing: MyKasNotification[],
@@ -291,7 +398,8 @@ export function appendUniqueNotification(
   const normalizedKey = incoming.dedupeKey.trim();
   if (!normalizedKey) return existing;
 
-  if (dismissedKeys?.has(normalizedKey)) {
+  const activeDismissed = dismissedKeys ?? readDismissedKeys();
+  if (activeDismissed.has(normalizedKey)) {
     return existing;
   }
 
@@ -328,9 +436,12 @@ export function appendUniqueNotification(
     dedupeKey: normalizedKey
   });
 
-  return [nextItem, ...existing].sort((a, b) =>
+  const sorted = [nextItem, ...existing].sort((a, b) =>
     b.createdAt.localeCompare(a.createdAt)
   );
+  return sorted.length > MAX_STORED_NOTIFICATIONS
+    ? sorted.slice(0, MAX_STORED_NOTIFICATIONS)
+    : sorted;
 }
 
 export function findNewlyAddedNotifications(
@@ -415,21 +526,36 @@ function diffCalendarDays(fromISO: string, toISO: string): number | null {
  * 4. Pos Rutin         5. Kondisi Wallet                6. Lonjakan Mingguan & Bulanan
  * 7. Apresiasi/Surplus 8. Target Keuangan (Goals)       9. Pengingat Harian & Laporan
  *
- * Seluruh deskripsi dirancang ringkas (maksimal 2 baris) agar terbaca utuh di
- * Notification Center tanpa terpotong elipsis, tanpa tanda petik, dan anti-bentrok.
+ * Mengembalikan referensi array yang sama bila tidak ada perubahan untuk mencegah
+ * re-render & penulisan storage berulang.
  */
 export function evaluateSystemNotifications(
   params: EvaluateNotificationsParams
 ): MyKasNotification[] {
   const dismissedKeys = readDismissedKeys();
-  // Bersihkan notifikasi dummy lama (notif-seed-*) secara otomatis
-  const cleaned = params.existing.filter(
-    (item) => !item.id.startsWith('notif-seed-')
-  );
-  let next =
-    cleaned.length === params.existing.length ? params.existing : cleaned;
+
+  let needsClean = false;
+  for (let i = 0; i < params.existing.length; i++) {
+    const item = params.existing[i];
+    if (
+      item.id.startsWith('notif-seed-') ||
+      dismissedKeys.has(item.dedupeKey.trim())
+    ) {
+      needsClean = true;
+      break;
+    }
+  }
+
+  let next = needsClean
+    ? params.existing.filter(
+        (item) =>
+          !item.id.startsWith('notif-seed-') &&
+          !dismissedKeys.has(item.dedupeKey.trim())
+      )
+    : params.existing;
 
   const now = new Date();
+  const nowMs = now.getTime();
   const todayISO = getLocalDateISO(0);
   const nowTime = formatCurrentTimeHHMM(now);
   const currentYear = now.getFullYear();
@@ -816,7 +942,7 @@ export function evaluateSystemNotifications(
     });
   }
 
-  // 4. Pos Rutin (Tanpa Tanda Petik, Maks 2 Baris & Variasi Copy Unik Stabil)
+  // 4. Pos Rutin (Masa Tenggang Item Baru, Tanpa Tanda Petik, Maks 2 Baris & Variasi Copy Unik)
   routineItems.forEach((item) => {
     const estMonthly =
       Math.max(0, Math.round(item.amountPerCycle)) *
@@ -874,7 +1000,7 @@ export function evaluateSystemNotifications(
         kind: 'routine_exceeded',
         ...copy
       });
-    } else if (ratio >= 0.9) {
+    } else if (spent > 0 && ratio >= 0.9) {
       const copy = pickUniqueCopy(
         'routine_warn',
         `${currentPeriodKey}:${item.id}`,
@@ -920,7 +1046,8 @@ export function evaluateSystemNotifications(
     } else if (
       item.frequency === 'monthly' &&
       spent === 0 &&
-      dayOfMonth >= 20
+      dayOfMonth >= 20 &&
+      !isRoutineInGracePeriod(item, nowMs, currentPeriodKey)
     ) {
       const copy = pickUniqueCopy(
         'routine_unrec',
