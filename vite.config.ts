@@ -117,6 +117,8 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         clientsClaim: false,
         skipWaiting: false,
+        navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/version\.json/],
         globPatterns: ['**/*.{js,css,html,ico,woff2}'],
         globIgnores: ['**/version.json', '**/images/mykas/**'],
         runtimeCaching: [
