@@ -51,6 +51,14 @@ export interface OfflineSmartScheduleParams {
   goalsReportEnabled?: boolean;
   dailyHour?: number;
   dailyMinute?: number;
+  /** UID akun aktif untuk menyamakan pola slot acak (Opsi 1) dengan server */
+  uid?: string | null;
+  /** True jika akun login Firebase dan FCM Token sudah aktif tersimpan */
+  serverPushActive?: boolean;
+  /** Status jaringan perangkat (true = online, false = offline) */
+  isOnline?: boolean;
+  /** Aktifkan jendela waktu acak Opsi 1 (17:00-20:30 & 08:00-10:45) saat cadangan offline berjalan */
+  useRandomWindow?: boolean;
 }
 
 const DAILY_REMINDER_ID = 900101;
@@ -63,6 +71,12 @@ const LARGE_ICON_NAME = 'ic_notif_large_mykas';
 const PWA_NOTIFICATION_ICON = '/images/mykas/logo/logo-baru-mykas.png';
 const PWA_NOTIFICATION_BADGE = '/images/mykas/logo/ic_stat_mykas.png';
 const CHANNELS_INITIALIZED_FLAG = { current: false };
+
+// Opsi 1: Random Window per 15 menit (selaras dengan Cloudflare Worker)
+const MORNING_START_HOUR = 8;
+const MORNING_SLOTS = 12; // 08:00 - 10:45
+const EVENING_START_HOUR = 17;
+const EVENING_SLOTS = 15; // 17:00 - 20:30
 
 const LEGACY_ANDROID_CHANNEL_IDS: ReadonlyArray<string> = [
   'mykas_budget',
@@ -142,6 +156,31 @@ const ANDROID_CHANNELS: ReadonlyArray<Channel> = [
     vibration: false
   }
 ];
+
+function hashStringUnsigned(input: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function pickRandomWindowTime(
+  seedUid: string,
+  dateISO: string,
+  jobKey: string,
+  startHour: number,
+  totalSlots: number
+): { hour: number; minute: number } {
+  const slot =
+    hashStringUnsigned(`${seedUid}:${dateISO}:${jobKey}`) % totalSlots;
+  const totalMinutes = startHour * 60 + slot * 15;
+  return {
+    hour: Math.floor(totalMinutes / 60),
+    minute: totalMinutes % 60
+  };
+}
 
 function formatDateISO(dt: Date): string {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
@@ -465,20 +504,27 @@ export async function cancelAppUpdateNotification(): Promise<void> {
 }
 
 /**
- * Smart Reminder Harian bergulir 7 hari (bawaan pukul 17:00 waktu lokal perangkat):
- * - Tetap bunyi di lockscreen saat offline / aplikasi ditutup selama 7 hari ke depan.
- * - Jika hari ini sudah ada transaksi atau lewat pukul 17:00, slot hari ini dilewati.
+ * Smart Reminder Harian bergulir 7 hari (Opsi 1: acak antara 17:00-20:30 waktu lokal perangkat):
+ * - Aktif sebagai cadangan saat HP offline atau FCM belum aktif.
+ * - Jika hari ini sudah ada transaksi atau slot hari ini sudah lewat, langsung lanjut ke besok.
  */
 export async function scheduleDailyExpenseReminder(
   lang: AppLanguage,
   hasRecordedToday = false,
   hour = 17,
-  minute = 0
+  minute = 0,
+  options?: {
+    uid?: string | null;
+    useRandomWindow?: boolean;
+  }
 ): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
 
   const granted = await checkLocalNotificationPermission();
   if (!granted) return;
+
+  const seedUid = options?.uid?.trim() || 'mykas_local_device';
+  const useRandomWindow = options?.useRandomWindow !== false;
 
   try {
     await ensureAndroidNotificationChannels();
@@ -488,12 +534,28 @@ export async function scheduleDailyExpenseReminder(
     const notifications: LocalNotificationSchema[] = [];
 
     for (let offset = 0; offset < DAILY_REMINDER_ROLLING_DAYS; offset++) {
-      const target = new Date(
+      const baseDate = new Date(
         now.getFullYear(),
         now.getMonth(),
-        now.getDate() + offset,
-        hour,
-        minute,
+        now.getDate() + offset
+      );
+      const dateISO = formatDateISO(baseDate);
+      const picked = useRandomWindow
+        ? pickRandomWindowTime(
+            seedUid,
+            dateISO,
+            'daily_reminder',
+            EVENING_START_HOUR,
+            EVENING_SLOTS
+          )
+        : { hour, minute };
+
+      const target = new Date(
+        baseDate.getFullYear(),
+        baseDate.getMonth(),
+        baseDate.getDate(),
+        picked.hour,
+        picked.minute,
         0,
         0
       );
@@ -503,7 +565,6 @@ export async function scheduleDailyExpenseReminder(
       }
 
       const copy = getDailyReminderCopy(target);
-      const dateISO = formatDateISO(target);
 
       notifications.push({
         id: DAILY_REMINDER_ID + offset,
@@ -547,12 +608,13 @@ export async function cancelDailyExpenseReminder(): Promise<void> {
 }
 
 /**
- * Menjadwalkan seluruh Smart Notification berbasis waktu ke sistem OS (Android/iOS)
- * agar tetap muncul & berbunyi di lockscreen walaupun perangkat offline atau aplikasi ditutup:
- * 1. Pengingat Harian bergulir 7 hari (17:00)
- * 2. Pengingat Pos Rutin bulanan yang belum dicatat (tanggal 20 pukul 09:00)
- * 3. Peringatan tenggat Target Keuangan / Goals (H-7 & H-3 pukul 10:00 bila progres < 75%)
- * 4. Pengingat Ringkasan Laporan Bulanan (tanggal 1 bulan berikutnya pukul 09:00)
+ * Menjadwalkan Smart Notification berbasis waktu ke sistem OS (Android/iOS) dengan mode anti-dobel:
+ * - Saat ONLINE & FCM aktif (`serverPushActive && isOnline`):
+ *   Pengingat Harian, Pos Rutin tgl 20, dan Laporan Bulanan tgl 1 diserahkan penuh ke Cloudflare Worker
+ *   (alarm lokal untuk ketiganya dibatalkan agar tidak pernah bunyi dua kali).
+ * - Saat OFFLINE atau FCM belum aktif:
+ *   Ketiganya langsung dijadwalkan lokal memakai jendela acak Opsi 1 (17:00-20:30 & 08:00-10:45).
+ * - Risiko Tenggat Goals (H-7 & H-3 pukul 10:00) selalu dijadwalkan lokal (online maupun offline).
  */
 export async function syncOfflineSmartNotificationSchedules(
   params: OfflineSmartScheduleParams
@@ -571,8 +633,15 @@ export async function syncOfflineSmartNotificationSchedules(
     routineAlertEnabled = true,
     goalsReportEnabled = true,
     dailyHour = 17,
-    dailyMinute = 0
+    dailyMinute = 0,
+    uid = null,
+    serverPushActive = false,
+    isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true,
+    useRandomWindow = true
   } = params;
+
+  const seedUid = uid?.trim() || 'mykas_local_device';
+  const delegateScheduledToServer = serverPushActive && isOnline;
 
   try {
     await ensureAndroidNotificationChannels();
@@ -585,19 +654,20 @@ export async function syncOfflineSmartNotificationSchedules(
 
     const hasRecordedToday = transactions.some((tx) => tx.dateISO === todayISO);
 
-    // 1. Pengingat Harian (7 hari bergulir)
-    if (dailyReminderEnabled) {
+    // 1. Pengingat Harian (7 hari bergulir) — hanya dijadwalkan lokal bila tidak ditangani server FCM
+    if (dailyReminderEnabled && !delegateScheduledToServer) {
       await scheduleDailyExpenseReminder(
         lang,
         hasRecordedToday,
         dailyHour,
-        dailyMinute
+        dailyMinute,
+        { uid: seedUid, useRandomWindow }
       );
     } else {
       await cancelDailyExpenseReminder();
     }
 
-    // Bersihkan jadwal smart offline sebelumnya agar bebas ghost alarm
+    // Bersihkan jadwal smart offline sebelumnya agar bebas ghost alarm & bebas dobel
     const prevIds = readStoredScheduledIds();
     if (prevIds.length > 0) {
       await LocalNotifications.cancel({
@@ -607,8 +677,8 @@ export async function syncOfflineSmartNotificationSchedules(
 
     const scheduled: LocalNotificationSchema[] = [];
 
-    // 2. Pre-schedule Pos Rutin bulanan (tanggal 20 pukul 09:00) bila belum tercatat
-    if (routineAlertEnabled && routineItems.length > 0) {
+    // 2. Cadangan Offline: Pos Rutin bulanan (tgl 20, acak 08:00-10:45) bila belum tercatat
+    if (!delegateScheduledToServer && routineAlertEnabled && routineItems.length > 0) {
       const recordedRoutineIds = new Set(
         transactions
           .filter(
@@ -620,12 +690,24 @@ export async function syncOfflineSmartNotificationSchedules(
           .map((tx) => tx.routineId as string)
       );
 
+      const routineDayDate = new Date(currentYear, currentMonth - 1, 20);
+      const routineDateISO = formatDateISO(routineDayDate);
+      const routineSlot = useRandomWindow
+        ? pickRandomWindowTime(
+            seedUid,
+            routineDateISO,
+            'routine_reminder',
+            MORNING_START_HOUR,
+            MORNING_SLOTS
+          )
+        : { hour: 9, minute: 0 };
+
       const routineTarget = new Date(
         currentYear,
         currentMonth - 1,
         20,
-        9,
-        0,
+        routineSlot.hour,
+        routineSlot.minute,
         0,
         0
       );
@@ -669,7 +751,7 @@ export async function syncOfflineSmartNotificationSchedules(
       }
     }
 
-    // 3. Pre-schedule Risiko Tenggat Goals (H-7 & H-3 pukul 10:00) bila progres < 75%
+    // 3. Risiko Tenggat Goals (H-7 & H-3 pukul 10:00) — selalu aktif lokal (tidak ditangani Worker)
     if (goalsReportEnabled) {
       goals.forEach((goal) => {
         if (!goal.deadlineISO || !goal.targetAmount || goal.targetAmount <= 0) {
@@ -721,36 +803,59 @@ export async function syncOfflineSmartNotificationSchedules(
         });
       });
 
-      // 4. Pre-schedule Laporan Bulanan (tanggal 1 bulan berikutnya pukul 09:00)
-      const nextMonthFirst = new Date(currentYear, currentMonth, 1, 9, 0, 0, 0);
-      if (nextMonthFirst.getTime() > now.getTime()) {
-        const monthLabel = formatMonthYearLabel(now, lang);
-        const dedupeKey = `monthly_report_available:${currentPeriodKey}`;
-        scheduled.push({
-          id: hashDedupeKeyToNotificationId(dedupeKey),
-          title:
-            lang === 'id'
-              ? `Ringkasan ${monthLabel} sudah siap`
-              : `Your ${monthLabel} summary is ready`,
-          body:
-            lang === 'id'
-              ? `Ringkasan arus kas ${monthLabel} sudah bisa dicek di tab Analisis.`
-              : `Your ${monthLabel} cash flow summary is ready in Analytics.`,
-          channelId: 'mykas_goals_v2',
-          smallIcon: SMALL_ICON_NAME,
-          largeIcon: LARGE_ICON_NAME,
-          iconColor: '#730217',
-          sound: 'default',
-          autoCancel: true,
-          schedule: {
-            at: nextMonthFirst,
-            allowWhileIdle: true
-          },
-          extra: {
-            target: 'notifikasi',
-            dedupeKey
-          }
-        });
+      // 4. Cadangan Offline: Laporan Bulanan (tgl 1 bulan berikutnya, acak 08:00-10:45)
+      if (!delegateScheduledToServer) {
+        const nextMonthDay = new Date(currentYear, currentMonth, 1);
+        const nextMonthDateISO = formatDateISO(nextMonthDay);
+        const reportSlot = useRandomWindow
+          ? pickRandomWindowTime(
+              seedUid,
+              nextMonthDateISO,
+              'monthly_report',
+              MORNING_START_HOUR,
+              MORNING_SLOTS
+            )
+          : { hour: 9, minute: 0 };
+
+        const nextMonthFirst = new Date(
+          currentYear,
+          currentMonth,
+          1,
+          reportSlot.hour,
+          reportSlot.minute,
+          0,
+          0
+        );
+
+        if (nextMonthFirst.getTime() > now.getTime()) {
+          const monthLabel = formatMonthYearLabel(now, lang);
+          const dedupeKey = `monthly_report_available:${currentPeriodKey}`;
+          scheduled.push({
+            id: hashDedupeKeyToNotificationId(dedupeKey),
+            title:
+              lang === 'id'
+                ? `Ringkasan ${monthLabel} sudah siap`
+                : `Your ${monthLabel} summary is ready`,
+            body:
+              lang === 'id'
+                ? `Ringkasan arus kas ${monthLabel} sudah bisa dicek di tab Analisis.`
+                : `Your ${monthLabel} cash flow summary is ready in Analytics.`,
+            channelId: 'mykas_goals_v2',
+            smallIcon: SMALL_ICON_NAME,
+            largeIcon: LARGE_ICON_NAME,
+            iconColor: '#730217',
+            sound: 'default',
+            autoCancel: true,
+            schedule: {
+              at: nextMonthFirst,
+              allowWhileIdle: true
+            },
+            extra: {
+              target: 'notifikasi',
+              dedupeKey
+            }
+          });
+        }
       }
     }
 
