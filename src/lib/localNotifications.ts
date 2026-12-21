@@ -8,6 +8,7 @@ import { AppLanguage } from './language';
 import {
   formatNotificationIDR,
   getDailyReminderCopy,
+  isAppUpdateDedupeKey,
   NotifiableRoutineItem
 } from './notifications';
 import {
@@ -18,14 +19,14 @@ import {
 } from '../types/finance';
 
 export type MyKasNotificationChannelId =
-  | 'mykas_budget_v3'
-  | 'mykas_reminder_v3'
-  | 'mykas_goals_v3'
-  | 'mykas_security_v3'
-  | 'mykas_sync_v3';
+  | 'mykas_budget_v4'
+  | 'mykas_reminder_v4'
+  | 'mykas_goals_v4'
+  | 'mykas_security_v4'
+  | 'mykas_sync_v4';
 
 export const DEFAULT_FCM_CHANNEL_ID: MyKasNotificationChannelId =
-  'mykas_reminder_v3';
+  'mykas_reminder_v4';
 
 export interface LocalNotificationTapPayload {
   target: 'notifikasi';
@@ -51,13 +52,13 @@ export interface OfflineSmartScheduleParams {
   goalsReportEnabled?: boolean;
   dailyHour?: number;
   dailyMinute?: number;
-  /** UID akun aktif untuk menyamakan pola slot acak (Opsi 1) dengan server */
+  /** UID akun aktif untuk menyamakan pola slot acak (17:00-20:30 & 08:00-10:45) dengan server */
   uid?: string | null;
   /** True jika akun login Firebase dan FCM Token sudah aktif tersimpan */
   serverPushActive?: boolean;
   /** Status jaringan perangkat (true = online, false = offline) */
   isOnline?: boolean;
-  /** Aktifkan jendela waktu acak Opsi 1 (17:00-20:30 & 08:00-10:45) saat cadangan offline berjalan */
+  /** Aktifkan jendela waktu acak (17:00-20:30 & 08:00-10:45) saat cadangan offline berjalan */
   useRandomWindow?: boolean;
 }
 
@@ -65,6 +66,7 @@ const DAILY_REMINDER_ID = 900101;
 const DAILY_REMINDER_ROLLING_DAYS = 7;
 const APP_UPDATE_NOTIFICATION_ID = 900201;
 const NOTIFIED_UPDATE_VERSION_KEY = 'mykas_notified_update_version_v1';
+const PENDING_UPDATE_ACTIVE_KEY = 'mykas_pending_update_notif_active_v1';
 const SCHEDULED_SMART_IDS_KEY = 'mykas_scheduled_smart_notif_ids_v1';
 const SMALL_ICON_NAME = 'ic_stat_mykas';
 const LARGE_ICON_NAME = 'ic_notif_large_mykas';
@@ -73,7 +75,7 @@ const PWA_NOTIFICATION_ICON = '/images/mykas/logo/logo-baru-mykas.png';
 const PWA_NOTIFICATION_BADGE = '/images/mykas/logo/ic_stat_mykas.png';
 const CHANNELS_INITIALIZED_FLAG = { current: false };
 
-// Opsi 1: Random Window per 15 menit (selaras dengan Cloudflare Worker)
+// Random Window per 15 menit (selaras dengan Cloudflare Worker)
 const MORNING_START_HOUR = 8;
 const MORNING_SLOTS = 12; // 08:00 - 10:45
 const EVENING_START_HOUR = 17;
@@ -89,72 +91,77 @@ const LEGACY_ANDROID_CHANNEL_IDS: ReadonlyArray<string> = [
   'mykas_reminder_v2',
   'mykas_goals_v2',
   'mykas_security_v2',
-  'mykas_sync_v2'
+  'mykas_sync_v2',
+  'mykas_budget_v3',
+  'mykas_reminder_v3',
+  'mykas_goals_v3',
+  'mykas_security_v3',
+  'mykas_sync_v3'
 ];
 
 const CATEGORY_CHANNEL_MAP: Record<
   MyKasNotificationCategory,
   MyKasNotificationChannelId
 > = {
-  budget: 'mykas_budget_v3',
-  wallet: 'mykas_budget_v3',
-  recurring_bills: 'mykas_reminder_v3',
-  reminder: 'mykas_reminder_v3',
-  goals: 'mykas_goals_v3',
-  monthly_report: 'mykas_goals_v3',
-  insight: 'mykas_goals_v3',
-  security: 'mykas_security_v3',
-  sync: 'mykas_sync_v3'
+  budget: 'mykas_budget_v4',
+  wallet: 'mykas_budget_v4',
+  recurring_bills: 'mykas_reminder_v4',
+  reminder: 'mykas_reminder_v4',
+  goals: 'mykas_goals_v4',
+  monthly_report: 'mykas_goals_v4',
+  insight: 'mykas_goals_v4',
+  security: 'mykas_security_v4',
+  sync: 'mykas_sync_v4'
 };
 
 const ANDROID_CHANNELS: ReadonlyArray<Channel> = [
   {
-    id: 'mykas_budget_v3',
+    id: 'mykas_budget_v4',
     name: 'Peringatan Anggaran & Wallet',
     description:
-      'Peringatan anggaran hampir habis, kritis, terlampaui, dan kondisi saldo wallet.',
+      'Peringatan anggaran menipis, batas kategori, dan kondisi saldo wallet.',
     importance: 4,
     visibility: 1,
     sound: CUSTOM_SOUND_NAME,
-    vibration: true,
+    vibration: false,
     lights: true,
     lightColor: '#730217'
   },
   {
-    id: 'mykas_reminder_v3',
+    id: 'mykas_reminder_v4',
     name: 'Pengingat & Pos Rutin',
-    description: 'Pengingat pencatatan pengeluaran harian dan Pos Rutin.',
+    description: 'Pengingat lembut pencatatan harian dan Pos Rutin.',
     importance: 4,
     visibility: 1,
     sound: CUSTOM_SOUND_NAME,
-    vibration: true,
+    vibration: false,
     lights: true,
     lightColor: '#730217'
   },
   {
-    id: 'mykas_goals_v3',
+    id: 'mykas_goals_v4',
     name: 'Target & Wawasan Keuangan',
     description:
-      'Informasi pencapaian target keuangan, wawasan arus kas, dan laporan bulanan.',
+      'Apresiasi progres target keuangan, wawasan arus kas, dan kilas balik bulanan.',
     importance: 4,
     visibility: 1,
     sound: CUSTOM_SOUND_NAME,
-    vibration: true
+    vibration: false
   },
   {
-    id: 'mykas_security_v3',
+    id: 'mykas_security_v4',
     name: 'Keamanan Akun',
     description:
       'Peringatan login dari perangkat baru dan aktivitas keamanan akun.',
     importance: 4,
     visibility: 1,
     sound: CUSTOM_SOUND_NAME,
-    vibration: true,
+    vibration: false,
     lights: true,
     lightColor: '#BF0B2C'
   },
   {
-    id: 'mykas_sync_v3',
+    id: 'mykas_sync_v4',
     name: 'Sinkronisasi Data',
     description: 'Status sinkronisasi data MyKas dengan cloud.',
     importance: 2,
@@ -266,7 +273,7 @@ export function hashDedupeKeyToNotificationId(dedupeKey: string): number {
 export function resolveNotificationChannelId(
   category: MyKasNotificationCategory
 ): MyKasNotificationChannelId {
-  return CATEGORY_CHANNEL_MAP[category] ?? 'mykas_sync_v3';
+  return CATEGORY_CHANNEL_MAP[category] ?? 'mykas_sync_v4';
 }
 
 export async function ensureAndroidNotificationChannels(): Promise<void> {
@@ -345,6 +352,8 @@ export async function dispatchLocalNotification(
   item: MyKasNotification,
   lang: AppLanguage
 ): Promise<void> {
+  if (isAppUpdateDedupeKey(item.dedupeKey)) return;
+
   const granted = await checkLocalNotificationPermission();
   if (!granted) return;
 
@@ -363,7 +372,7 @@ export async function dispatchLocalNotification(
         smallIcon: SMALL_ICON_NAME,
         largeIcon: LARGE_ICON_NAME,
         iconColor: '#730217',
-        sound: channelId === 'mykas_sync_v3' ? undefined : CUSTOM_SOUND_NAME,
+        sound: channelId === 'mykas_sync_v4' ? undefined : CUSTOM_SOUND_NAME,
         autoCancel: true,
         extra: {
           target: 'notifikasi',
@@ -389,6 +398,7 @@ export async function dispatchLocalNotification(
     tag: item.dedupeKey,
     icon: PWA_NOTIFICATION_ICON,
     badge: PWA_NOTIFICATION_BADGE,
+    silent: false,
     data: {
       target: 'notifikasi',
       notificationId: item.id,
@@ -411,8 +421,8 @@ export async function dispatchLocalNotification(
 }
 
 /**
- * Menampilkan notifikasi sistem (status bar + notification center) 1x per versi
- * saat pembaruan MyKas terbaru tersedia. Tindakan update tetap dilakukan di UpdateSnackbar.
+ * Menampilkan cukup 1 notifikasi pembaruan di status bar (tidak menumpuk dan tidak masuk NotifikasiPage).
+ * Selama pembaruan belum diterapkan oleh pengguna, tidak memicu notifikasi tambahan lagi.
  */
 export async function dispatchAppUpdateNotification(
   versionKey: string,
@@ -421,7 +431,13 @@ export async function dispatchAppUpdateNotification(
   if (!versionKey || typeof window === 'undefined') return;
 
   try {
-    if (window.localStorage.getItem(NOTIFIED_UPDATE_VERSION_KEY) === versionKey) {
+    const alreadyNotifiedVersion = window.localStorage.getItem(
+      NOTIFIED_UPDATE_VERSION_KEY
+    );
+    const hasPendingUpdateNotif =
+      window.localStorage.getItem(PENDING_UPDATE_ACTIVE_KEY) === '1';
+
+    if (alreadyNotifiedVersion === versionKey || hasPendingUpdateNotif) {
       return;
     }
   } catch {
@@ -433,16 +449,17 @@ export async function dispatchAppUpdateNotification(
 
   try {
     window.localStorage.setItem(NOTIFIED_UPDATE_VERSION_KEY, versionKey);
+    window.localStorage.setItem(PENDING_UPDATE_ACTIVE_KEY, '1');
   } catch {
     // Abaikan jika kuota storage penuh
   }
 
   const title =
-    lang === 'id' ? 'Pembaruan MyKas Tersedia' : 'MyKas Update Available';
+    lang === 'id' ? 'Ada yang baru di MyKas ✨' : 'Something new in MyKas ✨';
   const body =
     lang === 'id'
-      ? 'Buka MyKas dan ketuk Perbarui di bawah layar.'
-      : 'Open MyKas and tap Update at the bottom.';
+      ? 'Perbaikan & peningkatan siap dipakai. Buka MyKas dan ketuk Perbarui ya.'
+      : 'Fresh improvements are ready. Open MyKas and tap Update.';
 
   if (Capacitor.isNativePlatform()) {
     try {
@@ -453,7 +470,7 @@ export async function dispatchAppUpdateNotification(
             id: APP_UPDATE_NOTIFICATION_ID,
             title,
             body,
-            channelId: 'mykas_reminder_v3',
+            channelId: 'mykas_reminder_v4',
             smallIcon: SMALL_ICON_NAME,
             largeIcon: LARGE_ICON_NAME,
             iconColor: '#730217',
@@ -477,6 +494,7 @@ export async function dispatchAppUpdateNotification(
   const options: NotificationOptions = {
     body,
     tag: 'mykas_app_update',
+    renotify: false,
     icon: PWA_NOTIFICATION_ICON,
     badge: PWA_NOTIFICATION_BADGE,
     data: {
@@ -500,6 +518,14 @@ export async function dispatchAppUpdateNotification(
 }
 
 export async function cancelAppUpdateNotification(): Promise<void> {
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(PENDING_UPDATE_ACTIVE_KEY);
+    } catch {
+      // Abaikan
+    }
+  }
+
   if (!Capacitor.isNativePlatform()) return;
   try {
     await LocalNotifications.cancel({
@@ -511,7 +537,7 @@ export async function cancelAppUpdateNotification(): Promise<void> {
 }
 
 /**
- * Smart Reminder Harian bergulir 7 hari (Opsi 1: acak antara 17:00-20:30 waktu lokal perangkat):
+ * Smart Reminder Harian bergulir 7 hari (acak antara 17:00-20:30 waktu lokal perangkat):
  * - Aktif sebagai cadangan saat HP offline atau FCM belum aktif.
  * - Jika hari ini sudah ada transaksi atau slot hari ini sudah lewat, langsung lanjut ke besok.
  */
@@ -577,7 +603,7 @@ export async function scheduleDailyExpenseReminder(
         id: DAILY_REMINDER_ID + offset,
         title: copy.title[lang] || copy.title.id,
         body: copy.body[lang] || copy.body.id,
-        channelId: 'mykas_reminder_v3',
+        channelId: 'mykas_reminder_v4',
         smallIcon: SMALL_ICON_NAME,
         largeIcon: LARGE_ICON_NAME,
         iconColor: '#730217',
@@ -620,7 +646,7 @@ export async function cancelDailyExpenseReminder(): Promise<void> {
  *   Pengingat Harian, Pos Rutin tgl 20, dan Laporan Bulanan tgl 1 diserahkan penuh ke Cloudflare Worker
  *   (alarm lokal untuk ketiganya dibatalkan agar tidak pernah bunyi dua kali).
  * - Saat OFFLINE atau FCM belum aktif:
- *   Ketiganya langsung dijadwalkan lokal memakai jendela acak Opsi 1 (17:00-20:30 & 08:00-10:45).
+ *   Ketiganya langsung dijadwalkan lokal memakai jendela acak (17:00-20:30 & 08:00-10:45).
  * - Risiko Tenggat Goals (H-7 & H-3 pukul 10:00) selalu dijadwalkan lokal (online maupun offline).
  */
 export async function syncOfflineSmartNotificationSchedules(
@@ -733,13 +759,13 @@ export async function syncOfflineSmartNotificationSchedules(
             id: hashDedupeKeyToNotificationId(dedupeKey),
             title:
               lang === 'id'
-                ? `Waktunya catat ${name} nih`
-                : `Time to log ${name}`,
+                ? `Waktunya cek pos ${name}`
+                : `Time to check ${name}`,
             body:
               lang === 'id'
-                ? `Rutin ${name} (${estText}) belum dicatat bulan ini. Yuk lengkapi.`
-                : `Monthly ${name} (${estText}) isn't logged yet. Add it now.`,
-            channelId: 'mykas_reminder_v3',
+                ? `Pos rutin ${name} (${estText}) belum tercatat bulan ini. Yuk lengkapi biar pas.`
+                : `Routine ${name} (${estText}) isn’t logged yet. Add it to keep your budget accurate.`,
+            channelId: 'mykas_reminder_v4',
             smallIcon: SMALL_ICON_NAME,
             largeIcon: LARGE_ICON_NAME,
             iconColor: '#730217',
@@ -786,13 +812,13 @@ export async function syncOfflineSmartNotificationSchedules(
             id: hashDedupeKeyToNotificationId(dedupeKey),
             title:
               lang === 'id'
-                ? `Tenggat ${title} sisa ${daysBefore} hari`
+                ? `${daysBefore} hari lagi menuju tenggat ${title}`
                 : `${daysBefore} days left for ${title}`,
             body:
               lang === 'id'
-                ? `Progres ${title} baru ${pct}% (kurang ${remainingText}). Yuk tambah dana.`
-                : `${title} is at ${pct}% (${remainingText} left). Add extra to stay on track.`,
-            channelId: 'mykas_goals_v3',
+                ? `Progres saat ini ${pct}% (kurang ${remainingText}). Yuk cicil sedikit demi sedikit.`
+                : `Currently at ${pct}% (${remainingText} left). Small top-ups now go a long way.`,
+            channelId: 'mykas_goals_v4',
             smallIcon: SMALL_ICON_NAME,
             largeIcon: LARGE_ICON_NAME,
             iconColor: '#730217',
@@ -841,13 +867,13 @@ export async function syncOfflineSmartNotificationSchedules(
             id: hashDedupeKeyToNotificationId(dedupeKey),
             title:
               lang === 'id'
-                ? `Ringkasan ${monthLabel} sudah siap`
-                : `Your ${monthLabel} summary is ready`,
+                ? `Kilas balik ${monthLabel} siap ✨`
+                : `Your ${monthLabel} recap is ready ✨`,
             body:
               lang === 'id'
-                ? `Ringkasan arus kas ${monthLabel} sudah bisa dicek di tab Analisis.`
-                : `Your ${monthLabel} cash flow summary is ready in Analytics.`,
-            channelId: 'mykas_goals_v3',
+                ? `Intip pola keuanganmu selama ${monthLabel} di Analisis biar bulan ini makin terarah.`
+                : `Explore your ${monthLabel} cash flow patterns in Analytics to plan ahead.`,
+            channelId: 'mykas_goals_v4',
             smallIcon: SMALL_ICON_NAME,
             largeIcon: LARGE_ICON_NAME,
             iconColor: '#730217',
