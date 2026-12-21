@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 export const MYKAS_CORE_IMAGE_ASSETS: ReadonlyArray<string> = [
   // Maskot & Brand Logo (diprioritaskan paling awal)
@@ -70,6 +70,7 @@ export const MYKAS_SECONDARY_WALLET_LOGOS: ReadonlyArray<string> = [
 ];
 
 export const MYKAS_WALLET_CATEGORY_ASSETS: ReadonlyArray<string> = [
+  '/images/mykas/kategori wallet/dana-penghasilan.png',
   '/images/mykas/kategori wallet/dana-harian.png',
   '/images/mykas/kategori wallet/tagihan-rutin.png',
   '/images/mykas/kategori wallet/tabungan.png',
@@ -167,14 +168,18 @@ export const MYKAS_ROUTINE_ASSETS: ReadonlyArray<string> = [
   '/images/mykas/rutin/estimasi-bulanan.png'
 ];
 
+const EMPTY_EXTRA_URLS: ReadonlyArray<string> = [];
 const WARMED_ASSETS_STORAGE_KEY = 'mykas_warmed_assets_v1';
-const MAX_CONCURRENT_DECODES = 6;
+const MAX_CONCURRENT_DECODES = 3;
+const SINGLE_IMAGE_TIMEOUT_MS = 2500;
 
 const decodedImageSet = new Set<string>();
 const failedImageSet = new Set<string>();
 const inFlightImageMap = new Map<string, Promise<void>>();
 // Simpan referensi kuat HTMLImageElement agar bitmap tetap hangat di memori (anti GC & anti render ulang)
 const retainedImageMap = new Map<string, HTMLImageElement>();
+
+let secondaryWarmStarted = false;
 
 function readPersistedWarmedSet(): Set<string> {
   if (typeof window === 'undefined') return new Set();
@@ -190,7 +195,6 @@ function readPersistedWarmedSet(): Set<string> {
   }
 }
 
-// Hidrasi instan saat module dimuat agar setelah reload UpdateSnackbar tidak fallback ke ikon Lucide
 const persistedReadySet = readPersistedWarmedSet();
 let persistTimer: number | null = null;
 
@@ -206,24 +210,52 @@ function schedulePersistWarmedSet(): void {
     } catch {
       // Abaikan jika kuota storage penuh
     }
-  }, 250);
+  }, 600);
 }
 
 interface DecodeQueueTask {
   url: string;
+  priority: boolean;
   run: () => void;
 }
 
 const highPriorityQueue: DecodeQueueTask[] = [];
 const lowPriorityQueue: DecodeQueueTask[] = [];
 let activeDecodeCount = 0;
+let idlePumpScheduled = false;
+
+function runLowPriorityPump(): void {
+  idlePumpScheduled = false;
+  if (activeDecodeCount >= MAX_CONCURRENT_DECODES) return;
+  const nextTask = lowPriorityQueue.shift();
+  if (!nextTask) return;
+  activeDecodeCount += 1;
+  nextTask.run();
+}
 
 function pumpDecodeQueue(): void {
-  while (activeDecodeCount < MAX_CONCURRENT_DECODES) {
-    const nextTask = highPriorityQueue.shift() ?? lowPriorityQueue.shift();
-    if (!nextTask) break;
+  while (activeDecodeCount < MAX_CONCURRENT_DECODES && highPriorityQueue.length > 0) {
+    const nextHigh = highPriorityQueue.shift();
+    if (!nextHigh) break;
     activeDecodeCount += 1;
-    nextTask.run();
+    nextHigh.run();
+  }
+
+  // Tugas prioritas rendah dijadwalkan jeda singkat agar scroll & input tetap 60fps
+  if (
+    activeDecodeCount < MAX_CONCURRENT_DECODES &&
+    lowPriorityQueue.length > 0 &&
+    !idlePumpScheduled
+  ) {
+    idlePumpScheduled = true;
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+    };
+    if (typeof win.requestIdleCallback === 'function') {
+      win.requestIdleCallback(runLowPriorityPump, { timeout: 250 });
+    } else {
+      window.setTimeout(runLowPriorityPump, 32);
+    }
   }
 }
 
@@ -241,12 +273,13 @@ function enqueueImageDecode(
 
   const existing = inFlightImageMap.get(url);
   if (existing) {
-    // Jika sebelumnya berada di antrean prioritas rendah, naikkan ke prioritas tinggi
     if (priority) {
       const lowIdx = lowPriorityQueue.findIndex((t) => t.url === url);
       if (lowIdx >= 0) {
         const [promoted] = lowPriorityQueue.splice(lowIdx, 1);
+        promoted.priority = true;
         highPriorityQueue.push(promoted);
+        pumpDecodeQueue();
       }
     }
     return existing;
@@ -258,14 +291,17 @@ function enqueueImageDecode(
       const done = () => {
         if (settled) return;
         settled = true;
+        window.clearTimeout(imageGuardTimer);
         activeDecodeCount = Math.max(0, activeDecodeCount - 1);
         inFlightImageMap.delete(url);
         resolve();
         pumpDecodeQueue();
       };
 
+      const imageGuardTimer = window.setTimeout(done, SINGLE_IMAGE_TIMEOUT_MS);
+
       const img = new Image();
-      img.decoding = 'sync';
+      img.decoding = priority ? 'sync' : 'async';
 
       const finishSuccess = () => {
         retainedImageMap.set(url, img);
@@ -307,7 +343,7 @@ function enqueueImageDecode(
     };
 
     const queue = priority ? highPriorityQueue : lowPriorityQueue;
-    queue.push({ url, run: startDecode });
+    queue.push({ url, priority, run: startDecode });
     pumpDecodeQueue();
   });
 
@@ -328,26 +364,26 @@ export function preloadAndDecodeImage(url: string): Promise<void> {
 }
 
 export function warmSecondaryMyKasAssets(): void {
-  if (typeof window === 'undefined') return;
-  // Prioritaskan ikon kategori transaksi (utama + kustom), kategori wallet & pos rutin lebih dulu
-  MYKAS_TRANSACTION_CATEGORY_ASSETS.forEach((url) => {
-    void enqueueImageDecode(url, false);
-  });
-  MYKAS_CUSTOM_CATEGORY_ASSETS.forEach((url) => {
-    void enqueueImageDecode(url, false);
-  });
-  MYKAS_WALLET_CATEGORY_ASSETS.forEach((url) => {
-    void enqueueImageDecode(url, false);
-  });
-  MYKAS_ROUTINE_ASSETS.forEach((url) => {
-    void enqueueImageDecode(url, false);
-  });
-  MYKAS_SECONDARY_WALLET_LOGOS.forEach((url) => {
-    void enqueueImageDecode(url, false);
-  });
-  MYKAS_NOTIFICATION_ASSETS.forEach((url) => {
-    void enqueueImageDecode(url, false);
-  });
+  if (typeof window === 'undefined' || secondaryWarmStarted) return;
+  secondaryWarmStarted = true;
+
+  const secondaryGroups: ReadonlyArray<ReadonlyArray<string>> = [
+    MYKAS_TRANSACTION_CATEGORY_ASSETS,
+    MYKAS_CUSTOM_CATEGORY_ASSETS,
+    MYKAS_WALLET_CATEGORY_ASSETS,
+    MYKAS_ROUTINE_ASSETS,
+    MYKAS_SECONDARY_WALLET_LOGOS,
+    MYKAS_NOTIFICATION_ASSETS
+  ];
+
+  // Tunda pemanasan aset sekunder sedikit agar interaksi awal di Beranda 100% bebas jank
+  window.setTimeout(() => {
+    secondaryGroups.forEach((group) => {
+      group.forEach((url) => {
+        void enqueueImageDecode(url, false);
+      });
+    });
+  }, 450);
 }
 
 export interface UseMyKasAssetsReadyOptions {
@@ -362,14 +398,21 @@ export function useMyKasAssetsReady(
   assetsReady: boolean;
   progress: number;
 } {
-  const { enabled = true, extraUrls = [], timeoutMs = 4500 } = options;
+  const {
+    enabled = true,
+    extraUrls = EMPTY_EXTRA_URLS,
+    timeoutMs = 1500
+  } = options;
+
+  const extraKey = extraUrls.length > 0 ? extraUrls.join('|') : '';
 
   const targetUrls = useMemo(
     () =>
       Array.from(
         new Set([...MYKAS_CORE_IMAGE_ASSETS, ...extraUrls].filter(Boolean))
       ),
-    [extraUrls]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [extraKey]
   );
 
   const initiallyReady = useMemo(
@@ -383,6 +426,7 @@ export function useMyKasAssetsReady(
       ? targetUrls.length
       : targetUrls.filter((url) => isImagePredecoded(url)).length
   );
+  const hasStartedCoreWarmRef = useRef(false);
 
   useEffect(() => {
     if (!enabled) {
@@ -391,12 +435,15 @@ export function useMyKasAssetsReady(
       return;
     }
 
+    if (hasStartedCoreWarmRef.current) return;
+    hasStartedCoreWarmRef.current = true;
+
     if (targetUrls.every((url) => isImagePredecoded(url))) {
       setAssetsReady(true);
       setLoadedCount(targetUrls.length);
-      // Tetap hangatkan kembali bitmap ke retainedImageMap setelah reload
+      // Hangatkan ulang bitmap ke retainedImageMap secara non-blocking
       targetUrls.forEach((url) => {
-        void enqueueImageDecode(url, true);
+        void enqueueImageDecode(url, false);
       });
       warmSecondaryMyKasAssets();
       return;
