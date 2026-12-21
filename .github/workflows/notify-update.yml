@@ -1,0 +1,102 @@
+name: Notify MyKas App Update (FCM)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_label:
+        description: 'Label versi opsional (kosongkan untuk otomatis)'
+        required: false
+        default: ''
+  push:
+    branches:
+      - main
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'vite.config.*'
+
+concurrency:
+  group: mykas-notify-update
+  cancel-in-progress: true
+
+jobs:
+  broadcast-update:
+    name: Kirim Notifikasi Pembaruan ke Perangkat
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tunggu Deploy Cloudflare Pages & Kirim FCM Broadcast
+        env:
+          PUSH_API_SECRET: ${{ secrets.PUSH_API_SECRET }}
+          PUSH_WORKER_URL: ${{ secrets.PUSH_WORKER_URL }}
+          EVENT_NAME: ${{ github.event_name }}
+          MANUAL_VERSION: ${{ inputs.version_label }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${PUSH_API_SECRET}" ]; then
+            echo "Secret PUSH_API_SECRET belum diatur di GitHub Actions. Lewati broadcast."
+            exit 0
+          fi
+
+          WORKER_URL="${PUSH_WORKER_URL:-https://mykas-push-worker.kulostudio.workers.dev}"
+          LIVE_VERSION_URL="https://mykas.pages.dev/version.json"
+
+          fetch_build_id() {
+            curl -fsSL -H "Cache-Control: no-cache" "${LIVE_VERSION_URL}?t=$(date +%s%N)" 2>/dev/null \
+              | jq -r '.buildId // empty' 2>/dev/null || true
+          }
+
+          VERSION_TAG=""
+
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            if [ -n "${MANUAL_VERSION}" ]; then
+              VERSION_TAG="${MANUAL_VERSION}"
+            else
+              CURRENT_ID="$(fetch_build_id)"
+              VERSION_TAG="${CURRENT_ID:-manual-${COMMIT_SHA:0:7}-$(date +%s)}"
+            fi
+          else
+            BEFORE_ID="$(fetch_build_id)"
+            echo "Build ID awal di mykas.pages.dev: ${BEFORE_ID:-<kosong>}"
+
+            if [ -z "${BEFORE_ID}" ]; then
+              echo "Menunggu 75 detik untuk build Cloudflare Pages..."
+              sleep 75
+              VERSION_TAG="$(fetch_build_id)"
+              VERSION_TAG="${VERSION_TAG:-push-${COMMIT_SHA:0:7}}"
+            else
+              for attempt in $(seq 1 20); do
+                sleep 15
+                CURRENT_ID="$(fetch_build_id)"
+                echo "Cek #${attempt}: buildId=${CURRENT_ID:-<kosong>}"
+                if [ -n "${CURRENT_ID}" ] && [ "${CURRENT_ID}" != "${BEFORE_ID}" ]; then
+                  VERSION_TAG="${CURRENT_ID}"
+                  echo "Deploy baru terdeteksi di mykas.pages.dev (${VERSION_TAG})."
+                  break
+                fi
+              done
+
+              if [ -z "${VERSION_TAG}" ]; then
+                echo "version.json belum berubah setelah 5 menit. Broadcast dibatalkan agar tidak mengirim notifikasi palsu."
+                exit 0
+              fi
+            fi
+          fi
+
+          PAYLOAD="$(jq -n --arg v "${VERSION_TAG}" '{version: $v}')"
+          RESPONSE="$(curl -sS -w "\n%{http_code}" -X POST "${WORKER_URL%/}/broadcast-update" \
+            -H "Authorization: Bearer ${PUSH_API_SECRET}" \
+            -H "Content-Type: application/json" \
+            -d "${PAYLOAD}")"
+
+          HTTP_CODE="$(printf '%s\n' "${RESPONSE}" | tail -n1)"
+          BODY="$(printf '%s\n' "${RESPONSE}" | sed '$d')"
+
+          echo "HTTP ${HTTP_CODE}: ${BODY}"
+          if [ "${HTTP_CODE}" -lt 200 ] || [ "${HTTP_CODE}" -ge 300 ]; then
+            echo "Gagal mengirim broadcast pembaruan."
+            exit 1
+          fi
