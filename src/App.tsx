@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
+import { LocalNotifications } from '@capacitor/local-notifications';
+import { PushNotifications } from '@capacitor/push-notifications';
 import { User } from 'firebase/auth';
 import { ArrowLeft, CheckCircle2, FileDown, ReceiptText } from 'lucide-react';
 import MkBottomNavBar, { MainTabKey } from './components/MkBottomNavBar';
@@ -44,6 +46,7 @@ import {
 import {
   dispatchLocalNotification,
   ensureAndroidNotificationChannels,
+  hashDedupeKeyToNotificationId,
   isNotificationCategoryEnabled,
   NotificationTogglePreferences,
   registerLocalNotificationTapListener,
@@ -61,12 +64,16 @@ import {
   countUnreadNotifications,
   CreateNotificationInput,
   evaluateSystemNotifications,
+  filterOutDismissedNotifications,
+  getDismissedNotificationKeys,
   markAllNotificationsAsRead,
   markNotificationAsRead,
   markNotificationKeysDismissed,
+  mergeDismissedNotificationKeys,
   unmarkNotificationKeysDismissed
 } from './lib/notifications';
 import {
+  auth,
   createAtomicTransaction,
   deleteAtomicTransaction,
   deleteUserCustomCategory,
@@ -78,11 +85,13 @@ import {
   removeCustomWallet,
   removeUserFcmToken,
   saveMonthlyBudget,
+  saveUserDismissedNotificationKeys,
   saveUserHiddenCategoryKeys,
   saveUserNotificationPreferences,
   subscribeAuthUser,
   subscribeMonthlyBudget,
   subscribeUserCustomCategories,
+  subscribeUserDismissedNotificationKeys,
   subscribeUserGoals,
   subscribeUserHiddenCategoryKeys,
   subscribeUserProfile,
@@ -124,6 +133,11 @@ export type SubpageRoute =
   | null;
 
 const SPLASH_MASCOT_URL = '/images/mykas/mascot/mascot-full.png';
+const AUTH_READY_TIMEOUT_MS = 2500;
+const NOTIF_EVAL_DEBOUNCE_MS = 450;
+const SMART_SCHEDULE_DEBOUNCE_MS = 800;
+const MAX_TRAY_DISPATCH_PER_BATCH = 3;
+
 const FULL_SCREEN_SUBPAGE_IDS = new Set([
   'scan-receipt',
   'pos-rutin',
@@ -140,97 +154,11 @@ const QUICK_ACTION_EXPENSE_KEYS = new Set([
   'pay_bills'
 ]);
 
-const LOCAL_FALLBACK_WALLETS: MyKasWallet[] = [
-  {
-    id: 'wallet-bca',
-    name: 'BCA',
-    kind: 'bank',
-    balance: 5000000,
-    category: 'daily_needs',
-    providerName: 'BCA',
-    iconKey: 'bank',
-    order: 1,
-    createdAt: '2026-12-01T00:00:00.000Z',
-    updatedAt: '2026-12-01T00:00:00.000Z'
-  },
-  {
-    id: 'wallet-gopay',
-    name: 'GoPay',
-    kind: 'ewallet',
-    balance: 3250000,
-    category: 'food',
-    providerName: 'GoPay',
-    iconKey: 'ewallet',
-    order: 2,
-    createdAt: '2026-12-01T00:00:00.000Z',
-    updatedAt: '2026-12-01T00:00:00.000Z'
-  },
-  {
-    id: 'wallet-cash',
-    name: 'Dompet Tunai',
-    kind: 'cash',
-    balance: 4330000,
-    category: 'transport',
-    providerName: null,
-    iconKey: 'cash',
-    order: 3,
-    createdAt: '2026-12-01T00:00:00.000Z',
-    updatedAt: '2026-12-01T00:00:00.000Z'
-  }
-];
-
-const LOCAL_FALLBACK_ROUTINE_ITEMS: RoutineItem[] = [
-  {
-    id: 'rutin-makan',
-    name: 'Makan',
-    categoryKey: 'food_drink',
-    frequency: 'daily',
-    amountPerCycle: 46500,
-    spentThisMonth: 0,
-    walletId: 'wallet-gopay',
-    recordedThisPeriod: false,
-    createdAt: 4
-  },
-  {
-    id: 'rutin-bensin',
-    name: 'Bensin',
-    categoryKey: 'transport',
-    frequency: 'weekly',
-    amountPerCycle: 35000,
-    spentThisMonth: 0,
-    walletId: 'wallet-cash',
-    recordedThisPeriod: false,
-    createdAt: 3
-  },
-  {
-    id: 'rutin-listrik',
-    name: 'Token Listrik',
-    categoryKey: 'bills',
-    frequency: 'biweekly',
-    amountPerCycle: 100000,
-    spentThisMonth: 0,
-    walletId: 'wallet-bca',
-    recordedThisPeriod: false,
-    createdAt: 2
-  },
-  {
-    id: 'rutin-kos',
-    name: 'Bayar Kos',
-    categoryKey: 'housing',
-    frequency: 'monthly',
-    amountPerCycle: 1500000,
-    spentThisMonth: 0,
-    walletId: 'wallet-bca',
-    recordedThisPeriod: false,
-    createdAt: 1
-  }
-];
-
 const LOCAL_DEFAULT_PROFILE: UserProfileData = {
-  fullName: 'Budi Santoso',
-  username: 'budisantoso',
-  email: 'budi.santoso@mykas.id',
-  memberId: 'MK-2026-0841',
+  fullName: 'Pengguna MyKas',
+  username: 'penggunamykas',
+  email: '',
+  memberId: 'MK-2026',
   avatarDataUrl: null
 };
 
@@ -266,12 +194,59 @@ function getPushPlatform(): 'android' | 'ios' | 'web' {
   return 'web';
 }
 
+async function clearRemovedNotificationsFromNativeTray(
+  dedupeKeys: string[]
+): Promise<void> {
+  if (!Capacitor.isNativePlatform() || dedupeKeys.length === 0) return;
+
+  const keySet = new Set(dedupeKeys.map((k) => k.trim()).filter(Boolean));
+  if (keySet.size === 0) return;
+
+  try {
+    const deliveredLocal = await LocalNotifications.getDeliveredNotifications();
+    const idSet = new Set(
+      Array.from(keySet).map((key) => hashDedupeKeyToNotificationId(key))
+    );
+    const matchingLocal = (deliveredLocal?.notifications ?? []).filter((n) => {
+      const extraKey =
+        typeof n.extra?.dedupeKey === 'string' ? n.extra.dedupeKey.trim() : '';
+      return idSet.has(n.id) || (extraKey && keySet.has(extraKey));
+    });
+    if (matchingLocal.length > 0) {
+      await LocalNotifications.removeDeliveredNotifications({
+        notifications: matchingLocal
+      });
+    }
+  } catch {
+    // Abaikan jika OS tidak mendukung penghapusan tray lokal
+  }
+
+  try {
+    const deliveredPush = await PushNotifications.getDeliveredNotifications();
+    const matchingPush = (deliveredPush?.notifications ?? []).filter((n) => {
+      const data = (n?.data || {}) as Record<string, unknown>;
+      const rawKey =
+        typeof data.dedupeKey === 'string' && data.dedupeKey.trim()
+          ? data.dedupeKey.trim()
+          : `fcm:${n.id || ''}`;
+      return keySet.has(rawKey);
+    });
+    if (matchingPush.length > 0) {
+      await PushNotifications.removeDeliveredNotifications({
+        notifications: matchingPush
+      });
+    }
+  } catch {
+    // Abaikan jika OS tidak mendukung penghapusan tray push
+  }
+}
+
 export default function App() {
   const { language, setLanguage, t } = useAppLanguage();
   const isID = language === 'id';
 
-  // Gerbang Pre-Decode Aset Gambar Terpusat
-  const { assetsReady } = useMyKasAssetsReady();
+  // Gerbang Pre-Decode Aset Gambar Terpusat (dengan timeout cepat anti-macet)
+  const { assetsReady } = useMyKasAssetsReady({ timeoutMs: 1200 });
   const [splashMascotReady, setSplashMascotReady] = useState<boolean>(() =>
     isImagePredecoded(SPLASH_MASCOT_URL)
   );
@@ -335,42 +310,58 @@ export default function App() {
     };
   }, []);
 
-  // State Firebase Auth
-  const [authReady, setAuthReady] = useState<boolean>(!isFirebaseConfigured);
-  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  // State Firebase Auth (membaca currentUser sinkron jika sesi sudah tersedia)
+  const [authReady, setAuthReady] = useState<boolean>(
+    () => !isFirebaseConfigured || Boolean(auth?.currentUser)
+  );
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(
+    () => auth?.currentUser ?? null
+  );
   const [offlineDemoMode, setOfflineDemoMode] = useState<boolean>(() =>
     readContextPreference<boolean>('offline_demo_mode', false)
   );
 
-  // State Data Cloud & Lokal
+  // State Data Cloud & Lokal (Akun baru selalu mulai bersih dari 0 wallet & 0 pos rutin)
   const [wallets, setWallets] = useState<MyKasWallet[]>(() =>
-    readContextPreference<MyKasWallet[]>(
-      'local_wallets_v1',
-      LOCAL_FALLBACK_WALLETS
-    )
+    !isFirebaseConfigured ||
+    readContextPreference<boolean>('offline_demo_mode', false)
+      ? readContextPreference<MyKasWallet[]>('local_wallets_v1', [])
+      : []
   );
   const [transactions, setTransactions] = useState<MyKasTransaction[]>(() =>
-    readContextPreference<MyKasTransaction[]>('local_transactions_v1', [])
+    !isFirebaseConfigured ||
+    readContextPreference<boolean>('offline_demo_mode', false)
+      ? readContextPreference<MyKasTransaction[]>('local_transactions_v1', [])
+      : []
   );
   const [routineItems, setRoutineItems] = useState<RoutineItem[]>(() =>
-    readContextPreference<RoutineItem[]>(
-      'mykas_routine_items_v1',
-      LOCAL_FALLBACK_ROUTINE_ITEMS
-    )
+    !isFirebaseConfigured ||
+    readContextPreference<boolean>('offline_demo_mode', false)
+      ? readContextPreference<RoutineItem[]>('mykas_routine_items_v1', [])
+      : []
   );
   const [customCategories, setCustomCategories] = useState<
     CustomCategoryItem[]
   >(() =>
-    readContextPreference<CustomCategoryItem[]>(
-      'mykas_custom_categories_v1',
-      []
-    )
+    !isFirebaseConfigured ||
+    readContextPreference<boolean>('offline_demo_mode', false)
+      ? readContextPreference<CustomCategoryItem[]>(
+          'mykas_custom_categories_v1',
+          []
+        )
+      : []
   );
   const [hiddenCategoryKeys, setHiddenCategoryKeys] = useState<string[]>(() =>
-    readContextPreference<string[]>('mykas_hidden_category_keys_v1', [])
+    !isFirebaseConfigured ||
+    readContextPreference<boolean>('offline_demo_mode', false)
+      ? readContextPreference<string[]>('mykas_hidden_category_keys_v1', [])
+      : []
   );
   const [goals, setGoals] = useState<FinancialGoal[]>(() =>
-    readContextPreference<FinancialGoal[]>('mykas_financial_goals_v1', [])
+    !isFirebaseConfigured ||
+    readContextPreference<boolean>('offline_demo_mode', false)
+      ? readContextPreference<FinancialGoal[]>('mykas_financial_goals_v1', [])
+      : []
   );
   const [monthlyBudget, setMonthlyBudget] =
     useState<MonthlyBudgetPlan | null>(null);
@@ -381,15 +372,20 @@ export default function App() {
     )
   );
   const [notifications, setNotifications] = useState<MyKasNotification[]>(() =>
-    readContextPreference<MyKasNotification[]>(
-      'mykas_notifications_v1',
-      buildInitialMyKasNotifications()
-    ).filter((item) => !item.id.startsWith('notif-seed-'))
+    filterOutDismissedNotifications(
+      readContextPreference<MyKasNotification[]>(
+        'mykas_notifications_v1',
+        buildInitialMyKasNotifications()
+      ).filter((item) => !item.id.startsWith('notif-seed-'))
+    )
   );
   const [notifEvalTick, setNotifEvalTick] = useState(0);
   const [fcmToken, setFcmToken] = useState<string | null>(() =>
     getStoredFcmToken()
   );
+
+  const notificationsRef = useRef<MyKasNotification[]>(notifications);
+  notificationsRef.current = notifications;
 
   const dispatchedDedupeKeysRef = useRef<Set<string>>(
     new Set(notifications.map((item) => item.dedupeKey))
@@ -488,40 +484,43 @@ export default function App() {
     []
   );
 
-  // Inisialisasi izin, Android Notification Channels & Anti-Dobel Offline Smart Schedules
+  // Inisialisasi izin, Android Notification Channels & Anti-Dobel Offline Smart Schedules (Debounced agar scroll 60fps)
   useEffect(() => {
     if (!isAppShellReady) return;
 
     let cancelled = false;
-    void (async () => {
-      await ensureAndroidNotificationChannels();
-      if (!localNotifSetupDoneRef.current) {
-        localNotifSetupDoneRef.current = true;
-        const granted = await requestLocalNotificationPermission();
-        if (!granted || cancelled) return;
-      }
+    const scheduleTimer = window.setTimeout(() => {
+      void (async () => {
+        await ensureAndroidNotificationChannels();
+        if (!localNotifSetupDoneRef.current) {
+          localNotifSetupDoneRef.current = true;
+          const granted = await requestLocalNotificationPermission();
+          if (!granted || cancelled) return;
+        }
 
-      if (cancelled) return;
-      const notifPrefs = readNotificationTogglePrefs();
-      await syncOfflineSmartNotificationSchedules({
-        lang: language,
-        transactions,
-        routineItems,
-        goals,
-        dailyReminderEnabled: notifPrefs.dailyReminderEnabled,
-        routineAlertEnabled: notifPrefs.routineAlertEnabled,
-        goalsReportEnabled: notifPrefs.goalsReportEnabled,
-        dailyHour: 17,
-        dailyMinute: 0,
-        uid: firebaseUser?.uid ?? null,
-        serverPushActive: Boolean(firebaseUser && fcmToken),
-        isOnline,
-        useRandomWindow: true
-      });
-    })();
+        if (cancelled) return;
+        const notifPrefs = readNotificationTogglePrefs();
+        await syncOfflineSmartNotificationSchedules({
+          lang: language,
+          transactions,
+          routineItems,
+          goals,
+          dailyReminderEnabled: notifPrefs.dailyReminderEnabled,
+          routineAlertEnabled: notifPrefs.routineAlertEnabled,
+          goalsReportEnabled: notifPrefs.goalsReportEnabled,
+          dailyHour: 17,
+          dailyMinute: 0,
+          uid: firebaseUser?.uid ?? null,
+          serverPushActive: Boolean(firebaseUser && fcmToken),
+          isOnline,
+          useRandomWindow: true
+        });
+      })();
+    }, SMART_SCHEDULE_DEBOUNCE_MS);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(scheduleTimer);
     };
   }, [
     isAppShellReady,
@@ -591,7 +590,9 @@ export default function App() {
       onForegroundNotification: (incoming) => {
         setNotifications((prev) => {
           const next = appendUniqueNotification(prev, incoming);
-          writeContextPreference('mykas_notifications_v1', next);
+          if (next !== prev) {
+            writeContextPreference('mykas_notifications_v1', next);
+          }
           return next;
         });
       },
@@ -646,23 +647,28 @@ export default function App() {
     document.body.style.backgroundColor = topColor;
   }, [isMaroonTopShell, darkModeEnabled]);
 
-  // Evaluasi 9 kelompok aturan notifikasi dinamis secara real-time dari data keuangan nyata
+  // Evaluasi 9 kelompok aturan notifikasi dinamis secara debounced (anti-freeze saat input banyak data)
   useEffect(() => {
     if (!isAppShellReady) return;
 
-    setNotifications((prev) => {
-      const evaluated = evaluateSystemNotifications({
-        existing: prev,
-        transactions,
-        monthlyBudget,
-        wallets,
-        routineItems,
-        goals,
-        syncStatus: 'idle'
+    const evalTimer = window.setTimeout(() => {
+      setNotifications((prev) => {
+        const evaluated = evaluateSystemNotifications({
+          existing: prev,
+          transactions,
+          monthlyBudget,
+          wallets,
+          routineItems,
+          goals,
+          syncStatus: 'idle'
+        });
+        if (evaluated === prev) return prev;
+        writeContextPreference('mykas_notifications_v1', evaluated);
+        return evaluated;
       });
-      writeContextPreference('mykas_notifications_v1', evaluated);
-      return evaluated;
-    });
+    }, NOTIF_EVAL_DEBOUNCE_MS);
+
+    return () => window.clearTimeout(evalTimer);
   }, [
     isAppShellReady,
     transactions,
@@ -673,11 +679,13 @@ export default function App() {
     notifEvalTick
   ]);
 
-  // Kirim Local Notification ke system tray hanya untuk item baru & kategori yang diaktifkan di 5 toggle Profil
+  // Kirim Local Notification ke system tray hanya untuk item baru (dibatasi per batch agar tidak lag)
   useEffect(() => {
     if (!isAppShellReady) return;
 
     const notifPrefs = readNotificationTogglePrefs();
+    let dispatchedInBatch = 0;
+
     notifications.forEach((item) => {
       if (item.isRead || dispatchedDedupeKeysRef.current.has(item.dedupeKey)) {
         return;
@@ -686,6 +694,10 @@ export default function App() {
       if (!isNotificationCategoryEnabled(item.category, notifPrefs)) {
         return;
       }
+      if (dispatchedInBatch >= MAX_TRAY_DISPATCH_PER_BATCH) {
+        return;
+      }
+      dispatchedInBatch += 1;
       void dispatchLocalNotification(item, language);
     });
   }, [notifications, isAppShellReady, language, notifEvalTick]);
@@ -724,12 +736,13 @@ export default function App() {
   const handleDeleteNotifications = useCallback(
     (notificationIds: string[]): MyKasNotification[] => {
       const idSet = new Set(notificationIds);
-      const removedItems = notifications.filter((item) => idSet.has(item.id));
+      const removedItems = notificationsRef.current.filter((item) =>
+        idSet.has(item.id)
+      );
       if (removedItems.length === 0) return [];
 
-      markNotificationKeysDismissed(
-        removedItems.map((item) => item.dedupeKey)
-      );
+      const removedKeys = removedItems.map((item) => item.dedupeKey);
+      const updatedDismissed = markNotificationKeysDismissed(removedKeys);
 
       setNotifications((prev) => {
         const next = prev.filter((item) => !idSet.has(item.id));
@@ -737,16 +750,27 @@ export default function App() {
         return next;
       });
 
+      if (firebaseUser) {
+        void saveUserDismissedNotificationKeys(
+          firebaseUser.uid,
+          updatedDismissed
+        ).catch(() => {
+          // Tetap aman di penyimpanan lokal & tersinkron saat kembali online
+        });
+      }
+
+      void clearRemovedNotificationsFromNativeTray(removedKeys);
+
       return removedItems;
     },
-    [notifications]
+    [firebaseUser]
   );
 
   const handleRestoreNotifications = useCallback(
     (restoredItems: MyKasNotification[]) => {
       if (restoredItems.length === 0) return;
 
-      unmarkNotificationKeysDismissed(
+      const updatedDismissed = unmarkNotificationKeysDismissed(
         restoredItems.map((item) => item.dedupeKey)
       );
 
@@ -759,18 +783,30 @@ export default function App() {
         writeContextPreference('mykas_notifications_v1', next);
         return next;
       });
+
+      if (firebaseUser) {
+        void saveUserDismissedNotificationKeys(
+          firebaseUser.uid,
+          updatedDismissed
+        ).catch(() => {});
+      }
     },
-    []
+    [firebaseUser]
   );
 
-  // 1. Langganan Status Autentikasi Firebase
+  // 1. Langganan Status Autentikasi Firebase (dengan timeout aman anti-splash macet)
   useEffect(() => {
     if (!isFirebaseConfigured) {
       setAuthReady(true);
       return;
     }
 
-    return subscribeAuthUser((user) => {
+    const authGuardTimer = window.setTimeout(() => {
+      setAuthReady(true);
+    }, AUTH_READY_TIMEOUT_MS);
+
+    const unsub = subscribeAuthUser((user) => {
+      window.clearTimeout(authGuardTimer);
       setFirebaseUser(user);
       setAuthReady(true);
       if (user) {
@@ -778,9 +814,14 @@ export default function App() {
         writeContextPreference('offline_demo_mode', false);
       }
     });
+
+    return () => {
+      window.clearTimeout(authGuardTimer);
+      unsub();
+    };
   }, []);
 
-  // 2. Langganan Data Firestore Real-Time saat User Login
+  // 2. Langganan Data Firestore Real-Time saat User Login (tanpa tulis localStorage berulang yang memblokir scroll)
   useEffect(() => {
     if (!firebaseUser) return;
 
@@ -808,8 +849,9 @@ export default function App() {
       }
     });
 
+    // Selalu sinkronkan list wallet apa adanya (termasuk 0 wallet untuk akun baru)
     const unsubWallets = subscribeUserWallets(uid, (cloudWallets) => {
-      if (cloudWallets.length > 0) setWallets(cloudWallets);
+      setWallets(cloudWallets);
     });
 
     const unsubTx = subscribeUserTransactions(uid, setTransactions);
@@ -818,32 +860,35 @@ export default function App() {
       currentPeriodKey,
       setMonthlyBudget
     );
-
-    const unsubRoutineItems = subscribeUserRoutineItems(uid, (cloudItems) => {
-      setRoutineItems(cloudItems);
-      writeContextPreference('mykas_routine_items_v1', cloudItems);
-    });
-
+    const unsubRoutineItems = subscribeUserRoutineItems(uid, setRoutineItems);
     const unsubCustomCategories = subscribeUserCustomCategories(
       uid,
-      (cloudCategories) => {
-        setCustomCategories(cloudCategories);
-        writeContextPreference('mykas_custom_categories_v1', cloudCategories);
-      }
+      setCustomCategories
     );
-
     const unsubHiddenCategoryKeys = subscribeUserHiddenCategoryKeys(
       uid,
-      (cloudHiddenKeys) => {
-        setHiddenCategoryKeys(cloudHiddenKeys);
-        writeContextPreference('mykas_hidden_category_keys_v1', cloudHiddenKeys);
+      setHiddenCategoryKeys
+    );
+    const unsubGoals = subscribeUserGoals(uid, setGoals);
+
+    // Sinkronisasi permanen daftar notifikasi yang sudah dihapus
+    const unsubDismissedNotif = subscribeUserDismissedNotificationKeys(
+      uid,
+      (cloudKeys) => {
+        const localKeys = getDismissedNotificationKeys();
+        const merged = mergeDismissedNotificationKeys(cloudKeys);
+        setNotifications((prev) => {
+          const filtered = filterOutDismissedNotifications(prev);
+          if (filtered !== prev) {
+            writeContextPreference('mykas_notifications_v1', filtered);
+          }
+          return filtered;
+        });
+        if (merged.length > cloudKeys.length && localKeys.length > 0) {
+          void saveUserDismissedNotificationKeys(uid, merged).catch(() => {});
+        }
       }
     );
-
-    const unsubGoals = subscribeUserGoals(uid, (cloudGoals) => {
-      setGoals(cloudGoals);
-      writeContextPreference('mykas_financial_goals_v1', cloudGoals);
-    });
 
     return () => {
       unsubProfile();
@@ -854,6 +899,7 @@ export default function App() {
       unsubCustomCategories();
       unsubHiddenCategoryKeys();
       unsubGoals();
+      unsubDismissedNotif();
     };
   }, [firebaseUser, currentPeriodKey]);
 
@@ -920,6 +966,11 @@ export default function App() {
   // Handler Pos Rutin (Cloud Firestore + Lokal Fallback)
   const handleSaveRoutineItem = useCallback(
     async (item: RoutineItem, isNew: boolean) => {
+      if (firebaseUser) {
+        await upsertUserRoutineItem(firebaseUser.uid, item);
+        return;
+      }
+
       setRoutineItems((prev) => {
         const next = isNew
           ? [item, ...prev]
@@ -927,25 +978,22 @@ export default function App() {
         writeContextPreference('mykas_routine_items_v1', next);
         return next;
       });
-
-      if (firebaseUser) {
-        await upsertUserRoutineItem(firebaseUser.uid, item);
-      }
     },
     [firebaseUser]
   );
 
   const handleDeleteRoutineItem = useCallback(
     async (itemId: string) => {
+      if (firebaseUser) {
+        await deleteUserRoutineItem(firebaseUser.uid, itemId);
+        return;
+      }
+
       setRoutineItems((prev) => {
         const next = prev.filter((it) => it.id !== itemId);
         writeContextPreference('mykas_routine_items_v1', next);
         return next;
       });
-
-      if (firebaseUser) {
-        await deleteUserRoutineItem(firebaseUser.uid, itemId);
-      }
     },
     [firebaseUser]
   );
@@ -1005,10 +1053,10 @@ export default function App() {
         : hiddenCategoryKeys.filter((k) => k !== categoryKey);
 
       setHiddenCategoryKeys(nextKeys);
-      writeContextPreference('mykas_hidden_category_keys_v1', nextKeys);
-
       if (firebaseUser) {
         await saveUserHiddenCategoryKeys(firebaseUser.uid, nextKeys);
+      } else {
+        writeContextPreference('mykas_hidden_category_keys_v1', nextKeys);
       }
     },
     [firebaseUser, hiddenCategoryKeys]
@@ -1016,6 +1064,11 @@ export default function App() {
 
   const handleSaveCustomCategory = useCallback(
     async (category: CustomCategoryItem, isNew: boolean) => {
+      if (firebaseUser) {
+        await upsertUserCustomCategory(firebaseUser.uid, category);
+        return;
+      }
+
       setCustomCategories((prev) => {
         const next = isNew
           ? [category, ...prev]
@@ -1023,10 +1076,6 @@ export default function App() {
         writeContextPreference('mykas_custom_categories_v1', next);
         return next;
       });
-
-      if (firebaseUser) {
-        await upsertUserCustomCategory(firebaseUser.uid, category);
-      }
     },
     [firebaseUser]
   );
@@ -1034,21 +1083,10 @@ export default function App() {
   const handleDeleteCustomCategory = useCallback(
     async (categoryId: string) => {
       const target = customCategories.find((it) => it.id === categoryId);
-      setCustomCategories((prev) => {
-        const next = prev.filter((it) => it.id !== categoryId);
-        writeContextPreference('mykas_custom_categories_v1', next);
-        return next;
-      });
-
       const nextHidden =
         target && hiddenCategoryKeys.includes(target.key)
           ? hiddenCategoryKeys.filter((k) => k !== target.key)
           : null;
-
-      if (nextHidden) {
-        setHiddenCategoryKeys(nextHidden);
-        writeContextPreference('mykas_hidden_category_keys_v1', nextHidden);
-      }
 
       if (firebaseUser) {
         await Promise.all([
@@ -1057,6 +1095,18 @@ export default function App() {
             ? [saveUserHiddenCategoryKeys(firebaseUser.uid, nextHidden)]
             : [])
         ]);
+        return;
+      }
+
+      setCustomCategories((prev) => {
+        const next = prev.filter((it) => it.id !== categoryId);
+        writeContextPreference('mykas_custom_categories_v1', next);
+        return next;
+      });
+
+      if (nextHidden) {
+        setHiddenCategoryKeys(nextHidden);
+        writeContextPreference('mykas_hidden_category_keys_v1', nextHidden);
       }
     },
     [customCategories, firebaseUser, hiddenCategoryKeys]
@@ -1253,7 +1303,7 @@ export default function App() {
 
       const plan: MonthlyBudgetPlan = {
         periodKey,
-        totalLimit: monthlyBudget?.totalLimit || 12000000,
+        totalLimit: monthlyBudget?.totalLimit || 0,
         categories: nextCategories,
         updatedAt: new Date().toISOString()
       };
@@ -1270,6 +1320,11 @@ export default function App() {
   // Handler Tujuan Finansial / Goals (Firestore + Lokal)
   const handleSaveGoal = useCallback(
     async (goal: FinancialGoal, isNew: boolean) => {
+      if (firebaseUser) {
+        await upsertUserGoal(firebaseUser.uid, goal);
+        return;
+      }
+
       setGoals((prev) => {
         const next = isNew
           ? [goal, ...prev]
@@ -1277,25 +1332,22 @@ export default function App() {
         writeContextPreference('mykas_financial_goals_v1', next);
         return next;
       });
-
-      if (firebaseUser) {
-        await upsertUserGoal(firebaseUser.uid, goal);
-      }
     },
     [firebaseUser]
   );
 
   const handleDeleteGoal = useCallback(
     async (goalId: string) => {
+      if (firebaseUser) {
+        await deleteUserGoal(firebaseUser.uid, goalId);
+        return;
+      }
+
       setGoals((prev) => {
         const next = prev.filter((it) => it.id !== goalId);
         writeContextPreference('mykas_financial_goals_v1', next);
         return next;
       });
-
-      if (firebaseUser) {
-        await deleteUserGoal(firebaseUser.uid, goalId);
-      }
     },
     [firebaseUser]
   );
@@ -1463,7 +1515,9 @@ export default function App() {
     return (
       <div
         onContextMenu={(e) => e.preventDefault()}
-        className="min-h-dvh w-full bg-[#FAFAFA] flex items-center justify-center px-[calc(24*var(--u))] select-none overflow-x-clip"
+        className={`min-h-dvh w-full flex items-center justify-center px-[calc(24*var(--u))] select-none overflow-x-clip ${
+          darkModeEnabled ? 'bg-[#0B1120]' : 'bg-[#FAFAFA]'
+        }`}
       >
         <div className="flex flex-col items-center gap-[calc(12*var(--u))]">
           <div className="w-[calc(112*var(--u))] h-[calc(112*var(--u))] flex items-center justify-center">
@@ -1860,6 +1914,15 @@ export default function App() {
                     );
                   }
                   await logoutMyKas();
+                  setWallets([]);
+                  setTransactions([]);
+                  setRoutineItems([]);
+                  setCustomCategories([]);
+                  setHiddenCategoryKeys([]);
+                  setGoals([]);
+                  setMonthlyBudget(null);
+                  setNotifications([]);
+                  writeContextPreference('mykas_notifications_v1', []);
                   setOfflineDemoMode(false);
                   writeContextPreference('offline_demo_mode', false);
                 }}
