@@ -318,6 +318,23 @@ export default function App() {
       window.removeEventListener('mykas:theme-change', onThemeChange);
   }, []);
 
+  // State Koneksi Jaringan (Online / Offline) untuk delegasi anti-dobel FCM vs Alarm Lokal
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
   // State Firebase Auth
   const [authReady, setAuthReady] = useState<boolean>(!isFirebaseConfigured);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -471,7 +488,7 @@ export default function App() {
     []
   );
 
-  // Inisialisasi izin, Android Notification Channels & Pre-Schedule Offline Smart Notifications
+  // Inisialisasi izin, Android Notification Channels & Anti-Dobel Offline Smart Schedules
   useEffect(() => {
     if (!isAppShellReady) return;
 
@@ -495,7 +512,11 @@ export default function App() {
         routineAlertEnabled: notifPrefs.routineAlertEnabled,
         goalsReportEnabled: notifPrefs.goalsReportEnabled,
         dailyHour: 17,
-        dailyMinute: 0
+        dailyMinute: 0,
+        uid: firebaseUser?.uid ?? null,
+        serverPushActive: Boolean(firebaseUser && fcmToken),
+        isOnline,
+        useRandomWindow: true
       });
     })();
 
@@ -508,7 +529,10 @@ export default function App() {
     transactions,
     routineItems,
     goals,
-    notifEvalTick
+    notifEvalTick,
+    firebaseUser,
+    fcmToken,
+    isOnline
   ]);
 
   // Evaluasi ulang aturan notifikasi, push tray saat resume, & sinkronisasi instan saat 5 toggle diubah di Profil
@@ -586,7 +610,7 @@ export default function App() {
 
   // Sinkronisasi FCM Token + bahasa + 5 toggle notifikasi ke Firestore untuk server FCM High-Priority
   useEffect(() => {
-    if (!isAppShellReady || !firebaseUser) return;
+    if (!isAppShellReady || !firebaseUser || !isOnline) return;
 
     const notifPrefs = readNotificationTogglePrefs();
     void saveUserNotificationPreferences(firebaseUser.uid, {
@@ -606,7 +630,7 @@ export default function App() {
         // Abaikan jika perangkat sedang offline
       });
     }
-  }, [isAppShellReady, firebaseUser, fcmToken, language, notifEvalTick]);
+  }, [isAppShellReady, firebaseUser, fcmToken, language, notifEvalTick, isOnline]);
 
   // Sinkronkan theme-color & warna dasar html/body sesuai halaman & Mode Gelap
   useEffect(() => {
