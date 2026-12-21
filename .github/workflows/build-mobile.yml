@@ -116,7 +116,7 @@ jobs:
             echo "Secret GOOGLE_SERVICES_JSON_BASE64 belum diisi. Lewati injeksi FCM sementara."
           fi
 
-      - name: Configure Status Bar Color, FCM Notification Channel & Android Permissions
+      - name: Configure Status Bar Color, FCM Notification Channel v3 & Android Permissions
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           sed -i '/<manifest/a \    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />' "$MANIFEST"
@@ -136,7 +136,7 @@ jobs:
               '            android:resource="@color/mykas_maroon" />\n'
               '        <meta-data\n'
               '            android:name="com.google.firebase.messaging.default_notification_channel_id"\n'
-              '            android:value="mykas_reminder_v2" />\n'
+              '            android:value="mykas_reminder_v3" />\n'
           )
 
           if "com.google.firebase.messaging.default_notification_channel_id" not in txt and "</application>" in txt:
@@ -172,7 +172,7 @@ jobs:
           '
           fi
 
-      - name: Inject Native Plugins, Offline Asset Interceptor, Notification Channels v2, Back Handler & Hide WebView Scrollbars (Android)
+      - name: Inject Native Plugins, Offline Asset Interceptor, Notification Channels v3 (Custom Sound), Back Handler & Hide WebView Scrollbars (Android)
         run: |
           python3 - << 'PYEOF'
           from pathlib import Path
@@ -1130,9 +1130,11 @@ jobs:
           import android.app.Notification;
           import android.app.NotificationChannel;
           import android.app.NotificationManager;
+          import android.content.ContentResolver;
           import android.content.Context;
           import android.content.pm.PackageManager;
           import android.graphics.Color;
+          import android.media.AudioAttributes;
           import android.net.ConnectivityManager;
           import android.net.NetworkCapabilities;
           import android.net.Uri;
@@ -1199,7 +1201,12 @@ jobs:
                       "mykas_reminder",
                       "mykas_goals",
                       "mykas_security",
-                      "mykas_sync"
+                      "mykas_sync",
+                      "mykas_budget_v2",
+                      "mykas_reminder_v2",
+                      "mykas_goals_v2",
+                      "mykas_security_v2",
+                      "mykas_sync_v2"
                   }};
                   for (String legacyId : legacyIds) {{
                       try {{
@@ -1208,8 +1215,17 @@ jobs:
                       }}
                   }}
 
+                  int soundResId = getResources().getIdentifier("mykas_notif", "raw", getPackageName());
+                  Uri customSoundUri = soundResId != 0
+                      ? Uri.parse(ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + getPackageName() + "/raw/mykas_notif")
+                      : null;
+                  AudioAttributes notifAudioAttrs = new AudioAttributes.Builder()
+                      .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                      .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                      .build();
+
                   NotificationChannel budget = new NotificationChannel(
-                      "mykas_budget_v2",
+                      "mykas_budget_v3",
                       "Peringatan Anggaran & Wallet",
                       NotificationManager.IMPORTANCE_HIGH
                   );
@@ -1218,10 +1234,13 @@ jobs:
                   budget.enableVibration(true);
                   budget.enableLights(true);
                   budget.setLightColor(Color.parseColor("#730217"));
+                  if (customSoundUri != null) {{
+                      budget.setSound(customSoundUri, notifAudioAttrs);
+                  }}
                   manager.createNotificationChannel(budget);
 
                   NotificationChannel reminder = new NotificationChannel(
-                      "mykas_reminder_v2",
+                      "mykas_reminder_v3",
                       "Pengingat & Pos Rutin",
                       NotificationManager.IMPORTANCE_HIGH
                   );
@@ -1230,20 +1249,26 @@ jobs:
                   reminder.enableVibration(true);
                   reminder.enableLights(true);
                   reminder.setLightColor(Color.parseColor("#730217"));
+                  if (customSoundUri != null) {{
+                      reminder.setSound(customSoundUri, notifAudioAttrs);
+                  }}
                   manager.createNotificationChannel(reminder);
 
                   NotificationChannel goals = new NotificationChannel(
-                      "mykas_goals_v2",
+                      "mykas_goals_v3",
                       "Target & Wawasan Keuangan",
                       NotificationManager.IMPORTANCE_HIGH
                   );
                   goals.setDescription("Informasi pencapaian target keuangan, wawasan arus kas, dan laporan bulanan.");
                   goals.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
                   goals.enableVibration(true);
+                  if (customSoundUri != null) {{
+                      goals.setSound(customSoundUri, notifAudioAttrs);
+                  }}
                   manager.createNotificationChannel(goals);
 
                   NotificationChannel security = new NotificationChannel(
-                      "mykas_security_v2",
+                      "mykas_security_v3",
                       "Keamanan Akun",
                       NotificationManager.IMPORTANCE_HIGH
                   );
@@ -1252,16 +1277,20 @@ jobs:
                   security.enableVibration(true);
                   security.enableLights(true);
                   security.setLightColor(Color.parseColor("#BF0B2C"));
+                  if (customSoundUri != null) {{
+                      security.setSound(customSoundUri, notifAudioAttrs);
+                  }}
                   manager.createNotificationChannel(security);
 
                   NotificationChannel sync = new NotificationChannel(
-                      "mykas_sync_v2",
+                      "mykas_sync_v3",
                       "Sinkronisasi Data",
                       NotificationManager.IMPORTANCE_LOW
                   );
                   sync.setDescription("Status sinkronisasi data MyKas dengan cloud.");
                   sync.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
                   sync.enableVibration(false);
+                  sync.setSound(null, null);
                   manager.createNotificationChannel(sync);
               }}
 
@@ -1357,7 +1386,7 @@ jobs:
           '''
 
           main_activity.write_text(main_code, encoding="utf-8")
-          print(f"Berhasil menyuntikkan MyKasCameraPlugin, MyKasGalleryPlugin, MyKasOcrPlugin, Offline Asset Interceptor, 5 Notification Channels v2, Back Handler & Hide Scrollbars ke package {pkg}")
+          print(f"Berhasil menyuntikkan MyKasCameraPlugin, MyKasGalleryPlugin, MyKasOcrPlugin, Offline Asset Interceptor, 5 Notification Channels v3 (Custom Sound), Back Handler & Hide Scrollbars ke package {pkg}")
           PYEOF
 
       - name: Configure CameraX & Google ML Kit Dependencies, arm64-v8a ABI Filter, R8 Minify, Resource Shrinking & Release Signing
@@ -1409,7 +1438,7 @@ jobs:
       - name: Sync Capacitor Android
         run: npx cap sync android
 
-      - name: Generate & Enforce App Icon, White Silhouette Small Icon & Full-Bleed Large Icon (Android)
+      - name: Generate & Enforce App Icon, White Silhouette Small Icon, Full-Bleed Large Icon & Custom Notification Sound (Android)
         run: |
           python3 -c "import PIL" 2>/dev/null || pip3 install --break-system-packages --quiet pillow
           rm -f android/app/src/main/res/drawable/ic_launcher_foreground.xml
@@ -1417,6 +1446,7 @@ jobs:
 
           python3 - << 'PYEOF'
           from pathlib import Path
+          import shutil
           from PIL import Image, ImageOps
 
           src_logo_path = Path("public/images/mykas/logo/logo-baru-mykas.png")
@@ -1453,14 +1483,12 @@ jobs:
               alpha = rgba.getchannel("A")
               min_a, max_a = alpha.getextrema()
               if min_a < 250 and max_a > 0:
-                  # Pertahankan alpha asli & ubah RGB menjadi putih murni (#FFFFFF) agar terang & tajam
                   white = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
                   white.putalpha(alpha)
                   crop_mask = alpha.point(lambda p: 255 if p > alpha_threshold else 0)
                   bbox = crop_mask.getbbox() or alpha.getbbox()
                   return (white.crop(bbox) if bbox else white), True
 
-              # Fallback jika gambar tidak transparan: ekstrak siluet dari kontras sudut
               gray = rgba.convert("L")
               w, h = gray.size
               corners = [
@@ -1520,12 +1548,10 @@ jobs:
               fg = build_centered_icon(src_logo, fg_size, 0.62, (0, 0, 0, 0))
               fg.save(mipmap_dir / "ic_launcher_foreground.png", optimize=True)
 
-              # Siluet putih murni skala 1.0 penuh setelah tight alpha crop
               stat_icon = build_centered_icon(src_stat, stat_size, 1.0, (0, 0, 0, 0))
               stat_icon.save(drawable_density_dir / "ic_stat_mykas.png", optimize=True)
               stat_icon.save(mipmap_dir / "ic_stat_mykas.png", optimize=True)
 
-              # 100% full-bleed tanpa bingkai gelap tambahan untuk largeIcon kanan
               large_icon = build_full_bleed_icon(src_logo, large_size, bg_color)
               large_icon.save(drawable_density_dir / "ic_notif_large_mykas.png", optimize=True)
 
@@ -1538,13 +1564,38 @@ jobs:
               drawable_dir / "ic_notif_large_mykas.png", optimize=True
           )
 
-          # Kunci resource notifikasi agar tidak dihapus oleh shrinkResources true
+          # Salin suara notifikasi kustom MyKas (prioritas .wav -> .mp3 -> .ogg) ke res/raw/mykas_notif.<ext>
           raw_dir = res_root / "raw"
           raw_dir.mkdir(parents=True, exist_ok=True)
+          for old_audio in raw_dir.glob("mykas_notif.*"):
+              old_audio.unlink()
+
+          sound_candidates = [
+              Path("public/sounds/mykas_notif.wav"),
+              Path("public/sounds/mykas_notif.mp3"),
+              Path("public/sounds/mykas_notif.ogg"),
+          ]
+          copied_sound = None
+          for candidate in sound_candidates:
+              if candidate.exists():
+                  dest = raw_dir / f"mykas_notif{candidate.suffix.lower()}"
+                  shutil.copy2(candidate, dest)
+                  copied_sound = dest
+                  break
+
+          # Kunci resource notifikasi (ikon & audio) agar tidak dihapus oleh shrinkResources true
+          keep_items = [
+              "@drawable/ic_stat_mykas",
+              "@drawable/ic_notif_large_mykas",
+              "@mipmap/ic_stat_mykas",
+          ]
+          if copied_sound is not None:
+              keep_items.append("@raw/mykas_notif")
+
           (raw_dir / "keep.xml").write_text(
               '<?xml version="1.0" encoding="utf-8"?>\n'
               '<resources xmlns:tools="http://schemas.android.com/tools"\n'
-              '    tools:keep="@drawable/ic_stat_mykas,@drawable/ic_notif_large_mykas,@mipmap/ic_stat_mykas" />\n',
+              f'    tools:keep="{",".join(keep_items)}" />\n',
               encoding="utf-8"
           )
 
@@ -1572,7 +1623,7 @@ jobs:
           print(
               f"Berhasil menghasilkan ikon launcher, ic_stat_mykas siluet putih 1.0 "
               f"(sumber={src_stat_path.name}, transparan={stat_is_transparent}), "
-              f"ic_notif_large_mykas full-bleed, & keep.xml."
+              f"ic_notif_large_mykas full-bleed, suara={copied_sound.name if copied_sound else 'default'}, & keep.xml."
           )
           PYEOF
 
