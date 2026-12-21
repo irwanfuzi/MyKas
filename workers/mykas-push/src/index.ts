@@ -70,11 +70,23 @@ interface FirestoreDocument {
 
 type ForcedJobMode = 'auto' | 'daily' | 'monthly' | 'routine';
 
+interface SendFcmOutcome {
+  status: 'sent' | 'stale' | 'failed';
+  detail?: string;
+}
+
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const OAUTH_SCOPES = [
+  'https://www.googleapis.com/auth/cloud-platform',
   'https://www.googleapis.com/auth/firebase.messaging',
   'https://www.googleapis.com/auth/datastore'
 ].join(' ');
+
+const CORS_HEADERS: Record<string, string> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type'
+};
 
 // Opsi 1: Random Window per 15 menit (WIB)
 // Pagi: 08:00 - 10:45 WIB (12 slot: 0..11)
@@ -179,6 +191,28 @@ function parseServiceAccount(env: Env): ServiceAccount {
   };
 }
 
+async function readGoogleErrorDetail(res: Response): Promise<string> {
+  const raw = await res.text().catch(() => '');
+  if (!raw) return `HTTP ${res.status}`;
+  try {
+    const parsed = JSON.parse(raw) as
+      | { error?: { message?: string; status?: string } | string }
+      | Array<{ error?: { message?: string; status?: string } }>;
+    if (Array.isArray(parsed) && parsed[0]?.error?.message) {
+      return `${parsed[0].error.status || res.status}: ${parsed[0].error.message}`;
+    }
+    if (!Array.isArray(parsed) && parsed.error) {
+      if (typeof parsed.error === 'string') return parsed.error;
+      if (parsed.error.message) {
+        return `${parsed.error.status || res.status}: ${parsed.error.message}`;
+      }
+    }
+  } catch {
+    // Gunakan raw text
+  }
+  return raw.slice(0, 350);
+}
+
 async function getGoogleAccessToken(sa: ServiceAccount): Promise<string> {
   const nowSec = Math.floor(Date.now() / 1000);
   if (cachedAccessToken && cachedAccessToken.expiresAt > nowSec + 120) {
@@ -222,7 +256,8 @@ async function getGoogleAccessToken(sa: ServiceAccount): Promise<string> {
   });
 
   if (!res.ok) {
-    throw new Error(`Gagal mengambil OAuth token Google: ${res.status}`);
+    const detail = await readGoogleErrorDetail(res);
+    throw new Error(`Gagal mengambil OAuth token Google (${res.status}): ${detail}`);
   }
 
   const data = (await res.json()) as {
@@ -309,10 +344,10 @@ function pickUserRandomSlot(
 }
 
 async function fetchAllActiveDevices(
-  projectId: string,
+  sa: ServiceAccount,
   accessToken: string
 ): Promise<TokenDeviceRecord[]> {
-  const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:runQuery`;
+  const url = `https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/(default)/documents:runQuery`;
   const res = await fetch(url, {
     method: 'POST',
     headers: {
@@ -327,7 +362,10 @@ async function fetchAllActiveDevices(
   });
 
   if (!res.ok) {
-    throw new Error(`Gagal membaca fcmTokens Firestore: ${res.status}`);
+    const detail = await readGoogleErrorDetail(res);
+    throw new Error(
+      `Gagal membaca fcmTokens Firestore (${res.status}) [project=${sa.project_id}, account=${sa.client_email}]: ${detail}`
+    );
   }
 
   const rows = (await res.json()) as Array<{ document?: FirestoreDocument }>;
@@ -476,7 +514,7 @@ async function sendFcmHighPriority(
   accessToken: string,
   device: TokenDeviceRecord,
   payload: PushMessagePayload
-): Promise<'sent' | 'stale' | 'failed'> {
+): Promise<SendFcmOutcome> {
   const url = `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`;
 
   const body = {
@@ -532,19 +570,19 @@ async function sendFcmHighPriority(
     body: JSON.stringify(body)
   });
 
-  if (res.ok) return 'sent';
+  if (res.ok) return { status: 'sent' };
 
-  const errText = await res.text().catch(() => '');
+  const detail = await readGoogleErrorDetail(res);
   if (
     res.status === 404 ||
-    errText.includes('UNREGISTERED') ||
-    errText.includes('registration-token-not-registered')
+    detail.includes('UNREGISTERED') ||
+    detail.includes('registration-token-not-registered')
   ) {
     await deleteStaleTokenDoc(device.docName, accessToken);
-    return 'stale';
+    return { status: 'stale', detail };
   }
 
-  return 'failed';
+  return { status: 'failed', detail };
 }
 
 async function runScheduledPushJobs(
@@ -569,7 +607,6 @@ async function runScheduledPushJobs(
   const isMorningWindow = morningSlot >= 0 && morningSlot < MORNING_SLOTS;
   const isEveningWindow = eveningSlot >= 0 && eveningSlot < EVENING_SLOTS;
 
-  // Hemat kuota Firestore: langsung keluar bila di luar jendela aktif atau pagi bukan tgl 1/20
   if (!forceAll) {
     if (!isMorningWindow && !isEveningWindow) {
       return { job: 'outside_window', wibTime, sent: 0, skipped: 0, stale: 0 };
@@ -581,7 +618,7 @@ async function runScheduledPushJobs(
 
   const sa = parseServiceAccount(env);
   const accessToken = await getGoogleAccessToken(sa);
-  const devices = await fetchAllActiveDevices(sa.project_id, accessToken);
+  const devices = await fetchAllActiveDevices(sa, accessToken);
 
   let sent = 0;
   let skipped = 0;
@@ -593,7 +630,8 @@ async function runScheduledPushJobs(
     mode === 'routine' || (mode === 'auto' && isMorningWindow && wib.day === 20);
   const runDaily =
     mode === 'daily' ||
-    (mode === 'auto' && (isEveningWindow || (forceAll && !runMonthly && !runRoutine)));
+    (mode === 'auto' &&
+      (isEveningWindow || (forceAll && !runMonthly && !runRoutine)));
 
   // 1. Jendela Sore-Malam (17:00 - 20:30 WIB, acak per user & tanggal): Pengingat Catat Harian
   if (runDaily) {
@@ -637,7 +675,7 @@ async function runScheduledPushJobs(
         DAILY_REMINDER_COPIES.length;
       const copy = DAILY_REMINDER_COPIES[copyIndex];
 
-      const result = await sendFcmHighPriority(
+      const res = await sendFcmHighPriority(
         sa.project_id,
         accessToken,
         device,
@@ -655,12 +693,14 @@ async function runScheduledPushJobs(
         }
       );
 
-      if (result === 'sent') sent++;
-      else if (result === 'stale') stale++;
+      if (res.status === 'sent') sent++;
+      else if (res.status === 'stale') stale++;
     }
 
     return {
-      job: forceAll ? 'daily_reminder_forced' : `daily_reminder_slot_${eveningSlot}`,
+      job: forceAll
+        ? 'daily_reminder_forced'
+        : `daily_reminder_slot_${eveningSlot}`,
       wibTime,
       sent,
       skipped,
@@ -692,7 +732,7 @@ async function runScheduledPushJobs(
       const titleEn = `Your ${wib.prevMonthLabelEn} summary is ready`;
       const bodyEn = `Your ${wib.prevMonthLabelEn} cash flow summary is ready in MyKas Analytics.`;
 
-      const result = await sendFcmHighPriority(
+      const res = await sendFcmHighPriority(
         sa.project_id,
         accessToken,
         device,
@@ -710,12 +750,14 @@ async function runScheduledPushJobs(
         }
       );
 
-      if (result === 'sent') sent++;
-      else if (result === 'stale') stale++;
+      if (res.status === 'sent') sent++;
+      else if (res.status === 'stale') stale++;
     }
 
     return {
-      job: forceAll ? 'monthly_report_forced' : `monthly_report_slot_${morningSlot}`,
+      job: forceAll
+        ? 'monthly_report_forced'
+        : `monthly_report_slot_${morningSlot}`,
       wibTime,
       sent,
       skipped,
@@ -765,7 +807,7 @@ async function runScheduledPushJobs(
       const titleEn = `Time to log ${missingName}`;
       const bodyEn = `Monthly routine ${missingName} isn't logged yet in MyKas. Add it now.`;
 
-      const result = await sendFcmHighPriority(
+      const res = await sendFcmHighPriority(
         sa.project_id,
         accessToken,
         device,
@@ -783,12 +825,14 @@ async function runScheduledPushJobs(
         }
       );
 
-      if (result === 'sent') sent++;
-      else if (result === 'stale') stale++;
+      if (res.status === 'sent') sent++;
+      else if (res.status === 'stale') stale++;
     }
 
     return {
-      job: forceAll ? 'routine_reminder_forced' : `routine_reminder_slot_${morningSlot}`,
+      job: forceAll
+        ? 'routine_reminder_forced'
+        : `routine_reminder_slot_${morningSlot}`,
       wibTime,
       sent,
       skipped,
@@ -809,12 +853,19 @@ function isAuthorized(request: Request, env: Env): boolean {
 function jsonResponse(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8' }
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      ...CORS_HEADERS
+    }
   });
 }
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+
     const url = new URL(request.url);
 
     if (request.method === 'GET' && url.pathname === '/health') {
@@ -832,7 +883,7 @@ export default {
     try {
       const sa = parseServiceAccount(env);
       const accessToken = await getGoogleAccessToken(sa);
-      const devices = await fetchAllActiveDevices(sa.project_id, accessToken);
+      const devices = await fetchAllActiveDevices(sa, accessToken);
 
       if (url.pathname === '/broadcast-update') {
         const body = (await request.json().catch(() => ({}))) as {
@@ -842,6 +893,7 @@ export default {
 
         let sent = 0;
         let stale = 0;
+        const errors: string[] = [];
         const titleId = 'Pembaruan MyKas Tersedia';
         const bodyId = 'Buka MyKas dan ketuk Perbarui di bawah layar.';
         const titleEn = 'MyKas Update Available';
@@ -865,15 +917,17 @@ export default {
               bodyEn
             }
           );
-          if (res === 'sent') sent++;
-          else if (res === 'stale') stale++;
+          if (res.status === 'sent') sent++;
+          else if (res.status === 'stale') stale++;
+          else if (res.detail) errors.push(res.detail);
         }
 
         return jsonResponse({
           ok: true,
           totalDevices: devices.length,
           sent,
-          stale
+          stale,
+          ...(errors.length > 0 ? { errors } : {})
         });
       }
 
@@ -889,6 +943,7 @@ export default {
 
         let sent = 0;
         let stale = 0;
+        const errors: string[] = [];
         const title = body.title?.trim() || 'Tes Notifikasi MyKas';
         const message =
           body.message?.trim() ||
@@ -908,15 +963,17 @@ export default {
               target: 'notifikasi'
             }
           );
-          if (res === 'sent') sent++;
-          else if (res === 'stale') stale++;
+          if (res.status === 'sent') sent++;
+          else if (res.status === 'stale') stale++;
+          else if (res.detail) errors.push(res.detail);
         }
 
         return jsonResponse({
           ok: true,
           matchedDevices: targets.length,
           sent,
-          stale
+          stale,
+          ...(errors.length > 0 ? { errors } : {})
         });
       }
 
