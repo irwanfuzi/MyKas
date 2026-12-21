@@ -5,19 +5,25 @@ on:
   push:
     branches:
       - main
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'capacitor.config.ts'
+      - 'package.json'
+      - '.github/workflows/build-mobile.yml'
 
 jobs:
   build-android:
-    name: Build Android APK (Optimized Release)
+    name: Build Android APK
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: '20'
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -25,1730 +31,305 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Gradle Cache
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Configure Google Maven Central Mirror (Anti-429)
-        run: |
-          mkdir -p ~/.gradle/init.d
-          cat << 'EOF' > ~/.gradle/init.d/maven-mirror.gradle
-          allprojects {
-            buildscript {
-              repositories {
-                maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }
-                google()
-                mavenCentral()
-              }
-            }
-            repositories {
-              maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }
-              google()
-              mavenCentral()
-            }
-          }
-          EOF
-
-      - name: Install dependencies, Ensure Capacitor Plugins & Bundle Optimized Offline MyKas Assets
-        run: |
-          npm install
-          npm install --no-save @capacitor-community/media @capacitor/local-notifications @capacitor/push-notifications
-          mkdir -p dist
-          printf '<!doctype html><html><head><meta charset="utf-8"><title>MyKas</title></head><body style="margin:0;background:#730217;"></body></html>' > dist/index.html
-          if [ -d "public/images/mykas" ]; then
-            mkdir -p dist/images
-            cp -r public/images/mykas dist/images/
-            python3 -c "import PIL" 2>/dev/null || pip3 install --break-system-packages --quiet pillow
-            python3 - << 'PYEOF'
-          from pathlib import Path
-          from PIL import Image
-
-          root = Path("dist/images/mykas")
-          before_bytes = 0
-          after_bytes = 0
-          optimized_count = 0
-
-          for png_path in root.rglob("*.png"):
-              orig_size = png_path.stat().st_size
-              before_bytes += orig_size
-              rel = png_path.relative_to(root).as_posix().lower()
-
-              is_small_icon = (
-                  "/pengeluaran/" in f"/{rel}"
-                  or "/pemasukan/" in f"/{rel}"
-                  or "/wallets/" in f"/{rel}"
-                  or "/bahasa/" in f"/{rel}"
-                  or "aksicepat-" in rel
-                  or "mascot-head" in rel
-              )
-              max_dim = 288 if is_small_icon else 800
-
-              try:
-                  with Image.open(png_path) as img:
-                      w, h = img.size
-                      work = img.convert("RGBA") if img.mode not in ("RGBA", "RGB") else img.copy()
-                      if max(w, h) > max_dim:
-                          work.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
-                      work.save(png_path, format="PNG", optimize=True, compress_level=9)
-                      optimized_count += 1
-              except Exception:
-                  pass
-
-              after_bytes += png_path.stat().st_size
-
-          print(
-              f"Optimasi PNG-24 lossless selesai ({optimized_count} file): "
-              f"{before_bytes / (1024 * 1024):.2f} MB -> {after_bytes / (1024 * 1024):.2f} MB"
-          )
-          PYEOF
-          fi
-
-      - name: Add Android platform
-        run: npx cap add android
-
-      - name: Inject google-services.json for FCM (Optional Secret)
+      - name: Install Dependencies & Build Web Bundle
         env:
-          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
         run: |
-          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
-            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
-            echo "Berhasil menyuntikkan android/app/google-services.json untuk FCM."
-          else
-            echo "Secret GOOGLE_SERVICES_JSON_BASE64 belum diisi. Lewati injeksi FCM sementara."
+          npm install --no-audit --no-fund
+          npm run build
+
+      - name: Add or Sync Capacitor Android
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Configure Firebase google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            echo "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
           fi
 
-      - name: Configure Status Bar Color, FCM Notification Channel v3 & Android Permissions
+      - name: Generate & Enforce App Icon, Notification Icons & Custom Notification Sound
         run: |
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-          sed -i '/<manifest/a \    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />' "$MANIFEST"
-
-          python3 - << 'PYEOF'
-          from pathlib import Path
-
-          manifest_path = Path("android/app/src/main/AndroidManifest.xml")
-          txt = manifest_path.read_text(encoding="utf-8")
-
-          fcm_meta = (
-              '        <meta-data\n'
-              '            android:name="com.google.firebase.messaging.default_notification_icon"\n'
-              '            android:resource="@drawable/ic_stat_mykas" />\n'
-              '        <meta-data\n'
-              '            android:name="com.google.firebase.messaging.default_notification_color"\n'
-              '            android:resource="@color/mykas_maroon" />\n'
-              '        <meta-data\n'
-              '            android:name="com.google.firebase.messaging.default_notification_channel_id"\n'
-              '            android:value="mykas_reminder_v3" />\n'
-          )
-
-          if "com.google.firebase.messaging.default_notification_channel_id" not in txt and "</application>" in txt:
-              txt = txt.replace("</application>", fcm_meta + "    </application>", 1)
-              manifest_path.write_text(txt, encoding="utf-8")
-          PYEOF
-
-          mkdir -p android/app/src/main/res/values
-          cat << 'EOF' > android/app/src/main/res/values/mykas_status_bar.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <color name="mykas_maroon">#730217</color>
-              <color name="mykas_canvas">#FAFAFA</color>
-          </resources>
-          EOF
-
-          STYLES_FILE="android/app/src/main/res/values/styles.xml"
-          if [ -f "$STYLES_FILE" ]; then
-            python3 -c '
-          import pathlib, re
-          p = pathlib.Path("android/app/src/main/res/values/styles.xml")
-          txt = p.read_text(encoding="utf-8")
-          for tag in ["AppTheme.NoActionBar", "AppTheme"]:
-              pattern = rf"(<style\s+name=\"{re.escape(tag)}\"[^>]*>)(.*?)(</style>)"
-              def repl(m):
-                  body = m.group(2)
-                  body = re.sub(r"<item\s+name=\"android:statusBarColor\"[^>]*>.*?</item>\s*", "", body, flags=re.S)
-                  body = re.sub(r"<item\s+name=\"android:windowLightStatusBar\"[^>]*>.*?</item>\s*", "", body, flags=re.S)
-                  extra = "\n        <item name=\"android:statusBarColor\">@color/mykas_maroon</item>\n        <item name=\"android:windowLightStatusBar\">false</item>\n"
-                  return m.group(1) + extra + body + m.group(3)
-              txt = re.sub(pattern, repl, txt, flags=re.S)
-          p.write_text(txt, encoding="utf-8")
-          '
-          fi
-
-      - name: Inject Native Plugins, Offline Asset Interceptor, Notification Channels v3 (Custom Sound), Back Handler & Hide WebView Scrollbars (Android)
-        run: |
-          python3 - << 'PYEOF'
-          from pathlib import Path
+          python3 - << 'PY'
+          import os
           import re
+          import shutil
+          from pathlib import Path
+
+          res_dir = Path("android/app/src/main/res")
+          raw_dir = res_dir / "raw"
+          values_dir = res_dir / "values"
+          raw_dir.mkdir(parents=True, exist_ok=True)
+          values_dir.mkdir(parents=True, exist_ok=True)
+
+          # 1. Salin suara notifikasi kustom MyKas ke res/raw/mykas_notif.*
+          sound_label = "default"
+          for ext in ("mp3", "wav", "ogg"):
+              candidate = Path(f"public/sounds/mykas_notif.{ext}")
+              if candidate.exists():
+                  for old in raw_dir.glob("mykas_notif.*"):
+                      old.unlink()
+                  shutil.copy2(candidate, raw_dir / f"mykas_notif.{ext}")
+                  sound_label = f"mykas_notif.{ext}"
+                  break
+
+          # 2. Pastikan @raw/mykas_notif terlindungi di keep.xml
+          keep_file = raw_dir / "keep.xml"
+          keep_entries = ["@raw/mykas_notif", "@drawable/ic_stat_mykas", "@drawable/ic_notif_large_mykas"]
+          if keep_file.exists():
+              content = keep_file.read_text(encoding="utf-8")
+              m = re.search(r'tools:keep="([^"]*)"', content)
+              if m:
+                  existing = [x.strip() for x in m.group(1).split(",") if x.strip()]
+                  for entry in keep_entries:
+                      if entry not in existing:
+                          existing.append(entry)
+                  content = re.sub(r'tools:keep="[^"]*"', f'tools:keep="{",".join(existing)}"', content)
+              else:
+                  content = f'<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="{",".join(keep_entries)}" />\n'
+          else:
+              content = f'<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="{",".join(keep_entries)}" />\n'
+          keep_file.write_text(content, encoding="utf-8")
+
+          # 3. Pastikan warna aksen Maroon (#730217) tersedia di colors.xml
+          colors_file = values_dir / "colors.xml"
+          if not colors_file.exists():
+              colors_file.write_text(
+                  '<?xml version="1.0" encoding="utf-8"?>\n'
+                  '<resources>\n'
+                  '    <color name="colorPrimary">#730217</color>\n'
+                  '    <color name="colorPrimaryDark">#560110</color>\n'
+                  '    <color name="colorAccent">#730217</color>\n'
+                  '</resources>\n',
+                  encoding="utf-8"
+              )
+
+          # 4. Perbarui default FCM channel ke mykas_reminder_v4 di AndroidManifest.xml
+          manifest_file = Path("android/app/src/main/AndroidManifest.xml")
+          if manifest_file.exists():
+              manifest = manifest_file.read_text(encoding="utf-8")
+              meta_entries = [
+                  ('com.google.firebase.messaging.default_notification_channel_id', 'android:value="mykas_reminder_v4"'),
+                  ('com.google.firebase.messaging.default_notification_color', 'android:resource="@color/colorAccent"'),
+              ]
+              for meta_name, meta_attr in meta_entries:
+                  pattern = rf'<meta-data[^>]*android:name="{re.escape(meta_name)}"[^>]*/>'
+                  replacement = f'<meta-data android:name="{meta_name}" {meta_attr} />'
+                  if re.search(pattern, manifest):
+                      manifest = re.sub(pattern, replacement, manifest)
+                  else:
+                      manifest = manifest.replace("</application>", f"        {replacement}\n    </application>")
+              manifest_file.write_text(manifest, encoding="utf-8")
+
+          print(f"Konfigurasi aset selesai: suara={sound_label}, keep=@raw/mykas_notif, channel=mykas_reminder_v4")
+          PY
+
+      - name: Configure Native Notification Channels v4 (No Vibration) in MainActivity
+        run: |
+          python3 - << 'PY'
+          from pathlib import Path
 
           java_root = Path("android/app/src/main/java")
           main_activities = list(java_root.rglob("MainActivity.java"))
           if not main_activities:
-              raise FileNotFoundError("MainActivity.java tidak ditemukan")
+              raise SystemExit("MainActivity.java tidak ditemukan")
 
-          main_activity = main_activities[0]
-          pkg_dir = main_activity.parent
-          content = main_activity.read_text(encoding="utf-8")
-          m = re.search(r"^\s*package\s+([\w\.]+)\s*;", content, re.M)
-          if not m:
-              raise RuntimeError("Package name tidak ditemukan di MainActivity.java")
-          pkg = m.group(1)
+          target = main_activities[0]
+          rel_pkg = target.parent.relative_to(java_root).as_posix().replace("/", ".")
 
-          camera_plugin_code = f'''package {pkg};
+          code = f"""package {rel_pkg};
 
-          import android.Manifest;
-          import android.graphics.Bitmap;
-          import android.graphics.BitmapFactory;
-          import android.graphics.Color;
-          import android.graphics.Matrix;
-          import android.util.Base64;
-          import android.view.ViewGroup;
-          import android.webkit.WebView;
-
-          import androidx.annotation.NonNull;
-          import androidx.camera.core.Camera;
-          import androidx.camera.core.CameraSelector;
-          import androidx.camera.core.FocusMeteringAction;
-          import androidx.camera.core.ImageCapture;
-          import androidx.camera.core.ImageCaptureException;
-          import androidx.camera.core.ImageProxy;
-          import androidx.camera.core.MeteringPoint;
-          import androidx.camera.core.MeteringPointFactory;
-          import androidx.camera.core.Preview;
-          import androidx.camera.core.ZoomState;
-          import androidx.camera.lifecycle.ProcessCameraProvider;
-          import androidx.camera.view.PreviewView;
-          import androidx.core.content.ContextCompat;
-          import androidx.lifecycle.LifecycleOwner;
-
-          import com.getcapacitor.JSObject;
-          import com.getcapacitor.PermissionState;
-          import com.getcapacitor.Plugin;
-          import com.getcapacitor.PluginCall;
-          import com.getcapacitor.PluginMethod;
-          import com.getcapacitor.annotation.CapacitorPlugin;
-          import com.getcapacitor.annotation.Permission;
-          import com.getcapacitor.annotation.PermissionCallback;
-          import com.google.common.util.concurrent.ListenableFuture;
-
-          import java.io.ByteArrayOutputStream;
-          import java.nio.ByteBuffer;
-          import java.util.concurrent.TimeUnit;
-
-          @CapacitorPlugin(
-              name = "MyKasCamera",
-              permissions = {{
-                  @Permission(alias = "camera", strings = {{ Manifest.permission.CAMERA }})
-              }}
-          )
-          public class MyKasCameraPlugin extends Plugin {{
-
-              private ProcessCameraProvider cameraProvider;
-              private PreviewView previewView;
-              private ImageCapture imageCapture;
-              private Camera camera;
-              private boolean isCameraStarted = false;
-              private float lastZoom = 1.0f;
-              private boolean lastTorchEnabled = false;
-              private int lastX = 0;
-              private int lastY = 0;
-              private int lastWidth = 0;
-              private int lastHeight = 0;
-
-              private boolean hasCameraPermission() {{
-                  return getPermissionState("camera") == PermissionState.GRANTED;
-              }}
-
-              @PluginMethod
-              public void start(PluginCall call) {{
-                  if (!hasCameraPermission()) {{
-                      requestPermissionForAlias("camera", call, "cameraPermCallback");
-                      return;
-                  }}
-                  startCameraInternal(call);
-              }}
-
-              @PermissionCallback
-              private void cameraPermCallback(PluginCall call) {{
-                  if (hasCameraPermission()) {{
-                      startCameraInternal(call);
-                  }} else {{
-                      call.reject("CAMERA_PERMISSION_DENIED");
-                  }}
-              }}
-
-              private void storeBounds(PluginCall call, WebView webView) {{
-                  float density = getContext().getResources().getDisplayMetrics().density;
-                  float vpW = call.getFloat("viewportWidth", 0f);
-                  float vpH = call.getFloat("viewportHeight", 0f);
-                  float scaleX = (vpW > 0f && webView.getWidth() > 0) ? ((float) webView.getWidth() / vpW) : density;
-                  float scaleY = (vpH > 0f && webView.getHeight() > 0) ? ((float) webView.getHeight() / vpH) : density;
-
-                  int left = Math.max(0, Math.round(call.getFloat("x", 0f) * scaleX));
-                  int top = Math.max(0, Math.round(call.getFloat("y", 0f) * scaleY));
-                  int width = Math.round(call.getFloat("width", 0f) * scaleX);
-                  int height = Math.round(call.getFloat("height", 0f) * scaleY);
-
-                  if (width <= 0) {{
-                      width = webView.getWidth() > 0 ? webView.getWidth() : ViewGroup.LayoutParams.MATCH_PARENT;
-                  }}
-                  if (height <= 0) {{
-                      height = webView.getHeight() > 0 ? webView.getHeight() : ViewGroup.LayoutParams.MATCH_PARENT;
-                  }}
-
-                  lastX = left;
-                  lastY = top;
-                  lastWidth = width;
-                  lastHeight = height;
-              }}
-
-              private void applyStoredBoundsToPreview() {{
-                  if (previewView == null) {{
-                      return;
-                  }}
-                  ViewGroup.LayoutParams existing = previewView.getLayoutParams();
-                  if (existing == null) {{
-                      return;
-                  }}
-                  existing.width = lastWidth > 0 ? lastWidth : ViewGroup.LayoutParams.MATCH_PARENT;
-                  existing.height = lastHeight > 0 ? lastHeight : ViewGroup.LayoutParams.MATCH_PARENT;
-                  if (existing instanceof ViewGroup.MarginLayoutParams) {{
-                      ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) existing;
-                      mlp.leftMargin = lastX;
-                      mlp.topMargin = lastY;
-                  }}
-                  previewView.requestLayout();
-              }}
-
-              private void startCameraInternal(PluginCall call) {{
-                  lastZoom = call.getFloat("zoom", 1.0f);
-                  lastTorchEnabled = false;
-                  isCameraStarted = true;
-
-                  if (getActivity() == null) {{
-                      isCameraStarted = false;
-                      call.reject("ACTIVITY_UNAVAILABLE");
-                      return;
-                  }}
-
-                  getActivity().runOnUiThread(() -> {{
-                      try {{
-                          WebView webView = getBridge() != null ? getBridge().getWebView() : null;
-                          if (webView == null || !(webView.getParent() instanceof ViewGroup)) {{
-                              isCameraStarted = false;
-                              call.reject("WEBVIEW_UNAVAILABLE");
-                              return;
-                          }}
-
-                          storeBounds(call, webView);
-                          attachPreviewAndBind(call);
-                      }} catch (Throwable t) {{
-                          isCameraStarted = false;
-                          restoreWebViewBackground();
-                          call.reject("CAMERAX_START_FAILED: " + t.getMessage());
-                      }}
-                  }});
-              }}
-
-              private void attachPreviewAndBind(PluginCall call) {{
-                  try {{
-                      WebView webView = getBridge() != null ? getBridge().getWebView() : null;
-                      if (webView == null || !(webView.getParent() instanceof ViewGroup)) {{
-                          if (call != null) {{
-                              call.reject("WEBVIEW_UNAVAILABLE");
-                          }}
-                          return;
-                      }}
-
-                      ViewGroup parent = (ViewGroup) webView.getParent();
-                      if (previewView != null) {{
-                          parent.removeView(previewView);
-                          previewView = null;
-                      }}
-
-                      previewView = new PreviewView(getContext());
-                      previewView.setImplementationMode(PreviewView.ImplementationMode.COMPATIBLE);
-                      previewView.setScaleType(PreviewView.ScaleType.FILL_CENTER);
-
-                      ViewGroup.MarginLayoutParams initLp = new ViewGroup.MarginLayoutParams(
-                          lastWidth > 0 ? lastWidth : ViewGroup.LayoutParams.MATCH_PARENT,
-                          lastHeight > 0 ? lastHeight : ViewGroup.LayoutParams.MATCH_PARENT
-                      );
-                      initLp.leftMargin = lastX;
-                      initLp.topMargin = lastY;
-
-                      webView.setBackgroundColor(Color.TRANSPARENT);
-                      parent.addView(previewView, 0, initLp);
-
-                      ListenableFuture<ProcessCameraProvider> cameraProviderFuture =
-                          ProcessCameraProvider.getInstance(getContext());
-
-                      cameraProviderFuture.addListener(() -> {{
-                          if (!isCameraStarted || previewView == null) {{
-                              return;
-                          }}
-                          try {{
-                              cameraProvider = cameraProviderFuture.get();
-                              cameraProvider.unbindAll();
-
-                              Preview preview = new Preview.Builder().build();
-                              preview.setSurfaceProvider(previewView.getSurfaceProvider());
-
-                              imageCapture = new ImageCapture.Builder()
-                                  .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
-                                  .build();
-
-                              CameraSelector cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA;
-                              camera = cameraProvider.bindToLifecycle(
-                                  (LifecycleOwner) getActivity(),
-                                  cameraSelector,
-                                  preview,
-                                  imageCapture
-                              );
-
-                              float minZoom = 1.0f;
-                              float maxZoom = 2.0f;
-                              ZoomState zoomState = camera.getCameraInfo().getZoomState().getValue();
-                              if (zoomState != null) {{
-                                  minZoom = zoomState.getMinZoomRatio();
-                                  maxZoom = zoomState.getMaxZoomRatio();
-                              }}
-
-                              float clampedZoom = Math.max(minZoom, Math.min(maxZoom, lastZoom));
-                              camera.getCameraControl().setZoomRatio(clampedZoom);
-
-                              boolean torchSupported = camera.getCameraInfo().hasFlashUnit();
-                              if (torchSupported && lastTorchEnabled) {{
-                                  camera.getCameraControl().enableTorch(true);
-                              }}
-
-                              if (call != null) {{
-                                  JSObject ret = new JSObject();
-                                  ret.put("minZoom", minZoom);
-                                  ret.put("maxZoom", maxZoom);
-                                  ret.put("torchSupported", torchSupported);
-                                  call.resolve(ret);
-                              }}
-                          }} catch (Throwable t) {{
-                              if (call != null) {{
-                                  isCameraStarted = false;
-                                  restoreWebViewBackground();
-                                  call.reject("CAMERAX_BIND_FAILED: " + t.getMessage());
-                              }}
-                          }}
-                      }}, ContextCompat.getMainExecutor(getContext()));
-                  }} catch (Throwable t) {{
-                      if (call != null) {{
-                          isCameraStarted = false;
-                          restoreWebViewBackground();
-                          call.reject("CAMERAX_ATTACH_FAILED: " + t.getMessage());
-                      }}
-                  }}
-              }}
-
-              @Override
-              protected void handleOnPause() {{
-                  super.handleOnPause();
-                  if (!isCameraStarted || getActivity() == null) {{
-                      return;
-                  }}
-                  getActivity().runOnUiThread(() -> {{
-                      try {{
-                          if (cameraProvider != null) {{
-                              cameraProvider.unbindAll();
-                          }}
-                      }} catch (Throwable ignored) {{
-                      }}
-                      camera = null;
-                      imageCapture = null;
-                  }});
-              }}
-
-              @Override
-              protected void handleOnResume() {{
-                  super.handleOnResume();
-                  if (!isCameraStarted) {{
-                      return;
-                  }}
-                  WebView webView = getBridge() != null ? getBridge().getWebView() : null;
-                  if (webView != null) {{
-                      webView.postDelayed(() -> {{
-                          if (isCameraStarted && getActivity() != null && !getActivity().isFinishing()) {{
-                              attachPreviewAndBind(null);
-                          }}
-                      }}, 120);
-                  }}
-              }}
-
-              @PluginMethod
-              public void updateBounds(PluginCall call) {{
-                  if (getActivity() == null) {{
-                      call.resolve();
-                      return;
-                  }}
-                  getActivity().runOnUiThread(() -> {{
-                      try {{
-                          WebView webView = getBridge() != null ? getBridge().getWebView() : null;
-                          if (webView != null) {{
-                              storeBounds(call, webView);
-                              applyStoredBoundsToPreview();
-                          }}
-                      }} catch (Throwable ignored) {{
-                      }}
-                      call.resolve();
-                  }});
-              }}
-
-              @PluginMethod
-              public void setZoom(PluginCall call) {{
-                  final float requested = call.getFloat("zoom", 1.0f);
-                  if (getActivity() == null) {{
-                      call.reject("ACTIVITY_UNAVAILABLE");
-                      return;
-                  }}
-                  getActivity().runOnUiThread(() -> {{
-                      if (camera == null) {{
-                          call.reject("CAMERA_NOT_ACTIVE");
-                          return;
-                      }}
-                      float minZoom = 1.0f;
-                      float maxZoom = 2.0f;
-                      ZoomState zoomState = camera.getCameraInfo().getZoomState().getValue();
-                      if (zoomState != null) {{
-                          minZoom = zoomState.getMinZoomRatio();
-                          maxZoom = zoomState.getMaxZoomRatio();
-                      }}
-                      float clamped = Math.max(minZoom, Math.min(maxZoom, requested));
-                      lastZoom = clamped;
-                      camera.getCameraControl().setZoomRatio(clamped);
-
-                      JSObject ret = new JSObject();
-                      ret.put("appliedZoom", clamped);
-                      call.resolve(ret);
-                  }});
-              }}
-
-              @PluginMethod
-              public void setTorch(PluginCall call) {{
-                  final boolean enabled = call.getBoolean("enabled", false);
-                  if (getActivity() == null) {{
-                      call.reject("ACTIVITY_UNAVAILABLE");
-                      return;
-                  }}
-                  getActivity().runOnUiThread(() -> {{
-                      if (camera == null || !camera.getCameraInfo().hasFlashUnit()) {{
-                          call.reject("TORCH_UNAVAILABLE");
-                          return;
-                      }}
-                      lastTorchEnabled = enabled;
-                      camera.getCameraControl().enableTorch(enabled);
-                      JSObject ret = new JSObject();
-                      ret.put("enabled", enabled);
-                      call.resolve(ret);
-                  }});
-              }}
-
-              @PluginMethod
-              public void focusAt(PluginCall call) {{
-                  final float normX = Math.max(0.05f, Math.min(0.95f, call.getFloat("x", 0.5f)));
-                  final float normY = Math.max(0.05f, Math.min(0.95f, call.getFloat("y", 0.5f)));
-                  final boolean lock = call.getBoolean("lock", false);
-
-                  if (getActivity() == null) {{
-                      call.resolve();
-                      return;
-                  }}
-
-                  getActivity().runOnUiThread(() -> {{
-                      if (camera == null || previewView == null || previewView.getWidth() <= 0 || previewView.getHeight() <= 0) {{
-                          call.resolve();
-                          return;
-                      }}
-                      try {{
-                          MeteringPointFactory factory = previewView.getMeteringPointFactory();
-                          MeteringPoint point = factory.createPoint(
-                              normX * previewView.getWidth(),
-                              normY * previewView.getHeight()
-                          );
-                          FocusMeteringAction.Builder builder = new FocusMeteringAction.Builder(
-                              point,
-                              FocusMeteringAction.FLAG_AF | FocusMeteringAction.FLAG_AE
-                          );
-                          if (lock) {{
-                              builder.disableAutoCancel();
-                          }} else {{
-                              builder.setAutoCancelDuration(3, TimeUnit.SECONDS);
-                          }}
-                          camera.getCameraControl().startFocusAndMetering(builder.build());
-                      }} catch (Throwable ignored) {{
-                      }}
-                      JSObject ret = new JSObject();
-                      ret.put("locked", lock);
-                      call.resolve(ret);
-                  }});
-              }}
-
-              @PluginMethod
-              public void capturePhoto(PluginCall call) {{
-                  if (getActivity() == null) {{
-                      call.reject("ACTIVITY_UNAVAILABLE");
-                      return;
-                  }}
-                  getActivity().runOnUiThread(() -> {{
-                      if (imageCapture == null) {{
-                          call.reject("CAMERA_NOT_READY");
-                          return;
-                      }}
-
-                      final float targetAspect = (previewView != null && previewView.getWidth() > 0 && previewView.getHeight() > 0)
-                          ? ((float) previewView.getWidth() / (float) previewView.getHeight())
-                          : 0f;
-
-                      imageCapture.takePicture(
-                          ContextCompat.getMainExecutor(getContext()),
-                          new ImageCapture.OnImageCapturedCallback() {{
-                              @Override
-                              public void onCaptureSuccess(@NonNull ImageProxy image) {{
-                                  try {{
-                                      ByteBuffer buffer = image.getPlanes()[0].getBuffer();
-                                      byte[] bytes = new byte[buffer.remaining()];
-                                      buffer.get(bytes);
-                                      int rotationDegrees = image.getImageInfo().getRotationDegrees();
-                                      image.close();
-
-                                      String dataUrl = processCapturedBytes(bytes, rotationDegrees, targetAspect);
-                                      if (dataUrl == null) {{
-                                          call.reject("CAPTURE_ENCODE_FAILED");
-                                          return;
-                                      }}
-                                      JSObject ret = new JSObject();
-                                      ret.put("dataUrl", dataUrl);
-                                      call.resolve(ret);
-                                  }} catch (Throwable t) {{
-                                      try {{
-                                          image.close();
-                                      }} catch (Throwable ignored) {{
-                                      }}
-                                      call.reject("CAPTURE_PROCESS_ERROR: " + t.getMessage());
-                                  }}
-                              }}
-
-                              @Override
-                              public void onError(@NonNull ImageCaptureException exception) {{
-                                  if (previewView != null) {{
-                                      Bitmap fallback = previewView.getBitmap();
-                                      if (fallback != null) {{
-                                          String dataUrl = encodeBitmapToDataUrl(fallback);
-                                          if (dataUrl != null) {{
-                                              JSObject ret = new JSObject();
-                                              ret.put("dataUrl", dataUrl);
-                                              call.resolve(ret);
-                                              return;
-                                          }}
-                                      }}
-                                  }}
-                                  call.reject("CAPTURE_FAILED: " + exception.getMessage());
-                              }}
-                          }}
-                      );
-                  }});
-              }}
-
-              private String processCapturedBytes(byte[] jpegBytes, int rotationDegrees, float targetAspect) {{
-                  Bitmap decoded = BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.length);
-                  if (decoded == null) return null;
-
-                  Bitmap rotated = decoded;
-                  if (rotationDegrees != 0) {{
-                      Matrix matrix = new Matrix();
-                      matrix.postRotate(rotationDegrees);
-                      rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.getWidth(), decoded.getHeight(), matrix, true);
-                      if (rotated != decoded) {{
-                          decoded.recycle();
-                      }}
-                  }}
-
-                  Bitmap cropped = rotated;
-                  if (targetAspect > 0.1f) {{
-                      int rw = rotated.getWidth();
-                      int rh = rotated.getHeight();
-                      float imgAspect = (float) rw / (float) rh;
-                      int cw = rw;
-                      int ch = rh;
-                      if (imgAspect > targetAspect) {{
-                          cw = Math.max(1, Math.round(rh * targetAspect));
-                      }} else {{
-                          ch = Math.max(1, Math.round(rw / targetAspect));
-                      }}
-                      int cx = Math.max(0, (rw - cw) / 2);
-                      int cy = Math.max(0, (rh - ch) / 2);
-                      if (cw < rw || ch < rh) {{
-                          cropped = Bitmap.createBitmap(rotated, cx, cy, cw, ch);
-                          if (cropped != rotated) {{
-                              rotated.recycle();
-                          }}
-                      }}
-                  }}
-
-                  return encodeBitmapToDataUrl(cropped);
-              }}
-
-              private String encodeBitmapToDataUrl(Bitmap bitmap) {{
-                  try {{
-                      int maxDim = 1600;
-                      int w = bitmap.getWidth();
-                      int h = bitmap.getHeight();
-                      Bitmap out = bitmap;
-                      if (Math.max(w, h) > maxDim) {{
-                          float scale = (float) maxDim / (float) Math.max(w, h);
-                          out = Bitmap.createScaledBitmap(
-                              bitmap,
-                              Math.max(1, Math.round(w * scale)),
-                              Math.max(1, Math.round(h * scale)),
-                              true
-                          );
-                          if (out != bitmap) {{
-                              bitmap.recycle();
-                          }}
-                      }}
-                      ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                      out.compress(Bitmap.CompressFormat.JPEG, 92, baos);
-                      out.recycle();
-                      String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
-                      return "data:image/jpeg;base64," + b64;
-                  }} catch (Throwable t) {{
-                      return null;
-                  }}
-              }}
-
-              private void restoreWebViewBackground() {{
-                  WebView webView = getBridge() != null ? getBridge().getWebView() : null;
-                  if (webView != null) {{
-                      webView.setBackgroundColor(Color.parseColor("#FAFAFA"));
-                  }}
-              }}
-
-              @PluginMethod
-              public void stop(PluginCall call) {{
-                  isCameraStarted = false;
-                  lastTorchEnabled = false;
-                  if (getActivity() == null) {{
-                      call.resolve();
-                      return;
-                  }}
-                  getActivity().runOnUiThread(() -> {{
-                      try {{
-                          if (camera != null && camera.getCameraInfo().hasFlashUnit()) {{
-                              camera.getCameraControl().enableTorch(false);
-                          }}
-                      }} catch (Throwable ignored) {{
-                      }}
-                      try {{
-                          if (cameraProvider != null) {{
-                              cameraProvider.unbindAll();
-                          }}
-                      }} catch (Throwable ignored) {{
-                      }}
-                      try {{
-                          WebView webView = getBridge() != null ? getBridge().getWebView() : null;
-                          if (previewView != null && webView != null && webView.getParent() instanceof ViewGroup) {{
-                              ((ViewGroup) webView.getParent()).removeView(previewView);
-                          }}
-                      }} catch (Throwable ignored) {{
-                      }}
-                      previewView = null;
-                      camera = null;
-                      imageCapture = null;
-                      restoreWebViewBackground();
-                      call.resolve();
-                  }});
-              }}
-          }}
-          '''
-
-          (pkg_dir / "MyKasCameraPlugin.java").write_text(camera_plugin_code, encoding="utf-8")
-
-          gallery_plugin_code = f'''package {pkg};
-
-          import android.content.ContentResolver;
-          import android.content.ContentUris;
-          import android.database.Cursor;
-          import android.graphics.Bitmap;
-          import android.graphics.BitmapFactory;
-          import android.net.Uri;
-          import android.os.Build;
-          import android.provider.MediaStore;
-          import android.util.Base64;
-
-          import com.getcapacitor.JSArray;
-          import com.getcapacitor.JSObject;
-          import com.getcapacitor.PermissionState;
-          import com.getcapacitor.Plugin;
-          import com.getcapacitor.PluginCall;
-          import com.getcapacitor.PluginMethod;
-          import com.getcapacitor.annotation.CapacitorPlugin;
-          import com.getcapacitor.annotation.Permission;
-          import com.getcapacitor.annotation.PermissionCallback;
-
-          import java.io.ByteArrayOutputStream;
-          import java.io.InputStream;
-          import java.util.LinkedHashMap;
-          import java.util.Map;
-
-          @CapacitorPlugin(
-              name = "MyKasGallery",
-              permissions = {{
-                  @Permission(alias = "photos", strings = {{ "android.permission.READ_MEDIA_IMAGES" }}),
-                  @Permission(alias = "storage", strings = {{ "android.permission.READ_EXTERNAL_STORAGE" }})
-              }}
-          )
-          public class MyKasGalleryPlugin extends Plugin {{
-
-              private String activePermissionAlias() {{
-                  return Build.VERSION.SDK_INT >= 33 ? "photos" : "storage";
-              }}
-
-              private boolean hasGalleryPermission() {{
-                  return getPermissionState(activePermissionAlias()) == PermissionState.GRANTED;
-              }}
-
-              @PluginMethod
-              public void getAlbums(PluginCall call) {{
-                  if (!hasGalleryPermission()) {{
-                      requestPermissionForAlias(activePermissionAlias(), call, "albumsPermCallback");
-                      return;
-                  }}
-                  queryAlbums(call);
-              }}
-
-              @PermissionCallback
-              private void albumsPermCallback(PluginCall call) {{
-                  if (hasGalleryPermission()) {{
-                      queryAlbums(call);
-                  }} else {{
-                      call.reject("PERMISSION_DENIED");
-                  }}
-              }}
-
-              private void queryAlbums(PluginCall call) {{
-                  Map<String, String> albums = new LinkedHashMap<>();
-                  String[] projection = new String[] {{
-                      MediaStore.Images.Media.BUCKET_ID,
-                      MediaStore.Images.Media.BUCKET_DISPLAY_NAME
-                  }};
-                  ContentResolver resolver = getContext().getContentResolver();
-                  try (Cursor cursor = resolver.query(
-                      MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                      projection,
-                      null,
-                      null,
-                      MediaStore.Images.Media.DATE_ADDED + " DESC"
-                  )) {{
-                      if (cursor != null) {{
-                          int idIdx = cursor.getColumnIndex(MediaStore.Images.Media.BUCKET_ID);
-                          int nameIdx = cursor.getColumnIndex(MediaStore.Images.Media.BUCKET_DISPLAY_NAME);
-                          while (cursor.moveToNext()) {{
-                              if (idIdx < 0 || nameIdx < 0) continue;
-                              String bucketId = cursor.getString(idIdx);
-                              String bucketName = cursor.getString(nameIdx);
-                              if (bucketId != null && bucketName != null && !albums.containsKey(bucketId)) {{
-                                  albums.put(bucketId, bucketName);
-                              }}
-                          }}
-                      }}
-                  }} catch (Exception e) {{
-                      call.reject("QUERY_ALBUMS_ERROR: " + e.getMessage());
-                      return;
-                  }}
-
-                  JSArray arr = new JSArray();
-                  for (Map.Entry<String, String> entry : albums.entrySet()) {{
-                      JSObject obj = new JSObject();
-                      obj.put("identifier", entry.getKey());
-                      obj.put("name", entry.getValue());
-                      arr.put(obj);
-                  }}
-                  JSObject res = new JSObject();
-                  res.put("albums", arr);
-                  call.resolve(res);
-              }}
-
-              @PluginMethod
-              public void getPhotos(PluginCall call) {{
-                  if (!hasGalleryPermission()) {{
-                      requestPermissionForAlias(activePermissionAlias(), call, "photosPermCallback");
-                      return;
-                  }}
-                  queryPhotos(call);
-              }}
-
-              @PermissionCallback
-              private void photosPermCallback(PluginCall call) {{
-                  if (hasGalleryPermission()) {{
-                      queryPhotos(call);
-                  }} else {{
-                      call.reject("PERMISSION_DENIED");
-                  }}
-              }}
-
-              private void queryPhotos(PluginCall call) {{
-                  String albumId = call.getString("albumId", "all");
-                  int limit = call.getInt("limit", 42);
-                  int thumbMax = call.getInt("maxSize", 320);
-
-                  String[] projection = new String[] {{
-                      MediaStore.Images.Media._ID,
-                      MediaStore.Images.Media.DISPLAY_NAME,
-                      MediaStore.Images.Media.BUCKET_ID
-                  }};
-
-                  String selection = null;
-                  String[] selectionArgs = null;
-                  if (albumId != null && !albumId.isEmpty() && !"all".equals(albumId)) {{
-                      selection = MediaStore.Images.Media.BUCKET_ID + " = ?";
-                      selectionArgs = new String[] {{ albumId }};
-                  }}
-
-                  JSArray arr = new JSArray();
-                  ContentResolver resolver = getContext().getContentResolver();
-                  try (Cursor cursor = resolver.query(
-                      MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                      projection,
-                      selection,
-                      selectionArgs,
-                      MediaStore.Images.Media.DATE_ADDED + " DESC"
-                  )) {{
-                      if (cursor != null) {{
-                          int idIdx = cursor.getColumnIndex(MediaStore.Images.Media._ID);
-                          int nameIdx = cursor.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME);
-                          int bucketIdx = cursor.getColumnIndex(MediaStore.Images.Media.BUCKET_ID);
-                          int count = 0;
-                          while (cursor.moveToNext() && count < limit) {{
-                              if (idIdx < 0) continue;
-                              long id = cursor.getLong(idIdx);
-                              String fileName = nameIdx >= 0 ? cursor.getString(nameIdx) : ("Foto_" + id + ".jpg");
-                              String bucket = bucketIdx >= 0 ? cursor.getString(bucketIdx) : "all";
-                              Uri contentUri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id);
-                              String dataUrl = decodeUriToDataUrl(resolver, contentUri, thumbMax, 76);
-                              if (dataUrl == null) continue;
-                              JSObject item = new JSObject();
-                              item.put("id", String.valueOf(id));
-                              item.put("fileName", fileName != null ? fileName : ("Foto_" + id + ".jpg"));
-                              item.put("albumId", bucket != null ? bucket : "all");
-                              item.put("dataUrl", dataUrl);
-                              arr.put(item);
-                              count++;
-                          }}
-                      }}
-                  }} catch (Exception e) {{
-                      call.reject("QUERY_PHOTOS_ERROR: " + e.getMessage());
-                      return;
-                  }}
-
-                  JSObject res = new JSObject();
-                  res.put("photos", arr);
-                  call.resolve(res);
-              }}
-
-              @PluginMethod
-              public void getFullPhoto(PluginCall call) {{
-                  String idStr = call.getString("id", "");
-                  if (idStr == null || idStr.isEmpty()) {{
-                      call.reject("INVALID_ID");
-                      return;
-                  }}
-                  try {{
-                      long id = Long.parseLong(idStr);
-                      Uri contentUri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id);
-                      String dataUrl = decodeUriToDataUrl(getContext().getContentResolver(), contentUri, 1600, 90);
-                      if (dataUrl == null) {{
-                          call.reject("DECODE_FAILED");
-                          return;
-                      }}
-                      JSObject res = new JSObject();
-                      res.put("dataUrl", dataUrl);
-                      call.resolve(res);
-                  }} catch (Exception e) {{
-                      call.reject("FULL_PHOTO_ERROR: " + e.getMessage());
-                  }}
-              }}
-
-              private String decodeUriToDataUrl(ContentResolver resolver, Uri uri, int maxDim, int quality) {{
-                  try {{
-                      BitmapFactory.Options bounds = new BitmapFactory.Options();
-                      bounds.inJustDecodeBounds = true;
-                      try (InputStream is = resolver.openInputStream(uri)) {{
-                          if (is == null) return null;
-                          BitmapFactory.decodeStream(is, null, bounds);
-                      }}
-                      if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
-
-                      int sampleSize = 1;
-                      int longest = Math.max(bounds.outWidth, bounds.outHeight);
-                      while ((longest / sampleSize) > maxDim * 2) {{
-                          sampleSize *= 2;
-                      }}
-
-                      BitmapFactory.Options opts = new BitmapFactory.Options();
-                      opts.inSampleSize = sampleSize;
-                      Bitmap bitmap;
-                      try (InputStream is2 = resolver.openInputStream(uri)) {{
-                          if (is2 == null) return null;
-                          bitmap = BitmapFactory.decodeStream(is2, null, opts);
-                      }}
-                      if (bitmap == null) return null;
-
-                      int w = bitmap.getWidth();
-                      int h = bitmap.getHeight();
-                      if (Math.max(w, h) > maxDim) {{
-                          float scale = (float) maxDim / (float) Math.max(w, h);
-                          Bitmap scaled = Bitmap.createScaledBitmap(
-                              bitmap,
-                              Math.max(1, Math.round(w * scale)),
-                              Math.max(1, Math.round(h * scale)),
-                              true
-                          );
-                          if (scaled != bitmap) {{
-                              bitmap.recycle();
-                              bitmap = scaled;
-                          }}
-                      }}
-
-                      ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                      bitmap.compress(Bitmap.CompressFormat.JPEG, quality, baos);
-                      bitmap.recycle();
-                      String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
-                      return "data:image/jpeg;base64," + b64;
-                  }} catch (Exception ignored) {{
-                      return null;
-                  }}
-              }}
-          }}
-          '''
-
-          (pkg_dir / "MyKasGalleryPlugin.java").write_text(gallery_plugin_code, encoding="utf-8")
-
-          ocr_plugin_code = f'''package {pkg};
-
-          import android.graphics.Bitmap;
-          import android.graphics.BitmapFactory;
-          import android.graphics.Point;
-          import android.graphics.Rect;
-          import android.util.Base64;
-
-          import com.getcapacitor.JSArray;
-          import com.getcapacitor.JSObject;
-          import com.getcapacitor.Plugin;
-          import com.getcapacitor.PluginCall;
-          import com.getcapacitor.PluginMethod;
-          import com.getcapacitor.annotation.CapacitorPlugin;
-          import com.google.mlkit.vision.common.InputImage;
-          import com.google.mlkit.vision.text.Text;
-          import com.google.mlkit.vision.text.TextRecognition;
-          import com.google.mlkit.vision.text.TextRecognizer;
-          import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
-
-          @CapacitorPlugin(name = "MyKasOcr")
-          public class MyKasOcrPlugin extends Plugin {{
-
-              @PluginMethod
-              public void recognizeText(PluginCall call) {{
-                  String base64Str = call.getString("imageBase64", "");
-                  if (base64Str == null || base64Str.isEmpty()) {{
-                      call.reject("EMPTY_IMAGE");
-                      return;
-                  }}
-
-                  try {{
-                      String cleanBase64 = base64Str;
-                      int commaIdx = base64Str.indexOf(',');
-                      if (commaIdx >= 0) {{
-                          cleanBase64 = base64Str.substring(commaIdx + 1);
-                      }}
-                      byte[] decodedBytes = Base64.decode(cleanBase64, Base64.DEFAULT);
-                      Bitmap bitmap = BitmapFactory.decodeByteArray(decodedBytes, 0, decodedBytes.length);
-                      if (bitmap == null) {{
-                          call.reject("DECODE_BITMAP_FAILED");
-                          return;
-                      }}
-
-                      InputImage image = InputImage.fromBitmap(bitmap, 0);
-                      TextRecognizer recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
-
-                      recognizer.process(image)
-                          .addOnSuccessListener(visionText -> {{
-                              try {{
-                                  JSObject res = new JSObject();
-                                  res.put("text", visionText != null && visionText.getText() != null ? visionText.getText() : "");
-                                  res.put("confidence", 88);
-                                  JSArray lines = new JSArray();
-                                  if (visionText != null) {{
-                                      for (Text.TextBlock block : visionText.getTextBlocks()) {{
-                                          for (Text.Line line : block.getLines()) {{
-                                              Rect box = line.getBoundingBox();
-                                              if (box == null) continue;
-                                              Point[] c = line.getCornerPoints();
-                                              double angle = c != null && c.length > 1
-                                                  ? Math.toDegrees(Math.atan2(c[1].y - c[0].y, c[1].x - c[0].x))
-                                                  : 0;
-                                              JSObject item = new JSObject();
-                                              item.put("text", line.getText());
-                                              item.put("left", box.left);
-                                              item.put("top", box.top);
-                                              item.put("width", box.width());
-                                              item.put("height", box.height());
-                                              item.put("angle", angle);
-                                              lines.put(item);
-                                          }}
-                                      }}
-                                  }}
-                                  res.put("lines", lines);
-                                  call.resolve(res);
-                              }} finally {{
-                                  recognizer.close();
-                                  if (!bitmap.isRecycled()) {{
-                                      bitmap.recycle();
-                                  }}
-                              }}
-                          }})
-                          .addOnFailureListener(e -> {{
-                              recognizer.close();
-                              if (!bitmap.isRecycled()) {{
-                                  bitmap.recycle();
-                              }}
-                              call.reject("MLKIT_RECOGNIZE_ERROR: " + e.getMessage());
-                          }});
-                  }} catch (Exception e) {{
-                      call.reject("MLKIT_EXCEPTION: " + e.getMessage());
-                  }}
-              }}
-          }}
-          '''
-
-          (pkg_dir / "MyKasOcrPlugin.java").write_text(ocr_plugin_code, encoding="utf-8")
-
-          main_code = f'''package {pkg};
-
-          import android.Manifest;
-          import android.app.Notification;
           import android.app.NotificationChannel;
           import android.app.NotificationManager;
           import android.content.ContentResolver;
-          import android.content.Context;
-          import android.content.pm.PackageManager;
-          import android.graphics.Color;
           import android.media.AudioAttributes;
-          import android.net.ConnectivityManager;
-          import android.net.NetworkCapabilities;
           import android.net.Uri;
           import android.os.Build;
           import android.os.Bundle;
-          import android.view.View;
-          import android.webkit.WebResourceRequest;
-          import android.webkit.WebResourceResponse;
-          import android.webkit.WebSettings;
-          import android.webkit.WebView;
-          import androidx.activity.OnBackPressedCallback;
-          import androidx.core.app.ActivityCompat;
-          import androidx.core.content.ContextCompat;
           import com.getcapacitor.BridgeActivity;
-          import com.getcapacitor.BridgeWebViewClient;
-
-          import java.io.IOException;
-          import java.io.InputStream;
-          import java.util.HashMap;
-          import java.util.Locale;
-          import java.util.Map;
 
           public class MainActivity extends BridgeActivity {{
-              private static final int REQ_POST_NOTIFICATIONS = 1001;
 
-              private boolean isNetworkAvailable() {{
-                  try {{
-                      ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
-                      if (cm == null) return true;
-                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {{
-                          NetworkCapabilities caps = cm.getNetworkCapabilities(cm.getActiveNetwork());
-                          return caps != null && (
-                              caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-                              caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
-                              caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
-                          );
-                      }}
-                      return cm.getActiveNetworkInfo() != null && cm.getActiveNetworkInfo().isConnected();
-                  }} catch (Throwable ignored) {{
-                      return true;
-                  }}
-              }}
-
-              private String resolveImageMimeType(String path) {{
-                  String lower = path.toLowerCase(Locale.ROOT);
-                  if (lower.endsWith(".svg")) return "image/svg+xml";
-                  if (lower.endsWith(".webp")) return "image/webp";
-                  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
-                  if (lower.endsWith(".ico")) return "image/x-icon";
-                  return "image/png";
+              @Override
+              public void onCreate(Bundle savedInstanceState) {{
+                  super.onCreate(savedInstanceState);
+                  createMyKasNotificationChannels();
               }}
 
               private void createMyKasNotificationChannels() {{
-                  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {{
-                      return;
-                  }}
-                  NotificationManager manager = getSystemService(NotificationManager.class);
-                  if (manager == null) {{
-                      return;
-                  }}
+                  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
 
-                  String[] legacyIds = new String[]{{
-                      "mykas_budget",
-                      "mykas_reminder",
-                      "mykas_goals",
-                      "mykas_security",
-                      "mykas_sync",
-                      "mykas_budget_v2",
-                      "mykas_reminder_v2",
-                      "mykas_goals_v2",
-                      "mykas_security_v2",
-                      "mykas_sync_v2"
+                  NotificationManager manager = getSystemService(NotificationManager.class);
+                  if (manager == null) return;
+
+                  String[] legacyIds = new String[] {{
+                      "mykas_budget", "mykas_reminder", "mykas_goals", "mykas_security", "mykas_sync",
+                      "mykas_budget_v2", "mykas_reminder_v2", "mykas_goals_v2", "mykas_security_v2", "mykas_sync_v2",
+                      "mykas_budget_v3", "mykas_reminder_v3", "mykas_goals_v3", "mykas_security_v3", "mykas_sync_v3"
                   }};
-                  for (String legacyId : legacyIds) {{
+                  for (String oldId : legacyIds) {{
                       try {{
-                          manager.deleteNotificationChannel(legacyId);
-                      }} catch (Throwable ignored) {{
-                      }}
+                          manager.deleteNotificationChannel(oldId);
+                      }} catch (Exception ignored) {{}}
                   }}
 
                   int soundResId = getResources().getIdentifier("mykas_notif", "raw", getPackageName());
-                  Uri customSoundUri = soundResId != 0
-                      ? Uri.parse(ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + getPackageName() + "/raw/mykas_notif")
+                  Uri soundUri = soundResId != 0
+                      ? Uri.parse(ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + getPackageName() + "/" + soundResId)
                       : null;
-                  AudioAttributes notifAudioAttrs = new AudioAttributes.Builder()
+
+                  AudioAttributes audioAttrs = new AudioAttributes.Builder()
                       .setUsage(AudioAttributes.USAGE_NOTIFICATION)
                       .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                       .build();
 
-                  NotificationChannel budget = new NotificationChannel(
-                      "mykas_budget_v3",
+                  registerChannel(
+                      manager,
+                      "mykas_budget_v4",
                       "Peringatan Anggaran & Wallet",
-                      NotificationManager.IMPORTANCE_HIGH
+                      "Peringatan anggaran menipis, batas kategori, dan kondisi saldo wallet.",
+                      NotificationManager.IMPORTANCE_HIGH,
+                      soundUri,
+                      audioAttrs
                   );
-                  budget.setDescription("Peringatan anggaran hampir habis, kritis, terlampaui, dan kondisi saldo wallet.");
-                  budget.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
-                  budget.enableVibration(true);
-                  budget.enableLights(true);
-                  budget.setLightColor(Color.parseColor("#730217"));
-                  if (customSoundUri != null) {{
-                      budget.setSound(customSoundUri, notifAudioAttrs);
-                  }}
-                  manager.createNotificationChannel(budget);
 
-                  NotificationChannel reminder = new NotificationChannel(
-                      "mykas_reminder_v3",
+                  registerChannel(
+                      manager,
+                      "mykas_reminder_v4",
                       "Pengingat & Pos Rutin",
-                      NotificationManager.IMPORTANCE_HIGH
+                      "Pengingat lembut pencatatan harian dan Pos Rutin.",
+                      NotificationManager.IMPORTANCE_HIGH,
+                      soundUri,
+                      audioAttrs
                   );
-                  reminder.setDescription("Pengingat pencatatan pengeluaran harian dan Pos Rutin.");
-                  reminder.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
-                  reminder.enableVibration(true);
-                  reminder.enableLights(true);
-                  reminder.setLightColor(Color.parseColor("#730217"));
-                  if (customSoundUri != null) {{
-                      reminder.setSound(customSoundUri, notifAudioAttrs);
-                  }}
-                  manager.createNotificationChannel(reminder);
 
-                  NotificationChannel goals = new NotificationChannel(
-                      "mykas_goals_v3",
+                  registerChannel(
+                      manager,
+                      "mykas_goals_v4",
                       "Target & Wawasan Keuangan",
-                      NotificationManager.IMPORTANCE_HIGH
+                      "Apresiasi progres target keuangan, wawasan arus kas, dan kilas balik bulanan.",
+                      NotificationManager.IMPORTANCE_HIGH,
+                      soundUri,
+                      audioAttrs
                   );
-                  goals.setDescription("Informasi pencapaian target keuangan, wawasan arus kas, dan laporan bulanan.");
-                  goals.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
-                  goals.enableVibration(true);
-                  if (customSoundUri != null) {{
-                      goals.setSound(customSoundUri, notifAudioAttrs);
-                  }}
-                  manager.createNotificationChannel(goals);
 
-                  NotificationChannel security = new NotificationChannel(
-                      "mykas_security_v3",
+                  registerChannel(
+                      manager,
+                      "mykas_security_v4",
                       "Keamanan Akun",
-                      NotificationManager.IMPORTANCE_HIGH
+                      "Peringatan login dari perangkat baru dan aktivitas keamanan akun.",
+                      NotificationManager.IMPORTANCE_HIGH,
+                      soundUri,
+                      audioAttrs
                   );
-                  security.setDescription("Peringatan login dari perangkat baru dan aktivitas keamanan akun.");
-                  security.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
-                  security.enableVibration(true);
-                  security.enableLights(true);
-                  security.setLightColor(Color.parseColor("#BF0B2C"));
-                  if (customSoundUri != null) {{
-                      security.setSound(customSoundUri, notifAudioAttrs);
-                  }}
-                  manager.createNotificationChannel(security);
 
-                  NotificationChannel sync = new NotificationChannel(
-                      "mykas_sync_v3",
+                  registerChannel(
+                      manager,
+                      "mykas_sync_v4",
                       "Sinkronisasi Data",
-                      NotificationManager.IMPORTANCE_LOW
+                      "Status sinkronisasi data MyKas dengan cloud.",
+                      NotificationManager.IMPORTANCE_LOW,
+                      null,
+                      null
                   );
-                  sync.setDescription("Status sinkronisasi data MyKas dengan cloud.");
-                  sync.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
-                  sync.enableVibration(false);
-                  sync.setSound(null, null);
-                  manager.createNotificationChannel(sync);
               }}
 
-              @Override
-              public void onCreate(Bundle savedInstanceState) {{
-                  registerPlugin(MyKasCameraPlugin.class);
-                  registerPlugin(MyKasGalleryPlugin.class);
-                  registerPlugin(MyKasOcrPlugin.class);
-                  super.onCreate(savedInstanceState);
-
-                  createMyKasNotificationChannels();
-
-                  if (Build.VERSION.SDK_INT >= 33) {{
-                      if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-                              != PackageManager.PERMISSION_GRANTED) {{
-                          ActivityCompat.requestPermissions(
-                              this,
-                              new String[]{{ Manifest.permission.POST_NOTIFICATIONS }},
-                              REQ_POST_NOTIFICATIONS
-                          );
-                      }}
+              private void registerChannel(
+                  NotificationManager manager,
+                  String id,
+                  String name,
+                  String description,
+                  int importance,
+                  Uri soundUri,
+                  AudioAttributes audioAttrs
+              ) {{
+                  NotificationChannel channel = new NotificationChannel(id, name, importance);
+                  channel.setDescription(description);
+                  channel.enableVibration(false);
+                  channel.setVibrationPattern(new long[]{{0L}});
+                  if (soundUri != null && audioAttrs != null) {{
+                      channel.setSound(soundUri, audioAttrs);
+                  }} else {{
+                      channel.setSound(null, null);
                   }}
-
-                  WebView initialWebView = getBridge() != null ? getBridge().getWebView() : null;
-                  if (initialWebView != null) {{
-                      initialWebView.setVerticalScrollBarEnabled(false);
-                      initialWebView.setHorizontalScrollBarEnabled(false);
-                      initialWebView.setOverScrollMode(View.OVER_SCROLL_NEVER);
-                      initialWebView.getSettings().setCacheMode(
-                          isNetworkAvailable()
-                              ? WebSettings.LOAD_DEFAULT
-                              : WebSettings.LOAD_CACHE_ELSE_NETWORK
-                      );
-
-                      getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {{
-                          @Override
-                          public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {{
-                              try {{
-                                  Uri uri = request != null ? request.getUrl() : null;
-                                  String path = uri != null ? uri.getPath() : null;
-                                  if (path != null && path.startsWith("/images/mykas/") && !path.contains("..")) {{
-                                      String assetPath = "public/" + path.substring(1);
-                                      InputStream stream = getAssets().open(assetPath);
-                                      Map<String, String> headers = new HashMap<>();
-                                      headers.put("Access-Control-Allow-Origin", "*");
-                                      headers.put("Cache-Control", "public, max-age=31536000, immutable");
-                                      return new WebResourceResponse(
-                                          resolveImageMimeType(path),
-                                          "UTF-8",
-                                          200,
-                                          "OK",
-                                          headers,
-                                          stream
-                                      );
-                                  }}
-                              }} catch (IOException ignored) {{
-                                  // Aset baru belum ada di bundel APK -> fallback ambil dari Live URL
-                              }} catch (Throwable ignored) {{
-                              }}
-                              return super.shouldInterceptRequest(view, request);
-                          }}
-                      }});
-                  }}
-
-                  getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {{
-                      @Override
-                      public void handleOnBackPressed() {{
-                          WebView webView = getBridge() != null ? getBridge().getWebView() : null;
-                          if (webView == null) {{
-                              setEnabled(false);
-                              getOnBackPressedDispatcher().onBackPressed();
-                              setEnabled(true);
-                              return;
-                          }}
-
-                          webView.evaluateJavascript(
-                              "(function(){{ try {{ return typeof window.__mykasHandleNativeBack === 'function' ? Boolean(window.__mykasHandleNativeBack()) : false; }} catch (e) {{ return false; }} }})()",
-                              value -> {{
-                                  boolean handled = "true".equals(value);
-                                  if (!handled) {{
-                                      runOnUiThread(() -> {{
-                                          setEnabled(false);
-                                          getOnBackPressedDispatcher().onBackPressed();
-                                          setEnabled(true);
-                                      }});
-                                  }}
-                              }}
-                          );
-                      }}
-                  }});
+                  manager.createNotificationChannel(channel);
               }}
           }}
-          '''
+          """
+          target.write_text(code, encoding="utf-8")
+          print(f"MainActivity.java diperbarui di {target}")
+          PY
 
-          main_activity.write_text(main_code, encoding="utf-8")
-          print(f"Berhasil menyuntikkan MyKasCameraPlugin, MyKasGalleryPlugin, MyKasOcrPlugin, Offline Asset Interceptor, 5 Notification Channels v3 (Custom Sound), Back Handler & Hide Scrollbars ke package {pkg}")
-          PYEOF
-
-      - name: Configure CameraX & Google ML Kit Dependencies, arm64-v8a ABI Filter, R8 Minify, Resource Shrinking & Release Signing
+      - name: Build Android Debug APK
+        working-directory: android
         run: |
-          python3 - << 'PYEOF'
-          from pathlib import Path
-
-          gradle_path = Path("android/app/build.gradle")
-          gradle_txt = gradle_path.read_text(encoding="utf-8")
-
-          if "abiFilters" not in gradle_txt and "defaultConfig {" in gradle_txt:
-              abi_block = (
-                  "        ndk {\n"
-                  "            abiFilters \"arm64-v8a\"\n"
-                  "        }\n"
-              )
-              gradle_txt = gradle_txt.replace("defaultConfig {\n", "defaultConfig {\n" + abi_block, 1)
-
-          gradle_txt = gradle_txt.replace(
-              "minifyEnabled false",
-              "minifyEnabled true\n            shrinkResources true\n            signingConfig signingConfigs.debug"
-          )
-
-          native_deps = (
-              "    implementation 'com.google.mlkit:text-recognition:16.0.1'\n"
-              "    implementation 'androidx.camera:camera-core:1.3.4'\n"
-              "    implementation 'androidx.camera:camera-camera2:1.3.4'\n"
-              "    implementation 'androidx.camera:camera-lifecycle:1.3.4'\n"
-              "    implementation 'androidx.camera:camera-view:1.3.4'\n"
-          )
-          if "androidx.camera:camera-core" not in gradle_txt and "dependencies {" in gradle_txt:
-              gradle_txt = gradle_txt.replace("dependencies {\n", "dependencies {\n" + native_deps, 1)
-
-          gradle_path.write_text(gradle_txt, encoding="utf-8")
-          PYEOF
-
-          cat << 'EOF' >> android/app/proguard-rules.pro
-          -keep class com.getcapacitor.** { *; }
-          -keep class com.getcapacitor.community.media.** { *; }
-          -keep class com.capacitorjs.plugins.localnotifications.** { *; }
-          -keep class com.capacitorjs.plugins.pushnotifications.** { *; }
-          -keep class **MyKasCameraPlugin { *; }
-          -keep class **MyKasGalleryPlugin { *; }
-          -keep class **MyKasOcrPlugin { *; }
-          -dontwarn com.google.mlkit.**
-          -dontwarn androidx.camera.**
-          EOF
-
-      - name: Sync Capacitor Android
-        run: npx cap sync android
-
-      - name: Generate & Enforce App Icon, White Silhouette Small Icon, Full-Bleed Large Icon & Custom Notification Sound (Android)
-        run: |
-          python3 -c "import PIL" 2>/dev/null || pip3 install --break-system-packages --quiet pillow
-          rm -f android/app/src/main/res/drawable/ic_launcher_foreground.xml
-          rm -f android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml
-
-          python3 - << 'PYEOF'
-          from pathlib import Path
-          import shutil
-          from PIL import Image, ImageOps
-
-          src_logo_path = Path("public/images/mykas/logo/logo-baru-mykas.png")
-          src_stat_path = Path("public/images/mykas/logo/ic_stat_mykas.png")
-
-          if not src_logo_path.exists():
-              raise FileNotFoundError(f"Logo tidak ditemukan: {src_logo_path}")
-          if not src_stat_path.exists():
-              raise FileNotFoundError(f"Small icon notifikasi tidak ditemukan: {src_stat_path}")
-
-          src_logo = Image.open(src_logo_path).convert("RGBA")
-          src_stat_raw = Image.open(src_stat_path).convert("RGBA")
-          bg_color = (115, 2, 23, 255)  # #730217
-          res_root = Path("android/app/src/main/res")
-
-          def fit_logo(img, box_size):
-              copy = img.copy()
-              copy.thumbnail((box_size, box_size), Image.Resampling.LANCZOS)
-              return copy
-
-          def tight_alpha_crop(img, alpha_threshold=12):
-              rgba = img.convert("RGBA")
-              alpha = rgba.getchannel("A")
-              min_a, max_a = alpha.getextrema()
-              has_transparency = min_a < 250 and max_a > 0
-              if not has_transparency:
-                  return rgba, False
-              mask = alpha.point(lambda p: 255 if p > alpha_threshold else 0)
-              bbox = mask.getbbox() or alpha.getbbox()
-              return (rgba.crop(bbox) if bbox else rgba), True
-
-          def normalize_white_silhouette(img, alpha_threshold=24):
-              rgba = img.convert("RGBA")
-              alpha = rgba.getchannel("A")
-              min_a, max_a = alpha.getextrema()
-              if min_a < 250 and max_a > 0:
-                  white = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
-                  white.putalpha(alpha)
-                  crop_mask = alpha.point(lambda p: 255 if p > alpha_threshold else 0)
-                  bbox = crop_mask.getbbox() or alpha.getbbox()
-                  return (white.crop(bbox) if bbox else white), True
-
-              gray = rgba.convert("L")
-              w, h = gray.size
-              corners = [
-                  gray.getpixel((0, 0)),
-                  gray.getpixel((w - 1, 0)),
-                  gray.getpixel((0, h - 1)),
-                  gray.getpixel((w - 1, h - 1)),
-              ]
-              bg_luma = sum(corners) / len(corners)
-              mask = gray.point(lambda p: max(0, min(255, int(abs(p - bg_luma) * 2.2))))
-              white = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
-              white.putalpha(mask)
-              crop_mask = mask.point(lambda p: 255 if p > alpha_threshold else 0)
-              bbox = crop_mask.getbbox() or mask.getbbox()
-              return (white.crop(bbox) if bbox else white), True
-
-          def build_centered_icon(img, canvas_size, scale_ratio, background):
-              canvas = Image.new("RGBA", (canvas_size, canvas_size), background)
-              fitted = fit_logo(img, max(1, int(round(canvas_size * scale_ratio))))
-              offset = ((canvas_size - fitted.width) // 2, (canvas_size - fitted.height) // 2)
-              canvas.alpha_composite(fitted, offset)
-              return canvas
-
-          def build_full_bleed_icon(img, canvas_size, background):
-              cropped, _ = tight_alpha_crop(img)
-              filled = ImageOps.fit(
-                  cropped,
-                  (canvas_size, canvas_size),
-                  method=Image.Resampling.LANCZOS,
-                  centering=(0.5, 0.5),
-              )
-              canvas = Image.new("RGBA", (canvas_size, canvas_size), background)
-              canvas.alpha_composite(filled)
-              return canvas
-
-          src_stat, stat_is_transparent = normalize_white_silhouette(src_stat_raw)
-
-          # density -> (legacy_launcher, adaptive_fg, small_stat_icon, large_notif_icon)
-          densities = {
-              "mdpi": (48, 108, 24, 64),
-              "hdpi": (72, 162, 36, 96),
-              "xhdpi": (96, 216, 48, 128),
-              "xxhdpi": (144, 324, 72, 192),
-              "xxxhdpi": (192, 432, 96, 256),
-          }
-
-          for density, (legacy_size, fg_size, stat_size, large_size) in densities.items():
-              mipmap_dir = res_root / f"mipmap-{density}"
-              drawable_density_dir = res_root / f"drawable-{density}"
-              mipmap_dir.mkdir(parents=True, exist_ok=True)
-              drawable_density_dir.mkdir(parents=True, exist_ok=True)
-
-              legacy = build_centered_icon(src_logo, legacy_size, 0.78, bg_color)
-              legacy.save(mipmap_dir / "ic_launcher.png", optimize=True)
-              legacy.save(mipmap_dir / "ic_launcher_round.png", optimize=True)
-
-              fg = build_centered_icon(src_logo, fg_size, 0.62, (0, 0, 0, 0))
-              fg.save(mipmap_dir / "ic_launcher_foreground.png", optimize=True)
-
-              stat_icon = build_centered_icon(src_stat, stat_size, 1.0, (0, 0, 0, 0))
-              stat_icon.save(drawable_density_dir / "ic_stat_mykas.png", optimize=True)
-              stat_icon.save(mipmap_dir / "ic_stat_mykas.png", optimize=True)
-
-              large_icon = build_full_bleed_icon(src_logo, large_size, bg_color)
-              large_icon.save(drawable_density_dir / "ic_notif_large_mykas.png", optimize=True)
-
-          drawable_dir = res_root / "drawable"
-          drawable_dir.mkdir(parents=True, exist_ok=True)
-          build_centered_icon(src_stat, 96, 1.0, (0, 0, 0, 0)).save(
-              drawable_dir / "ic_stat_mykas.png", optimize=True
-          )
-          build_full_bleed_icon(src_logo, 192, bg_color).save(
-              drawable_dir / "ic_notif_large_mykas.png", optimize=True
-          )
-
-          # Salin suara notifikasi kustom MyKas (prioritas .wav -> .mp3 -> .ogg) ke res/raw/mykas_notif.<ext>
-          raw_dir = res_root / "raw"
-          raw_dir.mkdir(parents=True, exist_ok=True)
-          for old_audio in raw_dir.glob("mykas_notif.*"):
-              old_audio.unlink()
-
-          sound_candidates = [
-              Path("public/sounds/mykas_notif.wav"),
-              Path("public/sounds/mykas_notif.mp3"),
-              Path("public/sounds/mykas_notif.ogg"),
-          ]
-          copied_sound = None
-          for candidate in sound_candidates:
-              if candidate.exists():
-                  dest = raw_dir / f"mykas_notif{candidate.suffix.lower()}"
-                  shutil.copy2(candidate, dest)
-                  copied_sound = dest
-                  break
-
-          # Kunci resource notifikasi (ikon & audio) agar tidak dihapus oleh shrinkResources true
-          keep_items = [
-              "@drawable/ic_stat_mykas",
-              "@drawable/ic_notif_large_mykas",
-              "@mipmap/ic_stat_mykas",
-          ]
-          if copied_sound is not None:
-              keep_items.append("@raw/mykas_notif")
-
-          (raw_dir / "keep.xml").write_text(
-              '<?xml version="1.0" encoding="utf-8"?>\n'
-              '<resources xmlns:tools="http://schemas.android.com/tools"\n'
-              f'    tools:keep="{",".join(keep_items)}" />\n',
-              encoding="utf-8"
-          )
-
-          values_dir = res_root / "values"
-          values_dir.mkdir(parents=True, exist_ok=True)
-          (values_dir / "ic_launcher_background.xml").write_text(
-              '<?xml version="1.0" encoding="utf-8"?>\n'
-              '<resources>\n'
-              '    <color name="ic_launcher_background">#730217</color>\n'
-              '</resources>\n',
-              encoding="utf-8"
-          )
-
-          anydpi_dir = res_root / "mipmap-anydpi-v26"
-          anydpi_dir.mkdir(parents=True, exist_ok=True)
-          adaptive_xml = (
-              '<?xml version="1.0" encoding="utf-8"?>\n'
-              '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
-              '    <background android:drawable="@color/ic_launcher_background"/>\n'
-              '    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n'
-              '</adaptive-icon>\n'
-          )
-          (anydpi_dir / "ic_launcher.xml").write_text(adaptive_xml, encoding="utf-8")
-          (anydpi_dir / "ic_launcher_round.xml").write_text(adaptive_xml, encoding="utf-8")
-          print(
-              f"Berhasil menghasilkan ikon launcher, ic_stat_mykas siluet putih 1.0 "
-              f"(sumber={src_stat_path.name}, transparan={stat_is_transparent}), "
-              f"ic_notif_large_mykas full-bleed, suara={copied_sound.name if copied_sound else 'default'}, & keep.xml."
-          )
-          PYEOF
-
-      - name: Build Optimized Release APK
-        run: |
-          cd android
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew assembleDebug
 
-      - name: Rename Android APK to mykas-mobile.apk
-        run: cp android/app/build/outputs/apk/release/app-release.apk mykas-mobile.apk
-
-      - name: Upload Android APK
+      - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mykas-mobile-apk
-          path: mykas-mobile.apk
+          name: MyKas-Android-APK
+          path: android/app/build/outputs/apk/debug/*.apk
 
   build-ios:
-    name: Build iOS (Unsigned IPA)
+    name: Build iOS Unsigned IPA
     runs-on: macos-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: '20'
 
-      - name: Install dependencies, Ensure Capacitor Plugins & Bundle Optimized Offline MyKas Assets
+      - name: Install Dependencies & Build Web Bundle
+        env:
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
         run: |
-          npm install
-          npm install --no-save @capacitor-community/media @capacitor/local-notifications @capacitor/push-notifications
-          mkdir -p dist
-          printf '<!doctype html><html><head><meta charset="utf-8"><title>MyKas</title></head><body style="margin:0;background:#730217;"></body></html>' > dist/index.html
-          if [ -d "public/images/mykas" ]; then
-            mkdir -p dist/images
-            cp -r public/images/mykas dist/images/
-            python3 -c "import PIL" 2>/dev/null || pip3 install --break-system-packages --quiet pillow || pip3 install --quiet pillow
-            python3 - << 'PYEOF'
-          from pathlib import Path
-          from PIL import Image
+          npm install --no-audit --no-fund
+          npm run build
 
-          root = Path("dist/images/mykas")
-          before_bytes = 0
-          after_bytes = 0
-          optimized_count = 0
-
-          for png_path in root.rglob("*.png"):
-              orig_size = png_path.stat().st_size
-              before_bytes += orig_size
-              rel = png_path.relative_to(root).as_posix().lower()
-
-              is_small_icon = (
-                  "/pengeluaran/" in f"/{rel}"
-                  or "/pemasukan/" in f"/{rel}"
-                  or "/wallets/" in f"/{rel}"
-                  or "/bahasa/" in f"/{rel}"
-                  or "aksicepat-" in rel
-                  or "mascot-head" in rel
-              )
-              max_dim = 288 if is_small_icon else 800
-
-              try:
-                  with Image.open(png_path) as img:
-                      w, h = img.size
-                      work = img.convert("RGBA") if img.mode not in ("RGBA", "RGB") else img.copy()
-                      if max(w, h) > max_dim:
-                          work.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
-                      work.save(png_path, format="PNG", optimize=True, compress_level=9)
-                      optimized_count += 1
-              except Exception:
-                  pass
-
-              after_bytes += png_path.stat().st_size
-
-          print(
-              f"Optimasi PNG-24 lossless iOS selesai ({optimized_count} file): "
-              f"{before_bytes / (1024 * 1024):.2f} MB -> {after_bytes / (1024 * 1024):.2f} MB"
-          )
-          PYEOF
+      - name: Add or Sync Capacitor iOS
+        run: |
+          if [ ! -d "ios" ]; then
+            npx cap add ios
           fi
+          npx cap sync ios
 
-      - name: Add iOS platform
-        run: npx cap add ios
-
-      - name: Inject Camera, Photo Library & Background Push Permissions (Info.plist)
+      - name: Build Unsigned iOS IPA
         run: |
-          PLIST="ios/App/App/Info.plist"
-          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'MyKas membutuhkan akses kamera untuk memindai struk transaksi.'" "$PLIST" || /usr/libexec/PlistBuddy -c "Set :NSCameraUsageDescription string 'MyKas membutuhkan akses kamera untuk memindai struk transaksi.'" "$PLIST"
-          /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'MyKas membutuhkan akses galeri untuk memilih foto struk transaksi.'" "$PLIST" || /usr/libexec/PlistBuddy -c "Set :NSPhotoLibraryUsageDescription string 'MyKas membutuhkan akses galeri untuk memilih foto struk transaksi.'" "$PLIST"
-          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" "$PLIST" 2>/dev/null || true
-          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string 'remote-notification'" "$PLIST" 2>/dev/null || true
-
-      - name: Sync Capacitor iOS
-        run: npx cap sync ios
-
-      - name: Generate App Icon Only (iOS)
-        run: |
-          mkdir -p assets
-          cp public/images/mykas/logo/logo-baru-mykas.png assets/icon-only.png
-          rm -f assets/splash.png assets/splash-dark.png
-          npx -y @capacitor/assets generate --ios --assetPath assets --iconBackgroundColor '#730217' --iconBackgroundColorDark '#730217'
-
-      - name: Build Unsigned iOS App
-        run: |
-          cd ios/App
-          xcodebuild -workspace App.xcworkspace \
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
             -scheme App \
             -configuration Release \
             -sdk iphoneos \
-            -derivedDataPath build \
+            -derivedDataPath build/ios \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             build
-
-      - name: Package Unsigned IPA as mykas-mobile.ipa
-        run: |
           mkdir -p Payload
-          cp -r ios/App/build/Build/Products/Release-iphoneos/App.app Payload/
-          zip -r mykas-mobile.ipa Payload
+          cp -R build/ios/Build/Products/Release-iphoneos/App.app Payload/
+          zip -r MyKas-iOS-Unsigned.ipa Payload
 
-      - name: Upload iOS IPA
+      - name: Upload iOS IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mykas-mobile-ipa
-          path: mykas-mobile.ipa
+          name: MyKas-iOS-IPA  
+          path: MyKas-iOS-Unsigned.ipa
