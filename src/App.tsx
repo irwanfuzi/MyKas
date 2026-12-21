@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { User } from 'firebase/auth';
 import { ArrowLeft, CheckCircle2, FileDown, ReceiptText } from 'lucide-react';
 import MkBottomNavBar, { MainTabKey } from './components/MkBottomNavBar';
@@ -51,6 +52,7 @@ import {
 } from './lib/localNotifications';
 import {
   fetchDeliveredPushNotifications,
+  getStoredFcmToken,
   initNativePushNotifications
 } from './lib/pushNotifications';
 import {
@@ -74,8 +76,10 @@ import {
   isFirebaseConfigured,
   logoutMyKas,
   removeCustomWallet,
+  removeUserFcmToken,
   saveMonthlyBudget,
   saveUserHiddenCategoryKeys,
+  saveUserNotificationPreferences,
   subscribeAuthUser,
   subscribeMonthlyBudget,
   subscribeUserCustomCategories,
@@ -87,6 +91,7 @@ import {
   subscribeUserWallets,
   updateUserProfileData,
   upsertUserCustomCategory,
+  upsertUserFcmToken,
   upsertUserGoal,
   upsertUserRoutineItem,
   upsertUserWallet
@@ -255,6 +260,12 @@ function readNotificationTogglePrefs(): NotificationTogglePreferences {
   };
 }
 
+function getPushPlatform(): 'android' | 'ios' | 'web' {
+  const platform = Capacitor.getPlatform();
+  if (platform === 'android' || platform === 'ios') return platform;
+  return 'web';
+}
+
 export default function App() {
   const { language, setLanguage, t } = useAppLanguage();
   const isID = language === 'id';
@@ -359,6 +370,9 @@ export default function App() {
     ).filter((item) => !item.id.startsWith('notif-seed-'))
   );
   const [notifEvalTick, setNotifEvalTick] = useState(0);
+  const [fcmToken, setFcmToken] = useState<string | null>(() =>
+    getStoredFcmToken()
+  );
 
   const dispatchedDedupeKeysRef = useRef<Set<string>>(
     new Set(notifications.map((item) => item.dedupeKey))
@@ -547,6 +561,9 @@ export default function App() {
     if (!isAppShellReady) return;
 
     return initNativePushNotifications({
+      onToken: (token) => {
+        setFcmToken(token);
+      },
       onForegroundNotification: (incoming) => {
         setNotifications((prev) => {
           const next = appendUniqueNotification(prev, incoming);
@@ -566,6 +583,30 @@ export default function App() {
       }
     });
   }, [isAppShellReady, ingestDeliveredPushItems]);
+
+  // Sinkronisasi FCM Token + bahasa + 5 toggle notifikasi ke Firestore untuk server FCM High-Priority
+  useEffect(() => {
+    if (!isAppShellReady || !firebaseUser) return;
+
+    const notifPrefs = readNotificationTogglePrefs();
+    void saveUserNotificationPreferences(firebaseUser.uid, {
+      language,
+      prefs: notifPrefs
+    }).catch(() => {
+      // Abaikan jika perangkat sedang offline; tersinkron otomatis saat kembali online
+    });
+
+    if (fcmToken) {
+      void upsertUserFcmToken(firebaseUser.uid, {
+        token: fcmToken,
+        platform: getPushPlatform(),
+        language,
+        notifPrefs
+      }).catch(() => {
+        // Abaikan jika perangkat sedang offline
+      });
+    }
+  }, [isAppShellReady, firebaseUser, fcmToken, language, notifEvalTick]);
 
   // Sinkronkan theme-color & warna dasar html/body sesuai halaman & Mode Gelap
   useEffect(() => {
@@ -1789,6 +1830,11 @@ export default function App() {
                 onSaveProfile={handleSaveProfile}
                 onLockNow={() => setIsLocked(true)}
                 onLogout={async () => {
+                  if (firebaseUser && fcmToken) {
+                    await removeUserFcmToken(firebaseUser.uid, fcmToken).catch(
+                      () => {}
+                    );
+                  }
                   await logoutMyKas();
                   setOfflineDemoMode(false);
                   writeContextPreference('offline_demo_mode', false);
