@@ -1,6 +1,7 @@
 export type WalletKind = 'cash' | 'bank' | 'ewallet' | 'investment' | 'other';
 
 export type WalletCategoryKey =
+  | 'income_fund'
   | 'daily_fund'
   | 'routine_bills'
   | 'savings'
@@ -74,11 +75,15 @@ export interface CategoryBudgetItem {
   };
   limit: number;
   spent: number;
+  /** True jika batas kategori disinkronkan otomatis dari estimasi bulanan Pos Rutin */
+  syncedFromRoutine?: boolean;
 }
 
 export interface MonthlyBudgetPlan {
   periodKey: string;
   totalLimit: number;
+  /** True jika batas total diatur manual oleh pengguna */
+  isCustomTotal?: boolean;
   categories: CategoryBudgetItem[];
   updatedAt: string;
 }
