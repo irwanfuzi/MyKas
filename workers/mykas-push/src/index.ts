@@ -42,10 +42,10 @@ interface PushMessagePayload {
   title: string;
   body: string;
   channelId:
-    | 'mykas_budget_v2'
-    | 'mykas_reminder_v2'
-    | 'mykas_goals_v2'
-    | 'mykas_security_v2';
+    | 'mykas_budget_v3'
+    | 'mykas_reminder_v3'
+    | 'mykas_goals_v3'
+    | 'mykas_security_v3';
   category: string;
   dedupeKey: string;
   target: 'notifikasi' | 'update';
@@ -538,7 +538,7 @@ async function sendFcmHighPriority(
         ttl: '86400s',
         notification: {
           channel_id: payload.channelId,
-          sound: 'default',
+          sound: 'mykas_notif',
           icon: 'ic_stat_mykas',
           color: '#730217',
           default_vibrate_timings: true,
@@ -682,7 +682,7 @@ async function runScheduledPushJobs(
         {
           title: device.language === 'en' ? copy.titleEn : copy.titleId,
           body: device.language === 'en' ? copy.bodyEn : copy.bodyId,
-          channelId: 'mykas_reminder_v2',
+          channelId: 'mykas_reminder_v3',
           category: 'reminder',
           dedupeKey: `daily_expense_reminder:${wib.dateISO}`,
           target: 'notifikasi',
@@ -739,7 +739,7 @@ async function runScheduledPushJobs(
         {
           title: device.language === 'en' ? titleEn : titleId,
           body: device.language === 'en' ? bodyEn : bodyId,
-          channelId: 'mykas_goals_v2',
+          channelId: 'mykas_goals_v3',
           category: 'monthly_report',
           dedupeKey: `monthly_report_available:${wib.periodKey}`,
           target: 'notifikasi',
@@ -814,7 +814,7 @@ async function runScheduledPushJobs(
         {
           title: device.language === 'en' ? titleEn : titleId,
           body: device.language === 'en' ? bodyEn : bodyId,
-          channelId: 'mykas_reminder_v2',
+          channelId: 'mykas_reminder_v3',
           category: 'recurring_bills',
           dedupeKey: `routine_unrecorded:${wib.periodKey}:${missingName}`,
           target: 'notifikasi',
@@ -907,7 +907,7 @@ export default {
             {
               title: device.language === 'en' ? titleEn : titleId,
               body: device.language === 'en' ? bodyEn : bodyId,
-              channelId: 'mykas_reminder_v2',
+              channelId: 'mykas_reminder_v3',
               category: 'reminder',
               dedupeKey: `mykas_update:${versionTag}`,
               target: 'update',
@@ -957,7 +957,7 @@ export default {
             {
               title,
               body: message,
-              channelId: 'mykas_reminder_v2',
+              channelId: 'mykas_reminder_v3',
               category: 'reminder',
               dedupeKey: `mykas_test:${Date.now()}`,
               target: 'notifikasi'
