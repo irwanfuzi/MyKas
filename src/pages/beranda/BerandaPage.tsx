@@ -19,6 +19,7 @@ import {
   LayoutGrid,
   MoreHorizontal,
   Plane,
+  Plus,
   Receipt,
   Repeat,
   ScanLine,
@@ -62,6 +63,7 @@ import {
   getCustomLegacyIconComponent,
   resolveCustomCategoryImageSrc
 } from '../kategori/KelolaKategoriPage';
+import { RoutineFrequency, RoutineItem } from '../rutin/PosRutinPage';
 import {
   MonthlyBudgetPlan,
   MyKasTransaction,
@@ -78,6 +80,7 @@ export interface BerandaPageProps {
   userName?: string;
   wallets: MyKasWallet[];
   transactions: MyKasTransaction[];
+  routineItems?: RoutineItem[];
   customCategories?: CustomCategoryItem[];
   monthlyBudget: MonthlyBudgetPlan | null;
   unreadNotifications?: number;
@@ -111,8 +114,16 @@ const BERANDA_DEFAULT_QUICK_ACTIONS: BerandaQuickActionId[] = [
 
 const CUSTOM_CATEGORIES_PREF_KEY = 'mykas_custom_categories_v1';
 const CASH_WALLET_LOGO_SRC = '/images/mykas/wallets/wallet-tunai.png';
+const BUDGET_CALENDAR_IMG_SRC = '/images/mykas/beranda/kalender-anggaran.png';
 const EXPENSE_ICON_DIR = '/images/mykas/transaksi/pengeluaran/';
 const INCOME_ICON_DIR = '/images/mykas/transaksi/pemasukan/';
+
+const ROUTINE_FREQ_MULTIPLIER: Record<RoutineFrequency, number> = {
+  daily: 30,
+  weekly: 4,
+  biweekly: 2,
+  monthly: 1
+};
 
 const PTR_MAX_PULL = 112;
 const PTR_DAMPING = 150;
@@ -233,14 +244,16 @@ const CATEGORY_VISUAL_MAP: Record<
 };
 
 const formatIDRCompact = (amount: number): string =>
-  `Rp ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(amount)}`;
+  `Rp ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(
+    Math.max(0, Math.round(amount))
+  )}`;
 
 function toLocalDateISO(dt: Date): string {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 }
 
 function resolveWalletImageSrc(wallet: MyKasWallet): string | null {
-  const norm = wallet.name
+  const norm = `${wallet.providerName || ''} ${wallet.name || ''}`
     .toLowerCase()
     .replace(/[-_]+/g, ' ')
     .replace(/\s+/g, ' ')
@@ -338,13 +351,63 @@ function formatTxDateLabel(dateISO: string, isID: boolean): string {
   });
 }
 
+function computeEffectiveTotalBudget(
+  monthlyBudget: MonthlyBudgetPlan | null,
+  routineItems: RoutineItem[]
+): number {
+  const routineEstimateByCat = new Map<string, number>();
+  routineItems.forEach((item) => {
+    const est =
+      Math.max(0, Math.round(item.amountPerCycle || 0)) *
+      (ROUTINE_FREQ_MULTIPLIER[item.frequency] || 1);
+    if (est > 0) {
+      routineEstimateByCat.set(
+        item.categoryKey,
+        (routineEstimateByCat.get(item.categoryKey) || 0) + est
+      );
+    }
+  });
+
+  const effectiveCatLimit = new Map<string, number>();
+  if (monthlyBudget?.categories) {
+    monthlyBudget.categories.forEach((cat) => {
+      if (cat.syncedFromRoutine) {
+        const latestEst = routineEstimateByCat.get(cat.categoryKey) || 0;
+        if (latestEst > 0) effectiveCatLimit.set(cat.categoryKey, latestEst);
+      } else if (cat.limit > 0) {
+        effectiveCatLimit.set(cat.categoryKey, Math.round(cat.limit));
+      }
+    });
+  }
+
+  routineEstimateByCat.forEach((est, catKey) => {
+    if (!effectiveCatLimit.has(catKey)) {
+      effectiveCatLimit.set(catKey, est);
+    }
+  });
+
+  let sumCategories = 0;
+  effectiveCatLimit.forEach((val) => {
+    sumCategories += val;
+  });
+
+  if (monthlyBudget?.isCustomTotal && monthlyBudget.totalLimit > 0) {
+    return Math.round(monthlyBudget.totalLimit);
+  }
+  if (sumCategories > 0) {
+    return sumCategories;
+  }
+  return Math.max(0, Math.round(monthlyBudget?.totalLimit || 0));
+}
+
 export const BerandaPage: React.FC<BerandaPageProps> = ({
-  userName = 'Budi Santoso',
+  userName = 'Pengguna MyKas',
   wallets,
   transactions,
+  routineItems = [],
   customCategories: controlledCustomCategories,
   monthlyBudget,
-  unreadNotifications = 7,
+  unreadNotifications = 0,
   isLoading = false,
   onRefresh,
   onNavigateTab,
@@ -389,10 +452,11 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
     return map;
   }, [controlledCustomCategories, transactions]);
 
-  // Pre-decode logo wallet, 18 kategori utama & 22 ikon PNG kategori kustom
+  // Pre-decode kalender anggaran, logo wallet, 18 kategori utama & 22 ikon PNG kategori kustom
   useEffect(() => {
     let active = true;
     const assets = new Set<string>([
+      BUDGET_CALENDAR_IMG_SRC,
       CASH_WALLET_LOGO_SRC,
       ...MYKAS_TRANSACTION_CATEGORY_ASSETS,
       ...MYKAS_CUSTOM_CATEGORY_PNG_ASSETS
@@ -585,31 +649,43 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
     [wallets]
   );
 
-  const { monthlyIncome, monthlyExpense, growthBadgeText } = useMemo(() => {
-    let income = 0;
-    let expense = 0;
-    transactions.forEach((tx) => {
-      if (tx.periodKey !== currentPeriodKey) return;
-      if (tx.type === 'income') income += tx.amount;
-      if (tx.type === 'expense') expense += tx.amount;
-    });
-    const pct =
-      income > 0
-        ? (((income - expense) / income) * 100).toFixed(1).replace('.', ',')
-        : '4,8';
-    return {
-      monthlyIncome: income,
-      monthlyExpense: expense,
-      growthBadgeText: `${Number(pct.replace(',', '.')) >= 0 ? '+' : ''}${pct}%`
-    };
-  }, [transactions, currentPeriodKey]);
+  const { monthlyIncome, monthlyExpense, growthBadgeText, isGrowthPositive } =
+    useMemo(() => {
+      let income = 0;
+      let expense = 0;
+      transactions.forEach((tx) => {
+        if (tx.periodKey !== currentPeriodKey) return;
+        if (tx.type === 'income') income += tx.amount;
+        if (tx.type === 'expense') expense += tx.amount;
+      });
+      if (income <= 0) {
+        return {
+          monthlyIncome: income,
+          monthlyExpense: expense,
+          growthBadgeText: '0%',
+          isGrowthPositive: true
+        };
+      }
+      const rawPct = ((income - expense) / income) * 100;
+      const formatted = Math.abs(rawPct).toFixed(1).replace('.', ',');
+      return {
+        monthlyIncome: income,
+        monthlyExpense: expense,
+        growthBadgeText: `${rawPct >= 0 ? '+' : '-'}${formatted}%`,
+        isGrowthPositive: rawPct >= 0
+      };
+    }, [transactions, currentPeriodKey]);
 
-  const totalBudget = monthlyBudget?.totalLimit || 12000000;
+  const totalBudget = useMemo(
+    () => computeEffectiveTotalBudget(monthlyBudget, routineItems),
+    [monthlyBudget, routineItems]
+  );
   const remainingBudget = Math.max(0, totalBudget - monthlyExpense);
   const budgetPercentage =
     totalBudget > 0
       ? Math.min(100, Math.round((monthlyExpense / totalBudget) * 100))
       : 0;
+  const isBudgetExceeded = totalBudget > 0 && monthlyExpense > totalBudget;
 
   const recentTransactions = useMemo(
     () =>
@@ -624,11 +700,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   );
 
   const showSkeleton = isLoading || isRefreshing;
-  const hasWalletData = !isRefreshing && wallets.length > 0;
-  const hasTransactionData = !isRefreshing && transactions.length > 0;
-  const hasBalanceData = hasWalletData || hasTransactionData;
-  const hasBudgetData =
-    !isRefreshing && (monthlyBudget !== null || transactions.length > 0);
 
   const renderSectionHeader = (
     title: string,
@@ -719,7 +790,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
       {/* Konten Utama */}
       <div className="relative z-10">
-        {/* 1. Bagian Sapaan + Kartu Total Saldo (Header Maroon Turun +6px) */}
+        {/* 1. Bagian Sapaan + Kartu Total Saldo */}
         <section className="relative">
           <div className="bg-[#730217] text-white -mt-[2px] px-[calc(16*var(--u))] pt-[calc(24*var(--u)+2px)] pb-[calc(93*var(--u))]">
             <div className="pl-[2px]">
@@ -746,7 +817,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           <div className="relative px-[calc(16*var(--u))] -mt-[calc(77*var(--u))]">
             <SkeletonSection
               isLoading={showSkeleton}
-              hasData={hasBalanceData}
+              hasData={!showSkeleton}
               fallback={<SkeletonBalance showSummaryRow />}
             >
               <div className="bg-white rounded-[calc(10*var(--u))] p-[calc(16*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
@@ -796,11 +867,24 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                     </p>
                   </div>
 
-                  <span className="inline-flex items-center gap-[calc(3*var(--u))] px-[calc(8*var(--u))] py-[calc(3*var(--u))] rounded-[calc(6*var(--u))] bg-[#059669]/[0.09] text-[#059669] text-[calc(10.5*var(--u))] font-semibold tabular-nums shrink-0">
-                    <ArrowUp
-                      className="w-[calc(10.5*var(--u))] h-[calc(10.5*var(--u))]"
-                      strokeWidth={2.5}
-                    />
+                  <span
+                    className={`inline-flex items-center gap-[calc(3*var(--u))] px-[calc(8*var(--u))] py-[calc(3*var(--u))] rounded-[calc(6*var(--u))] text-[calc(10.5*var(--u))] font-semibold tabular-nums shrink-0 ${
+                      isGrowthPositive
+                        ? 'bg-[#059669]/[0.09] text-[#059669]'
+                        : 'bg-[#BF0B2C]/[0.09] text-[#BF0B2C]'
+                    }`}
+                  >
+                    {isGrowthPositive ? (
+                      <ArrowUp
+                        className="w-[calc(10.5*var(--u))] h-[calc(10.5*var(--u))]"
+                        strokeWidth={2.5}
+                      />
+                    ) : (
+                      <ArrowDown
+                        className="w-[calc(10.5*var(--u))] h-[calc(10.5*var(--u))]"
+                        strokeWidth={2.5}
+                      />
+                    )}
                     <span>{growthBadgeText}</span>
                   </span>
                 </div>
@@ -857,7 +941,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         </section>
 
         <div className="bg-[#FAFAFA] px-[calc(16*var(--u))] pt-[calc(24*var(--u))] space-y-[calc(24*var(--u))]">
-          {/* 2. Rincian Wallet (Kartu Ringkas) */}
+          {/* 2. Rincian Wallet (Kartu Ringkas atau Empty State 0 Wallet) */}
           <section>
             {renderSectionHeader(
               isID ? 'Rincian Wallet' : 'Wallet Breakdown',
@@ -870,7 +954,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
             <SkeletonSection
               isLoading={showSkeleton}
-              hasData={hasWalletData}
+              hasData={!showSkeleton}
               fallback={
                 <div className="flex gap-[calc(8*var(--u))] overflow-hidden lg:grid lg:grid-cols-3 lg:gap-4">
                   {[1, 2, 3].map((item) => (
@@ -897,91 +981,133 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 </div>
               }
             >
-              <>
-                <div
-                  ref={walletScrollRef}
-                  onScroll={handleWalletScroll}
-                  className="py-[calc(5*var(--u))] -my-[calc(5*var(--u))] flex gap-[calc(8*var(--u))] overflow-x-auto no-scrollbar snap-x snap-mandatory"
+              {wallets.length === 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(10);
+                    onOpenWallets ? onOpenWallets() : onNavigateTab?.('profil');
+                  }}
+                  className="w-full bg-white rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] py-[calc(13*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
                 >
-                  {wallets.map((wallet, idx) => {
-                    const FallbackIcon = WALLET_FALLBACK_ICONS[wallet.kind] || Wallet;
-                    const iconSrc = resolveWalletImageSrc(wallet);
-                    const showLogo = Boolean(
-                      iconSrc && !failedWalletIcons[wallet.id] && isImagePredecoded(iconSrc)
-                    );
-                    const statusBadge = getWalletStatusBadge(wallet, idx, isID);
+                  <div className="flex items-center gap-[calc(11*var(--u))] min-w-0">
+                    <span className="w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-[calc(9*var(--u))] bg-[#FCECEF] text-[#730217] flex items-center justify-center shrink-0">
+                      <Wallet
+                        className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
+                        strokeWidth={2.1}
+                      />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[calc(13*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-tight truncate">
+                        {isID ? 'Belum Ada Wallet' : 'No Wallets Yet'}
+                      </p>
+                      <p className="text-[calc(11*var(--u))] font-normal text-[#64748B] leading-snug mt-[calc(2*var(--u))] truncate">
+                        {isID
+                          ? 'Tambahkan rekening, e-wallet, atau tunai.'
+                          : 'Add your bank, e-wallet, or cash account.'}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="h-[calc(32*var(--u))] px-[calc(11*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] text-white text-[calc(11.5*var(--u))] font-semibold inline-flex items-center gap-[calc(4*var(--u))] shrink-0">
+                    <Plus
+                      className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
+                      strokeWidth={2.4}
+                    />
+                    <span>{isID ? 'Tambah' : 'Add'}</span>
+                  </span>
+                </button>
+              ) : (
+                <>
+                  <div
+                    ref={walletScrollRef}
+                    onScroll={handleWalletScroll}
+                    className="py-[calc(5*var(--u))] -my-[calc(5*var(--u))] flex gap-[calc(8*var(--u))] overflow-x-auto no-scrollbar snap-x snap-mandatory"
+                  >
+                    {wallets.map((wallet, idx) => {
+                      const FallbackIcon =
+                        WALLET_FALLBACK_ICONS[wallet.kind] || Wallet;
+                      const iconSrc = resolveWalletImageSrc(wallet);
+                      const showLogo = Boolean(
+                        iconSrc &&
+                          !failedWalletIcons[wallet.id] &&
+                          isImagePredecoded(iconSrc)
+                      );
+                      const statusBadge = getWalletStatusBadge(wallet, idx, isID);
 
-                    return (
-                      <button
-                        key={wallet.id}
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic(10);
-                          onSelectWallet?.(wallet.id);
-                        }}
-                        className="snap-start min-w-[calc(150*var(--u))] shrink-0 bg-white rounded-[calc(10*var(--u))] px-[calc(11*var(--u))] py-[calc(8.5*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96]"
-                      >
-                        <div className="flex items-center justify-between gap-[calc(6*var(--u))]">
-                          <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
-                            <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-[calc(6*var(--u))] bg-[#FAFAFA] text-[#0F172A] flex items-center justify-center shrink-0 overflow-hidden">
-                              {showLogo && iconSrc ? (
-                                <img
-                                  src={iconSrc}
-                                  alt={wallet.name}
-                                  draggable={false}
-                                  decoding="sync"
-                                  onError={() =>
-                                    setFailedWalletIcons((prev) => ({
-                                      ...prev,
-                                      [wallet.id]: true
-                                    }))
-                                  }
-                                  className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] object-contain block pointer-events-none select-none"
-                                />
-                              ) : (
-                                <FallbackIcon
-                                  className="w-[calc(11.5*var(--u))] h-[calc(11.5*var(--u))] text-[#475569]"
-                                  strokeWidth={2.2}
-                                />
-                              )}
-                            </span>
-                            <span className="text-[calc(11*var(--u))] font-medium text-[#64748B] leading-tight truncate">
-                              {wallet.name}
-                            </span>
+                      return (
+                        <button
+                          key={wallet.id}
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic(10);
+                            onSelectWallet?.(wallet.id);
+                          }}
+                          className="snap-start min-w-[calc(150*var(--u))] shrink-0 bg-white rounded-[calc(10*var(--u))] px-[calc(11*var(--u))] py-[calc(8.5*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96]"
+                        >
+                          <div className="flex items-center justify-between gap-[calc(6*var(--u))]">
+                            <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+                              <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-[calc(6*var(--u))] bg-[#FAFAFA] text-[#0F172A] flex items-center justify-center shrink-0 overflow-hidden">
+                                {showLogo && iconSrc ? (
+                                  <img
+                                    src={iconSrc}
+                                    alt={wallet.name}
+                                    draggable={false}
+                                    decoding="sync"
+                                    onError={() =>
+                                      setFailedWalletIcons((prev) => ({
+                                        ...prev,
+                                        [wallet.id]: true
+                                      }))
+                                    }
+                                    className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] object-contain block pointer-events-none select-none"
+                                  />
+                                ) : (
+                                  <FallbackIcon
+                                    className="w-[calc(11.5*var(--u))] h-[calc(11.5*var(--u))] text-[#475569]"
+                                    strokeWidth={2.2}
+                                  />
+                                )}
+                              </span>
+                              <span className="text-[calc(11*var(--u))] font-medium text-[#64748B] leading-tight truncate">
+                                {wallet.name}
+                              </span>
+                            </div>
+
+                            {statusBadge && (
+                              <span
+                                className={`px-[calc(5.5*var(--u))] py-[calc(2*var(--u))] rounded-[calc(5*var(--u))] text-[calc(9*var(--u))] font-semibold leading-none shrink-0 ${statusBadge.className}`}
+                              >
+                                {statusBadge.label}
+                              </span>
+                            )}
                           </div>
 
-                          {statusBadge && (
-                            <span
-                              className={`px-[calc(5.5*var(--u))] py-[calc(2*var(--u))] rounded-[calc(5*var(--u))] text-[calc(9*var(--u))] font-semibold leading-none shrink-0 ${statusBadge.className}`}
-                            >
-                              {statusBadge.label}
+                          <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.02em] text-[#0F172A] leading-tight mt-[calc(5.5*var(--u))] truncate tabular-nums">
+                            <span className={amountMotionClass}>
+                              {displayAmount(wallet.balance)}
                             </span>
-                          )}
-                        </div>
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
 
-                        <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.02em] text-[#0F172A] leading-tight mt-[calc(5.5*var(--u))] truncate tabular-nums">
-                          <span className={amountMotionClass}>
-                            {displayAmount(wallet.balance)}
-                          </span>
-                        </p>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex items-center justify-center gap-[calc(5*var(--u))] mt-[calc(8*var(--u))]">
-                  {(wallets.length > 0 ? wallets : [1, 2, 3]).map((item, idx) => (
-                    <span
-                      key={typeof item === 'number' ? item : item.id}
-                      className={`h-[calc(4.5*var(--u))] rounded-full transition-[width,background-color] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                        activeWalletDot === idx
-                          ? 'w-[calc(14*var(--u))] bg-[#730217]'
-                          : 'w-[calc(4.5*var(--u))] bg-[#CBD5E1]'
-                      }`}
-                    />
-                  ))}
-                </div>
-              </>
+                  {wallets.length > 1 && (
+                    <div className="flex items-center justify-center gap-[calc(5*var(--u))] mt-[calc(8*var(--u))]">
+                      {wallets.map((item, idx) => (
+                        <span
+                          key={item.id}
+                          className={`h-[calc(4.5*var(--u))] rounded-full transition-[width,background-color] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                            activeWalletDot === idx
+                              ? 'w-[calc(14*var(--u))] bg-[#730217]'
+                              : 'w-[calc(4.5*var(--u))] bg-[#CBD5E1]'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
             </SkeletonSection>
           </section>
 
@@ -1068,26 +1194,25 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             )}
           </section>
 
-          {/* 4. Kartu Anggaran Bulan Ini (Ramping & Proporsional) */}
+          {/* 4. Kartu Anggaran Bulan Ini (Desain Baru: Sisa Menonjol + Terpakai/Total + Kalender Anggaran) */}
           <SkeletonSection
             isLoading={showSkeleton}
-            hasData={hasBudgetData}
+            hasData={!showSkeleton}
             fallback={
-              <SkeletonCard className="px-[calc(15*var(--u))] py-[calc(11.5*var(--u))] lg:p-5">
-                <div className="space-y-[calc(8.5*var(--u))] lg:space-y-3">
+              <SkeletonCard className="px-[calc(15*var(--u))] py-[calc(13*var(--u))] lg:p-5">
+                <div className="space-y-[calc(10*var(--u))] lg:space-y-3">
                   <SkeletonTitle width="46%" size="sm" />
-                  <div className="mykas-skeleton h-[calc(16*var(--u))] lg:h-[18px] w-full rounded-full" />
-                  <div className="grid grid-cols-2 gap-[calc(12*var(--u))] lg:gap-4 pt-[calc(1*var(--u))]">
-                    {[
-                      ['64px', '92px'],
-                      ['72px', '98px']
-                    ].map(([w1, w2], i) => (
-                      <div key={i} className="space-y-[calc(4*var(--u))]">
-                        <SkeletonText width={w1} size="xs" />
-                        <SkeletonText width={w2} size="sm" />
-                      </div>
-                    ))}
+                  <div className="grid grid-cols-2 gap-[calc(12*var(--u))] lg:gap-4">
+                    <div className="space-y-[calc(6*var(--u))]">
+                      <SkeletonText width="48px" size="xs" />
+                      <SkeletonTitle width="110px" size="md" />
+                    </div>
+                    <div className="space-y-[calc(6*var(--u))]">
+                      <SkeletonText width="74px" size="xs" />
+                      <SkeletonText width="96px" size="xs" />
+                    </div>
                   </div>
+                  <div className="mykas-skeleton h-[calc(14*var(--u))] w-full rounded-full" />
                 </div>
               </SkeletonCard>
             }
@@ -1105,56 +1230,64 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   onNavigateTab?.('analisis');
                 }
               }}
-              className="bg-[#730217] text-white rounded-[calc(10*var(--u))] pt-[calc(11.5*var(--u))] pl-[calc(15*var(--u))] pr-[calc(90*var(--u))] pb-[calc(11.5*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] relative overflow-hidden cursor-pointer transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
+              className="bg-[#730217] text-white rounded-[calc(10*var(--u))] px-[calc(15*var(--u))] pt-[calc(13*var(--u))] pb-[calc(13*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] relative overflow-hidden cursor-pointer transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
             >
-              <div className="relative z-10">
-                <div className="flex items-center gap-[calc(6*var(--u))]">
-                  <Target
-                    className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] text-white shrink-0"
-                    strokeWidth={2.2}
-                  />
-                  <h2 className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-white leading-none">
-                    {isID ? 'Anggaran Bulan Ini' : 'Monthly Budget'}
-                  </h2>
+              {/* Judul Kartu */}
+              <div className="relative z-10 flex items-center gap-[calc(6.5*var(--u))] pr-[calc(76*var(--u))]">
+                <Target
+                  className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] text-white shrink-0"
+                  strokeWidth={2.2}
+                />
+                <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-white leading-none truncate">
+                  {isID ? 'Anggaran Bulan Ini' : 'Monthly Budget'}
+                </h2>
+              </div>
+
+              {/* Area Nominal: Kiri Sisa Menonjol | Garis Vertikal | Tengah Terpakai & Total */}
+              <div className="relative z-10 mt-[calc(10*var(--u))] pr-[calc(76*var(--u))] flex items-stretch gap-[calc(11*var(--u))]">
+                <div className="min-w-0 flex-[1.12] flex flex-col justify-center">
+                  <p className="text-[calc(11.5*var(--u))] font-semibold text-white/95 leading-tight">
+                    {isID ? 'Sisa' : 'Remaining'}
+                  </p>
+                  <p className="text-[calc(19.5*var(--u))] font-bold tracking-[-0.03em] text-white leading-tight mt-[calc(4*var(--u))] tabular-nums truncate">
+                    <span className={amountMotionClass}>
+                      {displayAmount(remainingBudget, 'Rp ••••••••')}
+                    </span>
+                  </p>
                 </div>
 
-                <div className="relative h-[calc(16*var(--u))] rounded-full bg-white/20 overflow-hidden flex items-center mt-[calc(8.5*var(--u))]">
-                  <div
-                    style={{ transform: `scaleX(${budgetPercentage / 100})` }}
-                    className="absolute inset-y-0 left-0 w-full rounded-full bg-[#F28C0F] origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
-                  />
-                  <span className="relative z-10 ml-auto h-full px-[calc(7.5*var(--u))] rounded-full bg-white text-[#0F172A] text-[calc(9.5*var(--u))] font-semibold tabular-nums flex items-center justify-center shrink-0">
-                    {budgetPercentage}%
-                  </span>
-                </div>
+                <span
+                  aria-hidden="true"
+                  className="w-[1px] self-stretch my-[calc(2*var(--u))] bg-white/35 shrink-0"
+                />
 
-                <div className="flex items-center gap-[calc(4*var(--u))] mt-[calc(8.5*var(--u))]">
-                  {[
-                    {
-                      dotCls: 'bg-[#F28C0F]',
-                      padCls: '',
-                      label: isID ? 'Sisa Anggaran' : 'Remaining',
-                      value: remainingBudget
-                    },
-                    {
-                      dotCls: 'bg-white',
-                      padCls: 'pl-[calc(2*var(--u))]',
-                      label: isID ? 'Total Anggaran' : 'Total Budget',
-                      value: totalBudget
-                    }
-                  ].map(({ dotCls, padCls, label, value }) => (
+                <div className="min-w-0 flex-1 flex flex-col justify-center gap-[calc(7*var(--u))]">
+                  {(
+                    [
+                      {
+                        dotCls: isBudgetExceeded ? 'bg-[#FCA5A5]' : 'bg-[#F28C0F]',
+                        label: isID ? 'Terpakai' : 'Spent',
+                        value: monthlyExpense
+                      },
+                      {
+                        dotCls: 'bg-white',
+                        label: 'Total',
+                        value: totalBudget
+                      }
+                    ] as const
+                  ).map(({ dotCls, label, value }) => (
                     <div
                       key={label}
-                      className={`flex items-center gap-[calc(5*var(--u))] ${padCls} min-w-0 flex-1`}
+                      className="flex items-start gap-[calc(6*var(--u))] min-w-0"
                     >
                       <span
-                        className={`w-[calc(7*var(--u))] h-[calc(7*var(--u))] rounded-full ${dotCls} shrink-0`}
+                        className={`w-[calc(6.5*var(--u))] h-[calc(6.5*var(--u))] rounded-full ${dotCls} shrink-0 mt-[calc(2.5*var(--u))]`}
                       />
                       <div className="min-w-0">
-                        <p className="text-[calc(8.5*var(--u))] font-normal text-white/80 leading-none whitespace-nowrap">
+                        <p className="text-[calc(10*var(--u))] font-medium text-white/85 leading-none">
                           {label}
                         </p>
-                        <p className="text-[calc(11*var(--u))] font-semibold text-white leading-tight tracking-[-0.015em] whitespace-nowrap mt-[calc(2*var(--u))] tabular-nums">
+                        <p className="text-[calc(12*var(--u))] font-bold tracking-[-0.015em] text-white leading-tight mt-[calc(2.5*var(--u))] tabular-nums truncate">
                           <span className={amountMotionClass}>
                             {displayAmount(value)}
                           </span>
@@ -1165,17 +1298,35 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 </div>
               </div>
 
+              {/* Ilustrasi Kalender Anggaran di Kanan Atas */}
               {!budgetIllustrationError && (
                 <img
-                  src="/images/mykas/beranda/budget-clipboard.png"
+                  src={BUDGET_CALENDAR_IMG_SRC}
                   alt=""
                   aria-hidden="true"
                   draggable={false}
                   decoding="sync"
                   onError={() => setBudgetIllustrationError(true)}
-                  className="h-[calc(102*var(--u))] w-auto max-w-none absolute -right-[calc(28*var(--u))] top-[calc(50%+2px)] -translate-y-[43%] object-contain block pointer-events-none select-none z-0"
+                  className="w-[calc(76*var(--u))] h-[calc(76*var(--u))] absolute right-[calc(9*var(--u))] top-[calc(11*var(--u))] object-contain block pointer-events-none select-none z-0"
                 />
               )}
+
+              {/* Baris Bawah: Progress Bar + Pill Persentase */}
+              <div className="relative z-10 mt-[calc(12*var(--u))] flex items-center gap-[calc(10*var(--u))]">
+                <div className="relative flex-1 h-[calc(11*var(--u))] rounded-full bg-white/25 overflow-hidden">
+                  <div
+                    style={{
+                      transform: `scaleX(${budgetPercentage / 100})`
+                    }}
+                    className={`absolute inset-y-0 left-0 w-full rounded-full origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
+                      isBudgetExceeded ? 'bg-[#EF4444]' : 'bg-[#F28C0F]'
+                    }`}
+                  />
+                </div>
+                <span className="min-w-[calc(42*var(--u))] h-[calc(22*var(--u))] px-[calc(9*var(--u))] rounded-full bg-white text-[#730217] text-[calc(11*var(--u))] font-bold tabular-nums flex items-center justify-center shrink-0">
+                  {budgetPercentage}%
+                </span>
+              </div>
             </section>
           </SkeletonSection>
 
@@ -1188,7 +1339,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
             <SkeletonSection
               isLoading={showSkeleton}
-              hasData={hasTransactionData}
+              hasData={!showSkeleton}
               fallback={<SkeletonList count={3} variant="transaction" />}
             >
               {recentTransactions.length === 0 ? (
