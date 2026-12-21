@@ -42,10 +42,10 @@ interface PushMessagePayload {
   title: string;
   body: string;
   channelId:
-    | 'mykas_budget_v3'
-    | 'mykas_reminder_v3'
-    | 'mykas_goals_v3'
-    | 'mykas_security_v3';
+    | 'mykas_budget_v4'
+    | 'mykas_reminder_v4'
+    | 'mykas_goals_v4'
+    | 'mykas_security_v4';
   category: string;
   dedupeKey: string;
   target: 'notifikasi' | 'update';
@@ -88,7 +88,7 @@ const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Headers': 'Authorization, Content-Type'
 };
 
-// Opsi 1: Random Window per 15 menit (WIB)
+// Random Window per 15 menit (WIB)
 // Pagi: 08:00 - 10:45 WIB (12 slot: 0..11)
 // Sore-Malam: 17:00 - 20:30 WIB (15 slot: 0..14)
 const MORNING_START_HOUR_WIB = 8;
@@ -103,36 +103,36 @@ const DAILY_REMINDER_COPIES: ReadonlyArray<{
   bodyEn: string;
 }> = [
   {
-    titleId: 'Jangan lupa catat transaksimu',
+    titleId: '10 detik buat rapikan hari ini ✨',
     bodyId:
-      'Belum ada catatan hari ini di MyKas. Luangkan 10 detik biar arus kas tetap rapi.',
-    titleEn: "Don't forget to log today",
+      'Ada transaksi hari ini? Catat sebentar di MyKas biar pikiran lebih tenang.',
+    titleEn: '10 seconds to tidy today ✨',
     bodyEn:
-      'No transactions logged in MyKas today. Take 10 seconds to keep your cash flow tidy.'
+      'Any transactions today? Log them in MyKas for instant peace of mind.'
   },
   {
-    titleId: 'Ada pengeluaran hari ini?',
+    titleId: 'Gimana pengeluaran hari ini?',
     bodyId:
-      'Yuk catat transaksi hari ini di MyKas mumpung masih ingat nominalnya.',
-    titleEn: 'Any expenses today?',
+      'Yuk simpan catatan hari ini mumpung nominalnya masih segar di ingatan.',
+    titleEn: 'How did spending go today?',
     bodyEn:
-      'Log your transactions in MyKas while the amounts are still fresh in mind.'
+      'Save today’s expenses while the numbers are still fresh in your mind.'
   },
   {
-    titleId: 'Cek catatan keuangan hari ini',
+    titleId: 'Jaga ritme sehat keuanganmu',
     bodyId:
-      'Hari ini belum ada transaksi masuk di MyKas. Catat sebentar biar laporan tetap akurat.',
-    titleEn: "Check today's finance log",
+      'Catatan kecil setiap hari bikin kamu makin pegang kendali penuh.',
+    titleEn: 'Keep your money rhythm steady',
     bodyEn:
-      'No entries recorded in MyKas yet today. Add a quick note to keep reports accurate.'
+      'A tiny daily log helps you stay effortlessly in control of your money.'
   },
   {
-    titleId: 'Waktunya rekap singkat hari ini',
+    titleId: 'Sore santai, catatan tetap rapi',
     bodyId:
-      'Belum ada catatan hari ini. Simpan pemasukan atau pengeluaranmu di MyKas sekarang.',
-    titleEn: 'Quick daily wrap-up',
+      'Belum ada transaksi tercatat hari ini. Kalau lagi hemat, mantap banget!',
+    titleEn: 'Calm evening, tidy records',
     bodyEn:
-      'Nothing logged yet today. Save your income or expenses in MyKas now.'
+      'No entries logged today yet. If you had a no-spend day, great job!'
   }
 ];
 
@@ -517,6 +517,10 @@ async function sendFcmHighPriority(
 ): Promise<SendFcmOutcome> {
   const url = `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`;
 
+  // Tag statis 'mykas_app_update' membuat Android menimpa notifikasi update lama menjadi 1 saja
+  const androidTag =
+    payload.target === 'update' ? 'mykas_app_update' : payload.dedupeKey;
+
   const body = {
     message: {
       token: device.token,
@@ -541,15 +545,18 @@ async function sendFcmHighPriority(
           sound: 'mykas_notif',
           icon: 'ic_stat_mykas',
           color: '#730217',
-          default_vibrate_timings: true,
+          default_vibrate_timings: false,
           notification_priority: 'PRIORITY_HIGH',
           visibility: 'PUBLIC',
-          tag: payload.dedupeKey
+          tag: androidTag
         }
       },
       apns: {
         headers: {
-          'apns-priority': '10'
+          'apns-priority': '10',
+          ...(payload.target === 'update'
+            ? { 'apns-collapse-id': 'mykas_app_update' }
+            : {})
         },
         payload: {
           aps: {
@@ -682,7 +689,7 @@ async function runScheduledPushJobs(
         {
           title: device.language === 'en' ? copy.titleEn : copy.titleId,
           body: device.language === 'en' ? copy.bodyEn : copy.bodyId,
-          channelId: 'mykas_reminder_v3',
+          channelId: 'mykas_reminder_v4',
           category: 'reminder',
           dedupeKey: `daily_expense_reminder:${wib.dateISO}`,
           target: 'notifikasi',
@@ -727,10 +734,10 @@ async function runScheduledPushJobs(
         continue;
       }
 
-      const titleId = `Ringkasan ${wib.prevMonthLabelId} sudah siap`;
-      const bodyId = `Ringkasan arus kas ${wib.prevMonthLabelId} sudah bisa dicek di tab Analisis MyKas.`;
-      const titleEn = `Your ${wib.prevMonthLabelEn} summary is ready`;
-      const bodyEn = `Your ${wib.prevMonthLabelEn} cash flow summary is ready in MyKas Analytics.`;
+      const titleId = `Kilas balik ${wib.prevMonthLabelId} siap ✨`;
+      const bodyId = `Intip pola keuanganmu bulan lalu di Analisis biar langkah bulan ini makin terarah.`;
+      const titleEn = `Your ${wib.prevMonthLabelEn} recap is ready ✨`;
+      const bodyEn = `See last month’s money patterns in Analytics to plan this month with clarity.`;
 
       const res = await sendFcmHighPriority(
         sa.project_id,
@@ -739,7 +746,7 @@ async function runScheduledPushJobs(
         {
           title: device.language === 'en' ? titleEn : titleId,
           body: device.language === 'en' ? bodyEn : bodyId,
-          channelId: 'mykas_goals_v3',
+          channelId: 'mykas_goals_v4',
           category: 'monthly_report',
           dedupeKey: `monthly_report_available:${wib.periodKey}`,
           target: 'notifikasi',
@@ -802,10 +809,10 @@ async function runScheduledPushJobs(
         continue;
       }
 
-      const titleId = `Waktunya catat ${missingName} nih`;
-      const bodyId = `Pos Rutin ${missingName} belum dicatat bulan ini di MyKas. Yuk lengkapi.`;
-      const titleEn = `Time to log ${missingName}`;
-      const bodyEn = `Monthly routine ${missingName} isn't logged yet in MyKas. Add it now.`;
+      const titleId = `Waktunya cek pos ${missingName}`;
+      const bodyId = `Pos rutin ${missingName} belum tercatat bulan ini. Yuk lengkapi biar anggaran tetap pas.`;
+      const titleEn = `Time to check ${missingName}`;
+      const bodyEn = `Routine ${missingName} isn’t logged yet this month. Add it to keep your budget aligned.`;
 
       const res = await sendFcmHighPriority(
         sa.project_id,
@@ -814,7 +821,7 @@ async function runScheduledPushJobs(
         {
           title: device.language === 'en' ? titleEn : titleId,
           body: device.language === 'en' ? bodyEn : bodyId,
-          channelId: 'mykas_reminder_v3',
+          channelId: 'mykas_reminder_v4',
           category: 'recurring_bills',
           dedupeKey: `routine_unrecorded:${wib.periodKey}:${missingName}`,
           target: 'notifikasi',
@@ -894,10 +901,12 @@ export default {
         let sent = 0;
         let stale = 0;
         const errors: string[] = [];
-        const titleId = 'Pembaruan MyKas Tersedia';
-        const bodyId = 'Buka MyKas dan ketuk Perbarui di bawah layar.';
-        const titleEn = 'MyKas Update Available';
-        const bodyEn = 'Open MyKas and tap Update at the bottom.';
+        const titleId = 'Ada yang baru di MyKas ✨';
+        const bodyId =
+          'Perbaikan & peningkatan siap dipakai. Buka MyKas dan ketuk Perbarui ya.';
+        const titleEn = 'Something new in MyKas ✨';
+        const bodyEn =
+          'Fresh improvements are ready. Open MyKas and tap Update.';
 
         for (const device of devices) {
           const res = await sendFcmHighPriority(
@@ -907,7 +916,7 @@ export default {
             {
               title: device.language === 'en' ? titleEn : titleId,
               body: device.language === 'en' ? bodyEn : bodyId,
-              channelId: 'mykas_reminder_v3',
+              channelId: 'mykas_reminder_v4',
               category: 'reminder',
               dedupeKey: `mykas_update:${versionTag}`,
               target: 'update',
@@ -944,10 +953,10 @@ export default {
         let sent = 0;
         let stale = 0;
         const errors: string[] = [];
-        const title = body.title?.trim() || 'Tes Notifikasi MyKas';
+        const title = body.title?.trim() || 'Halo dari MyKas ✨';
         const message =
           body.message?.trim() ||
-          'Push High-Priority berhasil masuk di background saat aplikasi ditutup.';
+          'Notifikasi berhasil terhubung! Semua pengingat keuangan siap menemani harimu.';
 
         for (const device of targets) {
           const res = await sendFcmHighPriority(
@@ -957,7 +966,7 @@ export default {
             {
               title,
               body: message,
-              channelId: 'mykas_reminder_v3',
+              channelId: 'mykas_reminder_v4',
               category: 'reminder',
               dedupeKey: `mykas_test:${Date.now()}`,
               target: 'notifikasi'
