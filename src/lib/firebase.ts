@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { FirebaseApp, getApp, getApps, initializeApp } from 'firebase/app';
 import {
   Auth,
@@ -25,6 +26,7 @@ import {
   orderBy,
   persistentLocalCache,
   persistentMultipleTabManager,
+  persistentSingleTabManager,
   query,
   runTransaction,
   serverTimestamp,
@@ -64,6 +66,16 @@ export const isFirebaseConfigured: boolean = Boolean(
     firebaseConfig.appId
 );
 
+function isSingleInstanceApp(): boolean {
+  if (Capacitor.isNativePlatform()) return true;
+  if (typeof window === 'undefined') return false;
+  return (
+    window.matchMedia?.('(display-mode: standalone)').matches ||
+    window.matchMedia?.('(display-mode: fullscreen)').matches ||
+    Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone)
+  );
+}
+
 let appInstance: FirebaseApp | null = null;
 let authInstance: Auth | null = null;
 let dbInstance: Firestore | null = null;
@@ -78,8 +90,11 @@ if (isFirebaseConfigured) {
 
   try {
     dbInstance = initializeFirestore(appInstance, {
+      experimentalAutoDetectLongPolling: true,
       localCache: persistentLocalCache({
-        tabManager: persistentMultipleTabManager()
+        tabManager: isSingleInstanceApp()
+          ? persistentSingleTabManager({ forceOwnership: true })
+          : persistentMultipleTabManager()
       })
     });
   } catch {
@@ -177,52 +192,8 @@ export async function registerWithEmail(params: {
     updatedAt: nowIso
   };
 
+  // Akun baru mulai bersih dengan 0 wallet (pengguna menambahkan wallet sendiri sesuai kebutuhan)
   await setDoc(doc(firestore, 'users', cred.user.uid), initialProfile);
-
-  const defaultWallets: MyKasWallet[] = [
-    {
-      id: 'wallet-bca',
-      name: 'BCA',
-      kind: 'bank',
-      balance: 0,
-      category: null,
-      providerName: 'BCA',
-      iconKey: 'bank',
-      order: 1,
-      createdAt: nowIso,
-      updatedAt: nowIso
-    },
-    {
-      id: 'wallet-gopay',
-      name: 'GoPay',
-      kind: 'ewallet',
-      balance: 0,
-      category: null,
-      providerName: 'GoPay',
-      iconKey: 'ewallet',
-      order: 2,
-      createdAt: nowIso,
-      updatedAt: nowIso
-    },
-    {
-      id: 'wallet-cash',
-      name: 'Dompet Tunai',
-      kind: 'cash',
-      balance: 0,
-      category: null,
-      providerName: null,
-      iconKey: 'cash',
-      order: 3,
-      createdAt: nowIso,
-      updatedAt: nowIso
-    }
-  ];
-
-  await Promise.all(
-    defaultWallets.map((w) =>
-      setDoc(doc(firestore, 'users', cred.user.uid, 'wallets', w.id), w)
-    )
-  );
 
   return cred.user;
 }
@@ -328,6 +299,7 @@ export async function upsertUserWallet(
       balance: Math.max(0, Math.round(params.balance)),
       category: normalizedCategory,
       providerName: normalizedProviderName,
+      order: params.order,
       updatedAt: nowIso
     });
   } else {
@@ -837,7 +809,7 @@ export async function depositToUserGoalAtomic(
 }
 
 /* ============================================================================
- * 8. PUSH NOTIFICATIONS (FCM TOKEN & PREFERENSI SERVER HIGH-PRIORITY)
+ * 8. PUSH NOTIFICATIONS (FCM TOKEN, PREFERENSI & NOTIF TERHAPUS)
  * ========================================================================== */
 
 export interface UserNotificationCloudPrefs {
@@ -921,6 +893,47 @@ export async function saveUserNotificationPreferences(
       ...params.prefs,
       updatedAt: new Date().toISOString(),
       serverUpdatedAt: serverTimestamp()
+    },
+    { merge: true }
+  );
+}
+
+export function subscribeUserDismissedNotificationKeys(
+  uid: string,
+  onData: (keys: string[]) => void
+): () => void {
+  const firestore = requireFirestore();
+  const ref = doc(firestore, 'users', uid, 'preferences', 'notificationsDismissed');
+
+  return onSnapshot(ref, (snap) => {
+    if (!snap.exists()) {
+      onData([]);
+      return;
+    }
+    const raw = snap.data()?.dismissedKeys;
+    onData(
+      Array.isArray(raw)
+        ? raw.filter((k): k is string => typeof k === 'string' && k.trim().length > 0)
+        : []
+    );
+  });
+}
+
+export async function saveUserDismissedNotificationKeys(
+  uid: string,
+  keys: string[]
+): Promise<void> {
+  const firestore = requireFirestore();
+  const ref = doc(firestore, 'users', uid, 'preferences', 'notificationsDismissed');
+  const cleanKeys = Array.from(
+    new Set(keys.map((k) => k.trim()).filter(Boolean))
+  ).slice(-600);
+
+  await setDoc(
+    ref,
+    {
+      dismissedKeys: cleanKeys,
+      updatedAt: new Date().toISOString()
     },
     { merge: true }
   );
