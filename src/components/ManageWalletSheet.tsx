@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Banknote,
   Briefcase,
   Check,
   ChevronRight,
@@ -128,6 +129,16 @@ const PROVIDER_PRESETS: ReadonlyArray<ProviderPreset> = [
 
 export const WALLET_CATEGORY_OPTIONS: ReadonlyArray<WalletCategoryOption> = [
   {
+    key: 'income_fund',
+    label: { id: 'Dana Penghasilan', en: 'Income Fund' },
+    desc: {
+      id: 'Rekening gaji, honor, dan pemasukan utama',
+      en: 'Salary account, payouts, and primary income'
+    },
+    imageSrc: `${WALLET_CATEGORY_IMG_DIR}dana-penghasilan.png`,
+    Icon: Banknote
+  },
+  {
     key: 'daily_fund',
     label: { id: 'Dana Harian', en: 'Daily Fund' },
     desc: { id: 'Pengeluaran rutin sehari-hari', en: 'Everyday operational expenses' },
@@ -200,6 +211,11 @@ export const WALLET_CATEGORY_OPTIONS: ReadonlyArray<WalletCategoryOption> = [
 ];
 
 const LEGACY_WALLET_CATEGORY_MAP: Record<string, WalletCategoryKey> = {
+  'dana penghasilan': 'income_fund',
+  'income fund': 'income_fund',
+  salary: 'income_fund',
+  payroll: 'income_fund',
+  gaji: 'income_fund',
   daily_needs: 'daily_fund',
   'kebutuhan harian': 'daily_fund',
   'daily needs': 'daily_fund',
@@ -963,7 +979,7 @@ export const ManageWalletSheet: React.FC<ManageWalletSheetProps> = ({
         </div>
       </BottomSheet>
 
-      {/* Bottom Sheet Pemilih 10 Kategori Wallet dengan Ilustrasi PNG */}
+      {/* Bottom Sheet Pemilih Kategori Wallet dengan Ilustrasi PNG */}
       <BottomSheet
         open={categorySheetOpen}
         onClose={() => setCategorySheetOpen(false)}
