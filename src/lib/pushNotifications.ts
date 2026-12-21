@@ -13,6 +13,15 @@ import { ensureAndroidNotificationChannels } from './localNotifications';
 import { CreateNotificationInput } from './notifications';
 
 const FCM_TOKEN_STORAGE_KEY = 'mykas_fcm_token_v1';
+const UPDATE_PUSH_SIGNAL_STORAGE_KEY = 'mykas_push_update_signal_v1';
+
+export const MYKAS_UPDATE_PUSH_EVENT = 'mykas:push-update-signal';
+
+export interface UpdatePushSignal {
+  versionKey: string;
+  fromTap: boolean;
+  receivedAt: number;
+}
 
 export interface PushNotificationTapPayload {
   target: 'notifikasi';
@@ -108,6 +117,111 @@ function normalizeKind(
   }
 }
 
+function isUpdatePushPayload(data: Record<string, unknown>): boolean {
+  if (data.target === 'update') return true;
+  if (
+    typeof data.dedupeKey === 'string' &&
+    data.dedupeKey.startsWith('mykas_update:')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function extractUpdateVersionKey(
+  data: Record<string, unknown>,
+  fallbackId?: string
+): string {
+  if (typeof data.version === 'string' && data.version.trim()) {
+    return `build:${data.version.trim()}`;
+  }
+  if (typeof data.dedupeKey === 'string' && data.dedupeKey.trim()) {
+    const clean = data.dedupeKey.trim().replace(/^mykas_update:/, '');
+    if (clean) return `build:${clean}`;
+  }
+  return `push:${fallbackId || Date.now()}`;
+}
+
+export function readPendingUpdatePushSignal(): UpdatePushSignal | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(UPDATE_PUSH_SIGNAL_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<UpdatePushSignal>;
+    if (typeof parsed?.versionKey !== 'string' || !parsed.versionKey.trim()) {
+      return null;
+    }
+    return {
+      versionKey: parsed.versionKey.trim(),
+      fromTap: Boolean(parsed.fromTap),
+      receivedAt:
+        typeof parsed.receivedAt === 'number' ? parsed.receivedAt : Date.now()
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function clearPendingUpdatePushSignal(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(UPDATE_PUSH_SIGNAL_STORAGE_KEY);
+  } catch {
+    // Abaikan
+  }
+}
+
+function emitUpdatePushSignal(
+  data: Record<string, unknown>,
+  fromTap: boolean,
+  fallbackId?: string
+): void {
+  if (typeof window === 'undefined') return;
+  const signal: UpdatePushSignal = {
+    versionKey: extractUpdateVersionKey(data, fallbackId),
+    fromTap,
+    receivedAt: Date.now()
+  };
+
+  try {
+    window.localStorage.setItem(
+      UPDATE_PUSH_SIGNAL_STORAGE_KEY,
+      JSON.stringify(signal)
+    );
+  } catch {
+    // Abaikan jika penyimpanan lokal penuh
+  }
+
+  window.dispatchEvent(
+    new CustomEvent<UpdatePushSignal>(MYKAS_UPDATE_PUSH_EVENT, {
+      detail: signal
+    })
+  );
+}
+
+/**
+ * Membersihkan notifikasi push pembaruan (target: 'update') dari tray OS
+ * saat pengguna memulai atau menyelesaikan pembaruan di UpdateSnackbar.
+ */
+export async function clearDeliveredUpdatePushNotifications(): Promise<void> {
+  clearPendingUpdatePushSignal();
+  if (!Capacitor.isNativePlatform()) return;
+
+  try {
+    const delivered = await PushNotifications.getDeliveredNotifications();
+    const updateItems = (delivered?.notifications ?? []).filter((item) =>
+      isUpdatePushPayload((item?.data || {}) as Record<string, unknown>)
+    );
+    if (updateItems.length > 0) {
+      await PushNotifications.removeDeliveredNotifications({
+        notifications: updateItems
+      });
+    }
+  } catch {
+    // Abaikan jika OS tidak mendukung penghapusan sebagian tray
+  }
+}
+
 export function getStoredFcmToken(): string | null {
   if (typeof window === 'undefined') return null;
   try {
@@ -174,6 +288,7 @@ function mapPushToCreateInput(
 /**
  * Mengambil seluruh Push Notification yang sudah masuk ke tray OS saat aplikasi
  * sedang sleep/tertutup agar ikut tersinkron ke inbox NotifikasiPage.
+ * Notifikasi pembaruan (target: 'update') diteruskan ke UpdateSnackbar tanpa masuk inbox.
  */
 export async function fetchDeliveredPushNotifications(): Promise<
   CreateNotificationInput[]
@@ -182,12 +297,18 @@ export async function fetchDeliveredPushNotifications(): Promise<
   try {
     const delivered = await PushNotifications.getDeliveredNotifications();
     const list = delivered?.notifications ?? [];
-    return list
-      .filter((item) => {
-        const data = (item?.data || {}) as Record<string, unknown>;
-        return data.target !== 'update';
-      })
-      .map(mapPushToCreateInput);
+    const inboxItems: CreateNotificationInput[] = [];
+
+    for (const item of list) {
+      const data = (item?.data || {}) as Record<string, unknown>;
+      if (isUpdatePushPayload(data)) {
+        emitUpdatePushSignal(data, false, item?.id);
+        continue;
+      }
+      inboxItems.push(mapPushToCreateInput(item));
+    }
+
+    return inboxItems;
   } catch {
     return [];
   }
@@ -243,7 +364,10 @@ export function initNativePushNotifications(
       (notification: PushNotificationSchema) => {
         if (disposed) return;
         const data = (notification?.data || {}) as Record<string, unknown>;
-        if (data.target === 'update') return;
+        if (isUpdatePushPayload(data)) {
+          emitUpdatePushSignal(data, false, notification?.id);
+          return;
+        }
         const mapped = mapPushToCreateInput(notification);
         callbacks.onForegroundNotification?.(mapped);
       }
@@ -257,7 +381,10 @@ export function initNativePushNotifications(
         if (disposed) return;
         const notif = action?.notification;
         const data = (notif?.data || {}) as Record<string, unknown>;
-        if (data.target === 'update') return;
+        if (isUpdatePushPayload(data)) {
+          emitUpdatePushSignal(data, true, notif?.id);
+          return;
+        }
 
         const mapped = notif ? mapPushToCreateInput(notif) : undefined;
         callbacks.onNotificationTap?.({
