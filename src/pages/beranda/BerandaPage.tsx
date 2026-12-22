@@ -1284,7 +1284,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
               {/* Baris 2: Sisa (Fokus Utama Kiri) | Garis Vertikal | Terpakai & Total (Dua Kelompok Konsisten) */}
               <div className="relative z-10 mt-[calc(11*var(--u))] pr-[calc(84*var(--u))] flex items-stretch">
-                <div className="min-w-0 pr-[calc(12*var(--u))] flex flex-col justify-end">
+                <div className="min-w-0 pr-[calc(12*var(--u))] flex flex-col justify-center pb-[calc(4*var(--u))]">
                   <p className="text-[calc(11.5*var(--u))] font-semibold text-white/95 leading-none">
                     {isBudgetExceeded
                       ? isID
@@ -1347,7 +1347,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 </div>
               </div>
 
-              {/* Ilustrasi Kalender Diperkecil agar Tidak Berebut Ruang dengan Nominal */}
+              {/* Ilustrasi Kalender di Kanan Atas Kapsul Persentase */}
               {!budgetIllustrationError && (
                 <img
                   src={BUDGET_CALENDAR_IMG_SRC}
@@ -1356,13 +1356,13 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   draggable={false}
                   decoding="sync"
                   onError={() => setBudgetIllustrationError(true)}
-                  className="w-[calc(86*var(--u))] h-[calc(86*var(--u))] p-0 m-0 scale-[1.06] origin-bottom-right absolute right-[calc(10*var(--u))] bottom-[calc(37*var(--u))] object-contain block pointer-events-none select-none z-0"
+                  className="w-[calc(92*var(--u))] h-[calc(92*var(--u))] p-0 m-0 scale-[1.06] origin-bottom-right absolute right-[calc(6*var(--u))] bottom-[calc(31*var(--u))] object-contain block pointer-events-none select-none z-0"
                 />
               )}
 
-              {/* Baris Bawah: Progress Bar dengan Persentase di Sisi Kanan */}
-              <div className="relative z-10 mt-[calc(11*var(--u))] flex items-center gap-[calc(10*var(--u))]">
-                <div className="relative flex-1 h-[calc(13*var(--u))] rounded-full bg-white/25 overflow-hidden">
+              {/* Baris Bawah: Progress Bar & Kapsul Persentase Sama Tinggi */}
+              <div className="relative z-10 mt-[calc(7*var(--u))] flex items-center gap-[calc(10*var(--u))]">
+                <div className="relative flex-1 h-[calc(16*var(--u))] rounded-full bg-white/25 overflow-hidden">
                   <div
                     style={{
                       transform: `scaleX(${budgetPercentage / 100})`
@@ -1372,7 +1372,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                     }`}
                   />
                 </div>
-                <span className="min-w-[calc(44*var(--u))] h-[calc(22*var(--u))] px-[calc(8*var(--u))] rounded-full bg-white text-[#730217] text-[calc(11*var(--u))] font-bold leading-none tabular-nums flex items-center justify-center shrink-0">
+                <span className="min-w-[calc(44*var(--u))] h-[calc(16*var(--u))] px-[calc(8*var(--u))] rounded-full bg-white text-[#730217] text-[calc(10.5*var(--u))] font-bold leading-none tabular-nums flex items-center justify-center shrink-0">
                   {budgetPercentage}%
                 </span>
               </div>
@@ -1441,7 +1441,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                       >
                         <div className="flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1">
                           {showCatImage && imageSrc ? (
-                            <span className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] p-0 flex items-center justify-center shrink-0 overflow-hidden">
+                            <span className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full bg-[#FAFAFA] p-0 flex items-center justify-center shrink-0 overflow-hidden">
                               <img
                                 src={imageSrc}
                                 alt={tx.categoryLabel[language]}
@@ -1453,12 +1453,12 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                                     [imageSrc]: true
                                   }))
                                 }
-                                className="w-full h-full object-contain scale-[1.12] pointer-events-none select-none"
+                                className="w-full h-full object-contain scale-[1.06] pointer-events-none select-none"
                               />
                             </span>
                           ) : (
                             <span
-                              className={`w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] ${iconBg} ${iconText} flex items-center justify-center shrink-0`}
+                              className={`w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full ${iconBg} ${iconText} flex items-center justify-center shrink-0`}
                             >
                               <IconComp
                                 className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
