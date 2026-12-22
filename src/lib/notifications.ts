@@ -147,6 +147,10 @@ function pickFrom<T>(variants: ReadonlyArray<T>, index: number): T {
   return variants[Math.abs(index) % variants.length];
 }
 
+function isExpenseCountedForBudget(tx: MyKasTransaction): boolean {
+  return tx.type === 'expense' && (!tx.excludeFromBudget || Boolean(tx.routineId));
+}
+
 /**
  * Mengecek apakah kunci/item merupakan notifikasi pembaruan aplikasi.
  * Notifikasi pembaruan cukup tampil di status bar & UpdateSnackbar, tidak masuk ke NotifikasiPage.
@@ -664,14 +668,24 @@ export function evaluateSystemNotifications(
     });
   }
 
+  // Kategori yang memiliki alokasi budget (selaras dengan Beranda & Analisis)
+  const budgetedCategoryKeys = new Set<string>();
+  if (monthlyBudget?.categories) {
+    monthlyBudget.categories.forEach((cat) => {
+      if (cat.limit > 0) budgetedCategoryKeys.add(cat.categoryKey);
+    });
+  }
+  const hasCategoryBudgets = budgetedCategoryKeys.size > 0;
+
   // Agregasi transaksi bulan berjalan & bulan lalu
   let currentMonthExpense = 0;
+  let currentMonthBudgetSpent = 0;
   let currentMonthIncome = 0;
   let prevMonthExpense = 0;
   let prevMonthTxCount = 0;
   let hasRecordedToday = false;
 
-  const spentByCategoryCurrent = new Map<string, number>();
+  const budgetSpentByCategoryCurrent = new Map<string, number>();
   const spentByRoutineCurrent = new Map<string, number>();
 
   const last7StartISO = getLocalDateISO(-6);
@@ -698,10 +712,17 @@ export function evaluateSystemNotifications(
         currentMonthIncome += tx.amount;
       } else if (tx.type === 'expense') {
         currentMonthExpense += tx.amount;
-        spentByCategoryCurrent.set(
-          tx.categoryKey,
-          (spentByCategoryCurrent.get(tx.categoryKey) || 0) + tx.amount
-        );
+
+        if (isExpenseCountedForBudget(tx)) {
+          budgetSpentByCategoryCurrent.set(
+            tx.categoryKey,
+            (budgetSpentByCategoryCurrent.get(tx.categoryKey) || 0) + tx.amount
+          );
+          if (!hasCategoryBudgets || budgetedCategoryKeys.has(tx.categoryKey)) {
+            currentMonthBudgetSpent += tx.amount;
+          }
+        }
+
         if (tx.routineId) {
           spentByRoutineCurrent.set(
             tx.routineId,
@@ -725,14 +746,19 @@ export function evaluateSystemNotifications(
     }
   });
 
-  // 1. Anggaran Bulanan & 2. Laju Pengeluaran (Burn Rate)
+  // 1. Anggaran Bulanan & 2. Laju Pengeluaran (Burn Rate) — Khusus Kategori Budget & Tidak excludeFromBudget
   if (monthlyBudget && monthlyBudget.totalLimit > 0) {
     const periodKey = monthlyBudget.periodKey || currentPeriodKey;
     const periodSpent =
       periodKey === currentPeriodKey
-        ? currentMonthExpense
+        ? currentMonthBudgetSpent
         : transactions
-            .filter((tx) => tx.periodKey === periodKey && tx.type === 'expense')
+            .filter(
+              (tx) =>
+                tx.periodKey === periodKey &&
+                isExpenseCountedForBudget(tx) &&
+                (!hasCategoryBudgets || budgetedCategoryKeys.has(tx.categoryKey))
+            )
             .reduce((acc, tx) => acc + tx.amount, 0);
 
     const limit = monthlyBudget.totalLimit;
@@ -826,13 +852,13 @@ export function evaluateSystemNotifications(
       if (!cat.limit || cat.limit <= 0) return;
       const catSpent =
         periodKey === currentPeriodKey
-          ? spentByCategoryCurrent.get(cat.categoryKey) ?? 0
+          ? budgetSpentByCategoryCurrent.get(cat.categoryKey) ?? 0
           : transactions
               .filter(
                 (tx) =>
                   tx.periodKey === periodKey &&
-                  tx.type === 'expense' &&
-                  tx.categoryKey === cat.categoryKey
+                  tx.categoryKey === cat.categoryKey &&
+                  isExpenseCountedForBudget(tx)
               )
               .reduce((acc, tx) => acc + tx.amount, 0);
 
@@ -1286,11 +1312,11 @@ export function evaluateSystemNotifications(
     monthlyBudget &&
     monthlyBudget.totalLimit > 0 &&
     dayOfMonth >= daysInMonth - 4 &&
-    currentMonthExpense > 0 &&
-    currentMonthExpense <= monthlyBudget.totalLimit * 0.85
+    currentMonthBudgetSpent > 0 &&
+    currentMonthBudgetSpent <= monthlyBudget.totalLimit * 0.85
   ) {
     const savedBudget = formatNotificationIDR(
-      monthlyBudget.totalLimit - currentMonthExpense
+      monthlyBudget.totalLimit - currentMonthBudgetSpent
     );
     push({
       dedupeKey: `financial_surplus:budget:${currentPeriodKey}`,
