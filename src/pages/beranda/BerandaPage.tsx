@@ -351,6 +351,7 @@ function formatTxDateLabel(dateISO: string, isID: boolean): string {
   });
 }
 
+// Satu Arah: batas tiap kategori minimal sebesar total Pos Rutinnya, total minimal sebesar jumlah kategori
 function computeEffectiveTotalBudget(
   monthlyBudget: MonthlyBudgetPlan | null,
   routineItems: RoutineItem[]
@@ -369,19 +370,26 @@ function computeEffectiveTotalBudget(
   });
 
   const effectiveCatLimit = new Map<string, number>();
+  const seenKeys = new Set<string>();
+
   if (monthlyBudget?.categories) {
     monthlyBudget.categories.forEach((cat) => {
-      if (cat.syncedFromRoutine) {
-        const latestEst = routineEstimateByCat.get(cat.categoryKey) || 0;
-        if (latestEst > 0) effectiveCatLimit.set(cat.categoryKey, latestEst);
-      } else if (cat.limit > 0) {
-        effectiveCatLimit.set(cat.categoryKey, Math.round(cat.limit));
+      seenKeys.add(cat.categoryKey);
+      const routineEst = routineEstimateByCat.get(cat.categoryKey) || 0;
+      const savedLimit = Math.round(cat.limit || 0);
+
+      const effectiveLimit = cat.syncedFromRoutine
+        ? routineEst
+        : Math.max(savedLimit, routineEst);
+
+      if (effectiveLimit > 0) {
+        effectiveCatLimit.set(cat.categoryKey, effectiveLimit);
       }
     });
   }
 
   routineEstimateByCat.forEach((est, catKey) => {
-    if (!effectiveCatLimit.has(catKey)) {
+    if (!seenKeys.has(catKey) && est > 0) {
       effectiveCatLimit.set(catKey, est);
     }
   });
@@ -392,7 +400,7 @@ function computeEffectiveTotalBudget(
   });
 
   if (monthlyBudget?.isCustomTotal && monthlyBudget.totalLimit > 0) {
-    return Math.round(monthlyBudget.totalLimit);
+    return Math.max(Math.round(monthlyBudget.totalLimit), sumCategories);
   }
   if (sumCategories > 0) {
     return sumCategories;
@@ -1194,7 +1202,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             )}
           </section>
 
-          {/* 4. Kartu Anggaran Bulan Ini (Desain Baru: Sisa Menonjol + Terpakai/Total + Kalender Anggaran) */}
+          {/* 4. Kartu Anggaran Bulan Ini (Sisa Menonjol + Terpakai/Total + Kalender Anggaran + Sinkron Pos Rutin) */}
           <SkeletonSection
             isLoading={showSkeleton}
             hasData={!showSkeleton}
@@ -1247,11 +1255,21 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               <div className="relative z-10 mt-[calc(10*var(--u))] pr-[calc(76*var(--u))] flex items-stretch gap-[calc(11*var(--u))]">
                 <div className="min-w-0 flex-[1.12] flex flex-col justify-center">
                   <p className="text-[calc(11.5*var(--u))] font-semibold text-white/95 leading-tight">
-                    {isID ? 'Sisa' : 'Remaining'}
+                    {isBudgetExceeded
+                      ? isID
+                        ? 'Melebihi Batas'
+                        : 'Over Budget'
+                      : isID
+                        ? 'Sisa'
+                        : 'Remaining'}
                   </p>
                   <p className="text-[calc(19.5*var(--u))] font-bold tracking-[-0.03em] text-white leading-tight mt-[calc(4*var(--u))] tabular-nums truncate">
                     <span className={amountMotionClass}>
-                      {displayAmount(remainingBudget, 'Rp ••••••••')}
+                      {isBudgetExceeded
+                        ? hideAmounts
+                          ? 'Rp ••••••••'
+                          : `-${formatIDRCompact(monthlyExpense - totalBudget)}`
+                        : displayAmount(remainingBudget, 'Rp ••••••••')}
                     </span>
                   </p>
                 </div>
