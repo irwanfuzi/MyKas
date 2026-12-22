@@ -1233,7 +1233,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             )}
           </section>
 
-          {/* 4. Kartu Anggaran Bulan Ini (Referensi Mobile + PWA: Ilustrasi Tanpa Padding & Progress Bar Rapat) */}
+          {/* 4. Kartu Anggaran Bulan Ini (Referensi Mobile + PWA: Judul Utuh, Ilustrasi Tanpa Padding & Progress Bar Rapat) */}
           <SkeletonSection
             isLoading={showSkeleton}
             hasData={!showSkeleton}
@@ -1271,15 +1271,15 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               }}
               className="bg-[#730217] text-white rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] pt-[calc(12*var(--u))] pb-[calc(11*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] relative overflow-hidden cursor-pointer transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
             >
-              {/* Area Atas: Kiri (Judul + Sisa + Nominal Besar) | Garis Vertikal | Tengah (Terpakai & Total) */}
-              <div className="relative z-10 pr-[calc(78*var(--u))] flex items-stretch gap-[calc(9*var(--u))]">
-                <div className="min-w-0 flex-[1.18] flex flex-col justify-between">
-                  <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+              {/* Area Atas: Kiri (Judul Utuh + Sisa + Nominal Besar) | Garis Vertikal | Tengah (Terpakai & Total) */}
+              <div className="relative z-10 pr-[calc(68*var(--u))] flex items-stretch gap-[calc(8*var(--u))]">
+                <div className="min-w-0 flex-[1.34] flex flex-col justify-between">
+                  <div className="flex items-center gap-[calc(5.5*var(--u))] min-w-0">
                     <Target
-                      className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] text-white shrink-0"
+                      className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-white shrink-0"
                       strokeWidth={2.2}
                     />
-                    <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-white leading-none truncate">
+                    <h2 className="text-[calc(14*var(--u))] font-bold tracking-[-0.015em] text-white leading-none whitespace-nowrap">
                       {isID ? 'Anggaran Bulan Ini' : 'Monthly Budget'}
                     </h2>
                   </div>
@@ -1294,7 +1294,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                           ? 'Sisa'
                           : 'Remaining'}
                     </p>
-                    <p className="text-[calc(20.5*var(--u))] font-bold tracking-[-0.03em] text-white leading-[1.12] mt-[calc(3*var(--u))] tabular-nums truncate">
+                    <p className="text-[calc(20*var(--u))] font-bold tracking-[-0.03em] text-white leading-[1.12] mt-[calc(3*var(--u))] tabular-nums truncate">
                       <span className={amountMotionClass}>
                         {isBudgetExceeded
                           ? hideAmounts
@@ -1311,7 +1311,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   className="w-[1px] self-stretch mt-[calc(12*var(--u))] mb-[calc(2*var(--u))] bg-white/35 shrink-0"
                 />
 
-                <div className="min-w-0 flex-[0.92] pt-[calc(10*var(--u))] pb-[calc(1*var(--u))] flex flex-col justify-between gap-[calc(6*var(--u))]">
+                <div className="min-w-0 flex-[0.88] pt-[calc(10*var(--u))] pb-[calc(1*var(--u))] flex flex-col justify-between gap-[calc(6*var(--u))]">
                   {(
                     [
                       {
@@ -1328,16 +1328,16 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   ).map(({ dotCls, label, value }) => (
                     <div
                       key={label}
-                      className="flex items-start gap-[calc(6.5*var(--u))] min-w-0"
+                      className="flex items-start gap-[calc(6*var(--u))] min-w-0"
                     >
                       <span
-                        className={`w-[calc(7.5*var(--u))] h-[calc(7.5*var(--u))] rounded-full ${dotCls} shrink-0 mt-[calc(2*var(--u))]`}
+                        className={`w-[calc(7*var(--u))] h-[calc(7*var(--u))] rounded-full ${dotCls} shrink-0 mt-[calc(2*var(--u))]`}
                       />
                       <div className="min-w-0">
-                        <p className="text-[calc(10.5*var(--u))] font-medium text-white/90 leading-none">
+                        <p className="text-[calc(10*var(--u))] font-medium text-white/90 leading-none">
                           {label}
                         </p>
-                        <p className="text-[calc(12.5*var(--u))] font-bold tracking-[-0.015em] text-white leading-tight mt-[calc(2*var(--u))] tabular-nums truncate">
+                        <p className="text-[calc(12*var(--u))] font-bold tracking-[-0.015em] text-white leading-tight mt-[calc(2*var(--u))] tabular-nums truncate">
                           <span className={amountMotionClass}>
                             {displayAmount(value)}
                           </span>
@@ -1357,7 +1357,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   draggable={false}
                   decoding="sync"
                   onError={() => setBudgetIllustrationError(true)}
-                  className="w-[calc(88*var(--u))] h-[calc(88*var(--u))] p-0 m-0 scale-[1.16] origin-center absolute right-[calc(3*var(--u))] top-[calc(1*var(--u))] object-contain block pointer-events-none select-none z-0"
+                  className="w-[calc(86*var(--u))] h-[calc(86*var(--u))] p-0 m-0 scale-[1.14] origin-center absolute right-[calc(3*var(--u))] top-[calc(1*var(--u))] object-contain block pointer-events-none select-none z-0"
                 />
               )}
 
