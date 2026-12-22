@@ -1347,7 +1347,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 </div>
               </div>
 
-              {/* Ilustrasi Kalender Anggaran Diperbesar Tanpa Padding di Kanan Atas Pill Persentase */}
+              {/* Ilustrasi Kalender Anggaran Tanpa Padding di Kanan Atas Pill Persentase */}
               {!budgetIllustrationError && (
                 <img
                   src={BUDGET_CALENDAR_IMG_SRC}
@@ -1356,13 +1356,13 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   draggable={false}
                   decoding="sync"
                   onError={() => setBudgetIllustrationError(true)}
-                  className="w-[calc(112*var(--u))] h-[calc(112*var(--u))] p-0 m-0 scale-[1.28] origin-bottom-right absolute -right-[calc(8*var(--u))] bottom-[calc(18*var(--u))] object-contain block pointer-events-none select-none z-0"
+                  className="w-[calc(108*var(--u))] h-[calc(108*var(--u))] p-0 m-0 scale-[1.28] origin-bottom-right absolute -right-[calc(12*var(--u))] bottom-[calc(10*var(--u))] object-contain block pointer-events-none select-none z-0"
                 />
               )}
 
-              {/* Baris Bawah: Progress Bar Rapat dengan Nominal + Pill Persentase */}
+              {/* Baris Bawah: Progress Bar & Kapsul Persentase Sama Besar */}
               <div className="relative z-10 mt-[calc(8*var(--u))] flex items-center gap-[calc(9*var(--u))]">
-                <div className="relative flex-1 h-[calc(12*var(--u))] rounded-full bg-white/25 overflow-hidden">
+                <div className="relative flex-1 h-[calc(19*var(--u))] rounded-full bg-white/25 overflow-hidden">
                   <div
                     style={{
                       transform: `scaleX(${budgetPercentage / 100})`
@@ -1372,7 +1372,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                     }`}
                   />
                 </div>
-                <span className="min-w-[calc(44*var(--u))] h-[calc(23*var(--u))] px-[calc(9*var(--u))] rounded-full bg-white text-[#730217] text-[calc(11.5*var(--u))] font-bold tabular-nums flex items-center justify-center shrink-0">
+                <span className="min-w-[calc(44*var(--u))] h-[calc(19*var(--u))] px-[calc(8*var(--u))] rounded-full bg-white text-[#730217] text-[calc(11*var(--u))] font-bold leading-none tabular-nums flex items-center justify-center shrink-0">
                   {budgetPercentage}%
                 </span>
               </div>
