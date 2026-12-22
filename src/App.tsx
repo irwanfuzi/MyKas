@@ -415,6 +415,7 @@ export default function App() {
     new Set(notifications.map((item) => item.dedupeKey))
   );
   const localNotifSetupDoneRef = useRef(false);
+  const lastAuthUidRef = useRef<string | null>(auth?.currentUser?.uid ?? null);
 
   const [activeTab, setActiveTab] = useState<MainTabKey>('beranda');
   const [tabHistory, setTabHistory] = useState<MainTabKey[]>(['beranda']);
@@ -436,6 +437,17 @@ export default function App() {
   const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
   );
+
+  const resetNavigationToBeranda = useCallback(() => {
+    setActiveTab('beranda');
+    setTabHistory(['beranda']);
+    setSubpage(null);
+    setScannedReceiptPrefill(null);
+    setScanSelectedWalletId(null);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -900,6 +912,11 @@ export default function App() {
 
     const unsub = subscribeAuthUser((user) => {
       window.clearTimeout(authGuardTimer);
+      const nextUid = user?.uid ?? null;
+      if (nextUid !== lastAuthUidRef.current) {
+        lastAuthUidRef.current = nextUid;
+        resetNavigationToBeranda();
+      }
       setFirebaseUser(user);
       setAuthReady(true);
       if (user) {
@@ -912,7 +929,7 @@ export default function App() {
       window.clearTimeout(authGuardTimer);
       unsub();
     };
-  }, []);
+  }, [resetNavigationToBeranda]);
 
   useEffect(() => {
     if (!firebaseUser) return;
@@ -1762,6 +1779,7 @@ export default function App() {
     return (
       <LoginPage
         onContinueOfflineDemo={() => {
+          resetNavigationToBeranda();
           setOfflineDemoMode(true);
           writeContextPreference('offline_demo_mode', true);
         }}
@@ -2129,6 +2147,7 @@ export default function App() {
                     );
                   }
                   await logoutMyKas();
+                  resetNavigationToBeranda();
                   setWallets([]);
                   setTransactions([]);
                   setRoutineItems([]);
@@ -2143,6 +2162,7 @@ export default function App() {
                   writeContextPreference('offline_demo_mode', false);
                 }}
                 onRequestLogin={() => {
+                  resetNavigationToBeranda();
                   setOfflineDemoMode(false);
                   writeContextPreference('offline_demo_mode', false);
                 }}
