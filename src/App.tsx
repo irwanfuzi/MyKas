@@ -271,7 +271,6 @@ export default function App() {
   const { language, setLanguage, t } = useAppLanguage();
   const isID = language === 'id';
 
-  // Gerbang Pre-Decode Aset Gambar Terpusat (dengan timeout cepat anti-macet)
   const { assetsReady } = useMyKasAssetsReady({ timeoutMs: 1200 });
   const [splashMascotReady, setSplashMascotReady] = useState<boolean>(() =>
     isImagePredecoded(SPLASH_MASCOT_URL)
@@ -288,7 +287,6 @@ export default function App() {
     };
   }, [splashMascotReady]);
 
-  // State Tema Gelap per Konteks Tampilan
   const [darkModeEnabled, setDarkModeEnabled] = useState<boolean>(() =>
     readContextPreference<boolean>('dark_mode_enabled', false)
   );
@@ -319,7 +317,6 @@ export default function App() {
       window.removeEventListener('mykas:theme-change', onThemeChange);
   }, []);
 
-  // State Koneksi Jaringan (Online / Offline) untuk delegasi anti-dobel FCM vs Alarm Lokal
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -336,7 +333,6 @@ export default function App() {
     };
   }, []);
 
-  // State Firebase Auth (membaca currentUser sinkron jika sesi sudah tersedia)
   const [authReady, setAuthReady] = useState<boolean>(
     () => !isFirebaseConfigured || Boolean(auth?.currentUser)
   );
@@ -349,7 +345,6 @@ export default function App() {
 
   const isLocalOnlyMode = !isFirebaseConfigured || offlineDemoMode;
 
-  // State Data Cloud & Lokal (Akun baru selalu mulai bersih dari 0 wallet & 0 pos rutin)
   const [wallets, setWallets] = useState<MyKasWallet[]>(() =>
     isLocalOnlyMode
       ? readContextPreference<MyKasWallet[]>('local_wallets_v1', [])
@@ -421,7 +416,6 @@ export default function App() {
   );
   const localNotifSetupDoneRef = useRef(false);
 
-  // State Navigasi Utama
   const [activeTab, setActiveTab] = useState<MainTabKey>('beranda');
   const [tabHistory, setTabHistory] = useState<MainTabKey[]>(['beranda']);
   const [subpage, setSubpage] = useState<SubpageRoute>(null);
@@ -455,7 +449,7 @@ export default function App() {
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   }, []);
 
-  // Gabungan otomatis Pos Rutin + Budget Kategori (Single Source of Truth lintas Beranda, Analisis & Notifikasi)
+  // Single Source of Truth (Satu Arah: Pos Rutin selalu termasuk dalam Budget, Budget kustom tidak jadi Pos Rutin)
   const effectiveMonthlyBudget = useMemo<MonthlyBudgetPlan | null>(() => {
     const routineEstByCat = computeRoutineEstimateByCategory(routineItems);
 
@@ -468,21 +462,18 @@ export default function App() {
       seenKeys.add(cat.categoryKey);
       const routineEst = routineEstByCat.get(cat.categoryKey) || 0;
       const savedLimit = Math.round(cat.limit || 0);
-      const isRoutineSynced =
-        Boolean(cat.syncedFromRoutine) ||
-        (routineEst > 0 && savedLimit === routineEst);
 
-      const effectiveLimit = isRoutineSynced
+      // Jika murni dari Pos Rutin -> ikuti estimasi Pos Rutin.
+      // Jika punya batas kustom -> tidak boleh lebih kecil dari total Pos Rutin pada kategori yang sama.
+      const effectiveLimit = cat.syncedFromRoutine
         ? routineEst
-        : savedLimit > 0
-          ? savedLimit
-          : routineEst;
+        : Math.max(savedLimit, routineEst);
 
       if (effectiveLimit > 0) {
         mergedCategories.push({
           ...cat,
           limit: effectiveLimit,
-          syncedFromRoutine: isRoutineSynced
+          syncedFromRoutine: routineEst > 0 && effectiveLimit <= routineEst
         });
       }
     });
@@ -507,7 +498,7 @@ export default function App() {
     const sumCategories = mergedCategories.reduce((acc, c) => acc + c.limit, 0);
     const effectiveTotalLimit =
       monthlyBudget?.isCustomTotal && monthlyBudget.totalLimit > 0
-        ? Math.round(monthlyBudget.totalLimit)
+        ? Math.max(Math.round(monthlyBudget.totalLimit), sumCategories)
         : sumCategories > 0
           ? sumCategories
           : Math.max(0, Math.round(monthlyBudget?.totalLimit || 0));
@@ -588,7 +579,6 @@ export default function App() {
     []
   );
 
-  // Inisialisasi izin, Android Notification Channels & Anti-Dobel Offline Smart Schedules
   useEffect(() => {
     if (!isAppShellReady) return;
 
@@ -638,7 +628,6 @@ export default function App() {
     isOnline
   ]);
 
-  // Evaluasi ulang aturan notifikasi, push tray saat resume, & sinkronisasi instan saat 5 toggle diubah di Profil
   useEffect(() => {
     if (
       !isAppShellReady ||
@@ -674,7 +663,6 @@ export default function App() {
     };
   }, [isAppShellReady, ingestDeliveredPushItems]);
 
-  // Tap-to-open dari notifikasi lokal di system tray langsung menuju halaman Notifikasi
   useEffect(() => {
     if (!isAppShellReady) return;
     return registerLocalNotificationTapListener(() => {
@@ -683,7 +671,6 @@ export default function App() {
     });
   }, [isAppShellReady]);
 
-  // Inisialisasi Push Notifications (FCM) untuk Native Android/iOS
   useEffect(() => {
     if (!isAppShellReady) return;
 
@@ -722,7 +709,6 @@ export default function App() {
     });
   }, [isAppShellReady, ingestDeliveredPushItems]);
 
-  // Sinkronisasi FCM Token + bahasa + 5 toggle notifikasi ke Firestore untuk server FCM High-Priority
   useEffect(() => {
     if (!isAppShellReady || !firebaseUser || !isOnline) return;
 
@@ -730,9 +716,7 @@ export default function App() {
     void saveUserNotificationPreferences(firebaseUser.uid, {
       language,
       prefs: notifPrefs
-    }).catch(() => {
-      // Abaikan jika perangkat sedang offline; tersinkron otomatis saat kembali online
-    });
+    }).catch(() => {});
 
     if (fcmToken) {
       void upsertUserFcmToken(firebaseUser.uid, {
@@ -740,13 +724,10 @@ export default function App() {
         platform: getPushPlatform(),
         language,
         notifPrefs
-      }).catch(() => {
-        // Abaikan jika perangkat sedang offline
-      });
+      }).catch(() => {});
     }
   }, [isAppShellReady, firebaseUser, fcmToken, language, notifEvalTick, isOnline]);
 
-  // Sinkronkan theme-color & warna dasar html/body sesuai halaman & Mode Gelap
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const topColor = isMaroonTopShell
@@ -760,7 +741,6 @@ export default function App() {
     document.body.style.backgroundColor = topColor;
   }, [isMaroonTopShell, darkModeEnabled]);
 
-  // Evaluasi 9 kelompok aturan notifikasi dinamis secara debounced (anti-freeze saat input banyak data)
   useEffect(() => {
     if (!isAppShellReady) return;
 
@@ -792,7 +772,6 @@ export default function App() {
     notifEvalTick
   ]);
 
-  // Kirim Local Notification ke system tray hanya untuk item baru (dibatasi per batch agar tidak lag)
   useEffect(() => {
     if (!isAppShellReady) return;
 
@@ -871,9 +850,7 @@ export default function App() {
         void saveUserDismissedNotificationKeys(
           firebaseUser.uid,
           updatedDismissed
-        ).catch(() => {
-          // Tetap aman di penyimpanan lokal & tersinkron saat kembali online
-        });
+        ).catch(() => {});
       }
 
       void clearRemovedNotificationsFromNativeTray(removedKeys);
@@ -911,7 +888,6 @@ export default function App() {
     [firebaseUser]
   );
 
-  // 1. Langganan Status Autentikasi Firebase (dengan timeout aman anti-splash macet)
   useEffect(() => {
     if (!isFirebaseConfigured) {
       setAuthReady(true);
@@ -938,7 +914,6 @@ export default function App() {
     };
   }, []);
 
-  // 2. Langganan Data Firestore Real-Time saat User Login
   useEffect(() => {
     if (!firebaseUser) return;
 
@@ -966,7 +941,6 @@ export default function App() {
       }
     });
 
-    // Selalu sinkronkan list wallet apa adanya (termasuk 0 wallet untuk akun baru)
     const unsubWallets = subscribeUserWallets(uid, (cloudWallets) => {
       setWallets(cloudWallets);
     });
@@ -988,7 +962,6 @@ export default function App() {
     );
     const unsubGoals = subscribeUserGoals(uid, setGoals);
 
-    // Sinkronisasi permanen daftar notifikasi yang sudah dihapus
     const unsubDismissedNotif = subscribeUserDismissedNotificationKeys(
       uid,
       (cloudKeys) => {
@@ -1020,7 +993,6 @@ export default function App() {
     };
   }, [firebaseUser, currentPeriodKey]);
 
-  // Handler Simpan Transaksi (termasuk pengikat routineId opsional)
   const handleCreateTransaction = useCallback(
     async (input: NewTransactionInput) => {
       if (firebaseUser) {
@@ -1080,7 +1052,7 @@ export default function App() {
     [firebaseUser]
   );
 
-  // Sinkronkan dokumen monthlyBudget setiap kali daftar Pos Rutin berubah
+  // Sinkronisasi satu arah: perubahan Pos Rutin langsung memperbarui Budget tanpa menghapus porsi non-rutin
   const syncBudgetPlanFromRoutines = useCallback(
     async (prevRoutines: RoutineItem[], nextRoutines: RoutineItem[]) => {
       const prevEstByCat = computeRoutineEstimateByCategory(prevRoutines);
@@ -1093,11 +1065,11 @@ export default function App() {
         const prevEst = prevEstByCat.get(cat.categoryKey) || 0;
         const nextEst = nextEstByCat.get(cat.categoryKey) || 0;
         const savedLimit = Math.round(cat.limit || 0);
-        const wasRoutineSynced =
+        const wasRoutineOnly =
           Boolean(cat.syncedFromRoutine) ||
-          (prevEst > 0 && savedLimit === prevEst);
+          (prevEst > 0 && savedLimit <= prevEst);
 
-        if (wasRoutineSynced) {
+        if (wasRoutineOnly) {
           if (nextEst > 0) {
             nextCategories.push({
               ...cat,
@@ -1105,8 +1077,17 @@ export default function App() {
               syncedFromRoutine: true
             });
           }
-        } else if (savedLimit > 0) {
-          nextCategories.push(cat);
+        } else {
+          // Kategori punya porsi tambahan non-rutin di atas Pos Rutin -> jaga porsi ekstra tersebut
+          const nonRoutineExtra = Math.max(0, savedLimit - prevEst);
+          const updatedLimit = nextEst + nonRoutineExtra;
+          if (updatedLimit > 0) {
+            nextCategories.push({
+              ...cat,
+              limit: updatedLimit,
+              syncedFromRoutine: nextEst > 0 && nonRoutineExtra === 0
+            });
+          }
         }
       });
 
@@ -1130,7 +1111,7 @@ export default function App() {
       const sumCategories = nextCategories.reduce((acc, c) => acc + c.limit, 0);
       const nextTotalLimit =
         monthlyBudget?.isCustomTotal && monthlyBudget.totalLimit > 0
-          ? Math.round(monthlyBudget.totalLimit)
+          ? Math.max(Math.round(monthlyBudget.totalLimit), sumCategories)
           : sumCategories;
 
       const plan: MonthlyBudgetPlan = {
@@ -1153,7 +1134,6 @@ export default function App() {
     [currentPeriodKey, customCategories, firebaseUser, monthlyBudget]
   );
 
-  // Handler Pos Rutin (Cloud Firestore + Lokal Fallback + Auto-Sync Budget)
   const handleSaveRoutineItem = useCallback(
     async (item: RoutineItem, isNew: boolean) => {
       const nextRoutines = isNew
@@ -1194,7 +1174,6 @@ export default function App() {
     [firebaseUser, routineItems, syncBudgetPlanFromRoutines]
   );
 
-  // Catat langsung dari Pos Rutin -> buat transaksi utama dengan routineId (Single Source of Truth)
   const handleRecordRoutineTransaction = useCallback(
     async (payload: {
       item: RoutineItem;
@@ -1241,7 +1220,6 @@ export default function App() {
     [customCategories, handleCreateTransaction, wallets]
   );
 
-  // Handler Kelola Kategori (Cloud Firestore + Lokal Fallback)
   const handleToggleHiddenCategoryKey = useCallback(
     async (categoryKey: string, nextHidden: boolean) => {
       const nextKeys = nextHidden
@@ -1308,7 +1286,6 @@ export default function App() {
     [customCategories, firebaseUser, hiddenCategoryKeys]
   );
 
-  // Handler Hapus Transaksi (dipakai di RiwayatPage maupun hapus riwayat langsung di PosRutinPage)
   const handleDeleteTransaction = useCallback(
     async (txId: string) => {
       if (firebaseUser) {
@@ -1344,7 +1321,6 @@ export default function App() {
     [firebaseUser, transactions]
   );
 
-  // Handler Tambah / Edit Wallet
   const handleSaveWallet = useCallback(
     async (params: {
       id?: string;
@@ -1449,7 +1425,6 @@ export default function App() {
     [firebaseUser, wallets]
   );
 
-  // Handler Hapus Wallet
   const handleDeleteWallet = useCallback(
     async (walletId: string) => {
       if (wallets.length <= 1) return;
@@ -1468,15 +1443,20 @@ export default function App() {
     [firebaseUser, wallets.length]
   );
 
-  // Handler Simpan Batas Anggaran Total Bulanan (mendukung mode manual maupun otomatis)
   const handleSaveBudgetLimit = useCallback(
     async (periodKey: string, totalLimit: number, isCustomTotal = true) => {
+      const categories =
+        effectiveMonthlyBudget?.categories || monthlyBudget?.categories || [];
+      const sumCategories = categories.reduce((acc, c) => acc + c.limit, 0);
+      const nextTotalLimit = isCustomTotal
+        ? Math.max(Math.round(totalLimit), sumCategories)
+        : sumCategories;
+
       const plan: MonthlyBudgetPlan = {
         periodKey,
-        totalLimit: Math.max(0, Math.round(totalLimit)),
+        totalLimit: Math.max(0, nextTotalLimit),
         isCustomTotal,
-        categories:
-          effectiveMonthlyBudget?.categories || monthlyBudget?.categories || [],
+        categories,
         updatedAt: new Date().toISOString()
       };
 
@@ -1490,21 +1470,38 @@ export default function App() {
     [firebaseUser, effectiveMonthlyBudget?.categories, monthlyBudget?.categories]
   );
 
-  // Handler Simpan Batas Anggaran per Kategori (mendukung kustom & sinkron Pos Rutin)
   const handleSaveCategoryBudget = useCallback(
     async (periodKey: string, item: CategoryBudgetItem) => {
+      const routineEstByCat = computeRoutineEstimateByCategory(routineItems);
+      const routineEst = routineEstByCat.get(item.categoryKey) || 0;
+      const requestedLimit = Math.max(0, Math.round(item.limit || 0));
+
+      // Batas kategori yang punya Pos Rutin minimal sebesar total Pos Rutinnya
+      const finalLimit =
+        routineEst > 0 ? Math.max(requestedLimit, routineEst) : requestedLimit;
+      const isSyncedOnly = routineEst > 0 && finalLimit <= routineEst;
+
       const existingCats =
         effectiveMonthlyBudget?.categories || monthlyBudget?.categories || [];
       const filtered = existingCats.filter(
         (c) => c.categoryKey !== item.categoryKey
       );
       const nextCategories =
-        item.limit > 0 || item.syncedFromRoutine ? [...filtered, item] : filtered;
+        finalLimit > 0
+          ? [
+              ...filtered,
+              {
+                ...item,
+                limit: finalLimit,
+                syncedFromRoutine: isSyncedOnly
+              }
+            ]
+          : filtered;
 
       const sumCategories = nextCategories.reduce((acc, c) => acc + c.limit, 0);
       const nextTotalLimit =
         monthlyBudget?.isCustomTotal && monthlyBudget.totalLimit > 0
-          ? Math.round(monthlyBudget.totalLimit)
+          ? Math.max(Math.round(monthlyBudget.totalLimit), sumCategories)
           : sumCategories;
 
       const plan: MonthlyBudgetPlan = {
@@ -1524,10 +1521,14 @@ export default function App() {
         writeContextPreference('mykas_monthly_budget_v1', plan);
       }
     },
-    [firebaseUser, effectiveMonthlyBudget?.categories, monthlyBudget]
+    [
+      firebaseUser,
+      effectiveMonthlyBudget?.categories,
+      monthlyBudget,
+      routineItems
+    ]
   );
 
-  // Handler Tujuan Finansial / Goals (Firestore + Lokal)
   const handleSaveGoal = useCallback(
     async (goal: FinancialGoal, isNew: boolean) => {
       if (firebaseUser) {
@@ -1606,7 +1607,6 @@ export default function App() {
     [firebaseUser]
   );
 
-  // Handler Simpan Profil Pengguna
   const handleSaveProfile = useCallback(
     async (updates: {
       fullName: string;
@@ -1633,7 +1633,6 @@ export default function App() {
     [firebaseUser]
   );
 
-  // Mundur tepat 1 tingkat dari subpage aktif (transfer-dana -> wallets-all -> beranda)
   const stepBackSubpage = useCallback(() => {
     setSubpage((prev) => {
       if (!prev) return null;
@@ -1720,7 +1719,6 @@ export default function App() {
     []
   );
 
-  /* Splash Loading Maskot MyKas */
   if (!authReady || !assetsReady) {
     return (
       <div
@@ -1881,7 +1879,6 @@ export default function App() {
         />
       )}
 
-      {/* Shell Utama Tetap Mounted (Disembunyikan saat Subpage Penuh) agar Ilustrasi Beranda Bebas Render Ulang */}
       <div
         onContextMenu={(e) => e.preventDefault()}
         aria-hidden={isFullScreenSubpage}
@@ -1889,7 +1886,6 @@ export default function App() {
           isFullScreenSubpage ? 'hidden' : 'flex'
         }`}
       >
-        {/* Top Bleed Maroon Solid untuk Beranda & Analisis */}
         {(isBerandaRoot || isAnalisisRoot) && (
           <div
             aria-hidden="true"
@@ -2003,7 +1999,6 @@ export default function App() {
           )}
 
           <main className="flex-1">
-            {/* BerandaPage selalu tetap mounted agar ilustrasi tidak pernah render ulang saat pindah tab */}
             <div
               className={!isSubpageOpen && activeTab === 'beranda' ? '' : 'hidden'}
             >
@@ -2013,7 +2008,7 @@ export default function App() {
                 transactions={transactions}
                 routineItems={routineItems}
                 customCategories={customCategories}
-                monthlyBudget={monthlyBudget}
+                monthlyBudget={effectiveMonthlyBudget}
                 unreadNotifications={unreadNotificationsCount}
                 onNavigateTab={(tab) => {
                   if (tab === 'catat') resetCatatDraft('expense');
@@ -2088,7 +2083,7 @@ export default function App() {
                     routineItems={routineItems}
                     customCategories={customCategories}
                     hiddenCategoryKeys={hiddenCategoryKeys}
-                    monthlyBudget={monthlyBudget}
+                    monthlyBudget={effectiveMonthlyBudget}
                     goals={goals}
                     isRefreshing={isRefreshing}
                     exportTriggerSignal={analisisExportSignal}
