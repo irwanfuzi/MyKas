@@ -2,12 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
+  BarChart2,
   Briefcase,
-  Calendar,
   Check,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Copy,
   Edit3,
   FileSpreadsheet,
@@ -40,7 +37,6 @@ import {
   SkeletonCard,
   SkeletonList,
   SkeletonSection,
-  SkeletonText,
   SkeletonTitle
 } from '../../components/skeleton';
 import { useBackAction } from '../../lib/back';
@@ -109,6 +105,11 @@ export interface AnalisisPageProps {
   goals?: FinancialGoal[];
   isLoading?: boolean;
   isRefreshing?: boolean;
+  /** Periode terkontrol dari chip periode di header (pengganti tombol ekspor) */
+  selectedPeriodKey?: string;
+  onSelectedPeriodChange?: (periodKey: string) => void;
+  /** Naikkan angka untuk membuka BottomSheet pemilih periode dari chip header */
+  periodTriggerSignal?: number;
   exportTriggerSignal?: number;
   onSaveBudgetLimit?: (
     periodKey: string,
@@ -163,7 +164,7 @@ const CUSTOM_HEX_MAP: Record<CustomCategoryColorKey, string> = {
   crimson: '#BF0B2C',
   orange: '#F97316',
   amber: '#F28C0F',
-  emerald: '#10B981',
+  emerald: '#065F46',
   sky: '#0284C7',
   violet: '#7C3AED',
   slate: '#64748B'
@@ -174,7 +175,7 @@ const CUSTOM_BAR_COLOR_MAP: Record<CustomCategoryColorKey, string> = {
   crimson: 'bg-[#BF0B2C]',
   orange: 'bg-[#F97316]',
   amber: 'bg-[#F28C0F]',
-  emerald: 'bg-[#10B981]',
+  emerald: 'bg-[#065F46]',
   sky: 'bg-[#0284C7]',
   violet: 'bg-[#7C3AED]',
   slate: 'bg-[#64748B]'
@@ -214,7 +215,7 @@ const CATEGORY_SPECS: Record<
   education: ['exp', 'pendidikan.png', '#F59E0B', 'bg-[#F28C0F]', 'bg-[#F28C0F]/[0.12]', 'text-[#D97706]', GraduationCap],
   social: ['exp', 'sosial.png', '#E11D48', 'bg-[#BF0B2C]', 'bg-[#BF0B2C]/[0.08]', 'text-[#BF0B2C]', Heart],
   other_expense: ['exp', 'lainnya.png', '#F4C2C2', 'bg-[#64748B]', 'bg-[#64748B]/[0.09]', 'text-[#64748B]', MoreHorizontal],
-  salary: ['inc', 'gaji.png', '#059669', 'bg-[#059669]', 'bg-[#059669]/[0.09]', 'text-[#059669]', ArrowDown],
+  salary: ['inc', 'gaji.png', '#065F46', 'bg-[#065F46]', 'bg-[#065F46]/[0.09]', 'text-[#065F46]', ArrowDown],
   bonus: ['inc', 'bonus.png', '#F28C0F', 'bg-[#F28C0F]', 'bg-[#F28C0F]/[0.12]', 'text-[#D97706]', Sparkles],
   business: ['inc', 'usaha.png', '#730217', 'bg-[#730217]', 'bg-[#730217]/[0.08]', 'text-[#730217]', Briefcase],
   investment_return: ['inc', 'investasi.png', '#0284C7', 'bg-[#0284C7]', 'bg-[#0284C7]/[0.09]', 'text-[#0284C7]', TrendingUp],
@@ -234,19 +235,45 @@ function formatAxisShort(val: number, isID: boolean): string {
   if (val <= 0) return '0';
   if (val >= 1_000_000) {
     const jt = val / 1_000_000;
-    const formatted = Number.isInteger(jt)
-      ? String(jt)
-      : jt.toFixed(1).replace('.', ',');
+    const rounded = Math.round(jt * 10) / 10;
+    const formatted = Number.isInteger(rounded)
+      ? String(rounded)
+      : rounded.toFixed(1).replace('.', ',');
     return `${formatted} ${isID ? 'jt' : 'M'}`;
   }
   return `${Math.round(val / 1000)} ${isID ? 'rb' : 'K'}`;
+}
+
+function computeNiceScale(rawMax: number): {
+  yMax: number;
+  ticks: number[];
+} {
+  const safeMax = Math.max(rawMax, 500_000);
+  const roughStep = safeMax / 5;
+  const magnitude = Math.pow(10, Math.floor(Math.log10(roughStep)));
+  const normalized = roughStep / magnitude;
+
+  let niceNormalized = 1;
+  if (normalized <= 1) niceNormalized = 1;
+  else if (normalized <= 2) niceNormalized = 2;
+  else if (normalized <= 2.5) niceNormalized = 2.5;
+  else if (normalized <= 5) niceNormalized = 5;
+  else niceNormalized = 10;
+
+  const step = niceNormalized * magnitude;
+  const intervals = Math.max(4, Math.ceil(safeMax / step));
+  const yMax = step * intervals;
+
+  const ticks = Array.from({ length: intervals + 1 }, (_, i) =>
+    Math.round(yMax - step * i)
+  );
+  return { yMax, ticks };
 }
 
 function getRecentMonths(lang: AppLanguage): Array<{
   key: string;
   label: string;
   shortLabel: string;
-  compactLabel: string;
 }> {
   const base = new Date();
   return Array.from({ length: 6 }, (_, i) => {
@@ -255,15 +282,15 @@ function getRecentMonths(lang: AppLanguage): Array<{
       .toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', {
         month: 'short'
       })
-      .replace('.', '');
+      .replace('.', '')
+      .slice(0, 3);
     return {
       key: `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`,
       label: dt.toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', {
         month: 'long',
         year: 'numeric'
       }),
-      shortLabel: shortMonth,
-      compactLabel: `${shortMonth} ${dt.getFullYear()}`
+      shortLabel: shortMonth
     };
   });
 }
@@ -271,6 +298,7 @@ function getRecentMonths(lang: AppLanguage): Array<{
 function getPreviousMonthMeta(periodKey: string, lang: AppLanguage): {
   key: string;
   shortName: string;
+  fullLabel: string;
 } {
   const [y, m] = periodKey.split('-').map(Number);
   const dt = new Date(y || 2026, (m || 1) - 2, 1);
@@ -281,6 +309,11 @@ function getPreviousMonthMeta(periodKey: string, lang: AppLanguage): {
         month: 'short'
       })
       .replace('.', '')
+      .slice(0, 3),
+    fullLabel: dt.toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', {
+      month: 'long',
+      year: 'numeric'
+    })
   };
 }
 
@@ -322,9 +355,14 @@ function getCategoryStyle(
   };
 }
 
-function buildSmoothSvgPath(points: Array<{ x: number; y: number }>): string {
+function buildSmoothSvgPath(
+  points: Array<{ x: number; y: number }>,
+  minY: number,
+  maxY: number
+): string {
   if (points.length === 0) return '';
   if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
+  const clampY = (val: number) => Math.max(minY, Math.min(maxY, val));
   let d = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
   for (let i = 0; i < points.length - 1; i++) {
     const p0 = points[i === 0 ? 0 : i - 1];
@@ -332,9 +370,9 @@ function buildSmoothSvgPath(points: Array<{ x: number; y: number }>): string {
     const p2 = points[i + 1];
     const p3 = points[i + 2 < points.length ? i + 2 : i + 1];
     const cp1x = p1.x + (p2.x - p0.x) / 6;
-    const cp1y = p1.y + (p2.y - p0.y) / 6;
+    const cp1y = clampY(p1.y + (p2.y - p0.y) / 6);
     const cp2x = p2.x - (p3.x - p1.x) / 6;
-    const cp2y = p2.y - (p3.y - p1.y) / 6;
+    const cp2y = clampY(p2.y - (p3.y - p1.y) / 6);
     d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
   }
   return d;
@@ -350,6 +388,9 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   goals: controlledGoals,
   isLoading = false,
   isRefreshing = false,
+  selectedPeriodKey: controlledPeriodKey,
+  onSelectedPeriodChange,
+  periodTriggerSignal = 0,
   exportTriggerSignal = 0,
   onSaveBudgetLimit,
   onSaveCategoryBudget,
@@ -365,16 +406,25 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const periodOptions = useMemo(() => getRecentMonths(language), [language]);
   const defaultPeriodKey = periodOptions[0].key;
 
-  const [selectedPeriodKey, setSelectedPeriodKey] =
+  const [localPeriodKey, setLocalPeriodKey] =
     useState<string>(defaultPeriodKey);
+  const selectedPeriodKey = controlledPeriodKey ?? localPeriodKey;
   const [periodSheetOpen, setPeriodSheetOpen] = useState(false);
+
+  const handleSelectPeriod = useCallback(
+    (nextKey: string) => {
+      setLocalPeriodKey(nextKey);
+      onSelectedPeriodChange?.(nextKey);
+    },
+    [onSelectedPeriodChange]
+  );
 
   // State Ringkasan
   const [compositionType, setCompositionType] =
     useState<FlowKindKey>('expense');
   const [trendType, setTrendType] = useState<FlowKindKey>('expense');
   const [selectedTrendMonthKey, setSelectedTrendMonthKey] =
-    useState<string>(defaultPeriodKey);
+    useState<string>(selectedPeriodKey);
   const [selectedCompositionCatKey, setSelectedCompositionCatKey] = useState<
     string | null
   >(null);
@@ -408,9 +458,10 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const [depositWalletId, setDepositWalletId] = useState<string>('');
   const [savingDeposit, setSavingDeposit] = useState(false);
 
-  // State Ekspor Laporan
+  // State Ekspor Laporan (tetap dipertahankan untuk kompatibilitas)
   const [exportSheetOpen, setExportSheetOpen] = useState(false);
   const [exportFeedback, setExportFeedback] = useState('');
+  const prevPeriodSignalRef = useRef(periodTriggerSignal);
   const prevExportSignalRef = useRef(exportTriggerSignal);
 
   const [failedCategoryImages, setFailedCategoryImages] = useState<
@@ -422,6 +473,16 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     () => [...wallets].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
     [wallets]
   );
+
+  // Buka BottomSheet periode saat chip periode di header ditekan
+  useEffect(() => {
+    if (periodTriggerSignal !== prevPeriodSignalRef.current) {
+      prevPeriodSignalRef.current = periodTriggerSignal;
+      if (periodTriggerSignal > 0) {
+        setPeriodSheetOpen(true);
+      }
+    }
+  }, [periodTriggerSignal]);
 
   useEffect(() => {
     if (exportTriggerSignal !== prevExportSignalRef.current) {
@@ -485,14 +546,11 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
   useBackAction(editBudgetSheetOpen && isBudgetInputFocused, blurBudgetInput);
 
-  const activePeriodIndex = useMemo(() => {
-    const idx = periodOptions.findIndex((p) => p.key === selectedPeriodKey);
-    return idx >= 0 ? idx : 0;
-  }, [periodOptions, selectedPeriodKey]);
-
-  const activePeriod = periodOptions[activePeriodIndex] || periodOptions[0];
-  const canStepOlder = activePeriodIndex < periodOptions.length - 1;
-  const canStepNewer = activePeriodIndex > 0;
+  const activePeriod = useMemo(
+    () =>
+      periodOptions.find((p) => p.key === selectedPeriodKey) || periodOptions[0],
+    [periodOptions, selectedPeriodKey]
+  );
 
   const prevMonthMeta = useMemo(
     () => getPreviousMonthMeta(activePeriod.key, language),
@@ -860,12 +918,44 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     });
   }, [transactions, trendMonthsChronological, trendType]);
 
+  const trendAverage = useMemo(() => {
+    const nonZero = trendSeries.filter((p) => p.value > 0);
+    if (nonZero.length === 0) return 0;
+    return Math.round(
+      nonZero.reduce((acc, p) => acc + p.value, 0) / nonZero.length
+    );
+  }, [trendSeries]);
+
   const activeTrendPoint = useMemo(
     () =>
       trendSeries.find((p) => p.key === selectedTrendMonthKey) ||
       trendSeries[trendSeries.length - 1],
     [selectedTrendMonthKey, trendSeries]
   );
+
+  const activeTrendComparison = useMemo(() => {
+    if (!activeTrendPoint) {
+      return { deltaPct: 0, prevFullLabel: prevMonthMeta.fullLabel };
+    }
+    const prevMeta = getPreviousMonthMeta(activeTrendPoint.key, language);
+    let prevValue = 0;
+    transactions.forEach((tx) => {
+      if (tx.periodKey === prevMeta.key && tx.type === trendType) {
+        prevValue += tx.amount;
+      }
+    });
+    const currValue = activeTrendPoint.value;
+    let deltaPct = 0;
+    if (prevValue > 0) {
+      deltaPct = ((currValue - prevValue) / prevValue) * 100;
+    } else if (currValue > 0) {
+      deltaPct = 100;
+    }
+    return {
+      deltaPct,
+      prevFullLabel: prevMeta.fullLabel
+    };
+  }, [activeTrendPoint, language, prevMonthMeta.fullLabel, transactions, trendType]);
 
   const showSkeleton = isLoading || isRefreshing;
   const hasTransactionData = !showSkeleton && transactions.length > 0;
@@ -1155,7 +1245,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     }
   };
 
-  // Mini Sliding Pill Switch seragam untuk Tren Keuangan & Komposisi Keuangan
+  // Mini Sliding Pill Switch seragam: Keluar (Maroon #730217) & Masuk (Deep Emerald #065F46)
   const renderFlowToggle = (
     value: FlowKindKey,
     onChange: (next: FlowKindKey) => void
@@ -1173,7 +1263,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             transform: isIncome ? 'translate3d(100%, 0, 0)' : 'translate3d(0, 0, 0)'
           }}
           className={`pointer-events-none absolute top-[calc(2.5*var(--u))] bottom-[calc(2.5*var(--u))] left-[calc(2.5*var(--u))] w-[calc(50%-2.5*var(--u))] rounded-full transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
-            isIncome ? 'bg-[#059669]' : 'bg-[#BF0B2C]'
+            isIncome ? 'bg-[#065F46]' : 'bg-[#730217]'
           }`}
         />
         {(
@@ -1211,7 +1301,9 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     flowType: FlowKindKey,
     label: string,
     sizeClass = 'w-[calc(42*var(--u))] h-[calc(42*var(--u))]',
-    iconInnerClass = 'w-[calc(18*var(--u))] h-[calc(18*var(--u))]'
+    iconInnerClass = 'w-[calc(18*var(--u))] h-[calc(18*var(--u))]',
+    shapeClass = 'rounded-full',
+    surfaceClass = 'bg-[#F1F5F9]'
   ) => {
     const customCat = customCategoryByKey.get(categoryKey);
     const { imageSrc, iconBg, iconText, Icon } = getCategoryStyle(
@@ -1224,7 +1316,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     if (showImage) {
       return (
         <span
-          className={`${sizeClass} rounded-full bg-[#F1F5F9] p-0 flex items-center justify-center shrink-0 overflow-hidden`}
+          className={`${sizeClass} ${shapeClass} ${surfaceClass} p-0 flex items-center justify-center shrink-0 overflow-hidden`}
         >
           <img
             src={imageSrc}
@@ -1242,7 +1334,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
     return (
       <span
-        className={`${sizeClass} rounded-full ${iconBg} ${iconText} flex items-center justify-center shrink-0`}
+        className={`${sizeClass} ${shapeClass} ${iconBg} ${iconText} flex items-center justify-center shrink-0`}
       >
         <Icon className={iconInnerClass} strokeWidth={2} />
       </span>
@@ -1250,12 +1342,12 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   };
 
   const renderDonutChart = () => {
-    const radius = 56;
-    const strokeWidth = 26;
+    const radius = 61;
+    const strokeWidth = 34;
     const circumference = 2 * Math.PI * radius;
 
     return (
-      <div className="relative w-[calc(126*var(--u))] h-[calc(126*var(--u))] shrink-0 flex items-center justify-center">
+      <div className="relative w-[calc(124*var(--u))] h-[calc(124*var(--u))] shrink-0 flex items-center justify-center">
         <svg
           viewBox="0 0 160 160"
           className="w-full h-full -rotate-90 overflow-visible"
@@ -1285,7 +1377,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                 fill="none"
                 stroke={seg.colorHex}
                 strokeWidth={strokeWidth}
-                strokeDasharray={`${Math.max(0, dashLength - 1.5)} ${circumference}`}
+                strokeDasharray={`${Math.max(0, dashLength - 1.8)} ${circumference}`}
                 strokeDashoffset={dashOffset}
                 style={{ opacity: isDimmed ? 0.35 : 1 }}
                 className="transition-opacity duration-200 cursor-pointer"
@@ -1301,11 +1393,11 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         </svg>
 
         {donutSegments.map((seg) => {
-          if (seg.pct < 9) return null;
+          if (seg.pct < 8) return null;
           const midPct = seg.startPct + seg.rawPct / 2;
           const angleRad = ((midPct / 100) * 360 - 90) * (Math.PI / 180);
-          const lx = 50 + Math.cos(angleRad) * 35.5;
-          const ly = 50 + Math.sin(angleRad) * 35.5;
+          const lx = 50 + Math.cos(angleRad) * 38.125;
+          const ly = 50 + Math.sin(angleRad) * 38.125;
           const isLightSlice = seg.colorHex === '#F4C2C2';
 
           return (
@@ -1321,11 +1413,11 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
           );
         })}
 
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-[calc(22*var(--u))]">
-          <span className="text-[calc(10*var(--u))] font-semibold text-[#64748B] leading-none">
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-[calc(28*var(--u))]">
+          <span className="text-[calc(9.5*var(--u))] font-bold text-[#0F172A] leading-none">
             Rp
           </span>
-          <span className="text-[calc(12*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] tabular-nums leading-tight mt-[calc(2*var(--u))] truncate max-w-full">
+          <span className="text-[calc(11*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] tabular-nums leading-tight mt-[calc(2*var(--u))] truncate max-w-full">
             {formatNumberID(activeCompositionTotal)}
           </span>
         </div>
@@ -1334,21 +1426,13 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   };
 
   const renderTrendChart = () => {
-    const rawMax = Math.max(...trendSeries.map((p) => p.value), 500000);
-    const step =
-      rawMax <= 1_000_000
-        ? 250_000
-        : rawMax <= 3_000_000
-          ? 500_000
-          : Math.ceil(rawMax / 6 / 500_000) * 500_000;
-    const yMax = Math.max(step * 4, Math.ceil(rawMax / step) * step);
-    const yTicks = Array.from({ length: 7 }, (_, idx) =>
-      Math.round((yMax / 6) * (6 - idx))
-    );
+    const rawMax = Math.max(...trendSeries.map((p) => p.value), 0);
+    const { yMax, ticks: yTicks } = computeNiceScale(rawMax);
+    const tickIntervals = Math.max(1, yTicks.length - 1);
 
     const chartLeft = 48;
     const chartRight = 326;
-    const chartTop = 18;
+    const chartTop = 20;
     const chartBottom = 136;
     const plotW = chartRight - chartLeft;
     const plotH = chartBottom - chartTop;
@@ -1364,7 +1448,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       };
     });
 
-    const linePath = buildSmoothSvgPath(coords);
+    const linePath = buildSmoothSvgPath(coords, chartTop, chartBottom);
     const areaPath =
       coords.length > 0
         ? `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${chartBottom} L ${coords[0].x.toFixed(1)} ${chartBottom} Z`
@@ -1375,131 +1459,223 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       coords[coords.length - 1];
 
     const isIncomeTrend = trendType === 'income';
-    const strokeMain = isIncomeTrend ? '#059669' : '#730217';
-    const strokeActive = isIncomeTrend ? '#047857' : '#BF0B2C';
-    const gradColor = isIncomeTrend ? '#059669' : '#BF0B2C';
+    const strokeMain = isIncomeTrend ? '#065F46' : '#730217';
+    const strokeActive = isIncomeTrend ? '#047857' : '#881337';
+    const gradColor = isIncomeTrend ? '#065F46' : '#BF0B2C';
+
+    const { deltaPct, prevFullLabel } = activeTrendComparison;
+    const isDeltaUp = deltaPct >= 0;
+    const formattedDelta = `${deltaPct > 0 ? '+' : deltaPct < 0 ? '-' : ''}${Math.abs(
+      deltaPct
+    )
+      .toFixed(1)
+      .replace('.', ',')}%`;
 
     return (
-      <div className="relative w-full">
-        <svg
-          viewBox="0 0 340 162"
-          className="w-full h-auto overflow-visible select-none"
-        >
-          <defs>
-            <linearGradient
-              id="mykasTrendAreaGrad"
-              x1="0"
-              y1="0"
-              x2="0"
-              y2="1"
-            >
-              <stop offset="0%" stopColor={gradColor} stopOpacity="0.22" />
-              <stop offset="100%" stopColor={gradColor} stopOpacity="0.01" />
-            </linearGradient>
-          </defs>
+      <div className="space-y-[calc(12*var(--u))]">
+        <div className="relative w-full">
+          <svg
+            viewBox="0 0 340 162"
+            className="w-full h-auto overflow-visible select-none"
+          >
+            <defs>
+              <linearGradient
+                id="mykasTrendAreaGrad"
+                x1="0"
+                y1="0"
+                x2="0"
+                y2="1"
+              >
+                <stop offset="0%" stopColor={gradColor} stopOpacity="0.22" />
+                <stop offset="100%" stopColor={gradColor} stopOpacity="0.01" />
+              </linearGradient>
+            </defs>
 
-          {yTicks.map((val, i) => {
-            const yPos = chartTop + (plotH / 6) * i;
-            return (
-              <g key={i}>
-                <text
-                  x={chartLeft - 8}
-                  y={yPos + 3.5}
-                  textAnchor="end"
-                  className="fill-[#64748B] text-[9.5px] font-medium tabular-nums"
+            {yTicks.map((val, i) => {
+              const yPos = chartTop + (plotH / tickIntervals) * i;
+              return (
+                <g key={`${val}-${i}`}>
+                  {val > 0 && (
+                    <line
+                      x1={chartLeft}
+                      y1={yPos}
+                      x2={chartRight}
+                      y2={yPos}
+                      stroke="#E2E8F0"
+                      strokeWidth="1"
+                      strokeDasharray="4 4"
+                    />
+                  )}
+                  <text
+                    x={chartLeft - 8}
+                    y={yPos + 3.5}
+                    textAnchor="end"
+                    className="fill-[#64748B] text-[9.5px] font-medium tabular-nums"
+                  >
+                    {formatAxisShort(val, isID)}
+                  </text>
+                </g>
+              );
+            })}
+
+            {areaPath && <path d={areaPath} fill="url(#mykasTrendAreaGrad)" />}
+            {linePath && (
+              <path
+                d={linePath}
+                fill="none"
+                stroke={strokeMain}
+                strokeWidth="2.4"
+                strokeLinecap="round"
+              />
+            )}
+
+            {coords.map((pt) => {
+              const isSelected = pt.key === activeCoord?.key;
+              return (
+                <g
+                  key={pt.key}
+                  className="cursor-pointer"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    setSelectedTrendMonthKey(pt.key);
+                  }}
                 >
-                  {formatAxisShort(val, isID)}
+                  <circle cx={pt.x} cy={pt.y} r="14" fill="transparent" />
+                  <circle
+                    cx={pt.x}
+                    cy={pt.y}
+                    r={isSelected ? 4.8 : 3.8}
+                    fill="#FFFFFF"
+                    stroke={isSelected ? strokeActive : strokeMain}
+                    strokeWidth={isSelected ? 2.6 : 2.2}
+                  />
+                </g>
+              );
+            })}
+
+            {activeCoord && (
+              <g
+                transform={`translate(${Math.max(
+                  chartLeft + 46,
+                  Math.min(chartRight - 36, activeCoord.x)
+                )}, ${Math.max(16, activeCoord.y - 26)})`}
+              >
+                <rect
+                  x="-46"
+                  y="-12"
+                  width="92"
+                  height="22"
+                  rx="6"
+                  fill={strokeMain}
+                />
+                <polygon points="-4,10 4,10 0,14" fill={strokeMain} />
+                <text
+                  x="0"
+                  y="2.5"
+                  textAnchor="middle"
+                  className="fill-white text-[10px] font-bold tabular-nums"
+                >
+                  {formatIDR(activeCoord.value)}
                 </text>
               </g>
-            );
-          })}
+            )}
+          </svg>
 
-          {areaPath && <path d={areaPath} fill="url(#mykasTrendAreaGrad)" />}
-          {linePath && (
-            <path
-              d={linePath}
-              fill="none"
-              stroke={strokeMain}
-              strokeWidth="2.4"
-              strokeLinecap="round"
-            />
-          )}
+          <div className="flex items-center justify-between pl-[calc(42*var(--u))] pr-[calc(6*var(--u))] -mt-[calc(14*var(--u))]">
+            {coords.map((pt) => {
+              const isSelected = pt.key === activeCoord?.key;
+              return (
+                <button
+                  key={pt.key}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    setSelectedTrendMonthKey(pt.key);
+                  }}
+                  className={`px-[calc(7*var(--u))] py-[calc(2.5*var(--u))] rounded-[calc(6*var(--u))] text-[calc(10.5*var(--u))] font-semibold transition-colors ${
+                    isSelected
+                      ? isIncomeTrend
+                        ? 'bg-[#ECFDF5] text-[#065F46]'
+                        : 'bg-[#FCECEF] text-[#730217]'
+                      : 'text-[#64748B]'
+                  }`}
+                >
+                  {pt.shortLabel}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
-          {coords.map((pt) => {
-            const isSelected = pt.key === activeCoord?.key;
-            return (
-              <g
-                key={pt.key}
-                className="cursor-pointer"
-                onClick={() => {
-                  triggerHaptic(6);
-                  setSelectedTrendMonthKey(pt.key);
-                }}
-              >
-                <circle cx={pt.x} cy={pt.y} r="14" fill="transparent" />
-                <circle
-                  cx={pt.x}
-                  cy={pt.y}
-                  r={isSelected ? 4.8 : 3.8}
-                  fill="#FFFFFF"
-                  stroke={isSelected ? strokeActive : strokeMain}
-                  strokeWidth={isSelected ? 2.6 : 2.2}
-                />
-              </g>
-            );
-          })}
-
-          {activeCoord && (
-            <g
-              transform={`translate(${Math.max(
-                chartLeft + 44,
-                Math.min(chartRight - 36, activeCoord.x)
-              )}, ${Math.max(18, activeCoord.y - 26)})`}
+        {/* Kartu Ringkasan Rata-rata & Perbandingan Bulan Sebelumnya */}
+        <div className="rounded-[calc(10*var(--u))] bg-[#F8FAFC] px-[calc(11*var(--u))] py-[calc(10*var(--u))] flex items-center gap-[calc(10*var(--u))]">
+          <div className="flex items-center gap-[calc(9*var(--u))] min-w-0 flex-[1.15]">
+            <span
+              className={`w-[calc(32*var(--u))] h-[calc(32*var(--u))] rounded-full flex items-center justify-center shrink-0 ${
+                isIncomeTrend
+                  ? 'bg-[#ECFDF5] text-[#065F46]'
+                  : 'bg-[#FCECEF] text-[#730217]'
+              }`}
             >
-              <rect
-                x="-46"
-                y="-12"
-                width="92"
-                height="22"
-                rx="6"
-                fill={strokeMain}
+              <BarChart2
+                className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]"
+                strokeWidth={2.4}
               />
-              <polygon points="-4,10 4,10 0,14" fill={strokeMain} />
-              <text
-                x="0"
-                y="2.5"
-                textAnchor="middle"
-                className="fill-white text-[10px] font-bold tabular-nums"
-              >
-                {formatIDR(activeCoord.value)}
-              </text>
-            </g>
-          )}
-        </svg>
+            </span>
+            <div className="min-w-0">
+              <p className="text-[calc(10*var(--u))] font-medium text-[#64748B] leading-tight truncate">
+                {isIncomeTrend
+                  ? isID
+                    ? 'Rata-rata Pemasukan'
+                    : 'Avg. Income'
+                  : isID
+                    ? 'Rata-rata Pengeluaran'
+                    : 'Avg. Expense'}
+              </p>
+              <p className="text-[calc(12.5*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] tabular-nums leading-tight mt-[calc(2*var(--u))] truncate">
+                {formatIDR(trendAverage)}
+              </p>
+            </div>
+          </div>
 
-        <div className="flex items-center justify-between pl-[calc(42*var(--u))] pr-[calc(6*var(--u))] -mt-[calc(14*var(--u))]">
-          {coords.map((pt) => {
-            const isSelected = pt.key === activeCoord?.key;
-            return (
-              <button
-                key={pt.key}
-                type="button"
-                onClick={() => {
-                  triggerHaptic(6);
-                  setSelectedTrendMonthKey(pt.key);
-                }}
-                className={`px-[calc(7*var(--u))] py-[calc(2.5*var(--u))] rounded-[calc(6*var(--u))] text-[calc(10.5*var(--u))] font-semibold transition-colors ${
-                  isSelected
-                    ? isIncomeTrend
-                      ? 'bg-[#ECFDF5] text-[#059669]'
-                      : 'bg-[#FCECEF] text-[#730217]'
-                    : 'text-[#64748B]'
+          <span
+            aria-hidden="true"
+            className="w-px self-stretch my-[calc(2*var(--u))] bg-[#E2E8F0] shrink-0"
+          />
+
+          <div className="flex items-center gap-[calc(8*var(--u))] min-w-0 flex-1">
+            <span
+              className={`w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full flex items-center justify-center shrink-0 ${
+                isDeltaUp
+                  ? 'bg-[#ECFDF5] text-[#065F46]'
+                  : 'bg-[#FCECEF] text-[#BF0B2C]'
+              }`}
+            >
+              {isDeltaUp ? (
+                <ArrowUp
+                  className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]"
+                  strokeWidth={2.4}
+                />
+              ) : (
+                <ArrowDown
+                  className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]"
+                  strokeWidth={2.4}
+                />
+              )}
+            </span>
+            <div className="min-w-0">
+              <p
+                className={`text-[calc(12*var(--u))] font-bold tabular-nums leading-tight ${
+                  isDeltaUp ? 'text-[#065F46]' : 'text-[#BF0B2C]'
                 }`}
               >
-                {pt.shortLabel}
-              </button>
-            );
-          })}
+                {formattedDelta}
+              </p>
+              <p className="text-[calc(10*var(--u))] font-medium text-[#64748B] leading-tight mt-[calc(2*var(--u))] truncate capitalize">
+                vs. {prevFullLabel}
+              </p>
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -1539,66 +1715,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         })}
       </div>
 
-      {/* 2. Pemilih Periode Bulanan Ringkas (Compact Stepper Pill) */}
-      <div className="flex justify-center">
-        <div className="inline-flex items-center gap-[calc(2*var(--u))] bg-white rounded-full p-[calc(3*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
-          <button
-            type="button"
-            disabled={!canStepOlder}
-            onClick={() => {
-              if (!canStepOlder) return;
-              triggerHaptic(6);
-              setSelectedPeriodKey(periodOptions[activePeriodIndex + 1].key);
-            }}
-            aria-label={isID ? 'Bulan sebelumnya' : 'Previous month'}
-            className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full flex items-center justify-center text-[#475569] active:bg-[#F1F5F9] disabled:opacity-30 transition-[transform,background-color] duration-200 active:scale-90"
-          >
-            <ChevronLeft
-              className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]"
-              strokeWidth={2.2}
-            />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(8);
-              setPeriodSheetOpen(true);
-            }}
-            className="h-[calc(30*var(--u))] px-[calc(11*var(--u))] rounded-full active:bg-[#F1F5F9] flex items-center gap-[calc(6*var(--u))] transition-colors"
-          >
-            <Calendar
-              className="w-[calc(14*var(--u))] h-[calc(14*var(--u))] text-[#730217] shrink-0"
-              strokeWidth={2.1}
-            />
-            <span className="text-[calc(12.5*var(--u))] font-semibold text-[#0F172A] capitalize whitespace-nowrap">
-              {activePeriod.label}
-            </span>
-            <ChevronDown
-              className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] text-[#64748B] shrink-0"
-              strokeWidth={2.2}
-            />
-          </button>
-
-          <button
-            type="button"
-            disabled={!canStepNewer}
-            onClick={() => {
-              if (!canStepNewer) return;
-              triggerHaptic(6);
-              setSelectedPeriodKey(periodOptions[activePeriodIndex - 1].key);
-            }}
-            aria-label={isID ? 'Bulan berikutnya' : 'Next month'}
-            className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full flex items-center justify-center text-[#475569] active:bg-[#F1F5F9] disabled:opacity-30 transition-[transform,background-color] duration-200 active:scale-90"
-          >
-            <ChevronRight
-              className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]"
-              strokeWidth={2.2}
-            />
-          </button>
-        </div>
-      </div>
-
       {/* ==================== TAB 1: RINGKASAN ==================== */}
       {activeSubTab === 'ringkasan' && (
         <div className="space-y-[calc(14*var(--u))]">
@@ -1626,14 +1742,14 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
               <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
                 <div className="rounded-[calc(10*var(--u))] bg-[#ECFDF5] p-[calc(11*var(--u))] flex items-center gap-[calc(9*var(--u))] min-w-0">
-                  <span className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full bg-[#059669] text-white flex items-center justify-center shrink-0">
+                  <span className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full bg-[#065F46] text-white flex items-center justify-center shrink-0">
                     <ArrowDown
                       className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
                       strokeWidth={2.4}
                     />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[calc(10.5*var(--u))] font-semibold text-[#047857] leading-none">
+                    <p className="text-[calc(10.5*var(--u))] font-semibold text-[#065F46] leading-none">
                       {t.common.income}
                     </p>
                     <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] truncate mt-[calc(4*var(--u))] tabular-nums">
@@ -1644,7 +1760,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                         <span
                           className={
                             incomeDeltaPct >= 0
-                              ? 'text-[#059669]'
+                              ? 'text-[#065F46]'
                               : 'text-[#BF0B2C]'
                           }
                         >
@@ -1653,9 +1769,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                           {incomeDeltaPct.toFixed(1).replace('.', ',')}%
                         </span>
                         <span className="text-[#64748B] font-medium truncate">
-                          {isID
-                            ? `vs ${prevMonthMeta.shortName}`
-                            : `vs ${prevMonthMeta.shortName}`}
+                          vs {prevMonthMeta.shortName}
                         </span>
                       </p>
                     )}
@@ -1681,7 +1795,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                         <span
                           className={
                             expenseDeltaPct <= 0
-                              ? 'text-[#059669]'
+                              ? 'text-[#065F46]'
                               : 'text-[#BF0B2C]'
                           }
                         >
@@ -1690,9 +1804,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                           {expenseDeltaPct.toFixed(1).replace('.', ',')}%
                         </span>
                         <span className="text-[#64748B] font-medium truncate">
-                          {isID
-                            ? `vs ${prevMonthMeta.shortName}`
-                            : `vs ${prevMonthMeta.shortName}`}
+                          vs {prevMonthMeta.shortName}
                         </span>
                       </p>
                     )}
@@ -1700,13 +1812,14 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-[calc(8*var(--u))] bg-[#730217]/[0.08] px-[calc(13*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
-                <span className="text-[calc(12.5*var(--u))] font-semibold text-[#730217]">
+              {/* Kontainer Selisih Netral Slate (Berbeda dari Pemasukan & Pengeluaran) */}
+              <div className="rounded-[calc(8*var(--u))] bg-[#F1F5F9] px-[calc(13*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+                <span className="text-[calc(12.5*var(--u))] font-semibold text-[#475569]">
                   {isID ? 'Selisih' : 'Net Difference'}
                 </span>
                 <span
                   className={`text-[calc(14.5*var(--u))] font-bold tracking-[-0.02em] tabular-nums ${
-                    netCashflow >= 0 ? 'text-[#730217]' : 'text-[#BF0B2C]'
+                    netCashflow < 0 ? 'text-[#BF0B2C]' : 'text-[#0F172A]'
                   }`}
                 >
                   {netCashflow > 0 ? '+' : netCashflow < 0 ? '-' : ''}
@@ -1716,20 +1829,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             </section>
           </SkeletonSection>
 
-          {/* Kartu 2: Tren Keuangan 6 Bulan Terakhir (Ditukar ke Atas Komposisi Keuangan) */}
-          <section className={`${CARD_CLS} space-y-[calc(12*var(--u))]`}>
-            <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
-              <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
-                {isID ? 'Tren Keuangan' : 'Financial Trend'}
-              </h2>
-
-              {renderFlowToggle(trendType, setTrendType)}
-            </div>
-
-            {renderTrendChart()}
-          </section>
-
-          {/* Kartu 3: Komposisi Keuangan */}
+          {/* Kartu 2: Komposisi Keuangan */}
           <SkeletonSection
             isLoading={showSkeleton}
             hasData={!showSkeleton}
@@ -1765,12 +1865,12 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   </p>
                 </div>
               ) : (
-                <div className="flex items-center gap-[calc(12*var(--u))]">
+                <div className="flex items-center gap-[calc(8*var(--u))]">
                   {renderDonutChart()}
 
                   <div className="w-px self-stretch bg-[#F1F5F9] shrink-0" />
 
-                  <div className="flex-1 min-w-0 space-y-[calc(9*var(--u))]">
+                  <div className="flex-1 min-w-0 divide-y divide-[#F1F5F9]">
                     {donutSegments.map((seg) => {
                       const isDimmed =
                         selectedCompositionCatKey !== null &&
@@ -1786,9 +1886,9 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                             );
                           }}
                           style={{ opacity: isDimmed ? 0.45 : 1 }}
-                          className="w-full flex items-center gap-[calc(8*var(--u))] text-left transition-opacity duration-200"
+                          className="w-full py-[calc(6.5*var(--u))] first:pt-0 last:pb-0 flex items-center justify-between gap-[calc(6*var(--u))] text-left transition-opacity duration-200"
                         >
-                          <div className="relative shrink-0">
+                          <div className="flex items-center gap-[calc(7*var(--u))] min-w-0 flex-1">
                             {renderCategoryIcon(
                               seg.key === '__grouped_others__'
                                 ? compositionType === 'income'
@@ -1798,27 +1898,31 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                               compositionType,
                               seg.label[language],
                               'w-[calc(26*var(--u))] h-[calc(26*var(--u))]',
-                              'w-[calc(13*var(--u))] h-[calc(13*var(--u))]'
+                              'w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]',
+                              'rounded-[calc(7*var(--u))]',
+                              compositionType === 'income'
+                                ? 'bg-[#ECFDF5]'
+                                : 'bg-[#FDF2F5]'
                             )}
-                            <span
-                              aria-hidden="true"
-                              style={{ backgroundColor: seg.colorHex }}
-                              className="absolute -bottom-[calc(1*var(--u))] -right-[calc(1*var(--u))] w-[calc(7.5*var(--u))] h-[calc(7.5*var(--u))] rounded-full ring-[1.5px] ring-white"
-                            />
+
+                            <div className="min-w-0">
+                              <p className="text-[calc(11*var(--u))] font-bold text-[#0F172A] truncate leading-tight">
+                                {seg.label[language]}
+                              </p>
+                              <p className="text-[calc(9.5*var(--u))] font-medium text-[#64748B] tabular-nums leading-tight mt-[calc(2*var(--u))] truncate">
+                                {seg.count}{' '}
+                                {isID ? 'transaksi' : 'transactions'}
+                              </p>
+                            </div>
                           </div>
 
-                          <div className="min-w-0 flex-1">
-                            <p className="text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] truncate leading-tight">
-                              {seg.label[language]}
+                          <div className="text-right shrink-0">
+                            <p className="text-[calc(10.5*var(--u))] font-bold text-[#0F172A] tabular-nums leading-tight whitespace-nowrap">
+                              {formatIDR(seg.amount)}
                             </p>
-                            <div className="flex items-baseline gap-[calc(4*var(--u))] mt-[calc(2*var(--u))] min-w-0">
-                              <span className="text-[calc(11*var(--u))] font-bold text-[#0F172A] tabular-nums truncate leading-none">
-                                {formatIDR(seg.amount)}
-                              </span>
-                              <span className="text-[calc(9.5*var(--u))] font-medium text-[#64748B] tabular-nums shrink-0 leading-none">
-                                · {seg.count}x
-                              </span>
-                            </div>
+                            <p className="text-[calc(9.5*var(--u))] font-medium text-[#64748B] tabular-nums leading-tight mt-[calc(2*var(--u))]">
+                              {seg.pct}%
+                            </p>
                           </div>
                         </button>
                       );
@@ -1828,13 +1932,26 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               )}
             </section>
           </SkeletonSection>
+
+          {/* Kartu 3: Tren Keuangan 6 Bulan Terakhir */}
+          <section className={`${CARD_CLS} space-y-[calc(12*var(--u))]`}>
+            <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
+              <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
+                {isID ? 'Tren Keuangan' : 'Financial Trend'}
+              </h2>
+
+              {renderFlowToggle(trendType, setTrendType)}
+            </div>
+
+            {renderTrendChart()}
+          </section>
         </div>
       )}
 
       {/* ==================== TAB 2: BUDGET ==================== */}
       {activeSubTab === 'budget' && (
         <div className="space-y-[calc(14*var(--u))]">
-          {/* Kartu Anggaran Total Bulanan (Hanya Menghitung Pengeluaran yang Masuk Budget) */}
+          {/* Kartu Anggaran Total Bulanan */}
           <section className="bg-[#730217] text-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(16*var(--u))] space-y-[calc(12*var(--u))]">
             <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
               <div className="flex items-center gap-[calc(7*var(--u))] min-w-0">
@@ -1946,892 +2063,5 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             )}
           </section>
 
-          {/* Rincian Anggaran & Pengeluaran per Kategori (Khusus Kategori Budget) */}
-          <section className={`${CARD_CLS} space-y-[calc(14*var(--u))]`}>
-            <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
-              <div className="min-w-0">
-                <h3 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
-                  {isID ? 'Anggaran per Kategori' : 'Budget by Category'}
-                </h3>
-                <p className="text-[calc(10.5*var(--u))] text-[#64748B] mt-[calc(1.5*var(--u))] truncate">
-                  {isID
-                    ? 'Ketuk kategori untuk ubah atau sesuaikan batas'
-                    : 'Tap a category to edit or customize limit'}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={openAddCategoryBudgetSheet}
-                className="h-[calc(32*var(--u))] px-[calc(11*var(--u))] rounded-full bg-[#730217]/[0.08] active:bg-[#730217]/[0.15] text-[#730217] text-[calc(11.5*var(--u))] font-semibold inline-flex items-center gap-[calc(4*var(--u))] shrink-0 transition-transform active:scale-95"
-              >
-                <Plus
-                  className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
-                  strokeWidth={2.4}
-                />
-                <span>{isID ? 'Tambah' : 'Add'}</span>
-              </button>
-            </div>
-
-            {visibleCategoryBudgetRows.length === 0 ? (
-              <div className="py-[calc(22*var(--u))] text-center space-y-[calc(8*var(--u))]">
-                <span className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center mx-auto">
-                  <Target
-                    className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
-                    strokeWidth={2}
-                  />
-                </span>
-                <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
-                  {isID
-                    ? 'Belum Ada Alokasi Kategori'
-                    : 'No Category Budgets Yet'}
-                </p>
-                <p className="text-[calc(11.5*var(--u))] text-[#64748B] max-w-[calc(240*var(--u))] mx-auto leading-snug">
-                  {isID
-                    ? 'Buat Pos Rutin untuk sinkronisasi otomatis, atau tambah kategori budget kustommu sendiri.'
-                    : 'Create Routine Items for auto-sync, or add your own custom category budgets.'}
-                </p>
-                <button
-                  type="button"
-                  onClick={openAddCategoryBudgetSheet}
-                  className="mt-[calc(4*var(--u))] h-[calc(38*var(--u))] px-[calc(16*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold transition-transform active:scale-95"
-                >
-                  {isID ? '+ Tambah Kategori Budget' : '+ Add Category Budget'}
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-[calc(14*var(--u))]">
-                {visibleCategoryBudgetRows.map((cat) => {
-                  const customCat = customCategoryByKey.get(cat.key);
-                  const style = getCategoryStyle(cat.key, 'expense', customCat);
-                  const ratioPct = Math.min(
-                    100,
-                    Math.round((cat.spent / cat.limit) * 100)
-                  );
-                  const isOverLimit = cat.spent > cat.limit;
-                  const catRemaining = Math.max(0, cat.limit - cat.spent);
-
-                  return (
-                    <button
-                      key={cat.key}
-                      type="button"
-                      onClick={() => openEditCategoryBudgetSheet(cat)}
-                      className="w-full text-left space-y-[calc(7*var(--u))] transition-opacity active:opacity-80"
-                    >
-                      <div className="flex items-center justify-between gap-[calc(10*var(--u))]">
-                        <div className="flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1">
-                          {renderCategoryIcon(
-                            cat.key,
-                            'expense',
-                            cat.label[language],
-                            'w-[calc(44*var(--u))] h-[calc(44*var(--u))]'
-                          )}
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
-                              <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] truncate">
-                                {cat.label[language]}
-                              </p>
-                              {cat.source === 'routine' && (
-                                <span className="px-[calc(6*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] text-[calc(9.5*var(--u))] font-semibold leading-none shrink-0">
-                                  {isID ? 'Pos Rutin' : 'Routine'}
-                                </span>
-                              )}
-                              {cat.source === 'routine_plus_manual' && (
-                                <span className="px-[calc(6*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#FEF3C7] text-[#B45309] text-[calc(9.5*var(--u))] font-semibold leading-none shrink-0">
-                                  {isID ? 'Pos Rutin + Kustom' : 'Routine + Custom'}
-                                </span>
-                              )}
-                              {cat.source === 'manual' && (
-                                <span className="px-[calc(6*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#F1F5F9] text-[#475569] text-[calc(9.5*var(--u))] font-semibold leading-none shrink-0">
-                                  {isID ? 'Kustom' : 'Custom'}
-                                </span>
-                              )}
-                            </div>
-
-                            <p className="text-[calc(11*var(--u))] text-[#64748B] mt-[calc(2*var(--u))] tabular-nums truncate">
-                              {isOverLimit ? (
-                                <span className="font-semibold text-[#BF0B2C]">
-                                  {isID ? 'Lewat' : 'Over'}{' '}
-                                  {formatIDR(cat.spent - cat.limit)}
-                                </span>
-                              ) : (
-                                <span className="font-semibold text-[#0F172A]">
-                                  {isID ? 'Sisa' : 'Left'}{' '}
-                                  {formatIDR(catRemaining)}
-                                </span>
-                              )}
-                              <span>
-                                {' '}
-                                • {formatIDR(cat.spent)} /{' '}
-                                {formatIDR(cat.limit)}
-                              </span>
-                            </p>
-                          </div>
-                        </div>
-
-                        <span
-                          className={`px-[calc(7*var(--u))] py-[calc(2.5*var(--u))] rounded-[calc(6*var(--u))] text-[calc(11*var(--u))] font-semibold tabular-nums shrink-0 ${
-                            isOverLimit
-                              ? 'bg-[#BF0B2C]/10 text-[#BF0B2C]'
-                              : 'bg-[#FAFAFA] text-[#0F172A]'
-                          }`}
-                        >
-                          {ratioPct}%
-                        </span>
-                      </div>
-
-                      <div className="relative h-[calc(7*var(--u))] rounded-full bg-[#F1F5F9] overflow-hidden">
-                        <div
-                          style={{ transform: `scaleX(${ratioPct / 100})` }}
-                          className={`absolute inset-y-0 left-0 w-full rounded-full origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                            isOverLimit ? 'bg-[#BF0B2C]' : style.barColor
-                          }`}
-                        />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        </div>
-      )}
-
-      {/* ==================== TAB 3: TUJUAN ==================== */}
-      {activeSubTab === 'tujuan' && (
-        <div className="space-y-[calc(14*var(--u))]">
-          <div className="flex items-center justify-between gap-[calc(10*var(--u))]">
-            <div>
-              <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A]">
-                {isID ? 'Tujuan Finansial' : 'Financial Goals'}
-              </h2>
-              <p className="text-[calc(11.5*var(--u))] text-[#64748B] mt-[calc(1.5*var(--u))]">
-                {isID
-                  ? 'Pantau progres tabungan dan targetmu.'
-                  : 'Track your savings progress and targets.'}
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={openCreateGoalSheet}
-              className="h-[calc(36*var(--u))] px-[calc(12*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12*var(--u))] font-semibold flex items-center gap-[calc(5*var(--u))] shrink-0 transition-transform active:scale-95"
-            >
-              <Plus
-                className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
-                strokeWidth={2.2}
-              />
-              <span>{isID ? 'Tambah' : 'Add'}</span>
-            </button>
-          </div>
-
-          {activeGoals.length === 0 ? (
-            <div
-              className={`${CARD_CLS} py-[calc(28*var(--u))] text-center space-y-[calc(8*var(--u))]`}
-            >
-              <span className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center mx-auto">
-                <PiggyBank
-                  className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
-                  strokeWidth={2}
-                />
-              </span>
-              <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
-                {isID ? 'Belum Ada Tujuan Finansial' : 'No Financial Goals Yet'}
-              </p>
-              <p className="text-[calc(11.5*var(--u))] text-[#64748B] max-w-[calc(240*var(--u))] mx-auto">
-                {isID
-                  ? 'Buat target tabungan seperti Dana Darurat atau liburan impian.'
-                  : 'Create savings targets like Emergency Fund or dream vacation.'}
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-[calc(12*var(--u))]">
-              {activeGoals.map((goal) => {
-                const pct =
-                  goal.targetAmount > 0
-                    ? Math.min(
-                        100,
-                        Math.round((goal.savedAmount / goal.targetAmount) * 100)
-                      )
-                    : 0;
-                const remainingGoal = Math.max(
-                  0,
-                  goal.targetAmount - goal.savedAmount
-                );
-                const estMonths =
-                  remainingGoal > 0 && netCashflow > 0
-                    ? Math.ceil(remainingGoal / netCashflow)
-                    : null;
-
-                return (
-                  <div
-                    key={goal.id}
-                    className={`${CARD_CLS} space-y-[calc(11*var(--u))]`}
-                  >
-                    <div className="flex items-start justify-between gap-[calc(10*var(--u))]">
-                      <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
-                        <span className="w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center shrink-0">
-                          <PiggyBank
-                            className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
-                            strokeWidth={2}
-                          />
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-[calc(14*var(--u))] font-bold text-[#0F172A] truncate">
-                            {goal.title}
-                          </p>
-                          <p className="text-[calc(11*var(--u))] text-[#64748B] tabular-nums mt-[calc(1.5*var(--u))]">
-                            {formatIDR(goal.savedAmount)} /{' '}
-                            {formatIDR(goal.targetAmount)}
-                          </p>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => openEditGoalSheet(goal)}
-                        aria-label={isID ? 'Ubah Tujuan' : 'Edit Goal'}
-                        className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#64748B] flex items-center justify-center shrink-0 active:scale-90 transition-transform"
-                      >
-                        <Edit3
-                          className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]"
-                          strokeWidth={2}
-                        />
-                      </button>
-                    </div>
-
-                    <div className="relative h-[calc(9*var(--u))] rounded-full bg-[#F1F5F9] overflow-hidden">
-                      <div
-                        style={{ transform: `scaleX(${pct / 100})` }}
-                        className="absolute inset-y-0 left-0 w-full rounded-full bg-[#730217] origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
-                      />
-                    </div>
-
-                    <div className="flex items-center justify-between gap-[calc(8*var(--u))] pt-[calc(2*var(--u))]">
-                      <span className="text-[calc(11*var(--u))] font-medium text-[#64748B] tabular-nums">
-                        {pct >= 100
-                          ? isID
-                            ? 'Target tercapai!'
-                            : 'Goal reached!'
-                          : estMonths
-                            ? isID
-                              ? `Estimasi ~${estMonths} bulan lagi`
-                              : `Est. ~${estMonths} months left`
-                            : isID
-                              ? `Kurang ${formatIDR(remainingGoal)}`
-                              : `${formatIDR(remainingGoal)} remaining`}
-                      </span>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic(8);
-                          setDepositGoalTarget(goal);
-                          setDepositAmountInput(0);
-                          setDepositWalletId(sortedWallets[0]?.id || '');
-                        }}
-                        className="h-[calc(32*var(--u))] px-[calc(12*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217]/[0.08] active:bg-[#730217]/[0.15] text-[#730217] text-[calc(11.5*var(--u))] font-semibold transition-transform active:scale-95"
-                      >
-                        {isID ? '+ Setor' : '+ Deposit'}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ==================== BOTTOM SHEETS ==================== */}
-
-      {/* 1. BottomSheet Pemilih Periode */}
-      <BottomSheet
-        open={periodSheetOpen}
-        onClose={() => setPeriodSheetOpen(false)}
-        title={t.analisis.period}
-      >
-        <div className="pb-[calc(4*var(--u))]">
-          <div className={SHEET_LIST_CLS}>
-            {periodOptions.map((item) => {
-              const active = item.key === activePeriod.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(10);
-                    setSelectedPeriodKey(item.key);
-                    setPeriodSheetOpen(false);
-                  }}
-                  className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] capitalize text-left transition-colors active:opacity-80 ${
-                    active
-                      ? 'bg-[#F1F5F9] text-[#730217] font-semibold'
-                      : 'bg-[#FAFAFA] text-[#0F172A] font-medium'
-                  }`}
-                >
-                  <span className="text-[calc(13.5*var(--u))] leading-snug">
-                    {item.label}
-                  </span>
-                  {active && (
-                    <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
-                      <Check
-                        className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
-                        strokeWidth={2.6}
-                      />
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </BottomSheet>
-
-      {/* 2. BottomSheet Ekspor Laporan Keuangan */}
-      <BottomSheet
-        open={exportSheetOpen}
-        onClose={() => setExportSheetOpen(false)}
-        title={isID ? 'Ekspor Laporan' : 'Export Report'}
-        subtitle={activePeriod.label}
-      >
-        <div className="space-y-[calc(12*var(--u))]">
-          <div className={SHEET_LIST_CLS}>
-            <button
-              type="button"
-              onClick={handleDownloadCsv}
-              className="w-full px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center gap-[calc(11*var(--u))] text-left active:bg-[#F1F5F9]"
-            >
-              <span className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-[calc(8*var(--u))] bg-white text-[#730217] flex items-center justify-center shrink-0">
-                <FileSpreadsheet
-                  className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
-                  strokeWidth={2}
-                />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
-                  {isID ? 'Unduh File CSV' : 'Download CSV File'}
-                </p>
-                <p className="text-[calc(11*var(--u))] text-[#64748B]">
-                  {isID
-                    ? 'Cocok dibuka di Excel atau Google Sheets.'
-                    : 'Ready for Excel or Google Sheets.'}
-                </p>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => void handleCopyReportSummary()}
-              className="w-full px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center gap-[calc(11*var(--u))] text-left active:bg-[#F1F5F9]"
-            >
-              <span className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-[calc(8*var(--u))] bg-white text-[#730217] flex items-center justify-center shrink-0">
-                <Copy
-                  className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
-                  strokeWidth={2}
-                />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
-                  {isID ? 'Salin Ringkasan Teks' : 'Copy Text Summary'}
-                </p>
-                <p className="text-[calc(11*var(--u))] text-[#64748B]">
-                  {isID
-                    ? 'Salin laporan ringkas untuk dibagikan.'
-                    : 'Copy concise summary to share.'}
-                </p>
-              </div>
-            </button>
-          </div>
-
-          {exportFeedback && (
-            <p className="text-[calc(12*var(--u))] font-medium text-[#059669] text-center">
-              {exportFeedback}
-            </p>
-          )}
-        </div>
-      </BottomSheet>
-
-      {/* 3. BottomSheet Ubah Batas Anggaran Total Bulanan */}
-      <BottomSheet
-        open={editBudgetSheetOpen}
-        onClose={() => {
-          setIsBudgetInputFocused(false);
-          setEditBudgetSheetOpen(false);
-        }}
-        title={
-          isID ? 'Atur Total Anggaran Bulanan' : 'Set Monthly Budget Limit'
-        }
-        subtitle={activePeriod.label}
-      >
-        <form onSubmit={handleSaveBudget} className="space-y-[calc(14*var(--u))]">
-          <div className="space-y-[calc(6*var(--u))]">
-            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(14*var(--u))] h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors">
-              <span className="text-[calc(17*var(--u))] font-bold text-[#0F172A] shrink-0">
-                Rp
-              </span>
-              <input
-                ref={budgetInputRef}
-                type="text"
-                inputMode="numeric"
-                value={formatNumberID(budgetLimitInput)}
-                onFocus={() => setIsBudgetInputFocused(true)}
-                onBlur={() => setIsBudgetInputFocused(false)}
-                onChange={(e) => {
-                  const num = Number(e.target.value.replace(/\D/g, '') || 0);
-                  if (num <= 999_999_999_999) setBudgetLimitInput(num);
-                }}
-                placeholder="0"
-                className="w-full bg-transparent text-[calc(18*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] placeholder:text-[#94A3B8] tabular-nums outline-none focus:outline-none select-text"
-              />
-              {budgetLimitInput > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(8);
-                    setBudgetLimitInput(0);
-                  }}
-                  aria-label={isID ? 'Batalkan nominal' : 'Clear amount'}
-                  className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-white text-[#64748B] flex items-center justify-center shrink-0"
-                >
-                  <X className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]" />
-                </button>
-              )}
-            </div>
-
-            {autoAllocatedTotalBudget > 0 &&
-              budgetLimitInput > 0 &&
-              budgetLimitInput < autoAllocatedTotalBudget && (
-                <p className="text-[calc(11*var(--u))] text-[#B45309] leading-snug">
-                  {isID
-                    ? `Minimal mengikuti total alokasi Pos Rutin & kategori (${formatIDR(autoAllocatedTotalBudget)}).`
-                    : `Minimum follows total Routine & category allocations (${formatIDR(autoAllocatedTotalBudget)}).`}
-                </p>
-              )}
-          </div>
-
-          {autoAllocatedTotalBudget > 0 && (
-            <button
-              type="button"
-              disabled={savingBudget}
-              onClick={() => void handleResetBudgetToAuto()}
-              className="w-full px-[calc(12*var(--u))] py-[calc(10*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] active:bg-[#FCECEF] text-[#730217] text-[calc(12*var(--u))] font-semibold flex items-center justify-between gap-[calc(8*var(--u))] transition-colors"
-            >
-              <span className="flex items-center gap-[calc(6*var(--u))] min-w-0">
-                <RotateCcw className="w-[calc(14*var(--u))] h-[calc(14*var(--u))] shrink-0" />
-                <span className="truncate">
-                  {isID
-                    ? 'Ikuti Total Pos Rutin & Kategori'
-                    : 'Auto from Routine & Categories'}
-                </span>
-              </span>
-              <span className="font-bold tabular-nums shrink-0">
-                {formatIDR(autoAllocatedTotalBudget)}
-              </span>
-            </button>
-          )}
-
-          <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
-            <button
-              type="button"
-              onClick={() => setEditBudgetSheetOpen(false)}
-              className={OUTLINE_BTN_CLS}
-            >
-              {t.common.cancel}
-            </button>
-            <button
-              type="submit"
-              disabled={budgetLimitInput <= 0 || savingBudget}
-              className={`${PRIMARY_BTN_CLS} disabled:bg-[#CBD5E1] disabled:cursor-not-allowed`}
-            >
-              {savingBudget ? t.common.loading : t.common.save}
-            </button>
-          </div>
-        </form>
-      </BottomSheet>
-
-      {/* 4. BottomSheet Tambah / Ubah Batas Anggaran per Kategori */}
-      <BottomSheet
-        open={categoryBudgetSheetOpen}
-        onClose={() => setCategoryBudgetSheetOpen(false)}
-        title={
-          isAddingCategoryBudget
-            ? isID
-              ? 'Atur Kategori Budget'
-              : 'Configure Category Budget'
-            : `${isID ? 'Batas Anggaran' : 'Budget Limit'}: ${activeCategoryBudgetRow.label[language]}`
-        }
-      >
-        <form
-          onSubmit={(e) => void handleSaveCategoryLimit(e)}
-          className="space-y-[calc(13*var(--u))]"
-        >
-          {isAddingCategoryBudget && (
-            <div className="space-y-[calc(6*var(--u))]">
-              <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
-                {isID
-                  ? 'Pilih Kategori (Utama & Kustom)'
-                  : 'Select Category (System & Custom)'}
-              </p>
-              <div className="grid grid-cols-4 gap-[calc(6*var(--u))] max-h-[calc(184*var(--u))] overflow-y-auto pr-[calc(2*var(--u))]">
-                {selectableBudgetCategories.map((cat) => {
-                  const selected = cat.key === selectedBudgetCategoryKey;
-                  const rowInfo = allCategoryBudgetMap.get(cat.key);
-                  return (
-                    <button
-                      key={cat.key}
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic(6);
-                        setSelectedBudgetCategoryKey(cat.key);
-                        setCategoryBudgetInput(
-                          rowInfo?.limit || rowInfo?.routineEstimate || 0
-                        );
-                      }}
-                      className={`rounded-[calc(8*var(--u))] py-[calc(7*var(--u))] px-[calc(4*var(--u))] flex flex-col items-center gap-[calc(4*var(--u))] transition-colors active:scale-95 ${
-                        selected
-                          ? 'bg-[#FCECEF] ring-1 ring-[#730217]'
-                          : 'bg-[#FAFAFA]'
-                      }`}
-                    >
-                      {renderCategoryIcon(
-                        cat.key,
-                        'expense',
-                        cat.label[language],
-                        'w-[calc(32*var(--u))] h-[calc(32*var(--u))]',
-                        'w-[calc(15*var(--u))] h-[calc(15*var(--u))]'
-                      )}
-                      <span
-                        className={`text-[calc(10*var(--u))] font-semibold leading-tight text-center line-clamp-1 ${
-                          selected ? 'text-[#730217]' : 'text-[#475569]'
-                        }`}
-                      >
-                        {cat.label[language]}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {activeCategoryBudgetRow.routineNames.length > 0 && (
-            <div className="rounded-[calc(8*var(--u))] bg-[#FAFAFA] px-[calc(12*var(--u))] py-[calc(9*var(--u))] space-y-[calc(3*var(--u))]">
-              <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
-                <p className="text-[calc(10.5*var(--u))] font-semibold text-[#730217]">
-                  {isID
-                    ? 'Termasuk Pos Rutin:'
-                    : 'Includes Routine Items:'}
-                </p>
-                <span className="text-[calc(11*var(--u))] font-bold text-[#730217] tabular-nums shrink-0">
-                  {formatIDR(activeCategoryBudgetRow.routineEstimate)}
-                </span>
-              </div>
-              <p className="text-[calc(11.5*var(--u))] text-[#475569] leading-snug">
-                {activeCategoryBudgetRow.routineNames.join(', ')}
-              </p>
-            </div>
-          )}
-
-          <div className="space-y-[calc(6*var(--u))]">
-            <label
-              htmlFor="mk-cat-budget-limit"
-              className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]"
-            >
-              {isID ? 'Batas Anggaran Bulanan' : 'Monthly Budget Limit'}
-            </label>
-            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(14*var(--u))] h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus-within:border-[#730217] focus-within:bg-white transition-colors">
-              <span className="text-[calc(17*var(--u))] font-bold text-[#0F172A] shrink-0">
-                Rp
-              </span>
-              <input
-                id="mk-cat-budget-limit"
-                type="text"
-                inputMode="numeric"
-                value={formatNumberID(categoryBudgetInput)}
-                onChange={(e) => {
-                  const num = Number(e.target.value.replace(/\D/g, '') || 0);
-                  if (num <= 999_999_999_999) setCategoryBudgetInput(num);
-                }}
-                placeholder={isID ? '0 (tanpa batas)' : '0 (no limit)'}
-                className="w-full bg-transparent text-[calc(18*var(--u))] font-bold text-[#0F172A] placeholder:text-[#94A3B8] tabular-nums outline-none focus:outline-none select-text"
-              />
-            </div>
-
-            {activeCategoryBudgetRow.routineEstimate > 0 &&
-              categoryBudgetInput < activeCategoryBudgetRow.routineEstimate && (
-                <p className="text-[calc(11*var(--u))] text-[#B45309] leading-snug">
-                  {isID
-                    ? `Batas minimal otomatis mengikuti total Pos Rutin (${formatIDR(activeCategoryBudgetRow.routineEstimate)}).`
-                    : `Minimum limit automatically follows Routine total (${formatIDR(activeCategoryBudgetRow.routineEstimate)}).`}
-                </p>
-              )}
-          </div>
-
-          {activeCategoryBudgetRow.routineEstimate > 0 &&
-            activeCategoryBudgetRow.source === 'routine_plus_manual' && (
-              <button
-                type="button"
-                onClick={() => void handleSyncCategoryToRoutine()}
-                className="w-full px-[calc(12*var(--u))] py-[calc(9.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] active:bg-[#FCECEF] text-[#730217] text-[calc(12*var(--u))] font-semibold flex items-center justify-between gap-[calc(8*var(--u))] transition-colors"
-              >
-                <span className="flex items-center gap-[calc(6*var(--u))] min-w-0">
-                  <Repeat className="w-[calc(14*var(--u))] h-[calc(14*var(--u))] shrink-0" />
-                  <span className="truncate">
-                    {isID
-                      ? 'Kembalikan ke Nominal Pos Rutin'
-                      : 'Reset to Routine Estimate'}
-                  </span>
-                </span>
-                <span className="font-bold tabular-nums shrink-0">
-                  {formatIDR(activeCategoryBudgetRow.routineEstimate)}
-                </span>
-              </button>
-            )}
-
-          <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
-            <button
-              type="button"
-              onClick={() => setCategoryBudgetSheetOpen(false)}
-              className={OUTLINE_BTN_CLS}
-            >
-              {t.common.cancel}
-            </button>
-            <button type="submit" className={PRIMARY_BTN_CLS}>
-              {t.common.save}
-            </button>
-          </div>
-
-          {!isAddingCategoryBudget &&
-            activeCategoryBudgetRow.source === 'manual' && (
-              <button
-                type="button"
-                onClick={() => void handleRemoveCategoryLimit()}
-                className="w-full h-[calc(40*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] text-[#BF0B2C] text-[calc(12.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))]"
-              >
-                <Trash2 className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]" />
-                <span>
-                  {isID ? 'Hapus Batas Kategori' : 'Remove Category Limit'}
-                </span>
-              </button>
-            )}
-        </form>
-      </BottomSheet>
-
-      {/* 5. BottomSheet Tambah / Ubah Tujuan Finansial (Firestore Sync) */}
-      <BottomSheet
-        open={goalFormOpen}
-        onClose={() => setGoalFormOpen(false)}
-        title={
-          editingGoalId
-            ? isID
-              ? 'Ubah Tujuan'
-              : 'Edit Goal'
-            : isID
-              ? 'Tambah Tujuan'
-              : 'Add Goal'
-        }
-      >
-        <form
-          onSubmit={(e) => void handleSaveGoalForm(e)}
-          className="space-y-[calc(12*var(--u))]"
-        >
-          <div className="space-y-[calc(6*var(--u))]">
-            <label className="text-[calc(12*var(--u))] font-semibold text-[#0F172A]">
-              {isID ? 'Nama Tujuan' : 'Goal Name'}
-            </label>
-            <input
-              type="text"
-              maxLength={32}
-              value={goalTitleInput}
-              onChange={(e) => setGoalTitleInput(e.target.value)}
-              placeholder={
-                isID
-                  ? 'Contoh: Dana Darurat, Liburan'
-                  : 'e.g. Emergency Fund, Vacation'
-              }
-              className="w-full h-[calc(44*var(--u))] px-[calc(12*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus:border-[#730217] focus:bg-white text-[calc(13.5*var(--u))] text-[#0F172A] outline-none focus:outline-none select-text"
-            />
-          </div>
-
-          <div className="space-y-[calc(6*var(--u))]">
-            <label className="text-[calc(12*var(--u))] font-semibold text-[#0F172A]">
-              {isID ? 'Target Nominal' : 'Target Amount'}
-            </label>
-            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus-within:border-[#730217] focus-within:bg-white">
-              <span className="text-[calc(14*var(--u))] font-bold text-[#0F172A]">
-                Rp
-              </span>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={formatNumberID(goalTargetInput)}
-                onChange={(e) => {
-                  const num = Number(e.target.value.replace(/\D/g, '') || 0);
-                  if (num <= 999_999_999_999) setGoalTargetInput(num);
-                }}
-                placeholder="0"
-                className="w-full bg-transparent text-[calc(15*var(--u))] font-bold text-[#0F172A] tabular-nums outline-none focus:outline-none select-text"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-[calc(6*var(--u))]">
-            <label className="text-[calc(12*var(--u))] font-semibold text-[#0F172A]">
-              {isID ? 'Dana Terkumpul' : 'Saved Amount'}
-            </label>
-            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus-within:border-[#730217] focus-within:bg-white">
-              <span className="text-[calc(14*var(--u))] font-bold text-[#0F172A]">
-                Rp
-              </span>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={formatNumberID(goalSavedInput)}
-                onChange={(e) => {
-                  const num = Number(e.target.value.replace(/\D/g, '') || 0);
-                  if (num <= 999_999_999_999) setGoalSavedInput(num);
-                }}
-                placeholder="0"
-                className="w-full bg-transparent text-[calc(15*var(--u))] font-bold text-[#0F172A] tabular-nums outline-none focus:outline-none select-text"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-[calc(10*var(--u))] pt-[calc(4*var(--u))]">
-            <button
-              type="button"
-              onClick={() => setGoalFormOpen(false)}
-              className={OUTLINE_BTN_CLS}
-            >
-              {t.common.cancel}
-            </button>
-            <button
-              type="submit"
-              disabled={!goalTitleInput.trim() || goalTargetInput <= 0}
-              className={`${PRIMARY_BTN_CLS} disabled:bg-[#CBD5E1] disabled:cursor-not-allowed`}
-            >
-              {t.common.save}
-            </button>
-          </div>
-
-          {editingGoalId && (
-            <button
-              type="button"
-              onClick={() => void handleDeleteGoalAction(editingGoalId)}
-              className="w-full h-[calc(42*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] text-[#BF0B2C] text-[calc(13*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))]"
-            >
-              <Trash2 className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" />
-              <span>{isID ? 'Hapus Tujuan' : 'Delete Goal'}</span>
-            </button>
-          )}
-        </form>
-      </BottomSheet>
-
-      {/* 6. BottomSheet Setor Dana ke Tujuan (Potong Saldo Wallet Atomik) */}
-      <BottomSheet
-        open={depositGoalTarget !== null}
-        onClose={() => setDepositGoalTarget(null)}
-        title={
-          depositGoalTarget
-            ? `${isID ? 'Setor ke' : 'Deposit to'} ${depositGoalTarget.title}`
-            : ''
-        }
-      >
-        <form
-          onSubmit={(e) => void handleConfirmGoalDeposit(e)}
-          className="space-y-[calc(14*var(--u))]"
-        >
-          <div className="space-y-[calc(6*var(--u))]">
-            <label className="text-[calc(12*var(--u))] font-semibold text-[#0F172A]">
-              {isID ? 'Nominal Setoran' : 'Deposit Amount'}
-            </label>
-            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(14*var(--u))] h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white">
-              <span className="text-[calc(17*var(--u))] font-bold text-[#0F172A]">
-                Rp
-              </span>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={formatNumberID(depositAmountInput)}
-                onChange={(e) => {
-                  const num = Number(e.target.value.replace(/\D/g, '') || 0);
-                  if (num <= 999_999_999_999) setDepositAmountInput(num);
-                }}
-                placeholder="0"
-                className="w-full bg-transparent text-[calc(18*var(--u))] font-bold text-[#0F172A] tabular-nums outline-none focus:outline-none select-text"
-              />
-            </div>
-          </div>
-
-          {sortedWallets.length > 0 && (
-            <div className="space-y-[calc(6*var(--u))]">
-              <p className="text-[calc(12*var(--u))] font-semibold text-[#0F172A]">
-                {isID ? 'Sumber Dana (Wallet)' : 'Funding Source (Wallet)'}
-              </p>
-              <div className={`${SHEET_LIST_CLS} max-h-[calc(156*var(--u))] overflow-y-auto`}>
-                {sortedWallets.map((w) => {
-                  const selected = w.id === depositWalletId;
-                  return (
-                    <button
-                      key={w.id}
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic(6);
-                        setDepositWalletId(w.id);
-                      }}
-                      className={`w-full px-[calc(12*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(8*var(--u))] text-left ${
-                        selected ? 'bg-[#F1F5F9]' : 'bg-[#FAFAFA]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-[calc(8*var(--u))] min-w-0">
-                        <Wallet
-                          className={`w-[calc(15*var(--u))] h-[calc(15*var(--u))] shrink-0 ${
-                            selected ? 'text-[#730217]' : 'text-[#64748B]'
-                          }`}
-                        />
-                        <span
-                          className={`text-[calc(13*var(--u))] font-semibold truncate ${
-                            selected ? 'text-[#730217]' : 'text-[#0F172A]'
-                          }`}
-                        >
-                          {w.name}
-                        </span>
-                      </div>
-                      <span className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] tabular-nums shrink-0">
-                        {formatIDR(w.balance)}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
-            <button
-              type="button"
-              onClick={() => setDepositGoalTarget(null)}
-              className={OUTLINE_BTN_CLS}
-            >
-              {t.common.cancel}
-            </button>
-            <button
-              type="submit"
-              disabled={depositAmountInput <= 0 || savingDeposit}
-              className={`${PRIMARY_BTN_CLS} disabled:bg-[#CBD5E1] disabled:cursor-not-allowed`}
-            >
-              {savingDeposit
-                ? t.common.loading
-                : isID
-                  ? 'Simpan Setoran'
-                  : 'Save Deposit'}
-            </button>
-          </div>
-        </form>
-      </BottomSheet>
-    </div>
-  );
-};
-
-export default AnalisisPage;
+          {/* Rincian Anggaran & Pengeluaran per Kategori */}
+          <section
