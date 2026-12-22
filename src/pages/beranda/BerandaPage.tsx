@@ -1271,47 +1271,46 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               }}
               className="bg-[#730217] text-white rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] pt-[calc(12*var(--u))] pb-[calc(11*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] relative overflow-hidden cursor-pointer transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
             >
-              {/* Area Atas: Kiri (Judul Utuh + Sisa + Nominal Besar) | Garis Vertikal | Tengah (Terpakai & Total) */}
-              <div className="relative z-10 pr-[calc(82*var(--u))] flex items-stretch gap-[calc(9*var(--u))]">
-                <div className="min-w-0 flex-[1.32] flex flex-col justify-between">
-                  <div className="flex items-center gap-[calc(5.5*var(--u))] min-w-0">
-                    <Target
-                      className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-white shrink-0"
-                      strokeWidth={2.2}
-                    />
-                    <h2 className="text-[calc(14*var(--u))] font-bold tracking-[-0.015em] text-white leading-none whitespace-nowrap">
-                      {isID ? 'Anggaran Bulan Ini' : 'Monthly Budget'}
-                    </h2>
-                  </div>
+              {/* Baris 1: Judul Kartu */}
+              <div className="relative z-10 pr-[calc(78*var(--u))] flex items-center gap-[calc(5.5*var(--u))]">
+                <Target
+                  className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-white shrink-0"
+                  strokeWidth={2.2}
+                />
+                <h2 className="text-[calc(14*var(--u))] font-bold tracking-[-0.015em] text-white leading-none whitespace-nowrap">
+                  {isID ? 'Anggaran Bulan Ini' : 'Monthly Budget'}
+                </h2>
+              </div>
 
-                  <div className="mt-[calc(8*var(--u))] min-w-0">
-                    <p className="text-[calc(11.5*var(--u))] font-semibold text-white/95 leading-none">
+              {/* Baris 2: Sisa (Kiri) sejajar horizontal dengan Terpakai & Total (Tengah) */}
+              <div className="relative z-10 mt-[calc(9*var(--u))] pr-[calc(82*var(--u))] flex items-stretch gap-[calc(10*var(--u))]">
+                <div className="min-w-0 flex-[1.2] flex flex-col justify-start">
+                  <p className="text-[calc(11.5*var(--u))] font-semibold text-white/95 leading-none">
+                    {isBudgetExceeded
+                      ? isID
+                        ? 'Melebihi Batas'
+                        : 'Over Budget'
+                      : isID
+                        ? 'Sisa'
+                        : 'Remaining'}
+                  </p>
+                  <p className="text-[calc(20*var(--u))] font-bold tracking-[-0.03em] text-white leading-[1.15] mt-[calc(4*var(--u))] tabular-nums truncate">
+                    <span className={amountMotionClass}>
                       {isBudgetExceeded
-                        ? isID
-                          ? 'Melebihi Batas'
-                          : 'Over Budget'
-                        : isID
-                          ? 'Sisa'
-                          : 'Remaining'}
-                    </p>
-                    <p className="text-[calc(20*var(--u))] font-bold tracking-[-0.03em] text-white leading-[1.12] mt-[calc(3*var(--u))] tabular-nums truncate">
-                      <span className={amountMotionClass}>
-                        {isBudgetExceeded
-                          ? hideAmounts
-                            ? 'Rp ••••••••'
-                            : `-${formatIDRCompact(monthlyBudgetSpent - totalBudget)}`
-                          : displayAmount(remainingBudget, 'Rp ••••••••')}
-                      </span>
-                    </p>
-                  </div>
+                        ? hideAmounts
+                          ? 'Rp ••••••••'
+                          : `-${formatIDRCompact(monthlyBudgetSpent - totalBudget)}`
+                        : displayAmount(remainingBudget, 'Rp ••••••••')}
+                    </span>
+                  </p>
                 </div>
 
                 <span
                   aria-hidden="true"
-                  className="w-[1px] self-stretch mt-[calc(22*var(--u))] mb-[calc(2*var(--u))] bg-white/35 shrink-0"
+                  className="w-[1px] self-stretch my-[calc(1*var(--u))] bg-white/35 shrink-0"
                 />
 
-                <div className="min-w-0 flex-[0.88] flex flex-col justify-center gap-[calc(6*var(--u))]">
+                <div className="min-w-0 flex-[0.95] flex flex-col justify-start gap-[calc(6*var(--u))]">
                   {(
                     [
                       {
@@ -1331,10 +1330,10 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                       className="flex items-start gap-[calc(6*var(--u))] min-w-0"
                     >
                       <span
-                        className={`w-[calc(7*var(--u))] h-[calc(7*var(--u))] rounded-full ${dotCls} shrink-0 mt-[calc(2*var(--u))]`}
+                        className={`w-[calc(7*var(--u))] h-[calc(7*var(--u))] rounded-full ${dotCls} shrink-0 mt-[calc(1.5*var(--u))]`}
                       />
                       <div className="min-w-0">
-                        <p className="text-[calc(10*var(--u))] font-medium text-white/90 leading-none">
+                        <p className="text-[calc(10.5*var(--u))] font-medium text-white/90 leading-none">
                           {label}
                         </p>
                         <p className="text-[calc(12*var(--u))] font-bold tracking-[-0.015em] text-white leading-tight mt-[calc(2*var(--u))] tabular-nums truncate">
@@ -1357,12 +1356,12 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   draggable={false}
                   decoding="sync"
                   onError={() => setBudgetIllustrationError(true)}
-                  className="w-[calc(76*var(--u))] h-[calc(76*var(--u))] p-0 m-0 scale-[1.08] origin-top-right absolute right-[calc(6*var(--u))] top-[calc(8*var(--u))] object-contain block pointer-events-none select-none z-0"
+                  className="w-[calc(76*var(--u))] h-[calc(76*var(--u))] p-0 m-0 scale-[1.08] origin-top-right absolute right-[calc(6*var(--u))] top-[calc(10*var(--u))] object-contain block pointer-events-none select-none z-0"
                 />
               )}
 
               {/* Baris Bawah: Progress Bar Rapat dengan Nominal + Pill Persentase */}
-              <div className="relative z-10 mt-[calc(7*var(--u))] flex items-center gap-[calc(9*var(--u))]">
+              <div className="relative z-10 mt-[calc(8*var(--u))] flex items-center gap-[calc(9*var(--u))]">
                 <div className="relative flex-1 h-[calc(12*var(--u))] rounded-full bg-white/25 overflow-hidden">
                   <div
                     style={{
