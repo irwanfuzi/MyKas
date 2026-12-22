@@ -3,7 +3,13 @@ import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { User } from 'firebase/auth';
-import { ArrowLeft, CheckCircle2, FileDown, ReceiptText } from 'lucide-react';
+import {
+  ArrowLeft,
+  Calendar,
+  CheckCircle2,
+  ChevronDown,
+  ReceiptText
+} from 'lucide-react';
 import MkBottomNavBar, { MainTabKey } from './components/MkBottomNavBar';
 import MkPullToRefresh from './components/MkPullToRefresh';
 import BottomSheet from './components/BottomSheet';
@@ -172,6 +178,19 @@ const LOCAL_DEFAULT_PROFILE: UserProfileData = {
   memberId: 'MK-2026',
   avatarDataUrl: null
 };
+
+function formatPeriodChipLabel(periodKey: string, lang: 'id' | 'en'): string {
+  const [y, m] = periodKey.split('-').map(Number);
+  const dt = new Date(y || new Date().getFullYear(), (m || 1) - 1, 1);
+  const rawMonth = dt
+    .toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', { month: 'short' })
+    .replace('.', '')
+    .slice(0, 3);
+  const month3 = rawMonth
+    ? `${rawMonth.charAt(0).toUpperCase()}${rawMonth.slice(1).toLowerCase()}`
+    : '';
+  return `${month3} ${dt.getFullYear()}`.trim();
+}
 
 function computeRoutineEstimateByCategory(
   items: RoutineItem[]
@@ -417,6 +436,11 @@ export default function App() {
   const localNotifSetupDoneRef = useRef(false);
   const lastAuthUidRef = useRef<string | null>(auth?.currentUser?.uid ?? null);
 
+  const currentPeriodKey = useMemo(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  }, []);
+
   const [activeTab, setActiveTab] = useState<MainTabKey>('beranda');
   const [tabHistory, setTabHistory] = useState<MainTabKey[]>(['beranda']);
   const [subpage, setSubpage] = useState<SubpageRoute>(null);
@@ -427,7 +451,9 @@ export default function App() {
   const [scanSelectedWalletId, setScanSelectedWalletId] = useState<
     string | null
   >(null);
-  const [analisisExportSignal, setAnalisisExportSignal] = useState(0);
+  const [analisisPeriodKey, setAnalisisPeriodKey] =
+    useState<string>(currentPeriodKey);
+  const [analisisPeriodSignal, setAnalisisPeriodSignal] = useState(0);
 
   const [isLocked, setIsLocked] = useState<boolean>(() =>
     readContextPreference<boolean>('pin_lock_enabled', false)
@@ -456,10 +482,10 @@ export default function App() {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  const currentPeriodKey = useMemo(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  }, []);
+  const analisisPeriodChipLabel = useMemo(
+    () => formatPeriodChipLabel(analisisPeriodKey, language),
+    [analisisPeriodKey, language]
+  );
 
   // Single Source of Truth (Satu Arah: Pos Rutin selalu termasuk dalam Budget, Budget kustom tidak jadi Pos Rutin)
   const effectiveMonthlyBudget = useMemo<MonthlyBudgetPlan | null>(() => {
@@ -475,8 +501,6 @@ export default function App() {
       const routineEst = routineEstByCat.get(cat.categoryKey) || 0;
       const savedLimit = Math.round(cat.limit || 0);
 
-      // Jika murni dari Pos Rutin -> ikuti estimasi Pos Rutin.
-      // Jika punya batas kustom -> tidak boleh lebih kecil dari total Pos Rutin pada kategori yang sama.
       const effectiveLimit = cat.syncedFromRoutine
         ? routineEst
         : Math.max(savedLimit, routineEst);
@@ -1101,7 +1125,6 @@ export default function App() {
             });
           }
         } else {
-          // Kategori punya porsi tambahan non-rutin di atas Pos Rutin -> jaga porsi ekstra tersebut
           const nonRoutineExtra = Math.max(0, savedLimit - prevEst);
           const updatedLimit = nextEst + nonRoutineExtra;
           if (updatedLimit > 0) {
@@ -1499,7 +1522,6 @@ export default function App() {
       const routineEst = routineEstByCat.get(item.categoryKey) || 0;
       const requestedLimit = Math.max(0, Math.round(item.limit || 0));
 
-      // Batas kategori yang punya Pos Rutin minimal sebesar total Pos Rutinnya
       const finalLimit =
         routineEst > 0 ? Math.max(requestedLimit, routineEst) : requestedLimit;
       const isSyncedOnly = routineEst > 0 && finalLimit <= routineEst;
@@ -1944,15 +1966,22 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   triggerHaptic(8);
-                  setAnalisisExportSignal((n) => n + 1);
+                  setAnalisisPeriodSignal((n) => n + 1);
                 }}
-                className="h-[calc(32*var(--u))] px-[calc(11*var(--u))] rounded-[calc(8*var(--u))] bg-white/[0.14] active:bg-white/[0.24] text-white text-[calc(12*var(--u))] font-semibold flex items-center gap-[calc(6*var(--u))] shrink-0 transition-[transform,background-color] duration-200 active:scale-95"
+                aria-label={t.analisis.period}
+                className="h-[calc(31*var(--u))] px-[calc(11*var(--u))] rounded-full bg-white/[0.15] active:bg-white/[0.25] text-white text-[calc(12*var(--u))] font-semibold flex items-center gap-[calc(5.5*var(--u))] shrink-0 transition-[transform,background-color] duration-200 active:scale-95"
               >
-                <FileDown
-                  className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
-                  strokeWidth={2.1}
+                <Calendar
+                  className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] shrink-0"
+                  strokeWidth={2.2}
                 />
-                <span>{isID ? 'Ekspor' : 'Export'}</span>
+                <span className="whitespace-nowrap">
+                  {analisisPeriodChipLabel}
+                </span>
+                <ChevronDown
+                  className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] text-white/85 shrink-0"
+                  strokeWidth={2.2}
+                />
               </button>
             </header>
           )}
@@ -2111,7 +2140,9 @@ export default function App() {
                     monthlyBudget={effectiveMonthlyBudget}
                     goals={goals}
                     isRefreshing={isRefreshing}
-                    exportTriggerSignal={analisisExportSignal}
+                    selectedPeriodKey={analisisPeriodKey}
+                    onSelectedPeriodChange={setAnalisisPeriodKey}
+                    periodTriggerSignal={analisisPeriodSignal}
                     onSaveBudgetLimit={handleSaveBudgetLimit}
                     onSaveCategoryBudget={handleSaveCategoryBudget}
                     onSaveGoal={handleSaveGoal}
@@ -2148,6 +2179,7 @@ export default function App() {
                   }
                   await logoutMyKas();
                   resetNavigationToBeranda();
+                  setAnalisisPeriodKey(currentPeriodKey);
                   setWallets([]);
                   setTransactions([]);
                   setRoutineItems([]);
@@ -2199,180 +2231,4 @@ export default function App() {
                     setLanguage(opt.code);
                     setLanguageSheetOpen(false);
                   }}
-                  className={`w-full p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-between transition-colors ${
-                    active ? 'bg-[#730217]/[0.07]' : 'bg-[#FAFAFA]'
-                  }`}
-                >
-                  <div className="flex items-center gap-[calc(12*var(--u))]">
-                    <img
-                      src={opt.flagSrc}
-                      alt={opt.label}
-                      draggable={false}
-                      decoding="sync"
-                      onError={(e) => {
-                        e.currentTarget.style.display = 'none';
-                      }}
-                      className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-full object-cover pointer-events-none"
-                    />
-                    <div className="text-left">
-                      <p
-                        className={`text-[calc(13.5*var(--u))] font-semibold ${
-                          active ? 'text-[#730217]' : 'text-[#0F172A]'
-                        }`}
-                      >
-                        {opt.label}
-                      </p>
-                      <p className="text-[calc(11.5*var(--u))] text-[#64748B]">
-                        {opt.nativeLabel}
-                      </p>
-                    </div>
-                  </div>
-
-                  <span
-                    className={`w-[calc(19*var(--u))] h-[calc(19*var(--u))] rounded-full border-2 flex items-center justify-center ${
-                      active ? 'border-[#730217]' : 'border-[#CBD5E1]'
-                    }`}
-                  >
-                    {active && (
-                      <span className="w-[calc(9.5*var(--u))] h-[calc(9.5*var(--u))] rounded-full bg-[#730217]" />
-                    )}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </BottomSheet>
-      </div>
-    </>
-  );
-}
-
-interface SubpageViewProps {
-  subpage: Exclude<SubpageRoute, null>;
-  transactions: MyKasTransaction[];
-  routineItems: RoutineItem[];
-  language: 'id' | 'en';
-  onBack: () => void;
-}
-
-const SubpageView: React.FC<SubpageViewProps> = ({
-  subpage,
-  transactions,
-  routineItems,
-  language,
-  onBack
-}) => {
-  const isID = language === 'id';
-  const formatIDR = (val: number) =>
-    `Rp ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(val)}`;
-
-  if (subpage.id !== 'transaction-detail') return null;
-
-  const matchedTx = transactions.find(
-    (tItem) => tItem.id === subpage.transactionId
-  );
-  const linkedRoutineName = matchedTx?.routineId
-    ? routineItems.find((r) => r.id === matchedTx.routineId)?.name
-    : undefined;
-
-  const detailRows = matchedTx
-    ? [
-        {
-          label: isID ? 'Nominal' : 'Amount',
-          value: formatIDR(matchedTx.amount),
-          extraClass: 'tabular-nums'
-        },
-        ...(linkedRoutineName
-          ? [
-              {
-                label: isID ? 'Pos Rutin' : 'Routine Item',
-                value: linkedRoutineName,
-                extraClass: ''
-              }
-            ]
-          : []),
-        ...(matchedTx.type === 'expense' && matchedTx.excludeFromBudget
-          ? [
-              {
-                label: isID ? 'Anggaran' : 'Budget',
-                value: isID ? 'Di luar anggaran' : 'Excluded from budget',
-                extraClass: 'text-[#64748B]'
-              }
-            ]
-          : []),
-        {
-          label: 'Wallet',
-          value:
-            matchedTx.type === 'transfer' && matchedTx.toWalletName
-              ? `${matchedTx.walletName} → ${matchedTx.toWalletName}`
-              : matchedTx.walletName,
-          extraClass: ''
-        },
-        {
-          label: isID ? 'Tanggal' : 'Date',
-          value: matchedTx.dateISO,
-          extraClass: 'tabular-nums'
-        },
-        ...(matchedTx.note
-          ? [
-              {
-                label: isID ? 'Catatan' : 'Note',
-                value: matchedTx.note,
-                extraClass: 'text-right'
-              }
-            ]
-          : [])
-      ]
-    : [];
-
-  return (
-    <section className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(18*var(--u))] space-y-[calc(14*var(--u))]">
-      <div className="flex items-center gap-[calc(10*var(--u))] text-[#059669]">
-        <CheckCircle2 className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]" />
-        <span className="text-[calc(14.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A]">
-          {matchedTx
-            ? matchedTx.categoryLabel[language]
-            : isID
-              ? 'Detail Transaksi'
-              : 'Transaction Detail'}
-        </span>
-      </div>
-
-      {matchedTx ? (
-        <div className="p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] space-y-[calc(8*var(--u))] text-[calc(12.5*var(--u))]">
-          {detailRows.map((row) => (
-            <div
-              key={row.label}
-              className="flex justify-between gap-[calc(10*var(--u))]"
-            >
-              <span className="text-[#64748B]">{row.label}</span>
-              <span
-                className={`font-semibold text-[#0F172A] ${row.extraClass}`.trim()}
-              >
-                {row.value}
-              </span>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] flex items-center justify-between text-[calc(12.5*var(--u))]">
-          <span className="text-[#64748B] flex items-center gap-[calc(6*var(--u))]">
-            <ReceiptText className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]" />
-            <span>ID</span>
-          </span>
-          <span className="font-semibold text-[#0F172A]">
-            {subpage.transactionId}
-          </span>
-        </div>
-      )}
-
-      <button
-        type="button"
-        onClick={onBack}
-        className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold active:scale-[0.98] transition-transform"
-      >
-        {isID ? 'Kembali' : 'Back'}
-      </button>
-    </section>
-  );
-};
+                  className
