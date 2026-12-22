@@ -10,7 +10,8 @@ const BUILD_VERSION_KEY = 'mykas_active_build_id';
 const CHUNK_RECOVERY_KEY = 'mykas_chunk_recovery_build_v1';
 const PRESERVED_CACHE_PREFIXES = [
   'mykas-static-images-',
-  'mykas-google-fonts-'
+  'mykas-google-fonts-',
+  'workbox-precache'
 ];
 
 function getBuildId(): string {
@@ -44,8 +45,8 @@ async function syncBuildCacheMetadata(): Promise<void> {
     return;
   }
 
-  // Bersihkan HANYA cache bundle/kode lama saat build berubah;
-  // cache gambar & font serta sesi akun tetap dipertahankan.
+  // Bersihkan HANYA cache runtime non-precache saat build berubah;
+  // workbox-precache, cache gambar & font, serta sesi akun tetap dipertahankan.
   if (storedBuildId !== currentBuildId) {
     window.localStorage.setItem(BUILD_VERSION_KEY, currentBuildId);
 
@@ -77,6 +78,19 @@ async function syncBuildCacheMetadata(): Promise<void> {
   }
 }
 
+function reloadCleanRoot(): void {
+  try {
+    const cleanRoot = `${window.location.origin}/`;
+    if (window.location.href !== cleanRoot) {
+      window.location.replace(cleanRoot);
+    } else {
+      window.location.reload();
+    }
+  } catch {
+    window.location.reload();
+  }
+}
+
 function triggerChunkRecoveryOnce(): void {
   if (typeof window === 'undefined') return;
   const buildId = getBuildId();
@@ -89,13 +103,7 @@ function triggerChunkRecoveryOnce(): void {
     // Lanjut coba reload satu kali
   }
 
-  try {
-    const url = new URL(window.location.href);
-    url.searchParams.set('_mk_upd', String(Date.now()));
-    window.location.replace(url.toString());
-  } catch {
-    window.location.reload();
-  }
+  reloadCleanRoot();
 }
 
 if (typeof window !== 'undefined') {
@@ -132,13 +140,7 @@ class MyKasErrorBoundary extends Component<
   }
 
   private handleReload = () => {
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.set('_mk_upd', String(Date.now()));
-      window.location.replace(url.toString());
-    } catch {
-      window.location.reload();
-    }
+    reloadCleanRoot();
   };
 
   render() {
