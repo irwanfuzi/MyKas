@@ -497,14 +497,16 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const {
     income,
     expense,
+    budgetEligibleExpense,
     prevIncome,
     prevExpense,
     expenseBreakdown,
     incomeBreakdown,
-    expenseByCategoryKey
+    budgetExpenseByCategoryKey
   } = useMemo(() => {
     let totalInc = 0;
     let totalExp = 0;
+    let totalBudgetEligibleExp = 0;
     let lastInc = 0;
     let lastExp = 0;
 
@@ -526,6 +528,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         count: number;
       }
     >();
+    const budgetCatExpMap = new Map<string, number>();
 
     transactions.forEach((tx) => {
       if (tx.periodKey === prevMonthMeta.key) {
@@ -563,12 +566,23 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             count: 1
           });
         }
+
+        // Pengeluaran masuk realisasi budget bila tidak ditandai excludeFromBudget (atau terikat Pos Rutin)
+        const countsForBudget = !tx.excludeFromBudget || Boolean(tx.routineId);
+        if (countsForBudget) {
+          totalBudgetEligibleExp += tx.amount;
+          budgetCatExpMap.set(
+            tx.categoryKey,
+            (budgetCatExpMap.get(tx.categoryKey) || 0) + tx.amount
+          );
+        }
       }
     });
 
     return {
       income: totalInc,
       expense: totalExp,
+      budgetEligibleExpense: totalBudgetEligibleExp,
       prevIncome: lastInc,
       prevExpense: lastExp,
       expenseBreakdown: Array.from(expMap.values()).sort(
@@ -577,7 +591,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       incomeBreakdown: Array.from(incMap.values()).sort(
         (a, b) => b.amount - a.amount
       ),
-      expenseByCategoryKey: expMap
+      budgetExpenseByCategoryKey: budgetCatExpMap
     };
   }, [transactions, activePeriod.key, prevMonthMeta.key]);
 
@@ -698,7 +712,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       const routineInfo = routineSummaryByCategoryKey.get(key);
       const routineEst = routineInfo?.estimate || 0;
       const routineNames = routineInfo?.names || [];
-      const spent = expenseByCategoryKey.get(key)?.amount || 0;
+      const spent = budgetExpenseByCategoryKey.get(key) || 0;
       const savedLimit = saved ? Math.round(saved.limit || 0) : 0;
 
       let limit = 0;
@@ -757,24 +771,19 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       }
     });
 
-    expenseByCategoryKey.forEach((val, key) => {
-      if (!rowMap.has(key)) {
-        registerCategory(key, val.label);
-      }
-    });
-
     return rowMap;
   }, [
+    budgetExpenseByCategoryKey,
     customCategoryByKey,
-    expenseByCategoryKey,
     monthlyBudget?.categories,
     routineSummaryByCategoryKey,
     selectableBudgetCategories
   ]);
 
+  // Hanya tampilkan kategori yang memang memiliki alokasi Budget (limit > 0)
   const visibleCategoryBudgetRows = useMemo(() => {
     return Array.from(allCategoryBudgetMap.values())
-      .filter((row) => row.limit > 0 || row.spent > 0)
+      .filter((row) => row.limit > 0)
       .sort((a, b) => {
         if (b.limit !== a.limit) return b.limit - a.limit;
         if (b.spent !== a.spent) return b.spent - a.spent;
@@ -814,12 +823,21 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       ? autoAllocatedTotalBudget
       : Math.max(0, Math.round(monthlyBudget?.totalLimit || 0));
 
+  // Realisasi Anggaran khusus kategori yang masuk Budget & tidak dikecualikan (excludeFromBudget)
+  const budgetSpent = useMemo(() => {
+    if (totalBudget <= 0) return 0;
+    if (visibleCategoryBudgetRows.length > 0) {
+      return visibleCategoryBudgetRows.reduce((acc, row) => acc + row.spent, 0);
+    }
+    return budgetEligibleExpense;
+  }, [budgetEligibleExpense, totalBudget, visibleCategoryBudgetRows]);
+
   const budgetUsagePct =
     totalBudget > 0
-      ? Math.min(100, Math.round((expense / totalBudget) * 100))
+      ? Math.min(100, Math.round((budgetSpent / totalBudget) * 100))
       : 0;
-  const remainingBudget = Math.max(0, totalBudget - expense);
-  const isTotalBudgetOver = totalBudget > 0 && expense > totalBudget;
+  const remainingBudget = Math.max(0, totalBudget - budgetSpent);
+  const isTotalBudgetOver = totalBudget > 0 && budgetSpent > totalBudget;
 
   const trendMonthsChronological = useMemo(
     () => [...periodOptions].reverse(),
@@ -1887,7 +1905,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       {/* ==================== TAB 2: BUDGET ==================== */}
       {activeSubTab === 'budget' && (
         <div className="space-y-[calc(14*var(--u))]">
-          {/* Kartu Anggaran Total Bulanan (Selaras Sisa / Terpakai / Total + Sinkron Pos Rutin) */}
+          {/* Kartu Anggaran Total Bulanan (Hanya Menghitung Pengeluaran yang Masuk Budget) */}
           <section className="bg-[#730217] text-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(16*var(--u))] space-y-[calc(12*var(--u))]">
             <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
               <div className="flex items-center gap-[calc(7*var(--u))] min-w-0">
@@ -1930,7 +1948,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                 </p>
                 <p className="text-[calc(22*var(--u))] font-bold tracking-[-0.03em] text-white leading-tight mt-[calc(4*var(--u))] tabular-nums truncate">
                   {isTotalBudgetOver
-                    ? `-${formatIDR(expense - totalBudget)}`
+                    ? `-${formatIDR(budgetSpent - totalBudget)}`
                     : formatIDR(remainingBudget)}
                 </p>
               </div>
@@ -1946,7 +1964,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                     {
                       dotCls: isTotalBudgetOver ? 'bg-[#FCA5A5]' : 'bg-[#F28C0F]',
                       label: isID ? 'Terpakai' : 'Spent',
-                      value: expense
+                      value: budgetSpent
                     },
                     {
                       dotCls: 'bg-white',
@@ -1999,7 +2017,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             )}
           </section>
 
-          {/* Rincian Anggaran & Pengeluaran per Kategori */}
+          {/* Rincian Anggaran & Pengeluaran per Kategori (Khusus Kategori Budget) */}
           <section className={`${CARD_CLS} space-y-[calc(14*var(--u))]`}>
             <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
               <div className="min-w-0">
@@ -2057,13 +2075,11 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                 {visibleCategoryBudgetRows.map((cat) => {
                   const customCat = customCategoryByKey.get(cat.key);
                   const style = getCategoryStyle(cat.key, 'expense', customCat);
-                  const ratioPct =
-                    cat.limit > 0
-                      ? Math.min(100, Math.round((cat.spent / cat.limit) * 100))
-                      : expense > 0 && cat.spent > 0
-                        ? Math.min(100, Math.round((cat.spent / expense) * 100))
-                        : 0;
-                  const isOverLimit = cat.limit > 0 && cat.spent > cat.limit;
+                  const ratioPct = Math.min(
+                    100,
+                    Math.round((cat.spent / cat.limit) * 100)
+                  );
+                  const isOverLimit = cat.spent > cat.limit;
                   const catRemaining = Math.max(0, cat.limit - cat.spent);
 
                   return (
@@ -2104,31 +2120,22 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                             </div>
 
                             <p className="text-[calc(11*var(--u))] text-[#64748B] mt-[calc(2*var(--u))] tabular-nums truncate">
-                              {cat.limit > 0 ? (
-                                <>
-                                  {isOverLimit ? (
-                                    <span className="font-semibold text-[#BF0B2C]">
-                                      {isID ? 'Lewat' : 'Over'}{' '}
-                                      {formatIDR(cat.spent - cat.limit)}
-                                    </span>
-                                  ) : (
-                                    <span className="font-semibold text-[#0F172A]">
-                                      {isID ? 'Sisa' : 'Left'}{' '}
-                                      {formatIDR(catRemaining)}
-                                    </span>
-                                  )}
-                                  <span>
-                                    {' '}
-                                    • {formatIDR(cat.spent)} /{' '}
-                                    {formatIDR(cat.limit)}
-                                  </span>
-                                </>
+                              {isOverLimit ? (
+                                <span className="font-semibold text-[#BF0B2C]">
+                                  {isID ? 'Lewat' : 'Over'}{' '}
+                                  {formatIDR(cat.spent - cat.limit)}
+                                </span>
                               ) : (
-                                <>
-                                  {formatIDR(cat.spent)}
-                                  {isID ? ' • Tanpa batas' : ' • No limit'}
-                                </>
+                                <span className="font-semibold text-[#0F172A]">
+                                  {isID ? 'Sisa' : 'Left'}{' '}
+                                  {formatIDR(catRemaining)}
+                                </span>
                               )}
+                              <span>
+                                {' '}
+                                • {formatIDR(cat.spent)} /{' '}
+                                {formatIDR(cat.limit)}
+                              </span>
                             </p>
                           </div>
                         </div>
