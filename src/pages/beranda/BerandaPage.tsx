@@ -1272,7 +1272,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               className="bg-[#730217] text-white rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] pt-[calc(12*var(--u))] pb-[calc(11*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] relative overflow-hidden cursor-pointer transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
             >
               {/* Baris 1: Judul Kartu */}
-              <div className="relative z-10 pr-[calc(94*var(--u))] flex items-center gap-[calc(5.5*var(--u))]">
+              <div className="relative z-10 pr-[calc(72*var(--u))] flex items-center gap-[calc(5.5*var(--u))]">
                 <Target
                   className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-white shrink-0"
                   strokeWidth={2.2}
@@ -1283,8 +1283,8 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               </div>
 
               {/* Baris 2: Nominal Sisa (Kiri) Sejajar Garis Dasar dengan Nominal Total (Tengah) */}
-              <div className="relative z-10 mt-[calc(9*var(--u))] pr-[calc(96*var(--u))] flex items-stretch gap-[calc(10*var(--u))]">
-                <div className="min-w-0 flex-[1.2] flex flex-col justify-end">
+              <div className="relative z-10 mt-[calc(9*var(--u))] pr-[calc(74*var(--u))] flex items-stretch gap-[calc(9*var(--u))]">
+                <div className="min-w-0 flex-[1.3] flex flex-col justify-end">
                   <p className="text-[calc(12*var(--u))] font-semibold text-white/95 leading-none">
                     {isBudgetExceeded
                       ? isID
@@ -1310,7 +1310,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   className="w-[1px] self-stretch my-[calc(1*var(--u))] bg-white/35 shrink-0"
                 />
 
-                <div className="min-w-0 flex-[0.95] flex flex-col justify-between gap-[calc(6*var(--u))]">
+                <div className="min-w-0 flex-[0.85] flex flex-col justify-between gap-[calc(6*var(--u))]">
                   {(
                     [
                       {
@@ -1347,7 +1347,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 </div>
               </div>
 
-              {/* Ilustrasi Kalender Anggaran Tanpa Padding di Kanan Atas Pill Persentase */}
+              {/* Ilustrasi Kalender Anggaran Diperkecil agar Nominal Sisa Tetap Terlihat Utuh */}
               {!budgetIllustrationError && (
                 <img
                   src={BUDGET_CALENDAR_IMG_SRC}
@@ -1356,7 +1356,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   draggable={false}
                   decoding="sync"
                   onError={() => setBudgetIllustrationError(true)}
-                  className="w-[calc(102*var(--u))] h-[calc(102*var(--u))] p-0 m-0 scale-[1.28] origin-bottom-right absolute -right-[calc(6*var(--u))] bottom-[calc(10*var(--u))] object-contain block pointer-events-none select-none z-0"
+                  className="w-[calc(82*var(--u))] h-[calc(82*var(--u))] p-0 m-0 scale-[1.14] origin-bottom-right absolute right-[calc(2*var(--u))] bottom-[calc(16*var(--u))] object-contain block pointer-events-none select-none z-0"
                 />
               )}
 
