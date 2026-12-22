@@ -411,6 +411,11 @@ export async function createAtomicTransaction(
       });
     }
 
+    const shouldExcludeFromBudget =
+      input.type === 'expense' &&
+      Boolean(input.excludeFromBudget) &&
+      !input.routineId;
+
     const record: MyKasTransaction = {
       id: newTxRef.id,
       type: input.type,
@@ -422,6 +427,7 @@ export async function createAtomicTransaction(
       ...(input.toWalletId ? { toWalletId: input.toWalletId } : {}),
       ...(input.toWalletName ? { toWalletName: input.toWalletName } : {}),
       ...(input.routineId ? { routineId: input.routineId } : {}),
+      ...(shouldExcludeFromBudget ? { excludeFromBudget: true } : {}),
       dateISO: input.dateISO,
       periodKey,
       note: (input.note || '').trim(),
