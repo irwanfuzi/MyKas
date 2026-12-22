@@ -12,6 +12,10 @@ on:
       - 'package.json'
       - '.github/workflows/build-mobile.yml'
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-android:
     name: Build Android APK
@@ -30,6 +34,9 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
+
+      - name: Setup Gradle Cache
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Install Dependencies & Build Web Bundle
         env:
@@ -270,11 +277,29 @@ jobs:
           print(f"MainActivity.java diperbarui di {target}")
           PY
 
+      - name: Configure Google Maven Central Mirror (Anti-429)
+        run: |
+          python3 - << 'PY'
+          from pathlib import Path
+
+          build_gradle = Path("android/build.gradle")
+          if build_gradle.exists():
+              txt = build_gradle.read_text(encoding="utf-8")
+              mirror_line = "maven { url 'https://maven-central.storage-download.googleapis.com/maven2' }"
+              if mirror_line not in txt:
+                  txt = txt.replace(
+                      "mavenCentral()",
+                      f"{mirror_line}\n        mavenCentral()"
+                  )
+                  build_gradle.write_text(txt, encoding="utf-8")
+                  print("Google Maven Central mirror ditambahkan ke android/build.gradle")
+          PY
+
       - name: Build Android Debug APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon --max-workers=2
 
       - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v4
@@ -331,5 +356,5 @@ jobs:
       - name: Upload iOS IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MyKas-iOS-IPA  
+          name: MyKas-iOS-IPA
           path: MyKas-iOS-Unsigned.ipa
