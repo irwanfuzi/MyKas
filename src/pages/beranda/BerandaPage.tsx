@@ -1233,7 +1233,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             )}
           </section>
 
-          {/* 4. Kartu Anggaran Bulan Ini (Referensi Mobile + PWA) */}
+          {/* 4. Kartu Anggaran Bulan Ini (Mobile + PWA) */}
           <SkeletonSection
             isLoading={showSkeleton}
             hasData={!showSkeleton}
@@ -1269,23 +1269,23 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   onNavigateTab?.('analisis');
                 }
               }}
-              className="bg-[#730217] text-white rounded-[calc(10*var(--u))] px-[calc(16*var(--u))] pt-[calc(15*var(--u))] pb-[calc(14*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] relative overflow-hidden cursor-pointer transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
+              className="bg-[#730217] text-white rounded-[calc(10*var(--u))] px-[calc(15*var(--u))] pt-[calc(14*var(--u))] pb-[calc(13*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] relative overflow-hidden cursor-pointer transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
             >
               {/* Baris 1: Judul Kartu */}
-              <div className="relative z-10 pr-[calc(96*var(--u))] flex items-center gap-[calc(6*var(--u))]">
+              <div className="relative z-10 pr-[calc(84*var(--u))] flex items-center gap-[calc(6*var(--u))]">
                 <Target
-                  className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-white shrink-0"
+                  className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] text-white shrink-0"
                   strokeWidth={2.2}
                 />
-                <h2 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-white leading-none whitespace-nowrap">
+                <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-white leading-none whitespace-nowrap">
                   {isID ? 'Anggaran Bulan Ini' : 'Monthly Budget'}
                 </h2>
               </div>
 
-              {/* Baris 2: Sisa (Kiri) | Garis Vertikal | Terpakai & Total (Tengah) */}
-              <div className="relative z-10 mt-[calc(13*var(--u))] pr-[calc(94*var(--u))] flex items-stretch">
-                <div className="min-w-0 pr-[calc(14*var(--u))] flex flex-col justify-end">
-                  <p className="text-[calc(12*var(--u))] font-semibold text-white/95 leading-none">
+              {/* Baris 2: Sisa (Fokus Utama Kiri) | Garis Vertikal | Terpakai & Total (Dua Kelompok Konsisten) */}
+              <div className="relative z-10 mt-[calc(11*var(--u))] pr-[calc(84*var(--u))] flex items-stretch">
+                <div className="min-w-0 pr-[calc(12*var(--u))] flex flex-col justify-end">
+                  <p className="text-[calc(11.5*var(--u))] font-semibold text-white/95 leading-none">
                     {isBudgetExceeded
                       ? isID
                         ? 'Melebihi Batas'
@@ -1294,7 +1294,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                         ? 'Sisa'
                         : 'Remaining'}
                   </p>
-                  <p className="text-[calc(22*var(--u))] font-bold tracking-[-0.03em] text-white leading-none mt-[calc(6*var(--u))] tabular-nums whitespace-nowrap">
+                  <p className="text-[calc(21*var(--u))] font-bold tracking-[-0.03em] text-white leading-none mt-[calc(3.5*var(--u))] tabular-nums whitespace-nowrap">
                     <span className={amountMotionClass}>
                       {isBudgetExceeded
                         ? hideAmounts
@@ -1307,10 +1307,10 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
                 <span
                   aria-hidden="true"
-                  className="w-[1px] self-stretch bg-white/30 shrink-0"
+                  className="w-[1px] self-stretch my-[calc(1*var(--u))] bg-white/30 shrink-0"
                 />
 
-                <div className="min-w-0 pl-[calc(14*var(--u))] flex flex-col justify-between gap-[calc(8*var(--u))]">
+                <div className="min-w-0 pl-[calc(12*var(--u))] flex flex-col justify-center gap-[calc(7*var(--u))]">
                   {(
                     [
                       {
@@ -1327,16 +1327,16 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   ).map(({ dotCls, label, value }) => (
                     <div
                       key={label}
-                      className="flex items-start gap-[calc(6.5*var(--u))] min-w-0"
+                      className="flex items-start gap-[calc(6*var(--u))] min-w-0"
                     >
                       <span
-                        className={`w-[calc(7.5*var(--u))] h-[calc(7.5*var(--u))] rounded-full ${dotCls} shrink-0 mt-[calc(1.5*var(--u))]`}
+                        className={`w-[calc(7*var(--u))] h-[calc(7*var(--u))] rounded-full ${dotCls} shrink-0 mt-[calc(1.5*var(--u))]`}
                       />
                       <div className="min-w-0">
-                        <p className="text-[calc(11*var(--u))] font-medium text-white/90 leading-none">
+                        <p className="text-[calc(10.5*var(--u))] font-medium text-white/90 leading-none">
                           {label}
                         </p>
-                        <p className="text-[calc(13*var(--u))] font-bold tracking-[-0.015em] text-white leading-none mt-[calc(3*var(--u))] tabular-nums whitespace-nowrap">
+                        <p className="text-[calc(12.5*var(--u))] font-bold tracking-[-0.015em] text-white leading-none mt-[calc(2*var(--u))] tabular-nums whitespace-nowrap">
                           <span className={amountMotionClass}>
                             {displayAmount(value)}
                           </span>
@@ -1347,7 +1347,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 </div>
               </div>
 
-              {/* Ilustrasi Kalender Anggaran Utuh di Kanan Atas Kapsul Persentase */}
+              {/* Ilustrasi Kalender Diperkecil agar Tidak Berebut Ruang dengan Nominal */}
               {!budgetIllustrationError && (
                 <img
                   src={BUDGET_CALENDAR_IMG_SRC}
@@ -1356,12 +1356,12 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   draggable={false}
                   decoding="sync"
                   onError={() => setBudgetIllustrationError(true)}
-                  className="w-[calc(104*var(--u))] h-[calc(104*var(--u))] p-0 m-0 scale-[1.16] origin-bottom-right absolute right-[calc(12*var(--u))] bottom-[calc(38*var(--u))] object-contain block pointer-events-none select-none z-0"
+                  className="w-[calc(86*var(--u))] h-[calc(86*var(--u))] p-0 m-0 scale-[1.06] origin-bottom-right absolute right-[calc(10*var(--u))] bottom-[calc(37*var(--u))] object-contain block pointer-events-none select-none z-0"
                 />
               )}
 
-              {/* Baris Bawah: Progress Bar & Kapsul Persentase Sejajar Tengah */}
-              <div className="relative z-10 mt-[calc(12*var(--u))] flex items-center gap-[calc(12*var(--u))]">
+              {/* Baris Bawah: Progress Bar dengan Persentase di Sisi Kanan */}
+              <div className="relative z-10 mt-[calc(11*var(--u))] flex items-center gap-[calc(10*var(--u))]">
                 <div className="relative flex-1 h-[calc(13*var(--u))] rounded-full bg-white/25 overflow-hidden">
                   <div
                     style={{
@@ -1372,7 +1372,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                     }`}
                   />
                 </div>
-                <span className="min-w-[calc(46*var(--u))] h-[calc(22*var(--u))] px-[calc(9*var(--u))] rounded-full bg-white text-[#730217] text-[calc(11.5*var(--u))] font-bold leading-none tabular-nums flex items-center justify-center shrink-0">
+                <span className="min-w-[calc(44*var(--u))] h-[calc(22*var(--u))] px-[calc(8*var(--u))] rounded-full bg-white text-[#730217] text-[calc(11*var(--u))] font-bold leading-none tabular-nums flex items-center justify-center shrink-0">
                   {budgetPercentage}%
                 </span>
               </div>
