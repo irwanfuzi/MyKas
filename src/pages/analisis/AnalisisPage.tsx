@@ -105,10 +105,8 @@ export interface AnalisisPageProps {
   goals?: FinancialGoal[];
   isLoading?: boolean;
   isRefreshing?: boolean;
-  /** Periode terkontrol dari chip periode di header (pengganti tombol ekspor) */
   selectedPeriodKey?: string;
   onSelectedPeriodChange?: (periodKey: string) => void;
-  /** Naikkan angka untuk membuka BottomSheet pemilih periode dari chip header */
   periodTriggerSignal?: number;
   exportTriggerSignal?: number;
   onSaveBudgetLimit?: (
@@ -234,40 +232,42 @@ const formatNumberID = (num: number): string =>
 function formatAxisShort(val: number, isID: boolean): string {
   if (val <= 0) return '0';
   if (val >= 1_000_000) {
-    const jt = val / 1_000_000;
-    const rounded = Math.round(jt * 10) / 10;
-    const formatted = Number.isInteger(rounded)
-      ? String(rounded)
-      : rounded.toFixed(1).replace('.', ',');
+    const jt = Math.round((val / 1_000_000) * 10) / 10;
+    const formatted = Number.isInteger(jt)
+      ? String(jt)
+      : jt.toFixed(1).replace('.', ',');
     return `${formatted} ${isID ? 'jt' : 'M'}`;
   }
   return `${Math.round(val / 1000)} ${isID ? 'rb' : 'K'}`;
 }
 
-function computeNiceScale(rawMax: number): {
-  yMax: number;
-  ticks: number[];
-} {
+function computeNiceScale(rawMax: number): { yMax: number; ticks: number[] } {
   const safeMax = Math.max(rawMax, 500_000);
   const roughStep = safeMax / 5;
   const magnitude = Math.pow(10, Math.floor(Math.log10(roughStep)));
   const normalized = roughStep / magnitude;
 
-  let niceNormalized = 1;
-  if (normalized <= 1) niceNormalized = 1;
-  else if (normalized <= 2) niceNormalized = 2;
-  else if (normalized <= 2.5) niceNormalized = 2.5;
-  else if (normalized <= 5) niceNormalized = 5;
-  else niceNormalized = 10;
+  const niceNormalized =
+    normalized <= 1
+      ? 1
+      : normalized <= 2
+        ? 2
+        : normalized <= 2.5
+          ? 2.5
+          : normalized <= 5
+            ? 5
+            : 10;
 
   const step = niceNormalized * magnitude;
   const intervals = Math.max(4, Math.ceil(safeMax / step));
   const yMax = step * intervals;
 
-  const ticks = Array.from({ length: intervals + 1 }, (_, i) =>
-    Math.round(yMax - step * i)
-  );
-  return { yMax, ticks };
+  return {
+    yMax,
+    ticks: Array.from({ length: intervals + 1 }, (_, i) =>
+      Math.round(yMax - step * i)
+    )
+  };
 }
 
 function getRecentMonths(lang: AppLanguage): Array<{
@@ -276,21 +276,16 @@ function getRecentMonths(lang: AppLanguage): Array<{
   shortLabel: string;
 }> {
   const base = new Date();
+  const locale = lang === 'id' ? 'id-ID' : 'en-US';
   return Array.from({ length: 6 }, (_, i) => {
     const dt = new Date(base.getFullYear(), base.getMonth() - i, 1);
-    const shortMonth = dt
-      .toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', {
-        month: 'short'
-      })
-      .replace('.', '')
-      .slice(0, 3);
     return {
       key: `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`,
-      label: dt.toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', {
-        month: 'long',
-        year: 'numeric'
-      }),
-      shortLabel: shortMonth
+      label: dt.toLocaleDateString(locale, { month: 'long', year: 'numeric' }),
+      shortLabel: dt
+        .toLocaleDateString(locale, { month: 'short' })
+        .replace('.', '')
+        .slice(0, 3)
     };
   });
 }
@@ -302,18 +297,14 @@ function getPreviousMonthMeta(periodKey: string, lang: AppLanguage): {
 } {
   const [y, m] = periodKey.split('-').map(Number);
   const dt = new Date(y || 2026, (m || 1) - 2, 1);
+  const locale = lang === 'id' ? 'id-ID' : 'en-US';
   return {
     key: `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`,
     shortName: dt
-      .toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', {
-        month: 'short'
-      })
+      .toLocaleDateString(locale, { month: 'short' })
       .replace('.', '')
       .slice(0, 3),
-    fullLabel: dt.toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', {
-      month: 'long',
-      year: 'numeric'
-    })
+    fullLabel: dt.toLocaleDateString(locale, { month: 'long', year: 'numeric' })
   };
 }
 
@@ -323,10 +314,9 @@ function getCategoryStyle(
   customCategory?: CustomCategoryItem
 ): CategoryStyleMeta {
   if (customCategory) {
-    const pngSrc = resolveCustomCategoryImageSrc(customCategory.iconKey);
     const colorStyle = getCustomColorStyle(customCategory.colorKey);
     return {
-      imageSrc: pngSrc || '',
+      imageSrc: resolveCustomCategoryImageSrc(customCategory.iconKey) || '',
       hexColor: CUSTOM_HEX_MAP[customCategory.colorKey] || '#730217',
       barColor: CUSTOM_BAR_COLOR_MAP[customCategory.colorKey] || 'bg-[#730217]',
       iconBg: colorStyle.bgClass,
@@ -404,10 +394,9 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const [activeSubTab, setActiveSubTab] =
     useState<AnalisisSubTabKey>('ringkasan');
   const periodOptions = useMemo(() => getRecentMonths(language), [language]);
-  const defaultPeriodKey = periodOptions[0].key;
-
-  const [localPeriodKey, setLocalPeriodKey] =
-    useState<string>(defaultPeriodKey);
+  const [localPeriodKey, setLocalPeriodKey] = useState<string>(
+    periodOptions[0].key
+  );
   const selectedPeriodKey = controlledPeriodKey ?? localPeriodKey;
   const [periodSheetOpen, setPeriodSheetOpen] = useState(false);
 
@@ -429,24 +418,22 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     string | null
   >(null);
 
-  // State Budget (Total + Kustomisasi Kategori Tunggal Anti-Freeze)
+  // State Budget
   const [editBudgetSheetOpen, setEditBudgetSheetOpen] = useState(false);
   const [budgetLimitInput, setBudgetLimitInput] = useState<number>(0);
   const [savingBudget, setSavingBudget] = useState(false);
   const [isBudgetInputFocused, setIsBudgetInputFocused] = useState(false);
-
   const [categoryBudgetSheetOpen, setCategoryBudgetSheetOpen] = useState(false);
   const [isAddingCategoryBudget, setIsAddingCategoryBudget] = useState(false);
   const [selectedBudgetCategoryKey, setSelectedBudgetCategoryKey] =
     useState<string>('food_drink');
   const [categoryBudgetInput, setCategoryBudgetInput] = useState<number>(0);
 
-  // State Tujuan Finansial (Sinkron Firestore + Fallback Lokal)
+  // State Tujuan Finansial
   const [localGoals, setLocalGoals] = useState<FinancialGoal[]>(() =>
     readContextPreference<FinancialGoal[]>(GOALS_PREF_KEY, [])
   );
   const activeGoals = controlledGoals ?? localGoals;
-
   const [goalFormOpen, setGoalFormOpen] = useState(false);
   const [editingGoalId, setEditingGoalId] = useState<string | null>(null);
   const [goalTitleInput, setGoalTitleInput] = useState('');
@@ -458,12 +445,11 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const [depositWalletId, setDepositWalletId] = useState<string>('');
   const [savingDeposit, setSavingDeposit] = useState(false);
 
-  // State Ekspor Laporan (tetap dipertahankan untuk kompatibilitas)
+  // State Ekspor Laporan
   const [exportSheetOpen, setExportSheetOpen] = useState(false);
   const [exportFeedback, setExportFeedback] = useState('');
   const prevPeriodSignalRef = useRef(periodTriggerSignal);
   const prevExportSignalRef = useRef(exportTriggerSignal);
-
   const [failedCategoryImages, setFailedCategoryImages] = useState<
     Record<string, boolean>
   >({});
@@ -474,13 +460,10 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     [wallets]
   );
 
-  // Buka BottomSheet periode saat chip periode di header ditekan
   useEffect(() => {
     if (periodTriggerSignal !== prevPeriodSignalRef.current) {
       prevPeriodSignalRef.current = periodTriggerSignal;
-      if (periodTriggerSignal > 0) {
-        setPeriodSheetOpen(true);
-      }
+      if (periodTriggerSignal > 0) setPeriodSheetOpen(true);
     }
   }, [periodTriggerSignal]);
 
@@ -515,9 +498,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
   const customCategoryByKey = useMemo(() => {
     const map = new Map<string, CustomCategoryItem>();
-    activeCustomCategories.forEach((cat) => {
-      map.set(cat.key, cat);
-    });
+    activeCustomCategories.forEach((cat) => map.set(cat.key, cat));
     return map;
   }, [activeCustomCategories]);
 
@@ -526,9 +507,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       ...MYKAS_TRANSACTION_CATEGORY_ASSETS,
       ...MYKAS_CUSTOM_CATEGORY_PNG_ASSETS
     ].forEach((src) => {
-      if (!isImagePredecoded(src)) {
-        void preloadAndDecodeImage(src);
-      }
+      if (!isImagePredecoded(src)) void preloadAndDecodeImage(src);
     });
   }, []);
 
@@ -573,24 +552,14 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     let lastInc = 0;
     let lastExp = 0;
 
-    const expMap = new Map<
-      string,
-      {
-        key: string;
-        label: Record<AppLanguage, string>;
-        amount: number;
-        count: number;
-      }
-    >();
-    const incMap = new Map<
-      string,
-      {
-        key: string;
-        label: Record<AppLanguage, string>;
-        amount: number;
-        count: number;
-      }
-    >();
+    type AggItem = {
+      key: string;
+      label: Record<AppLanguage, string>;
+      amount: number;
+      count: number;
+    };
+    const expMap = new Map<string, AggItem>();
+    const incMap = new Map<string, AggItem>();
     const budgetCatExpMap = new Map<string, number>();
 
     transactions.forEach((tx) => {
@@ -630,8 +599,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
           });
         }
 
-        const countsForBudget = !tx.excludeFromBudget || Boolean(tx.routineId);
-        if (countsForBudget) {
+        if (!tx.excludeFromBudget || Boolean(tx.routineId)) {
           totalBudgetEligibleExp += tx.amount;
           budgetCatExpMap.set(
             tx.categoryKey,
@@ -660,7 +628,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const netCashflow = income - expense;
   const savingRate =
     income > 0 ? Math.max(0, Math.round((netCashflow / income) * 100)) : 0;
-
   const incomeDeltaPct =
     prevIncome > 0 ? ((income - prevIncome) / prevIncome) * 100 : null;
   const expenseDeltaPct =
@@ -693,12 +660,11 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     let cumulativePct = 0;
     return combined.map((item, idx) => {
       const rawPct = (item.amount / activeCompositionTotal) * 100;
-      const roundedPct = Math.max(1, Math.round(rawPct));
       const startPct = cumulativePct;
       cumulativePct += rawPct;
       return {
         ...item,
-        pct: roundedPct,
+        pct: Math.max(1, Math.round(rawPct)),
         rawPct,
         startPct,
         colorHex: DONUT_SLICE_COLORS[idx % DONUT_SLICE_COLORS.length]
@@ -718,10 +684,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
           prev.estimate += est;
           prev.names.push(item.name);
         } else {
-          map.set(item.categoryKey, {
-            estimate: est,
-            names: [item.name]
-          });
+          map.set(item.categoryKey, { estimate: est, names: [item.name] });
         }
       }
     });
@@ -738,10 +701,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       .forEach((cat) => {
         if (hiddenCategorySet.has(cat.key)) return;
         seen.add(cat.key);
-        list.push({
-          key: cat.key,
-          label: { id: cat.name, en: cat.name }
-        });
+        list.push({ key: cat.key, label: { id: cat.name, en: cat.name } });
       });
 
     SYSTEM_EXPENSE_META.forEach((sys) => {
@@ -755,14 +715,11 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
   const allCategoryBudgetMap = useMemo(() => {
     const savedBudgetMap = new Map<string, CategoryBudgetItem>();
-    if (monthlyBudget?.categories) {
-      monthlyBudget.categories.forEach((c) => {
-        savedBudgetMap.set(c.categoryKey, c);
-      });
-    }
+    monthlyBudget?.categories?.forEach((c) =>
+      savedBudgetMap.set(c.categoryKey, c)
+    );
 
     const rowMap = new Map<string, BudgetCategoryRow>();
-
     const registerCategory = (
       key: string,
       label: Record<AppLanguage, string>
@@ -826,9 +783,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     });
 
     savedBudgetMap.forEach((saved, key) => {
-      if (!rowMap.has(key)) {
-        registerCategory(key, saved.categoryLabel);
-      }
+      if (!rowMap.has(key)) registerCategory(key, saved.categoryLabel);
     });
 
     return rowMap;
@@ -840,15 +795,17 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     selectableBudgetCategories
   ]);
 
-  const visibleCategoryBudgetRows = useMemo(() => {
-    return Array.from(allCategoryBudgetMap.values())
-      .filter((row) => row.limit > 0)
-      .sort((a, b) => {
-        if (b.limit !== a.limit) return b.limit - a.limit;
-        if (b.spent !== a.spent) return b.spent - a.spent;
-        return a.label[language].localeCompare(b.label[language]);
-      });
-  }, [allCategoryBudgetMap, language]);
+  const visibleCategoryBudgetRows = useMemo(
+    () =>
+      Array.from(allCategoryBudgetMap.values())
+        .filter((row) => row.limit > 0)
+        .sort((a, b) => {
+          if (b.limit !== a.limit) return b.limit - a.limit;
+          if (b.spent !== a.spent) return b.spent - a.spent;
+          return a.label[language].localeCompare(b.label[language]);
+        }),
+    [allCategoryBudgetMap, language]
+  );
 
   const syncedRoutineCategoryCount = useMemo(
     () =>
@@ -901,22 +858,22 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     [periodOptions]
   );
 
-  const trendSeries = useMemo(() => {
-    return trendMonthsChronological.map((m) => {
-      let sum = 0;
-      transactions.forEach((tx) => {
-        if (tx.periodKey === m.key && tx.type === trendType) {
-          sum += tx.amount;
-        }
-      });
-      return {
-        key: m.key,
-        shortLabel: m.shortLabel,
-        fullLabel: m.label,
-        value: sum
-      };
-    });
-  }, [transactions, trendMonthsChronological, trendType]);
+  const trendSeries = useMemo(
+    () =>
+      trendMonthsChronological.map((m) => {
+        let sum = 0;
+        transactions.forEach((tx) => {
+          if (tx.periodKey === m.key && tx.type === trendType) sum += tx.amount;
+        });
+        return {
+          key: m.key,
+          shortLabel: m.shortLabel,
+          fullLabel: m.label,
+          value: sum
+        };
+      }),
+    [transactions, trendMonthsChronological, trendType]
+  );
 
   const trendAverage = useMemo(() => {
     const nonZero = trendSeries.filter((p) => p.value > 0);
@@ -945,16 +902,13 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       }
     });
     const currValue = activeTrendPoint.value;
-    let deltaPct = 0;
-    if (prevValue > 0) {
-      deltaPct = ((currValue - prevValue) / prevValue) * 100;
-    } else if (currValue > 0) {
-      deltaPct = 100;
-    }
-    return {
-      deltaPct,
-      prevFullLabel: prevMeta.fullLabel
-    };
+    const deltaPct =
+      prevValue > 0
+        ? ((currValue - prevValue) / prevValue) * 100
+        : currValue > 0
+          ? 100
+          : 0;
+    return { deltaPct, prevFullLabel: prevMeta.fullLabel };
   }, [activeTrendPoint, language, prevMonthMeta.fullLabel, transactions, trendType]);
 
   const showSkeleton = isLoading || isRefreshing;
@@ -972,10 +926,13 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     if (budgetLimitInput <= 0 || savingBudget) return;
     triggerHaptic([12, 25, 12]);
     const finalTotal = Math.max(budgetLimitInput, autoAllocatedTotalBudget);
-    const isCustom = finalTotal > autoAllocatedTotalBudget;
     setSavingBudget(true);
     try {
-      await onSaveBudgetLimit?.(activePeriod.key, finalTotal, isCustom);
+      await onSaveBudgetLimit?.(
+        activePeriod.key,
+        finalTotal,
+        finalTotal > autoAllocatedTotalBudget
+      );
       setEditBudgetSheetOpen(false);
     } finally {
       setSavingBudget(false);
@@ -1009,7 +966,9 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
     setIsAddingCategoryBudget(true);
     setSelectedBudgetCategoryKey(initialKey);
-    setCategoryBudgetInput(existingRow?.limit || existingRow?.routineEstimate || 0);
+    setCategoryBudgetInput(
+      existingRow?.limit || existingRow?.routineEstimate || 0
+    );
     setCategoryBudgetSheetOpen(true);
   };
 
@@ -1049,32 +1008,28 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     const routineFloor = activeCategoryBudgetRow.routineEstimate;
     const finalLimit =
       routineFloor > 0 ? Math.max(cleanLimit, routineFloor) : cleanLimit;
-    const isSyncedOnly = routineFloor > 0 && finalLimit <= routineFloor;
 
-    const payload: CategoryBudgetItem = {
+    setCategoryBudgetSheetOpen(false);
+    await onSaveCategoryBudget?.(activePeriod.key, {
       categoryKey: activeCategoryBudgetRow.key,
       categoryLabel: activeCategoryBudgetRow.label,
       limit: finalLimit,
       spent: activeCategoryBudgetRow.spent,
-      syncedFromRoutine: isSyncedOnly
-    };
-
-    setCategoryBudgetSheetOpen(false);
-    await onSaveCategoryBudget?.(activePeriod.key, payload);
+      syncedFromRoutine: routineFloor > 0 && finalLimit <= routineFloor
+    });
   };
 
   const handleSyncCategoryToRoutine = async () => {
     if (activeCategoryBudgetRow.routineEstimate <= 0) return;
     triggerHaptic(10);
-    const payload: CategoryBudgetItem = {
+    setCategoryBudgetSheetOpen(false);
+    await onSaveCategoryBudget?.(activePeriod.key, {
       categoryKey: activeCategoryBudgetRow.key,
       categoryLabel: activeCategoryBudgetRow.label,
       limit: activeCategoryBudgetRow.routineEstimate,
       spent: activeCategoryBudgetRow.spent,
       syncedFromRoutine: true
-    };
-    setCategoryBudgetSheetOpen(false);
-    await onSaveCategoryBudget?.(activePeriod.key, payload);
+    });
   };
 
   const handleRemoveCategoryLimit = async () => {
@@ -1083,15 +1038,14 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       await handleSyncCategoryToRoutine();
       return;
     }
-    const payload: CategoryBudgetItem = {
+    setCategoryBudgetSheetOpen(false);
+    await onSaveCategoryBudget?.(activePeriod.key, {
       categoryKey: activeCategoryBudgetRow.key,
       categoryLabel: activeCategoryBudgetRow.label,
       limit: 0,
       spent: activeCategoryBudgetRow.spent,
       syncedFromRoutine: false
-    };
-    setCategoryBudgetSheetOpen(false);
-    await onSaveCategoryBudget?.(activePeriod.key, payload);
+    });
   };
 
   const openCreateGoalSheet = () => {
@@ -1812,7 +1766,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                 </div>
               </div>
 
-              {/* Kontainer Selisih Netral Slate (Berbeda dari Pemasukan & Pengeluaran) */}
               <div className="rounded-[calc(8*var(--u))] bg-[#F1F5F9] px-[calc(13*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
                 <span className="text-[calc(12.5*var(--u))] font-semibold text-[#475569]">
                   {isID ? 'Selisih' : 'Net Difference'}
@@ -1951,7 +1904,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       {/* ==================== TAB 2: BUDGET ==================== */}
       {activeSubTab === 'budget' && (
         <div className="space-y-[calc(14*var(--u))]">
-          {/* Kartu Anggaran Total Bulanan */}
           <section className="bg-[#730217] text-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(16*var(--u))] space-y-[calc(12*var(--u))]">
             <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
               <div className="flex items-center gap-[calc(7*var(--u))] min-w-0">
@@ -2063,5 +2015,889 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             )}
           </section>
 
-          {/* Rincian Anggaran & Pengeluaran per Kategori */}
-          <section
+          <section className={`${CARD_CLS} space-y-[calc(14*var(--u))]`}>
+            <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
+              <div className="min-w-0">
+                <h3 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
+                  {isID ? 'Anggaran per Kategori' : 'Budget by Category'}
+                </h3>
+                <p className="text-[calc(10.5*var(--u))] text-[#64748B] mt-[calc(1.5*var(--u))] truncate">
+                  {isID
+                    ? 'Ketuk kategori untuk ubah atau sesuaikan batas'
+                    : 'Tap a category to edit or customize limit'}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={openAddCategoryBudgetSheet}
+                className="h-[calc(32*var(--u))] px-[calc(11*var(--u))] rounded-full bg-[#730217]/[0.08] active:bg-[#730217]/[0.15] text-[#730217] text-[calc(11.5*var(--u))] font-semibold inline-flex items-center gap-[calc(4*var(--u))] shrink-0 transition-transform active:scale-95"
+              >
+                <Plus
+                  className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
+                  strokeWidth={2.4}
+                />
+                <span>{isID ? 'Tambah' : 'Add'}</span>
+              </button>
+            </div>
+
+            {visibleCategoryBudgetRows.length === 0 ? (
+              <div className="py-[calc(22*var(--u))] text-center space-y-[calc(8*var(--u))]">
+                <span className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center mx-auto">
+                  <Target
+                    className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
+                    strokeWidth={2}
+                  />
+                </span>
+                <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
+                  {isID
+                    ? 'Belum Ada Alokasi Kategori'
+                    : 'No Category Budgets Yet'}
+                </p>
+                <p className="text-[calc(11.5*var(--u))] text-[#64748B] max-w-[calc(240*var(--u))] mx-auto leading-snug">
+                  {isID
+                    ? 'Buat Pos Rutin untuk sinkronisasi otomatis, atau tambah kategori budget kustommu sendiri.'
+                    : 'Create Routine Items for auto-sync, or add your own custom category budgets.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={openAddCategoryBudgetSheet}
+                  className="mt-[calc(4*var(--u))] h-[calc(38*var(--u))] px-[calc(16*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold transition-transform active:scale-95"
+                >
+                  {isID ? '+ Tambah Kategori Budget' : '+ Add Category Budget'}
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-[calc(14*var(--u))]">
+                {visibleCategoryBudgetRows.map((cat) => {
+                  const customCat = customCategoryByKey.get(cat.key);
+                  const style = getCategoryStyle(cat.key, 'expense', customCat);
+                  const ratioPct = Math.min(
+                    100,
+                    Math.round((cat.spent / cat.limit) * 100)
+                  );
+                  const isOverLimit = cat.spent > cat.limit;
+                  const catRemaining = Math.max(0, cat.limit - cat.spent);
+
+                  return (
+                    <button
+                      key={cat.key}
+                      type="button"
+                      onClick={() => openEditCategoryBudgetSheet(cat)}
+                      className="w-full text-left space-y-[calc(7*var(--u))] transition-opacity active:opacity-80"
+                    >
+                      <div className="flex items-center justify-between gap-[calc(10*var(--u))]">
+                        <div className="flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1">
+                          {renderCategoryIcon(
+                            cat.key,
+                            'expense',
+                            cat.label[language],
+                            'w-[calc(44*var(--u))] h-[calc(44*var(--u))]'
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+                              <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] truncate">
+                                {cat.label[language]}
+                              </p>
+                              {cat.source === 'routine' && (
+                                <span className="px-[calc(6*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] text-[calc(9.5*var(--u))] font-semibold leading-none shrink-0">
+                                  {isID ? 'Pos Rutin' : 'Routine'}
+                                </span>
+                              )}
+                              {cat.source === 'routine_plus_manual' && (
+                                <span className="px-[calc(6*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#FEF3C7] text-[#B45309] text-[calc(9.5*var(--u))] font-semibold leading-none shrink-0">
+                                  {isID ? 'Pos Rutin + Kustom' : 'Routine + Custom'}
+                                </span>
+                              )}
+                              {cat.source === 'manual' && (
+                                <span className="px-[calc(6*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#F1F5F9] text-[#475569] text-[calc(9.5*var(--u))] font-semibold leading-none shrink-0">
+                                  {isID ? 'Kustom' : 'Custom'}
+                                </span>
+                              )}
+                            </div>
+
+                            <p className="text-[calc(11*var(--u))] text-[#64748B] mt-[calc(2*var(--u))] tabular-nums truncate">
+                              {isOverLimit ? (
+                                <span className="font-semibold text-[#BF0B2C]">
+                                  {isID ? 'Lewat' : 'Over'}{' '}
+                                  {formatIDR(cat.spent - cat.limit)}
+                                </span>
+                              ) : (
+                                <span className="font-semibold text-[#0F172A]">
+                                  {isID ? 'Sisa' : 'Left'}{' '}
+                                  {formatIDR(catRemaining)}
+                                </span>
+                              )}
+                              <span>
+                                {' '}
+                                • {formatIDR(cat.spent)} /{' '}
+                                {formatIDR(cat.limit)}
+                              </span>
+                            </p>
+                          </div>
+                        </div>
+
+                        <span
+                          className={`px-[calc(7*var(--u))] py-[calc(2.5*var(--u))] rounded-[calc(6*var(--u))] text-[calc(11*var(--u))] font-semibold tabular-nums shrink-0 ${
+                            isOverLimit
+                              ? 'bg-[#BF0B2C]/10 text-[#BF0B2C]'
+                              : 'bg-[#FAFAFA] text-[#0F172A]'
+                          }`}
+                        >
+                          {ratioPct}%
+                        </span>
+                      </div>
+
+                      <div className="relative h-[calc(7*var(--u))] rounded-full bg-[#F1F5F9] overflow-hidden">
+                        <div
+                          style={{ transform: `scaleX(${ratioPct / 100})` }}
+                          className={`absolute inset-y-0 left-0 w-full rounded-full origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                            isOverLimit ? 'bg-[#BF0B2C]' : style.barColor
+                          }`}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* ==================== TAB 3: TUJUAN ==================== */}
+      {activeSubTab === 'tujuan' && (
+        <div className="space-y-[calc(14*var(--u))]">
+          <div className="flex items-center justify-between gap-[calc(10*var(--u))]">
+            <div>
+              <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A]">
+                {isID ? 'Tujuan Finansial' : 'Financial Goals'}
+              </h2>
+              <p className="text-[calc(11.5*var(--u))] text-[#64748B] mt-[calc(1.5*var(--u))]">
+                {isID
+                  ? 'Pantau progres tabungan dan targetmu.'
+                  : 'Track your savings progress and targets.'}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={openCreateGoalSheet}
+              className="h-[calc(36*var(--u))] px-[calc(12*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12*var(--u))] font-semibold flex items-center gap-[calc(5*var(--u))] shrink-0 transition-transform active:scale-95"
+            >
+              <Plus
+                className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
+                strokeWidth={2.2}
+              />
+              <span>{isID ? 'Tambah' : 'Add'}</span>
+            </button>
+          </div>
+
+          {activeGoals.length === 0 ? (
+            <div
+              className={`${CARD_CLS} py-[calc(28*var(--u))] text-center space-y-[calc(8*var(--u))]`}
+            >
+              <span className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center mx-auto">
+                <PiggyBank
+                  className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
+                  strokeWidth={2}
+                />
+              </span>
+              <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
+                {isID ? 'Belum Ada Tujuan Finansial' : 'No Financial Goals Yet'}
+              </p>
+              <p className="text-[calc(11.5*var(--u))] text-[#64748B] max-w-[calc(240*var(--u))] mx-auto">
+                {isID
+                  ? 'Buat target tabungan seperti Dana Darurat atau liburan impian.'
+                  : 'Create savings targets like Emergency Fund or dream vacation.'}
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-[calc(12*var(--u))]">
+              {activeGoals.map((goal) => {
+                const pct =
+                  goal.targetAmount > 0
+                    ? Math.min(
+                        100,
+                        Math.round((goal.savedAmount / goal.targetAmount) * 100)
+                      )
+                    : 0;
+                const remainingGoal = Math.max(
+                  0,
+                  goal.targetAmount - goal.savedAmount
+                );
+                const estMonths =
+                  remainingGoal > 0 && netCashflow > 0
+                    ? Math.ceil(remainingGoal / netCashflow)
+                    : null;
+
+                return (
+                  <div
+                    key={goal.id}
+                    className={`${CARD_CLS} space-y-[calc(11*var(--u))]`}
+                  >
+                    <div className="flex items-start justify-between gap-[calc(10*var(--u))]">
+                      <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+                        <span className="w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center shrink-0">
+                          <PiggyBank
+                            className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
+                            strokeWidth={2}
+                          />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-[calc(14*var(--u))] font-bold text-[#0F172A] truncate">
+                            {goal.title}
+                          </p>
+                          <p className="text-[calc(11*var(--u))] text-[#64748B] tabular-nums mt-[calc(1.5*var(--u))]">
+                            {formatIDR(goal.savedAmount)} /{' '}
+                            {formatIDR(goal.targetAmount)}
+                          </p>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => openEditGoalSheet(goal)}
+                        aria-label={isID ? 'Ubah Tujuan' : 'Edit Goal'}
+                        className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#64748B] flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                      >
+                        <Edit3
+                          className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]"
+                          strokeWidth={2}
+                        />
+                      </button>
+                    </div>
+
+                    <div className="relative h-[calc(9*var(--u))] rounded-full bg-[#F1F5F9] overflow-hidden">
+                      <div
+                        style={{ transform: `scaleX(${pct / 100})` }}
+                        className="absolute inset-y-0 left-0 w-full rounded-full bg-[#730217] origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between gap-[calc(8*var(--u))] pt-[calc(2*var(--u))]">
+                      <span className="text-[calc(11*var(--u))] font-medium text-[#64748B] tabular-nums">
+                        {pct >= 100
+                          ? isID
+                            ? 'Target tercapai!'
+                            : 'Goal reached!'
+                          : estMonths
+                            ? isID
+                              ? `Estimasi ~${estMonths} bulan lagi`
+                              : `Est. ~${estMonths} months left`
+                            : isID
+                              ? `Kurang ${formatIDR(remainingGoal)}`
+                              : `${formatIDR(remainingGoal)} remaining`}
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(8);
+                          setDepositGoalTarget(goal);
+                          setDepositAmountInput(0);
+                          setDepositWalletId(sortedWallets[0]?.id || '');
+                        }}
+                        className="h-[calc(32*var(--u))] px-[calc(12*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217]/[0.08] active:bg-[#730217]/[0.15] text-[#730217] text-[calc(11.5*var(--u))] font-semibold transition-transform active:scale-95"
+                      >
+                        {isID ? '+ Setor' : '+ Deposit'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ==================== BOTTOM SHEETS ==================== */}
+
+      {/* 1. BottomSheet Pemilih Periode */}
+      <BottomSheet
+        open={periodSheetOpen}
+        onClose={() => setPeriodSheetOpen(false)}
+        title={t.analisis.period}
+      >
+        <div className="pb-[calc(4*var(--u))]">
+          <div className={SHEET_LIST_CLS}>
+            {periodOptions.map((item) => {
+              const active = item.key === activePeriod.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(10);
+                    handleSelectPeriod(item.key);
+                    setPeriodSheetOpen(false);
+                  }}
+                  className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] capitalize text-left transition-colors active:opacity-80 ${
+                    active
+                      ? 'bg-[#F1F5F9] text-[#730217] font-semibold'
+                      : 'bg-[#FAFAFA] text-[#0F172A] font-medium'
+                  }`}
+                >
+                  <span className="text-[calc(13.5*var(--u))] leading-snug">
+                    {item.label}
+                  </span>
+                  {active && (
+                    <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
+                      <Check
+                        className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
+                        strokeWidth={2.6}
+                      />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </BottomSheet>
+
+      {/* 2. BottomSheet Ekspor Laporan Keuangan */}
+      <BottomSheet
+        open={exportSheetOpen}
+        onClose={() => setExportSheetOpen(false)}
+        title={isID ? 'Ekspor Laporan' : 'Export Report'}
+        subtitle={activePeriod.label}
+      >
+        <div className="space-y-[calc(12*var(--u))]">
+          <div className={SHEET_LIST_CLS}>
+            <button
+              type="button"
+              onClick={handleDownloadCsv}
+              className="w-full px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center gap-[calc(11*var(--u))] text-left active:bg-[#F1F5F9]"
+            >
+              <span className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-[calc(8*var(--u))] bg-white text-[#730217] flex items-center justify-center shrink-0">
+                <FileSpreadsheet
+                  className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
+                  strokeWidth={2}
+                />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
+                  {isID ? 'Unduh File CSV' : 'Download CSV File'}
+                </p>
+                <p className="text-[calc(11*var(--u))] text-[#64748B]">
+                  {isID
+                    ? 'Cocok dibuka di Excel atau Google Sheets.'
+                    : 'Ready for Excel or Google Sheets.'}
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleCopyReportSummary()}
+              className="w-full px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center gap-[calc(11*var(--u))] text-left active:bg-[#F1F5F9]"
+            >
+              <span className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-[calc(8*var(--u))] bg-white text-[#730217] flex items-center justify-center shrink-0">
+                <Copy
+                  className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
+                  strokeWidth={2}
+                />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
+                  {isID ? 'Salin Ringkasan Teks' : 'Copy Text Summary'}
+                </p>
+                <p className="text-[calc(11*var(--u))] text-[#64748B]">
+                  {isID
+                    ? 'Salin laporan ringkas untuk dibagikan.'
+                    : 'Copy concise summary to share.'}
+                </p>
+              </div>
+            </button>
+          </div>
+
+          {exportFeedback && (
+            <p className="text-[calc(12*var(--u))] font-medium text-[#065F46] text-center">
+              {exportFeedback}
+            </p>
+          )}
+        </div>
+      </BottomSheet>
+
+      {/* 3. BottomSheet Ubah Batas Anggaran Total Bulanan */}
+      <BottomSheet
+        open={editBudgetSheetOpen}
+        onClose={() => {
+          setIsBudgetInputFocused(false);
+          setEditBudgetSheetOpen(false);
+        }}
+        title={
+          isID ? 'Atur Total Anggaran Bulanan' : 'Set Monthly Budget Limit'
+        }
+        subtitle={activePeriod.label}
+      >
+        <form onSubmit={handleSaveBudget} className="space-y-[calc(14*var(--u))]">
+          <div className="space-y-[calc(6*var(--u))]">
+            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(14*var(--u))] h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors">
+              <span className="text-[calc(17*var(--u))] font-bold text-[#0F172A] shrink-0">
+                Rp
+              </span>
+              <input
+                ref={budgetInputRef}
+                type="text"
+                inputMode="numeric"
+                value={formatNumberID(budgetLimitInput)}
+                onFocus={() => setIsBudgetInputFocused(true)}
+                onBlur={() => setIsBudgetInputFocused(false)}
+                onChange={(e) => {
+                  const num = Number(e.target.value.replace(/\D/g, '') || 0);
+                  if (num <= 999_999_999_999) setBudgetLimitInput(num);
+                }}
+                placeholder="0"
+                className="w-full bg-transparent text-[calc(18*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] placeholder:text-[#94A3B8] tabular-nums outline-none focus:outline-none select-text"
+              />
+              {budgetLimitInput > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    setBudgetLimitInput(0);
+                  }}
+                  aria-label={isID ? 'Batalkan nominal' : 'Clear amount'}
+                  className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-white text-[#64748B] flex items-center justify-center shrink-0"
+                >
+                  <X className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]" />
+                </button>
+              )}
+            </div>
+
+            {autoAllocatedTotalBudget > 0 &&
+              budgetLimitInput > 0 &&
+              budgetLimitInput < autoAllocatedTotalBudget && (
+                <p className="text-[calc(11*var(--u))] text-[#B45309] leading-snug">
+                  {isID
+                    ? `Minimal mengikuti total alokasi Pos Rutin & kategori (${formatIDR(autoAllocatedTotalBudget)}).`
+                    : `Minimum follows total Routine & category allocations (${formatIDR(autoAllocatedTotalBudget)}).`}
+                </p>
+              )}
+          </div>
+
+          {autoAllocatedTotalBudget > 0 && (
+            <button
+              type="button"
+              disabled={savingBudget}
+              onClick={() => void handleResetBudgetToAuto()}
+              className="w-full px-[calc(12*var(--u))] py-[calc(10*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] active:bg-[#FCECEF] text-[#730217] text-[calc(12*var(--u))] font-semibold flex items-center justify-between gap-[calc(8*var(--u))] transition-colors"
+            >
+              <span className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+                <RotateCcw className="w-[calc(14*var(--u))] h-[calc(14*var(--u))] shrink-0" />
+                <span className="truncate">
+                  {isID
+                    ? 'Ikuti Total Pos Rutin & Kategori'
+                    : 'Auto from Routine & Categories'}
+                </span>
+              </span>
+              <span className="font-bold tabular-nums shrink-0">
+                {formatIDR(autoAllocatedTotalBudget)}
+              </span>
+            </button>
+          )}
+
+          <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
+            <button
+              type="button"
+              onClick={() => setEditBudgetSheetOpen(false)}
+              className={OUTLINE_BTN_CLS}
+            >
+              {t.common.cancel}
+            </button>
+            <button
+              type="submit"
+              disabled={budgetLimitInput <= 0 || savingBudget}
+              className={`${PRIMARY_BTN_CLS} disabled:bg-[#CBD5E1] disabled:cursor-not-allowed`}
+            >
+              {savingBudget ? t.common.loading : t.common.save}
+            </button>
+          </div>
+        </form>
+      </BottomSheet>
+
+      {/* 4. BottomSheet Tambah / Ubah Batas Anggaran per Kategori */}
+      <BottomSheet
+        open={categoryBudgetSheetOpen}
+        onClose={() => setCategoryBudgetSheetOpen(false)}
+        title={
+          isAddingCategoryBudget
+            ? isID
+              ? 'Atur Kategori Budget'
+              : 'Configure Category Budget'
+            : `${isID ? 'Batas Anggaran' : 'Budget Limit'}: ${activeCategoryBudgetRow.label[language]}`
+        }
+      >
+        <form
+          onSubmit={(e) => void handleSaveCategoryLimit(e)}
+          className="space-y-[calc(13*var(--u))]"
+        >
+          {isAddingCategoryBudget && (
+            <div className="space-y-[calc(6*var(--u))]">
+              <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
+                {isID
+                  ? 'Pilih Kategori (Utama & Kustom)'
+                  : 'Select Category (System & Custom)'}
+              </p>
+              <div className="grid grid-cols-4 gap-[calc(6*var(--u))] max-h-[calc(184*var(--u))] overflow-y-auto pr-[calc(2*var(--u))]">
+                {selectableBudgetCategories.map((cat) => {
+                  const selected = cat.key === selectedBudgetCategoryKey;
+                  const rowInfo = allCategoryBudgetMap.get(cat.key);
+                  return (
+                    <button
+                      key={cat.key}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(6);
+                        setSelectedBudgetCategoryKey(cat.key);
+                        setCategoryBudgetInput(
+                          rowInfo?.limit || rowInfo?.routineEstimate || 0
+                        );
+                      }}
+                      className={`rounded-[calc(8*var(--u))] py-[calc(7*var(--u))] px-[calc(4*var(--u))] flex flex-col items-center gap-[calc(4*var(--u))] transition-colors active:scale-95 ${
+                        selected
+                          ? 'bg-[#FCECEF] ring-1 ring-[#730217]'
+                          : 'bg-[#FAFAFA]'
+                      }`}
+                    >
+                      {renderCategoryIcon(
+                        cat.key,
+                        'expense',
+                        cat.label[language],
+                        'w-[calc(32*var(--u))] h-[calc(32*var(--u))]',
+                        'w-[calc(15*var(--u))] h-[calc(15*var(--u))]'
+                      )}
+                      <span
+                        className={`text-[calc(10*var(--u))] font-semibold leading-tight text-center line-clamp-1 ${
+                          selected ? 'text-[#730217]' : 'text-[#475569]'
+                        }`}
+                      >
+                        {cat.label[language]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {activeCategoryBudgetRow.routineNames.length > 0 && (
+            <div className="rounded-[calc(8*var(--u))] bg-[#FAFAFA] px-[calc(12*var(--u))] py-[calc(9*var(--u))] space-y-[calc(3*var(--u))]">
+              <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
+                <p className="text-[calc(10.5*var(--u))] font-semibold text-[#730217]">
+                  {isID ? 'Termasuk Pos Rutin:' : 'Includes Routine Items:'}
+                </p>
+                <span className="text-[calc(11*var(--u))] font-bold text-[#730217] tabular-nums shrink-0">
+                  {formatIDR(activeCategoryBudgetRow.routineEstimate)}
+                </span>
+              </div>
+              <p className="text-[calc(11.5*var(--u))] text-[#475569] leading-snug">
+                {activeCategoryBudgetRow.routineNames.join(', ')}
+              </p>
+            </div>
+          )}
+
+          <div className="space-y-[calc(6*var(--u))]">
+            <label
+              htmlFor="mk-cat-budget-limit"
+              className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]"
+            >
+              {isID ? 'Batas Anggaran Bulanan' : 'Monthly Budget Limit'}
+            </label>
+            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(14*var(--u))] h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus-within:border-[#730217] focus-within:bg-white transition-colors">
+              <span className="text-[calc(17*var(--u))] font-bold text-[#0F172A] shrink-0">
+                Rp
+              </span>
+              <input
+                id="mk-cat-budget-limit"
+                type="text"
+                inputMode="numeric"
+                value={formatNumberID(categoryBudgetInput)}
+                onChange={(e) => {
+                  const num = Number(e.target.value.replace(/\D/g, '') || 0);
+                  if (num <= 999_999_999_999) setCategoryBudgetInput(num);
+                }}
+                placeholder={isID ? '0 (tanpa batas)' : '0 (no limit)'}
+                className="w-full bg-transparent text-[calc(18*var(--u))] font-bold text-[#0F172A] placeholder:text-[#94A3B8] tabular-nums outline-none focus:outline-none select-text"
+              />
+            </div>
+
+            {activeCategoryBudgetRow.routineEstimate > 0 &&
+              categoryBudgetInput < activeCategoryBudgetRow.routineEstimate && (
+                <p className="text-[calc(11*var(--u))] text-[#B45309] leading-snug">
+                  {isID
+                    ? `Batas minimal otomatis mengikuti total Pos Rutin (${formatIDR(activeCategoryBudgetRow.routineEstimate)}).`
+                    : `Minimum limit automatically follows Routine total (${formatIDR(activeCategoryBudgetRow.routineEstimate)}).`}
+                </p>
+              )}
+          </div>
+
+          {activeCategoryBudgetRow.routineEstimate > 0 &&
+            activeCategoryBudgetRow.source === 'routine_plus_manual' && (
+              <button
+                type="button"
+                onClick={() => void handleSyncCategoryToRoutine()}
+                className="w-full px-[calc(12*var(--u))] py-[calc(9.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] active:bg-[#FCECEF] text-[#730217] text-[calc(12*var(--u))] font-semibold flex items-center justify-between gap-[calc(8*var(--u))] transition-colors"
+              >
+                <span className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+                  <Repeat className="w-[calc(14*var(--u))] h-[calc(14*var(--u))] shrink-0" />
+                  <span className="truncate">
+                    {isID
+                      ? 'Kembalikan ke Nominal Pos Rutin'
+                      : 'Reset to Routine Estimate'}
+                  </span>
+                </span>
+                <span className="font-bold tabular-nums shrink-0">
+                  {formatIDR(activeCategoryBudgetRow.routineEstimate)}
+                </span>
+              </button>
+            )}
+
+          <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
+            <button
+              type="button"
+              onClick={() => setCategoryBudgetSheetOpen(false)}
+              className={OUTLINE_BTN_CLS}
+            >
+              {t.common.cancel}
+            </button>
+            <button type="submit" className={PRIMARY_BTN_CLS}>
+              {t.common.save}
+            </button>
+          </div>
+
+          {!isAddingCategoryBudget &&
+            activeCategoryBudgetRow.source === 'manual' && (
+              <button
+                type="button"
+                onClick={() => void handleRemoveCategoryLimit()}
+                className="w-full h-[calc(40*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] text-[#BF0B2C] text-[calc(12.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))]"
+              >
+                <Trash2 className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]" />
+                <span>
+                  {isID ? 'Hapus Batas Kategori' : 'Remove Category Limit'}
+                </span>
+              </button>
+            )}
+        </form>
+      </BottomSheet>
+
+      {/* 5. BottomSheet Tambah / Ubah Tujuan Finansial */}
+      <BottomSheet
+        open={goalFormOpen}
+        onClose={() => setGoalFormOpen(false)}
+        title={
+          editingGoalId
+            ? isID
+              ? 'Ubah Tujuan'
+              : 'Edit Goal'
+            : isID
+              ? 'Tambah Tujuan'
+              : 'Add Goal'
+        }
+      >
+        <form
+          onSubmit={(e) => void handleSaveGoalForm(e)}
+          className="space-y-[calc(12*var(--u))]"
+        >
+          <div className="space-y-[calc(6*var(--u))]">
+            <label className="text-[calc(12*var(--u))] font-semibold text-[#0F172A]">
+              {isID ? 'Nama Tujuan' : 'Goal Name'}
+            </label>
+            <input
+              type="text"
+              maxLength={32}
+              value={goalTitleInput}
+              onChange={(e) => setGoalTitleInput(e.target.value)}
+              placeholder={
+                isID
+                  ? 'Contoh: Dana Darurat, Liburan'
+                  : 'e.g. Emergency Fund, Vacation'
+              }
+              className="w-full h-[calc(44*var(--u))] px-[calc(12*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus:border-[#730217] focus:bg-white text-[calc(13.5*var(--u))] text-[#0F172A] outline-none focus:outline-none select-text"
+            />
+          </div>
+
+          <div className="space-y-[calc(6*var(--u))]">
+            <label className="text-[calc(12*var(--u))] font-semibold text-[#0F172A]">
+              {isID ? 'Target Nominal' : 'Target Amount'}
+            </label>
+            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus-within:border-[#730217] focus-within:bg-white">
+              <span className="text-[calc(14*var(--u))] font-bold text-[#0F172A]">
+                Rp
+              </span>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={formatNumberID(goalTargetInput)}
+                onChange={(e) => {
+                  const num = Number(e.target.value.replace(/\D/g, '') || 0);
+                  if (num <= 999_999_999_999) setGoalTargetInput(num);
+                }}
+                placeholder="0"
+                className="w-full bg-transparent text-[calc(15*var(--u))] font-bold text-[#0F172A] tabular-nums outline-none focus:outline-none select-text"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-[calc(6*var(--u))]">
+            <label className="text-[calc(12*var(--u))] font-semibold text-[#0F172A]">
+              {isID ? 'Dana Terkumpul' : 'Saved Amount'}
+            </label>
+            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus-within:border-[#730217] focus-within:bg-white">
+              <span className="text-[calc(14*var(--u))] font-bold text-[#0F172A]">
+                Rp
+              </span>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={formatNumberID(goalSavedInput)}
+                onChange={(e) => {
+                  const num = Number(e.target.value.replace(/\D/g, '') || 0);
+                  if (num <= 999_999_999_999) setGoalSavedInput(num);
+                }}
+                placeholder="0"
+                className="w-full bg-transparent text-[calc(15*var(--u))] font-bold text-[#0F172A] tabular-nums outline-none focus:outline-none select-text"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-[calc(10*var(--u))] pt-[calc(4*var(--u))]">
+            <button
+              type="button"
+              onClick={() => setGoalFormOpen(false)}
+              className={OUTLINE_BTN_CLS}
+            >
+              {t.common.cancel}
+            </button>
+            <button
+              type="submit"
+              disabled={!goalTitleInput.trim() || goalTargetInput <= 0}
+              className={`${PRIMARY_BTN_CLS} disabled:bg-[#CBD5E1] disabled:cursor-not-allowed`}
+            >
+              {t.common.save}
+            </button>
+          </div>
+
+          {editingGoalId && (
+            <button
+              type="button"
+              onClick={() => void handleDeleteGoalAction(editingGoalId)}
+              className="w-full h-[calc(42*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] text-[#BF0B2C] text-[calc(13*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))]"
+            >
+              <Trash2 className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" />
+              <span>{isID ? 'Hapus Tujuan' : 'Delete Goal'}</span>
+            </button>
+          )}
+        </form>
+      </BottomSheet>
+
+      {/* 6. BottomSheet Setor Dana ke Tujuan */}
+      <BottomSheet
+        open={depositGoalTarget !== null}
+        onClose={() => setDepositGoalTarget(null)}
+        title={
+          depositGoalTarget
+            ? `${isID ? 'Setor ke' : 'Deposit to'} ${depositGoalTarget.title}`
+            : ''
+        }
+      >
+        <form
+          onSubmit={(e) => void handleConfirmGoalDeposit(e)}
+          className="space-y-[calc(14*var(--u))]"
+        >
+          <div className="space-y-[calc(6*var(--u))]">
+            <label className="text-[calc(12*var(--u))] font-semibold text-[#0F172A]">
+              {isID ? 'Nominal Setoran' : 'Deposit Amount'}
+            </label>
+            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(14*var(--u))] h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white">
+              <span className="text-[calc(17*var(--u))] font-bold text-[#0F172A]">
+                Rp
+              </span>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={formatNumberID(depositAmountInput)}
+                onChange={(e) => {
+                  const num = Number(e.target.value.replace(/\D/g, '') || 0);
+                  if (num <= 999_999_999_999) setDepositAmountInput(num);
+                }}
+                placeholder="0"
+                className="w-full bg-transparent text-[calc(18*var(--u))] font-bold text-[#0F172A] tabular-nums outline-none focus:outline-none select-text"
+              />
+            </div>
+          </div>
+
+          {sortedWallets.length > 0 && (
+            <div className="space-y-[calc(6*var(--u))]">
+              <p className="text-[calc(12*var(--u))] font-semibold text-[#0F172A]">
+                {isID ? 'Sumber Dana (Wallet)' : 'Funding Source (Wallet)'}
+              </p>
+              <div className={`${SHEET_LIST_CLS} max-h-[calc(156*var(--u))] overflow-y-auto`}>
+                {sortedWallets.map((w) => {
+                  const selected = w.id === depositWalletId;
+                  return (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(6);
+                        setDepositWalletId(w.id);
+                      }}
+                      className={`w-full px-[calc(12*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(8*var(--u))] text-left ${
+                        selected ? 'bg-[#F1F5F9]' : 'bg-[#FAFAFA]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-[calc(8*var(--u))] min-w-0">
+                        <Wallet
+                          className={`w-[calc(15*var(--u))] h-[calc(15*var(--u))] shrink-0 ${
+                            selected ? 'text-[#730217]' : 'text-[#64748B]'
+                          }`}
+                        />
+                        <span
+                          className={`text-[calc(13*var(--u))] font-semibold truncate ${
+                            selected ? 'text-[#730217]' : 'text-[#0F172A]'
+                          }`}
+                        >
+                          {w.name}
+                        </span>
+                      </div>
+                      <span className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] tabular-nums shrink-0">
+                        {formatIDR(w.balance)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
+            <button
+              type="button"
+              onClick={() => setDepositGoalTarget(null)}
+              className={OUTLINE_BTN_CLS}
+            >
+              {t.common.cancel}
+            </button>
+            <button
+              type="submit"
+              disabled={depositAmountInput <= 0 || savingDeposit}
+              className={`${PRIMARY_BTN_CLS} disabled:bg-[#CBD5E1] disabled:cursor-not-allowed`}
+            >
+              {savingDeposit
+                ? t.common.loading
+                : isID
+                  ? 'Simpan Setoran'
+                  : 'Save Deposit'}
+            </button>
+          </div>
+        </form>
+      </BottomSheet>
+    </div>
+  );
+};
+
+export default AnalisisPage;
