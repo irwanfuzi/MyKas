@@ -1271,13 +1271,13 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               }}
               className="bg-[#730217] text-white rounded-[calc(10*var(--u))] px-[calc(15*var(--u))] pt-[calc(14*var(--u))] pb-[calc(13*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] relative overflow-hidden cursor-pointer transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
             >
-              {/* Baris 1: Judul Kartu */}
+              {/* Baris 1: Judul Kartu (Ukuran font sama dengan judul Rincian Wallet & Transaksi Terbaru) */}
               <div className="relative z-10 pr-[calc(74*var(--u))] flex items-center gap-[calc(6*var(--u))]">
                 <Target
-                  className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] text-white shrink-0"
+                  className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-white shrink-0"
                   strokeWidth={2.2}
                 />
-                <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-white leading-none whitespace-nowrap">
+                <h2 className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-white leading-none whitespace-nowrap">
                   {isID ? 'Anggaran Bulan Ini' : 'Monthly Budget'}
                 </h2>
               </div>
@@ -1336,7 +1336,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                         <p className="text-[calc(10.5*var(--u))] font-medium text-white/90 leading-none">
                           {label}
                         </p>
-                        <p className="text-[calc(12.5*var(--u))] font-bold tracking-[-0.015em] text-white leading-none mt-[calc(2*var(--u))] tabular-nums whitespace-nowrap">
+                        <p className="text-[calc(10.5*var(--u))] font-bold tracking-[-0.015em] text-white leading-none mt-[calc(2*var(--u))] tabular-nums whitespace-nowrap">
                           <span className={amountMotionClass}>
                             {displayAmount(value)}
                           </span>
