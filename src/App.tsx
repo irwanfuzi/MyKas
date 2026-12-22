@@ -1001,6 +1001,11 @@ export default function App() {
       }
 
       const nowIso = new Date().toISOString();
+      const shouldExcludeFromBudget =
+        input.type === 'expense' &&
+        Boolean(input.excludeFromBudget) &&
+        !input.routineId;
+
       const newTx: MyKasTransaction = {
         id: `tx-local-${Date.now()}`,
         type: input.type,
@@ -1012,6 +1017,7 @@ export default function App() {
         ...(input.toWalletId ? { toWalletId: input.toWalletId } : {}),
         ...(input.toWalletName ? { toWalletName: input.toWalletName } : {}),
         ...(input.routineId ? { routineId: input.routineId } : {}),
+        ...(shouldExcludeFromBudget ? { excludeFromBudget: true } : {}),
         dateISO: input.dateISO,
         periodKey: input.dateISO.slice(0, 7),
         note: (input.note || '').trim(),
@@ -2063,6 +2069,7 @@ export default function App() {
                 wallets={catatWallets}
                 transactions={transactions}
                 routineItems={routineItems}
+                monthlyBudget={effectiveMonthlyBudget}
                 customCategories={customCategories}
                 hiddenCategoryKeys={hiddenCategoryKeys}
                 prefillReceipt={scannedReceiptPrefill}
@@ -2261,6 +2268,15 @@ const SubpageView: React.FC<SubpageViewProps> = ({
                 label: isID ? 'Pos Rutin' : 'Routine Item',
                 value: linkedRoutineName,
                 extraClass: ''
+              }
+            ]
+          : []),
+        ...(matchedTx.type === 'expense' && matchedTx.excludeFromBudget
+          ? [
+              {
+                label: isID ? 'Anggaran' : 'Budget',
+                value: isID ? 'Di luar anggaran' : 'Excluded from budget',
+                extraClass: 'text-[#64748B]'
               }
             ]
           : []),
