@@ -68,7 +68,6 @@ jobs:
       - name: Generate & Enforce App Icon, Notification Icons & Custom Notification Sound
         run: |
           python3 - << 'PY'
-          import os
           import re
           import shutil
           from pathlib import Path
@@ -79,29 +78,43 @@ jobs:
           raw_dir.mkdir(parents=True, exist_ok=True)
           values_dir.mkdir(parents=True, exist_ok=True)
 
-          # 1. Salin suara notifikasi kustom MyKas ke res/raw/mykas_notif.*
+          # 1. Salin suara notifikasi kustom MyKas ke res/raw/suara_notif_mykas.*
           sound_label = "default"
-          for ext in ("mp3", "wav", "ogg"):
-              candidate = Path(f"public/sounds/mykas_notif.{ext}")
+          for old_pattern in ("mykas_notif.*", "suara_notif_mykas.*"):
+              for old in raw_dir.glob(old_pattern):
+                  old.unlink()
+
+          for ext in ("wav", "mp3", "ogg"):
+              candidate = Path(f"public/sounds/suara_notif_mykas.{ext}")
               if candidate.exists():
-                  for old in raw_dir.glob("mykas_notif.*"):
-                      old.unlink()
-                  shutil.copy2(candidate, raw_dir / f"mykas_notif.{ext}")
-                  sound_label = f"mykas_notif.{ext}"
+                  shutil.copy2(candidate, raw_dir / f"suara_notif_mykas.{ext}")
+                  sound_label = f"suara_notif_mykas.{ext}"
                   break
 
-          # 2. Pastikan @raw/mykas_notif terlindungi di keep.xml
+          # 2. Pastikan @raw/suara_notif_mykas terlindungi di keep.xml
           keep_file = raw_dir / "keep.xml"
-          keep_entries = ["@raw/mykas_notif", "@drawable/ic_stat_mykas", "@drawable/ic_notif_large_mykas"]
+          keep_entries = [
+              "@raw/suara_notif_mykas",
+              "@drawable/ic_stat_mykas",
+              "@drawable/ic_notif_large_mykas",
+          ]
           if keep_file.exists():
               content = keep_file.read_text(encoding="utf-8")
               m = re.search(r'tools:keep="([^"]*)"', content)
               if m:
-                  existing = [x.strip() for x in m.group(1).split(",") if x.strip()]
+                  existing = [
+                      x.strip()
+                      for x in m.group(1).split(",")
+                      if x.strip() and x.strip() != "@raw/mykas_notif"
+                  ]
                   for entry in keep_entries:
                       if entry not in existing:
                           existing.append(entry)
-                  content = re.sub(r'tools:keep="[^"]*"', f'tools:keep="{",".join(existing)}"', content)
+                  content = re.sub(
+                      r'tools:keep="[^"]*"',
+                      f'tools:keep="{",".join(existing)}"',
+                      content,
+                  )
               else:
                   content = f'<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="{",".join(keep_entries)}" />\n'
           else:
@@ -121,12 +134,12 @@ jobs:
                   encoding="utf-8"
               )
 
-          # 4. Perbarui default FCM channel ke mykas_reminder_v4 di AndroidManifest.xml
+          # 4. Perbarui default FCM channel ke mykas_reminder_v5 di AndroidManifest.xml
           manifest_file = Path("android/app/src/main/AndroidManifest.xml")
           if manifest_file.exists():
               manifest = manifest_file.read_text(encoding="utf-8")
               meta_entries = [
-                  ('com.google.firebase.messaging.default_notification_channel_id', 'android:value="mykas_reminder_v4"'),
+                  ('com.google.firebase.messaging.default_notification_channel_id', 'android:value="mykas_reminder_v5"'),
                   ('com.google.firebase.messaging.default_notification_color', 'android:resource="@color/colorAccent"'),
               ]
               for meta_name, meta_attr in meta_entries:
@@ -138,12 +151,13 @@ jobs:
                       manifest = manifest.replace("</application>", f"        {replacement}\n    </application>")
               manifest_file.write_text(manifest, encoding="utf-8")
 
-          print(f"Konfigurasi aset selesai: suara={sound_label}, keep=@raw/mykas_notif, channel=mykas_reminder_v4")
+          print(f"Konfigurasi aset selesai: suara={sound_label}, keep=@raw/suara_notif_mykas, channel=mykas_reminder_v5")
           PY
 
-      - name: Configure Native Notification Channels v4 (No Vibration) in MainActivity
+      - name: Configure Native Notification Channels v5 (No Vibration) in MainActivity
         run: |
           python3 - << 'PY'
+          import textwrap
           from pathlib import Path
 
           java_root = Path("android/app/src/main/java")
@@ -154,125 +168,127 @@ jobs:
           target = main_activities[0]
           rel_pkg = target.parent.relative_to(java_root).as_posix().replace("/", ".")
 
-          code = f"""package {rel_pkg};
+          code = textwrap.dedent(f"""\
+              package {rel_pkg};
 
-          import android.app.NotificationChannel;
-          import android.app.NotificationManager;
-          import android.content.ContentResolver;
-          import android.media.AudioAttributes;
-          import android.net.Uri;
-          import android.os.Build;
-          import android.os.Bundle;
-          import com.getcapacitor.BridgeActivity;
+              import android.app.NotificationChannel;
+              import android.app.NotificationManager;
+              import android.content.ContentResolver;
+              import android.media.AudioAttributes;
+              import android.net.Uri;
+              import android.os.Build;
+              import android.os.Bundle;
+              import com.getcapacitor.BridgeActivity;
 
-          public class MainActivity extends BridgeActivity {{
+              public class MainActivity extends BridgeActivity {{
 
-              @Override
-              public void onCreate(Bundle savedInstanceState) {{
-                  super.onCreate(savedInstanceState);
-                  createMyKasNotificationChannels();
-              }}
-
-              private void createMyKasNotificationChannels() {{
-                  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
-
-                  NotificationManager manager = getSystemService(NotificationManager.class);
-                  if (manager == null) return;
-
-                  String[] legacyIds = new String[] {{
-                      "mykas_budget", "mykas_reminder", "mykas_goals", "mykas_security", "mykas_sync",
-                      "mykas_budget_v2", "mykas_reminder_v2", "mykas_goals_v2", "mykas_security_v2", "mykas_sync_v2",
-                      "mykas_budget_v3", "mykas_reminder_v3", "mykas_goals_v3", "mykas_security_v3", "mykas_sync_v3"
-                  }};
-                  for (String oldId : legacyIds) {{
-                      try {{
-                          manager.deleteNotificationChannel(oldId);
-                      }} catch (Exception ignored) {{}}
+                  @Override
+                  public void onCreate(Bundle savedInstanceState) {{
+                      super.onCreate(savedInstanceState);
+                      createMyKasNotificationChannels();
                   }}
 
-                  int soundResId = getResources().getIdentifier("mykas_notif", "raw", getPackageName());
-                  Uri soundUri = soundResId != 0
-                      ? Uri.parse(ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + getPackageName() + "/" + soundResId)
-                      : null;
+                  private void createMyKasNotificationChannels() {{
+                      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
 
-                  AudioAttributes audioAttrs = new AudioAttributes.Builder()
-                      .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                      .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                      .build();
+                      NotificationManager manager = getSystemService(NotificationManager.class);
+                      if (manager == null) return;
 
-                  registerChannel(
-                      manager,
-                      "mykas_budget_v4",
-                      "Peringatan Anggaran & Wallet",
-                      "Peringatan anggaran menipis, batas kategori, dan kondisi saldo wallet.",
-                      NotificationManager.IMPORTANCE_HIGH,
-                      soundUri,
-                      audioAttrs
-                  );
+                      String[] legacyIds = new String[] {{
+                          "mykas_budget", "mykas_reminder", "mykas_goals", "mykas_security", "mykas_sync",
+                          "mykas_budget_v2", "mykas_reminder_v2", "mykas_goals_v2", "mykas_security_v2", "mykas_sync_v2",
+                          "mykas_budget_v3", "mykas_reminder_v3", "mykas_goals_v3", "mykas_security_v3", "mykas_sync_v3",
+                          "mykas_budget_v4", "mykas_reminder_v4", "mykas_goals_v4", "mykas_security_v4", "mykas_sync_v4"
+                      }};
+                      for (String oldId : legacyIds) {{
+                          try {{
+                              manager.deleteNotificationChannel(oldId);
+                          }} catch (Exception ignored) {{}}
+                      }}
 
-                  registerChannel(
-                      manager,
-                      "mykas_reminder_v4",
-                      "Pengingat & Pos Rutin",
-                      "Pengingat lembut pencatatan harian dan Pos Rutin.",
-                      NotificationManager.IMPORTANCE_HIGH,
-                      soundUri,
-                      audioAttrs
-                  );
+                      int soundResId = getResources().getIdentifier("suara_notif_mykas", "raw", getPackageName());
+                      Uri soundUri = soundResId != 0
+                          ? Uri.parse(ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + getPackageName() + "/" + soundResId)
+                          : null;
 
-                  registerChannel(
-                      manager,
-                      "mykas_goals_v4",
-                      "Target & Wawasan Keuangan",
-                      "Apresiasi progres target keuangan, wawasan arus kas, dan kilas balik bulanan.",
-                      NotificationManager.IMPORTANCE_HIGH,
-                      soundUri,
-                      audioAttrs
-                  );
+                      AudioAttributes audioAttrs = new AudioAttributes.Builder()
+                          .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                          .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                          .build();
 
-                  registerChannel(
-                      manager,
-                      "mykas_security_v4",
-                      "Keamanan Akun",
-                      "Peringatan login dari perangkat baru dan aktivitas keamanan akun.",
-                      NotificationManager.IMPORTANCE_HIGH,
-                      soundUri,
-                      audioAttrs
-                  );
+                      registerChannel(
+                          manager,
+                          "mykas_budget_v5",
+                          "Peringatan Anggaran & Wallet",
+                          "Peringatan anggaran menipis, batas kategori, dan kondisi saldo wallet.",
+                          NotificationManager.IMPORTANCE_HIGH,
+                          soundUri,
+                          audioAttrs
+                      );
 
-                  registerChannel(
-                      manager,
-                      "mykas_sync_v4",
-                      "Sinkronisasi Data",
-                      "Status sinkronisasi data MyKas dengan cloud.",
-                      NotificationManager.IMPORTANCE_LOW,
-                      null,
-                      null
-                  );
-              }}
+                      registerChannel(
+                          manager,
+                          "mykas_reminder_v5",
+                          "Pengingat & Pos Rutin",
+                          "Pengingat lembut pencatatan harian dan Pos Rutin.",
+                          NotificationManager.IMPORTANCE_HIGH,
+                          soundUri,
+                          audioAttrs
+                      );
 
-              private void registerChannel(
-                  NotificationManager manager,
-                  String id,
-                  String name,
-                  String description,
-                  int importance,
-                  Uri soundUri,
-                  AudioAttributes audioAttrs
-              ) {{
-                  NotificationChannel channel = new NotificationChannel(id, name, importance);
-                  channel.setDescription(description);
-                  channel.enableVibration(false);
-                  channel.setVibrationPattern(new long[]{{0L}});
-                  if (soundUri != null && audioAttrs != null) {{
-                      channel.setSound(soundUri, audioAttrs);
-                  }} else {{
-                      channel.setSound(null, null);
+                      registerChannel(
+                          manager,
+                          "mykas_goals_v5",
+                          "Target & Wawasan Keuangan",
+                          "Apresiasi progres target keuangan, wawasan arus kas, dan kilas balik bulanan.",
+                          NotificationManager.IMPORTANCE_HIGH,
+                          soundUri,
+                          audioAttrs
+                      );
+
+                      registerChannel(
+                          manager,
+                          "mykas_security_v5",
+                          "Keamanan Akun",
+                          "Peringatan login dari perangkat baru dan aktivitas keamanan akun.",
+                          NotificationManager.IMPORTANCE_HIGH,
+                          soundUri,
+                          audioAttrs
+                      );
+
+                      registerChannel(
+                          manager,
+                          "mykas_sync_v5",
+                          "Sinkronisasi Data",
+                          "Status sinkronisasi data MyKas dengan cloud.",
+                          NotificationManager.IMPORTANCE_LOW,
+                          null,
+                          null
+                      );
                   }}
-                  manager.createNotificationChannel(channel);
+
+                  private void registerChannel(
+                      NotificationManager manager,
+                      String id,
+                      String name,
+                      String description,
+                      int importance,
+                      Uri soundUri,
+                      AudioAttributes audioAttrs
+                  ) {{
+                      NotificationChannel channel = new NotificationChannel(id, name, importance);
+                      channel.setDescription(description);
+                      channel.enableVibration(false);
+                      channel.setVibrationPattern(new long[]{{0L}});
+                      if (soundUri != null && audioAttrs != null) {{
+                          channel.setSound(soundUri, audioAttrs);
+                      }} else {{
+                          channel.setSound(null, null);
+                      }}
+                      manager.createNotificationChannel(channel);
+                  }}
               }}
-          }}
-          """
+          """)
           target.write_text(code, encoding="utf-8")
           print(f"MainActivity.java diperbarui di {target}")
           PY
