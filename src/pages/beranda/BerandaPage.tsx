@@ -1272,7 +1272,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               className="bg-[#730217] text-white rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] pt-[calc(12*var(--u))] pb-[calc(11*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] relative overflow-hidden cursor-pointer transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
             >
               {/* Baris 1: Judul Kartu */}
-              <div className="relative z-10 pr-[calc(78*var(--u))] flex items-center gap-[calc(5.5*var(--u))]">
+              <div className="relative z-10 pr-[calc(86*var(--u))] flex items-center gap-[calc(5.5*var(--u))]">
                 <Target
                   className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-white shrink-0"
                   strokeWidth={2.2}
@@ -1283,7 +1283,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               </div>
 
               {/* Baris 2: Sisa (Kiri) sejajar horizontal dengan Terpakai & Total (Tengah) */}
-              <div className="relative z-10 mt-[calc(9*var(--u))] pr-[calc(82*var(--u))] flex items-stretch gap-[calc(10*var(--u))]">
+              <div className="relative z-10 mt-[calc(9*var(--u))] pr-[calc(88*var(--u))] flex items-stretch gap-[calc(10*var(--u))]">
                 <div className="min-w-0 flex-[1.2] flex flex-col justify-start">
                   <p className="text-[calc(11.5*var(--u))] font-semibold text-white/95 leading-none">
                     {isBudgetExceeded
@@ -1347,7 +1347,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 </div>
               </div>
 
-              {/* Ilustrasi Kalender Anggaran Tanpa Padding di Kanan Atas (Aman dari Pill Persentase) */}
+              {/* Ilustrasi Kalender Anggaran Besar Tanpa Padding, Dikunci Tepat di Atas Pill Persentase */}
               {!budgetIllustrationError && (
                 <img
                   src={BUDGET_CALENDAR_IMG_SRC}
@@ -1356,7 +1356,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   draggable={false}
                   decoding="sync"
                   onError={() => setBudgetIllustrationError(true)}
-                  className="w-[calc(76*var(--u))] h-[calc(76*var(--u))] p-0 m-0 scale-[1.08] origin-top-right absolute right-[calc(6*var(--u))] top-[calc(10*var(--u))] object-contain block pointer-events-none select-none z-0"
+                  className="w-[calc(94*var(--u))] h-[calc(94*var(--u))] p-0 m-0 scale-[1.2] origin-bottom-right absolute right-[calc(4*var(--u))] bottom-[calc(34*var(--u))] object-contain block pointer-events-none select-none z-0"
                 />
               )}
 
