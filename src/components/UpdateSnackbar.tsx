@@ -294,6 +294,26 @@ function waitForWaitingWorker(
   });
 }
 
+function waitForControllerChange(timeoutMs = 1500): Promise<void> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      window.clearTimeout(timer);
+      navigator.serviceWorker.removeEventListener('controllerchange', finish);
+      resolve();
+    };
+    const timer = window.setTimeout(finish, timeoutMs);
+    navigator.serviceWorker.addEventListener('controllerchange', finish, {
+      once: true
+    });
+  });
+}
+
 export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
   hasBottomNav = false,
   checkIntervalMs = 2 * 60 * 1000
@@ -791,19 +811,8 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
       setStage('installing');
       setProgress(68);
 
-      let waitingWorker: ServiceWorker | null = null;
-      if ('serviceWorker' in navigator) {
-        const reg = await navigator.serviceWorker.getRegistration();
-        if (reg) {
-          const waitPromise = waitForWaitingWorker(reg, 4000);
-          await reg.update().catch(() => {});
-          waitingWorker = await waitPromise;
-        }
-      }
-
-      setProgress(82);
-
-      // Bersihkan HANYA cache kode/bundle lama (pertahankan localStorage & cache gambar/font)
+      // Bersihkan HANYA cache kode/bundle lama SEBELUM reg.update()
+      // agar precache milik Service Worker baru tidak ikut terhapus (mencegah blank putih).
       if (typeof caches !== 'undefined') {
         const keys = await caches.keys();
         await Promise.all(
@@ -818,13 +827,29 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
         );
       }
 
-      if (waitingWorker) {
-        waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+      setProgress(78);
+
+      let waitingWorker: ServiceWorker | null = null;
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) {
+          const waitPromise = waitForWaitingWorker(reg, 4000);
+          await reg.update().catch(() => {});
+          waitingWorker = await waitPromise;
+        }
       }
 
-      await waitMs(420);
+      setProgress(88);
+
+      if (waitingWorker) {
+        const controllerReady = waitForControllerChange(1500);
+        waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+        await controllerReady;
+      }
+
+      await waitMs(320);
       setProgress(100);
-      await waitMs(260);
+      await waitMs(220);
 
       // Proses 4: Selesai — kunci versi terkonfirmasi & bersihkan status pembaruan tertunda
       writeConfirmedBuildId(latestBuildIdRef.current || getCurrentBuildId());
@@ -846,7 +871,15 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
     writeConfirmedBuildId(latestBuildIdRef.current || getCurrentBuildId());
     clearPendingUpdate();
     clearPendingUpdatePushSignal();
-    window.location.reload();
+
+    // Hindari HTTP disk cache lama pada WebView Android / PWA saat reload setelah update
+    try {
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.set('_mk_upd', String(Date.now()));
+      window.location.replace(nextUrl.toString());
+    } catch {
+      window.location.reload();
+    }
   };
 
   const handleDismiss = () => {
