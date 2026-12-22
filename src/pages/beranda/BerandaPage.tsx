@@ -1307,10 +1307,10 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
                 <span
                   aria-hidden="true"
-                  className="w-[1px] self-stretch my-[calc(1*var(--u))] bg-white/30 shrink-0"
+                  className="w-[1px] self-stretch -mt-[calc(2*var(--u))] mb-[calc(1*var(--u))] bg-white/30 shrink-0"
                 />
 
-                <div className="min-w-0 pl-[calc(12*var(--u))] -mt-[calc(2*var(--u))] flex flex-col justify-center gap-[calc(7*var(--u))]">
+                <div className="min-w-0 pl-[calc(12*var(--u))] -mt-[calc(6*var(--u))] flex flex-col justify-center gap-[calc(7*var(--u))]">
                   {(
                     [
                       {
@@ -1441,7 +1441,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                       >
                         <div className="flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1">
                           {showCatImage && imageSrc ? (
-                            <span className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full bg-[#FAFAFA] p-0 flex items-center justify-center shrink-0 overflow-hidden">
+                            <span className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full bg-[#F1F5F9] p-0 flex items-center justify-center shrink-0 overflow-hidden">
                               <img
                                 src={imageSrc}
                                 alt={tx.categoryLabel[language]}
