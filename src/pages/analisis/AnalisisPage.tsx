@@ -95,7 +95,7 @@ interface BudgetCategoryRow {
   limit: number;
   routineEstimate: number;
   routineNames: string[];
-  source: 'routine' | 'manual' | 'none';
+  source: 'routine' | 'routine_plus_manual' | 'manual' | 'none';
 }
 
 export interface AnalisisPageProps {
@@ -361,7 +361,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const periodOptions = useMemo(() => getRecentMonths(language), [language]);
   const defaultPeriodKey = periodOptions[0].key;
 
-  // Selalu mulai dari bulan berjalan agar sinkron dengan BerandaPage
   const [selectedPeriodKey, setSelectedPeriodKey] =
     useState<string>(defaultPeriodKey);
   const [periodSheetOpen, setPeriodSheetOpen] = useState(false);
@@ -459,7 +458,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     return map;
   }, [activeCustomCategories]);
 
-  // Pre-decode ikon kategori secara diam-diam tanpa memicu re-render massal
   useEffect(() => {
     [
       ...MYKAS_TRANSACTION_CATEGORY_ASSETS,
@@ -496,7 +494,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     [activePeriod.key, language]
   );
 
-  // Kalkulasi Arus Kas, Komposisi Pengeluaran & Pemasukan
   const {
     income,
     expense,
@@ -593,7 +590,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const expenseDeltaPct =
     prevExpense > 0 ? ((expense - prevExpense) / prevExpense) * 100 : null;
 
-  // Data Komposisi Keuangan (Maks 4 segmen untuk Donut)
   const activeCompositionList =
     compositionType === 'expense' ? expenseBreakdown : incomeBreakdown;
   const activeCompositionTotal =
@@ -634,7 +630,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     });
   }, [activeCompositionList, activeCompositionTotal]);
 
-  // Agregasi Estimasi Bulanan & Nama Item Pos Rutin per Kategori (Sinkronisasi Pos Rutin <-> Budget)
+  // Agregasi Estimasi Bulanan & Nama Item Pos Rutin per Kategori (Satu Arah: Pos Rutin -> Budget)
   const routineSummaryByCategoryKey = useMemo(() => {
     const map = new Map<string, { estimate: number; names: string[] }>();
     routineItems.forEach((item) => {
@@ -657,7 +653,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     return map;
   }, [routineItems]);
 
-  // Semua pilihan kategori pengeluaran (Kustom Aktif + Utama Aktif) untuk kustomisasi budget
   const selectableBudgetCategories = useMemo(() => {
     const list: Array<{ key: string; label: Record<AppLanguage, string> }> = [];
     const seen = new Set<string>();
@@ -683,7 +678,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     return list;
   }, [activeCustomCategories, hiddenCategorySet]);
 
-  // Seluruh baris kategori budget yang digabungkan antara Pos Rutin + Manual + Realisasi Pengeluaran
+  // Gabungan Satu Arah: batas kategori tidak boleh lebih kecil dari total Pos Rutin di kategori tersebut
   const allCategoryBudgetMap = useMemo(() => {
     const savedBudgetMap = new Map<string, CategoryBudgetItem>();
     if (monthlyBudget?.categories) {
@@ -706,24 +701,25 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       const spent = expenseByCategoryKey.get(key)?.amount || 0;
       const savedLimit = saved ? Math.round(saved.limit || 0) : 0;
 
-      const isRoutineSynced = Boolean(
-        saved &&
-          (saved.syncedFromRoutine ||
-            (routineEst > 0 && savedLimit === routineEst))
-      );
-
       let limit = 0;
       let source: BudgetCategoryRow['source'] = 'none';
 
-      if (isRoutineSynced && routineEst > 0) {
-        limit = routineEst;
-        source = 'routine';
+      if (saved?.syncedFromRoutine) {
+        if (routineEst > 0) {
+          limit = routineEst;
+          source = 'routine';
+        }
+      } else if (routineEst > 0) {
+        if (savedLimit > routineEst) {
+          limit = savedLimit;
+          source = 'routine_plus_manual';
+        } else {
+          limit = routineEst;
+          source = 'routine';
+        }
       } else if (savedLimit > 0) {
         limit = savedLimit;
         source = 'manual';
-      } else if (routineEst > 0) {
-        limit = routineEst;
-        source = 'routine';
       }
 
       rowMap.set(key, {
@@ -741,7 +737,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       registerCategory(cat.key, cat.label)
     );
 
-    // Pastikan kategori dari Pos Rutin, Budget tersimpan, atau Transaksi tetap tampil meski disembunyikan
     routineSummaryByCategoryKey.forEach((_info, key) => {
       if (rowMap.has(key)) return;
       const custom = customCategoryByKey.get(key);
@@ -777,7 +772,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     selectableBudgetCategories
   ]);
 
-  // Tampilkan hanya kategori yang punya anggaran (Pos Rutin / Kustom) atau ada pengeluaran bulan ini
   const visibleCategoryBudgetRows = useMemo(() => {
     return Array.from(allCategoryBudgetMap.values())
       .filter((row) => row.limit > 0 || row.spent > 0)
@@ -790,12 +784,14 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
   const syncedRoutineCategoryCount = useMemo(
     () =>
-      visibleCategoryBudgetRows.filter((row) => row.source === 'routine')
-        .length,
+      visibleCategoryBudgetRows.filter(
+        (row) =>
+          row.source === 'routine' || row.source === 'routine_plus_manual'
+      ).length,
     [visibleCategoryBudgetRows]
   );
 
-  // Total Anggaran: otomatis dari jumlah alokasi kategori (Pos Rutin + Kustom), atau nilai kustom user
+  // Total Anggaran: minimal sebesar penjumlahan seluruh kategori (Pos Rutin + Budget Kustom)
   const autoAllocatedTotalBudget = useMemo(() => {
     let sum = 0;
     allCategoryBudgetMap.forEach((row) => {
@@ -805,11 +801,15 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   }, [allCategoryBudgetMap]);
 
   const isUsingCustomTotalBudget = Boolean(
-    monthlyBudget?.isCustomTotal && monthlyBudget.totalLimit > 0
+    monthlyBudget?.isCustomTotal &&
+      monthlyBudget.totalLimit > autoAllocatedTotalBudget
   );
 
   const totalBudget = isUsingCustomTotalBudget
-    ? Math.round(monthlyBudget?.totalLimit || 0)
+    ? Math.max(
+        Math.round(monthlyBudget?.totalLimit || 0),
+        autoAllocatedTotalBudget
+      )
     : autoAllocatedTotalBudget > 0
       ? autoAllocatedTotalBudget
       : Math.max(0, Math.round(monthlyBudget?.totalLimit || 0));
@@ -821,7 +821,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const remainingBudget = Math.max(0, totalBudget - expense);
   const isTotalBudgetOver = totalBudget > 0 && expense > totalBudget;
 
-  // Data Tren 6 Bulan Terakhir (kronologis terlama -> terbaru)
   const trendMonthsChronological = useMemo(
     () => [...periodOptions].reverse(),
     [periodOptions]
@@ -859,7 +858,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     [selectedTrendMonthKey, trendSeries]
   );
 
-  // Kalimat Insight MyKas Dinamis berdasarkan Data Aktual
   const insightMessage = useMemo(() => {
     if (expense === 0 && income === 0) {
       return isID
@@ -903,9 +901,11 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     e.preventDefault();
     if (budgetLimitInput <= 0 || savingBudget) return;
     triggerHaptic([12, 25, 12]);
+    const finalTotal = Math.max(budgetLimitInput, autoAllocatedTotalBudget);
+    const isCustom = finalTotal > autoAllocatedTotalBudget;
     setSavingBudget(true);
     try {
-      await onSaveBudgetLimit?.(activePeriod.key, budgetLimitInput, true);
+      await onSaveBudgetLimit?.(activePeriod.key, finalTotal, isCustom);
       setEditBudgetSheetOpen(false);
     } finally {
       setSavingBudget(false);
@@ -976,16 +976,17 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     e.preventDefault();
     triggerHaptic(10);
     const cleanLimit = Math.max(0, Math.round(categoryBudgetInput));
-    const matchesRoutine =
-      activeCategoryBudgetRow.routineEstimate > 0 &&
-      cleanLimit === activeCategoryBudgetRow.routineEstimate;
+    const routineFloor = activeCategoryBudgetRow.routineEstimate;
+    const finalLimit =
+      routineFloor > 0 ? Math.max(cleanLimit, routineFloor) : cleanLimit;
+    const isSyncedOnly = routineFloor > 0 && finalLimit <= routineFloor;
 
     const payload: CategoryBudgetItem = {
       categoryKey: activeCategoryBudgetRow.key,
       categoryLabel: activeCategoryBudgetRow.label,
-      limit: cleanLimit,
+      limit: finalLimit,
       spent: activeCategoryBudgetRow.spent,
-      syncedFromRoutine: matchesRoutine
+      syncedFromRoutine: isSyncedOnly
     };
 
     setCategoryBudgetSheetOpen(false);
@@ -1008,6 +1009,10 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
   const handleRemoveCategoryLimit = async () => {
     triggerHaptic(10);
+    if (activeCategoryBudgetRow.routineEstimate > 0) {
+      await handleSyncCategoryToRoutine();
+      return;
+    }
     const payload: CategoryBudgetItem = {
       categoryKey: activeCategoryBudgetRow.key,
       categoryLabel: activeCategoryBudgetRow.label,
@@ -1019,7 +1024,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     await onSaveCategoryBudget?.(activePeriod.key, payload);
   };
 
-  // Handler Tujuan Finansial (Firestore + Fallback Lokal)
   const openCreateGoalSheet = () => {
     triggerHaptic(10);
     setEditingGoalId(null);
@@ -1120,7 +1124,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     }
   };
 
-  // Handler Ekspor Laporan Keuangan
   const handleDownloadCsv = () => {
     triggerHaptic(10);
     const periodTxs = transactions.filter(
@@ -1217,7 +1220,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     );
   };
 
-  // Render Grafik Donut Komposisi Keuangan
   const renderDonutChart = () => {
     const radius = 58;
     const strokeWidth = 28;
@@ -1302,7 +1304,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     );
   };
 
-  // Render Grafik Tren Keuangan 6 Bulan Terakhir
   const renderTrendChart = () => {
     const rawMax = Math.max(
       ...trendSeries.map((p) => p.value),
@@ -1983,7 +1984,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               />
             </div>
 
-            {!isUsingCustomTotalBudget && syncedRoutineCategoryCount > 0 && (
+            {syncedRoutineCategoryCount > 0 && (
               <div className="flex items-center gap-[calc(6*var(--u))] pt-[calc(1*var(--u))] text-[calc(10.5*var(--u))] text-white/90">
                 <Repeat
                   className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))] text-[#FDE68A] shrink-0"
@@ -1991,14 +1992,14 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                 />
                 <span className="truncate">
                   {isID
-                    ? `Tersinkron otomatis dengan ${syncedRoutineCategoryCount} kategori Pos Rutin`
-                    : `Auto-synced with ${syncedRoutineCategoryCount} Routine categories`}
+                    ? `Termasuk ${syncedRoutineCategoryCount} kategori Pos Rutin`
+                    : `Includes ${syncedRoutineCategoryCount} Routine categories`}
                 </span>
               </div>
             )}
           </section>
 
-          {/* Rincian Anggaran & Pengeluaran per Kategori (Bisa Dikustom Kategori + Sinkron Pos Rutin) */}
+          {/* Rincian Anggaran & Pengeluaran per Kategori */}
           <section className={`${CARD_CLS} space-y-[calc(14*var(--u))]`}>
             <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
               <div className="min-w-0">
@@ -2088,6 +2089,11 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                               {cat.source === 'routine' && (
                                 <span className="px-[calc(6*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] text-[calc(9.5*var(--u))] font-semibold leading-none shrink-0">
                                   {isID ? 'Pos Rutin' : 'Routine'}
+                                </span>
+                              )}
+                              {cat.source === 'routine_plus_manual' && (
+                                <span className="px-[calc(6*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#FEF3C7] text-[#B45309] text-[calc(9.5*var(--u))] font-semibold leading-none shrink-0">
+                                  {isID ? 'Pos Rutin + Kustom' : 'Routine + Custom'}
                                 </span>
                               )}
                               {cat.source === 'manual' && (
@@ -2504,37 +2510,49 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         subtitle={activePeriod.label}
       >
         <form onSubmit={handleSaveBudget} className="space-y-[calc(14*var(--u))]">
-          <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(14*var(--u))] h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors">
-            <span className="text-[calc(17*var(--u))] font-bold text-[#0F172A] shrink-0">
-              Rp
-            </span>
-            <input
-              ref={budgetInputRef}
-              type="text"
-              inputMode="numeric"
-              value={formatNumberID(budgetLimitInput)}
-              onFocus={() => setIsBudgetInputFocused(true)}
-              onBlur={() => setIsBudgetInputFocused(false)}
-              onChange={(e) => {
-                const num = Number(e.target.value.replace(/\D/g, '') || 0);
-                if (num <= 999_999_999_999) setBudgetLimitInput(num);
-              }}
-              placeholder="0"
-              className="w-full bg-transparent text-[calc(18*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] placeholder:text-[#94A3B8] tabular-nums outline-none focus:outline-none select-text"
-            />
-            {budgetLimitInput > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic(8);
-                  setBudgetLimitInput(0);
+          <div className="space-y-[calc(6*var(--u))]">
+            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(14*var(--u))] h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors">
+              <span className="text-[calc(17*var(--u))] font-bold text-[#0F172A] shrink-0">
+                Rp
+              </span>
+              <input
+                ref={budgetInputRef}
+                type="text"
+                inputMode="numeric"
+                value={formatNumberID(budgetLimitInput)}
+                onFocus={() => setIsBudgetInputFocused(true)}
+                onBlur={() => setIsBudgetInputFocused(false)}
+                onChange={(e) => {
+                  const num = Number(e.target.value.replace(/\D/g, '') || 0);
+                  if (num <= 999_999_999_999) setBudgetLimitInput(num);
                 }}
-                aria-label={isID ? 'Batalkan nominal' : 'Clear amount'}
-                className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-white text-[#64748B] flex items-center justify-center shrink-0"
-              >
-                <X className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]" />
-              </button>
-            )}
+                placeholder="0"
+                className="w-full bg-transparent text-[calc(18*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] placeholder:text-[#94A3B8] tabular-nums outline-none focus:outline-none select-text"
+              />
+              {budgetLimitInput > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    setBudgetLimitInput(0);
+                  }}
+                  aria-label={isID ? 'Batalkan nominal' : 'Clear amount'}
+                  className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-white text-[#64748B] flex items-center justify-center shrink-0"
+                >
+                  <X className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]" />
+                </button>
+              )}
+            </div>
+
+            {autoAllocatedTotalBudget > 0 &&
+              budgetLimitInput > 0 &&
+              budgetLimitInput < autoAllocatedTotalBudget && (
+                <p className="text-[calc(11*var(--u))] text-[#B45309] leading-snug">
+                  {isID
+                    ? `Minimal mengikuti total alokasi Pos Rutin & kategori (${formatIDR(autoAllocatedTotalBudget)}).`
+                    : `Minimum follows total Routine & category allocations (${formatIDR(autoAllocatedTotalBudget)}).`}
+                </p>
+              )}
           </div>
 
           {autoAllocatedTotalBudget > 0 && (
@@ -2577,7 +2595,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         </form>
       </BottomSheet>
 
-      {/* 6. BottomSheet Tambah / Ubah Batas Anggaran per Kategori (Mendukung Kategori Kustom & Sinkron Pos Rutin) */}
+      {/* 6. BottomSheet Tambah / Ubah Batas Anggaran per Kategori (Satu Arah: Pos Rutin = Batas Minimal) */}
       <BottomSheet
         open={categoryBudgetSheetOpen}
         onClose={() => setCategoryBudgetSheetOpen(false)}
@@ -2643,9 +2661,16 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
           {activeCategoryBudgetRow.routineNames.length > 0 && (
             <div className="rounded-[calc(8*var(--u))] bg-[#FAFAFA] px-[calc(12*var(--u))] py-[calc(9*var(--u))] space-y-[calc(3*var(--u))]">
-              <p className="text-[calc(10.5*var(--u))] font-semibold text-[#730217]">
-                {isID ? 'Pos Rutin di kategori ini:' : 'Routine items in this category:'}
-              </p>
+              <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
+                <p className="text-[calc(10.5*var(--u))] font-semibold text-[#730217]">
+                  {isID
+                    ? 'Termasuk Pos Rutin:'
+                    : 'Includes Routine Items:'}
+                </p>
+                <span className="text-[calc(11*var(--u))] font-bold text-[#730217] tabular-nums shrink-0">
+                  {formatIDR(activeCategoryBudgetRow.routineEstimate)}
+                </span>
+              </div>
               <p className="text-[calc(11.5*var(--u))] text-[#475569] leading-snug">
                 {activeCategoryBudgetRow.routineNames.join(', ')}
               </p>
@@ -2676,25 +2701,37 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                 className="w-full bg-transparent text-[calc(18*var(--u))] font-bold text-[#0F172A] placeholder:text-[#94A3B8] tabular-nums outline-none focus:outline-none select-text"
               />
             </div>
+
+            {activeCategoryBudgetRow.routineEstimate > 0 &&
+              categoryBudgetInput < activeCategoryBudgetRow.routineEstimate && (
+                <p className="text-[calc(11*var(--u))] text-[#B45309] leading-snug">
+                  {isID
+                    ? `Batas minimal otomatis mengikuti total Pos Rutin (${formatIDR(activeCategoryBudgetRow.routineEstimate)}).`
+                    : `Minimum limit automatically follows Routine total (${formatIDR(activeCategoryBudgetRow.routineEstimate)}).`}
+                </p>
+              )}
           </div>
 
-          {activeCategoryBudgetRow.routineEstimate > 0 && (
-            <button
-              type="button"
-              onClick={() => void handleSyncCategoryToRoutine()}
-              className="w-full px-[calc(12*var(--u))] py-[calc(9.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] active:bg-[#FCECEF] text-[#730217] text-[calc(12*var(--u))] font-semibold flex items-center justify-between gap-[calc(8*var(--u))] transition-colors"
-            >
-              <span className="flex items-center gap-[calc(6*var(--u))] min-w-0">
-                <Repeat className="w-[calc(14*var(--u))] h-[calc(14*var(--u))] shrink-0" />
-                <span className="truncate">
-                  {isID ? 'Sinkronkan ke Pos Rutin' : 'Sync to Routine Estimate'}
+          {activeCategoryBudgetRow.routineEstimate > 0 &&
+            activeCategoryBudgetRow.source === 'routine_plus_manual' && (
+              <button
+                type="button"
+                onClick={() => void handleSyncCategoryToRoutine()}
+                className="w-full px-[calc(12*var(--u))] py-[calc(9.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] active:bg-[#FCECEF] text-[#730217] text-[calc(12*var(--u))] font-semibold flex items-center justify-between gap-[calc(8*var(--u))] transition-colors"
+              >
+                <span className="flex items-center gap-[calc(6*var(--u))] min-w-0">
+                  <Repeat className="w-[calc(14*var(--u))] h-[calc(14*var(--u))] shrink-0" />
+                  <span className="truncate">
+                    {isID
+                      ? 'Kembalikan ke Nominal Pos Rutin'
+                      : 'Reset to Routine Estimate'}
+                  </span>
                 </span>
-              </span>
-              <span className="font-bold tabular-nums shrink-0">
-                {formatIDR(activeCategoryBudgetRow.routineEstimate)}
-              </span>
-            </button>
-          )}
+                <span className="font-bold tabular-nums shrink-0">
+                  {formatIDR(activeCategoryBudgetRow.routineEstimate)}
+                </span>
+              </button>
+            )}
 
           <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
             <button
@@ -2718,13 +2755,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               >
                 <Trash2 className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]" />
                 <span>
-                  {activeCategoryBudgetRow.routineEstimate > 0
-                    ? isID
-                      ? 'Hapus Batas Kustom (Kembali ke Pos Rutin)'
-                      : 'Remove Custom Limit (Revert to Routine)'
-                    : isID
-                      ? 'Hapus Batas Kategori'
-                      : 'Remove Category Limit'}
+                  {isID ? 'Hapus Batas Kategori' : 'Remove Category Limit'}
                 </span>
               </button>
             )}
