@@ -1356,7 +1356,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   draggable={false}
                   decoding="sync"
                   onError={() => setBudgetIllustrationError(true)}
-                  className="w-[calc(102*var(--u))] h-[calc(102*var(--u))] p-0 m-0 scale-[1.28] origin-bottom-right absolute -right-[calc(9*var(--u))] bottom-[calc(10*var(--u))] object-contain block pointer-events-none select-none z-0"
+                  className="w-[calc(102*var(--u))] h-[calc(102*var(--u))] p-0 m-0 scale-[1.28] origin-bottom-right absolute -right-[calc(6*var(--u))] bottom-[calc(10*var(--u))] object-contain block pointer-events-none select-none z-0"
                 />
               )}
 
