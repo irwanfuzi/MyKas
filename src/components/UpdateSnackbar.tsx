@@ -50,7 +50,8 @@ const CONFIRMED_BUILD_ID_STORAGE_KEY = 'mykas_confirmed_build_id_v1';
 
 const PRESERVED_CACHE_PREFIXES = [
   'mykas-static-images-',
-  'mykas-google-fonts-'
+  'mykas-google-fonts-',
+  'workbox-precache'
 ];
 
 const NO_CACHE_INIT: RequestInit = {
@@ -294,7 +295,7 @@ function waitForWaitingWorker(
   });
 }
 
-function waitForControllerChange(timeoutMs = 1500): Promise<void> {
+function waitForControllerChange(timeoutMs = 2000): Promise<void> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
     return Promise.resolve();
   }
@@ -811,8 +812,20 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
       setStage('installing');
       setProgress(68);
 
-      // Bersihkan HANYA cache kode/bundle lama SEBELUM reg.update()
-      // agar precache milik Service Worker baru tidak ikut terhapus (mencegah blank putih).
+      let waitingWorker: ServiceWorker | null = null;
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) {
+          const waitPromise = waitForWaitingWorker(reg, 4500);
+          await reg.update().catch(() => {});
+          waitingWorker = await waitPromise;
+        }
+      }
+
+      setProgress(80);
+
+      // Bersihkan HANYA cache runtime non-precache; pertahankan workbox-precache,
+      // mykas-static-images-*, dan mykas-google-fonts-* agar NavigationRoute tidak melempar ERR_FAILED.
       if (typeof caches !== 'undefined') {
         const keys = await caches.keys();
         await Promise.all(
@@ -827,27 +840,15 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
         );
       }
 
-      setProgress(78);
-
-      let waitingWorker: ServiceWorker | null = null;
-      if ('serviceWorker' in navigator) {
-        const reg = await navigator.serviceWorker.getRegistration();
-        if (reg) {
-          const waitPromise = waitForWaitingWorker(reg, 4000);
-          await reg.update().catch(() => {});
-          waitingWorker = await waitPromise;
-        }
-      }
-
-      setProgress(88);
+      setProgress(90);
 
       if (waitingWorker) {
-        const controllerReady = waitForControllerChange(1500);
+        const controllerReady = waitForControllerChange(2000);
         waitingWorker.postMessage({ type: 'SKIP_WAITING' });
         await controllerReady;
       }
 
-      await waitMs(320);
+      await waitMs(300);
       setProgress(100);
       await waitMs(220);
 
@@ -872,11 +873,14 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
     clearPendingUpdate();
     clearPendingUpdatePushSignal();
 
-    // Hindari HTTP disk cache lama pada WebView Android / PWA saat reload setelah update
+    // Muat ulang ke URL root bersih tanpa parameter query tambahan agar cocok dengan NavigationRoute SW
     try {
-      const nextUrl = new URL(window.location.href);
-      nextUrl.searchParams.set('_mk_upd', String(Date.now()));
-      window.location.replace(nextUrl.toString());
+      const cleanRoot = `${window.location.origin}/`;
+      if (window.location.href !== cleanRoot) {
+        window.location.replace(cleanRoot);
+      } else {
+        window.location.reload();
+      }
     } catch {
       window.location.reload();
     }
