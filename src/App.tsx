@@ -2231,4 +2231,180 @@ export default function App() {
                     setLanguage(opt.code);
                     setLanguageSheetOpen(false);
                   }}
-                  className
+                  className={`w-full p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-between transition-colors ${
+                    active ? 'bg-[#730217]/[0.07]' : 'bg-[#FAFAFA]'
+                  }`}
+                >
+                  <div className="flex items-center gap-[calc(12*var(--u))]">
+                    <img
+                      src={opt.flagSrc}
+                      alt={opt.label}
+                      draggable={false}
+                      decoding="sync"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
+                      className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-full object-cover pointer-events-none"
+                    />
+                    <div className="text-left">
+                      <p
+                        className={`text-[calc(13.5*var(--u))] font-semibold ${
+                          active ? 'text-[#730217]' : 'text-[#0F172A]'
+                        }`}
+                      >
+                        {opt.label}
+                      </p>
+                      <p className="text-[calc(11.5*var(--u))] text-[#64748B]">
+                        {opt.nativeLabel}
+                      </p>
+                    </div>
+                  </div>
+
+                  <span
+                    className={`w-[calc(19*var(--u))] h-[calc(19*var(--u))] rounded-full border-2 flex items-center justify-center ${
+                      active ? 'border-[#730217]' : 'border-[#CBD5E1]'
+                    }`}
+                  >
+                    {active && (
+                      <span className="w-[calc(9.5*var(--u))] h-[calc(9.5*var(--u))] rounded-full bg-[#730217]" />
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </BottomSheet>
+      </div>
+    </>
+  );
+}
+
+interface SubpageViewProps {
+  subpage: Exclude<SubpageRoute, null>;
+  transactions: MyKasTransaction[];
+  routineItems: RoutineItem[];
+  language: 'id' | 'en';
+  onBack: () => void;
+}
+
+const SubpageView: React.FC<SubpageViewProps> = ({
+  subpage,
+  transactions,
+  routineItems,
+  language,
+  onBack
+}) => {
+  const isID = language === 'id';
+  const formatIDR = (val: number) =>
+    `Rp ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(val)}`;
+
+  if (subpage.id !== 'transaction-detail') return null;
+
+  const matchedTx = transactions.find(
+    (tItem) => tItem.id === subpage.transactionId
+  );
+  const linkedRoutineName = matchedTx?.routineId
+    ? routineItems.find((r) => r.id === matchedTx.routineId)?.name
+    : undefined;
+
+  const detailRows = matchedTx
+    ? [
+        {
+          label: isID ? 'Nominal' : 'Amount',
+          value: formatIDR(matchedTx.amount),
+          extraClass: 'tabular-nums'
+        },
+        ...(linkedRoutineName
+          ? [
+              {
+                label: isID ? 'Pos Rutin' : 'Routine Item',
+                value: linkedRoutineName,
+                extraClass: ''
+              }
+            ]
+          : []),
+        ...(matchedTx.type === 'expense' && matchedTx.excludeFromBudget
+          ? [
+              {
+                label: isID ? 'Anggaran' : 'Budget',
+                value: isID ? 'Di luar anggaran' : 'Excluded from budget',
+                extraClass: 'text-[#64748B]'
+              }
+            ]
+          : []),
+        {
+          label: 'Wallet',
+          value:
+            matchedTx.type === 'transfer' && matchedTx.toWalletName
+              ? `${matchedTx.walletName} → ${matchedTx.toWalletName}`
+              : matchedTx.walletName,
+          extraClass: ''
+        },
+        {
+          label: isID ? 'Tanggal' : 'Date',
+          value: matchedTx.dateISO,
+          extraClass: 'tabular-nums'
+        },
+        ...(matchedTx.note
+          ? [
+              {
+                label: isID ? 'Catatan' : 'Note',
+                value: matchedTx.note,
+                extraClass: 'text-right'
+              }
+            ]
+          : [])
+      ]
+    : [];
+
+  return (
+    <section className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(18*var(--u))] space-y-[calc(14*var(--u))]">
+      <div className="flex items-center gap-[calc(10*var(--u))] text-[#059669]">
+        <CheckCircle2 className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]" />
+        <span className="text-[calc(14.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A]">
+          {matchedTx
+            ? matchedTx.categoryLabel[language]
+            : isID
+              ? 'Detail Transaksi'
+              : 'Transaction Detail'}
+        </span>
+      </div>
+
+      {matchedTx ? (
+        <div className="p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] space-y-[calc(8*var(--u))] text-[calc(12.5*var(--u))]">
+          {detailRows.map((row) => (
+            <div
+              key={row.label}
+              className="flex justify-between gap-[calc(10*var(--u))]"
+            >
+              <span className="text-[#64748B]">{row.label}</span>
+              <span
+                className={`font-semibold text-[#0F172A] ${row.extraClass}`.trim()}
+              >
+                {row.value}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] flex items-center justify-between text-[calc(12.5*var(--u))]">
+          <span className="text-[#64748B] flex items-center gap-[calc(6*var(--u))]">
+            <ReceiptText className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]" />
+            <span>ID</span>
+          </span>
+          <span className="font-semibold text-[#0F172A]">
+            {subpage.transactionId}
+          </span>
+        </div>
+      )}
+
+      <button
+        type="button"
+        onClick={onBack}
+        className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold active:scale-[0.98] transition-transform"
+      >
+        {isID ? 'Kembali' : 'Back'}
+      </button>
+    </section>
+  );
+};
