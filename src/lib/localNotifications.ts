@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import {    
+import {
   Channel,
   LocalNotifications,
   LocalNotificationSchema
@@ -19,14 +19,14 @@ import {
 } from '../types/finance';
 
 export type MyKasNotificationChannelId =
-  | 'mykas_budget_v4'
-  | 'mykas_reminder_v4'
-  | 'mykas_goals_v4'
-  | 'mykas_security_v4'
-  | 'mykas_sync_v4';
+  | 'mykas_budget_v5'
+  | 'mykas_reminder_v5'
+  | 'mykas_goals_v5'
+  | 'mykas_security_v5'
+  | 'mykas_sync_v5';
 
 export const DEFAULT_FCM_CHANNEL_ID: MyKasNotificationChannelId =
-  'mykas_reminder_v4';
+  'mykas_reminder_v5';
 
 export interface LocalNotificationTapPayload {
   target: 'notifikasi';
@@ -70,7 +70,8 @@ const PENDING_UPDATE_ACTIVE_KEY = 'mykas_pending_update_notif_active_v1';
 const SCHEDULED_SMART_IDS_KEY = 'mykas_scheduled_smart_notif_ids_v1';
 const SMALL_ICON_NAME = 'ic_stat_mykas';
 const LARGE_ICON_NAME = 'ic_notif_large_mykas';
-const CUSTOM_SOUND_NAME = 'mykas_notif';
+const CUSTOM_SOUND_NAME = 'suara_notif_mykas';
+const PWA_NOTIFICATION_SOUND = '/sounds/suara_notif_mykas.wav';
 const PWA_NOTIFICATION_ICON = '/images/mykas/logo/logo-baru-mykas.png';
 const PWA_NOTIFICATION_BADGE = '/images/mykas/logo/ic_stat_mykas.png';
 const CHANNELS_INITIALIZED_FLAG = { current: false };
@@ -96,27 +97,32 @@ const LEGACY_ANDROID_CHANNEL_IDS: ReadonlyArray<string> = [
   'mykas_reminder_v3',
   'mykas_goals_v3',
   'mykas_security_v3',
-  'mykas_sync_v3'
+  'mykas_sync_v3',
+  'mykas_budget_v4',
+  'mykas_reminder_v4',
+  'mykas_goals_v4',
+  'mykas_security_v4',
+  'mykas_sync_v4'
 ];
 
 const CATEGORY_CHANNEL_MAP: Record<
   MyKasNotificationCategory,
   MyKasNotificationChannelId
 > = {
-  budget: 'mykas_budget_v4',
-  wallet: 'mykas_budget_v4',
-  recurring_bills: 'mykas_reminder_v4',
-  reminder: 'mykas_reminder_v4',
-  goals: 'mykas_goals_v4',
-  monthly_report: 'mykas_goals_v4',
-  insight: 'mykas_goals_v4',
-  security: 'mykas_security_v4',
-  sync: 'mykas_sync_v4'
+  budget: 'mykas_budget_v5',
+  wallet: 'mykas_budget_v5',
+  recurring_bills: 'mykas_reminder_v5',
+  reminder: 'mykas_reminder_v5',
+  goals: 'mykas_goals_v5',
+  monthly_report: 'mykas_goals_v5',
+  insight: 'mykas_goals_v5',
+  security: 'mykas_security_v5',
+  sync: 'mykas_sync_v5'
 };
 
 const ANDROID_CHANNELS: ReadonlyArray<Channel> = [
   {
-    id: 'mykas_budget_v4',
+    id: 'mykas_budget_v5',
     name: 'Peringatan Anggaran & Wallet',
     description:
       'Peringatan anggaran menipis, batas kategori, dan kondisi saldo wallet.',
@@ -128,7 +134,7 @@ const ANDROID_CHANNELS: ReadonlyArray<Channel> = [
     lightColor: '#730217'
   },
   {
-    id: 'mykas_reminder_v4',
+    id: 'mykas_reminder_v5',
     name: 'Pengingat & Pos Rutin',
     description: 'Pengingat lembut pencatatan harian dan Pos Rutin.',
     importance: 4,
@@ -139,7 +145,7 @@ const ANDROID_CHANNELS: ReadonlyArray<Channel> = [
     lightColor: '#730217'
   },
   {
-    id: 'mykas_goals_v4',
+    id: 'mykas_goals_v5',
     name: 'Target & Wawasan Keuangan',
     description:
       'Apresiasi progres target keuangan, wawasan arus kas, dan kilas balik bulanan.',
@@ -149,7 +155,7 @@ const ANDROID_CHANNELS: ReadonlyArray<Channel> = [
     vibration: false
   },
   {
-    id: 'mykas_security_v4',
+    id: 'mykas_security_v5',
     name: 'Keamanan Akun',
     description:
       'Peringatan login dari perangkat baru dan aktivitas keamanan akun.',
@@ -161,7 +167,7 @@ const ANDROID_CHANNELS: ReadonlyArray<Channel> = [
     lightColor: '#BF0B2C'
   },
   {
-    id: 'mykas_sync_v4',
+    id: 'mykas_sync_v5',
     name: 'Sinkronisasi Data',
     description: 'Status sinkronisasi data MyKas dengan cloud.',
     importance: 2,
@@ -228,6 +234,19 @@ function writeStoredScheduledIds(ids: number[]): void {
   }
 }
 
+function playPwaNotificationSound(): void {
+  if (typeof window === 'undefined' || typeof Audio === 'undefined') return;
+  try {
+    const audio = new Audio(PWA_NOTIFICATION_SOUND);
+    audio.preload = 'auto';
+    void audio.play().catch(() => {
+      // Abaikan jika browser memblokir autoplay audio di latar belakang
+    });
+  } catch {
+    // Abaikan jika Audio API tidak tersedia
+  }
+}
+
 /**
  * Mengecek apakah kategori notifikasi diizinkan berdasarkan 5 toggle di halaman Profil.
  * Kategori security & sync selalu aktif sebagai standar aplikasi fintech native.
@@ -263,17 +282,21 @@ export function isNotificationCategoryEnabled(
 export function hashDedupeKeyToNotificationId(dedupeKey: string): number {
   let hash = 2166136261;
   for (let i = 0; i < dedupeKey.length; i++) {
-    hash ^= dedupeKey.charCodeAt(i);
+    hash ^= inputCharCode(dedupeKey, i);
     hash = Math.imul(hash, 16777619);
   }
   const positive = Math.abs(hash) % 800000000;
   return positive + 1000;
 }
 
+function inputCharCode(value: string, index: number): number {
+  return value.charCodeAt(index);
+}
+
 export function resolveNotificationChannelId(
   category: MyKasNotificationCategory
 ): MyKasNotificationChannelId {
-  return CATEGORY_CHANNEL_MAP[category] ?? 'mykas_sync_v4';
+  return CATEGORY_CHANNEL_MAP[category] ?? 'mykas_sync_v5';
 }
 
 export async function ensureAndroidNotificationChannels(): Promise<void> {
@@ -372,7 +395,7 @@ export async function dispatchLocalNotification(
         smallIcon: SMALL_ICON_NAME,
         largeIcon: LARGE_ICON_NAME,
         iconColor: '#730217',
-        sound: channelId === 'mykas_sync_v4' ? undefined : CUSTOM_SOUND_NAME,
+        sound: channelId === 'mykas_sync_v5' ? undefined : CUSTOM_SOUND_NAME,
         autoCancel: true,
         extra: {
           target: 'notifikasi',
@@ -392,6 +415,8 @@ export async function dispatchLocalNotification(
 
   // Fallback Web / PWA
   if (typeof window === 'undefined' || !('Notification' in window)) return;
+
+  playPwaNotificationSound();
 
   const options: NotificationOptions = {
     body,
@@ -470,7 +495,7 @@ export async function dispatchAppUpdateNotification(
             id: APP_UPDATE_NOTIFICATION_ID,
             title,
             body,
-            channelId: 'mykas_reminder_v4',
+            channelId: 'mykas_reminder_v5',
             smallIcon: SMALL_ICON_NAME,
             largeIcon: LARGE_ICON_NAME,
             iconColor: '#730217',
@@ -490,6 +515,8 @@ export async function dispatchAppUpdateNotification(
   }
 
   if (!('Notification' in window)) return;
+
+  playPwaNotificationSound();
 
   const options: NotificationOptions = {
     body,
@@ -602,7 +629,7 @@ export async function scheduleDailyExpenseReminder(
         id: DAILY_REMINDER_ID + offset,
         title: copy.title[lang] || copy.title.id,
         body: copy.body[lang] || copy.body.id,
-        channelId: 'mykas_reminder_v4',
+        channelId: 'mykas_reminder_v5',
         smallIcon: SMALL_ICON_NAME,
         largeIcon: LARGE_ICON_NAME,
         iconColor: '#730217',
@@ -764,7 +791,7 @@ export async function syncOfflineSmartNotificationSchedules(
               lang === 'id'
                 ? `Pos rutin ${name} (${estText}) belum tercatat bulan ini. Yuk lengkapi biar pas.`
                 : `Routine ${name} (${estText}) isn’t logged yet. Add it to keep your budget accurate.`,
-            channelId: 'mykas_reminder_v4',
+            channelId: 'mykas_reminder_v5',
             smallIcon: SMALL_ICON_NAME,
             largeIcon: LARGE_ICON_NAME,
             iconColor: '#730217',
@@ -817,7 +844,7 @@ export async function syncOfflineSmartNotificationSchedules(
               lang === 'id'
                 ? `Progres saat ini ${pct}% (kurang ${remainingText}). Yuk cicil sedikit demi sedikit.`
                 : `Currently at ${pct}% (${remainingText} left). Small top-ups now go a long way.`,
-            channelId: 'mykas_goals_v4',
+            channelId: 'mykas_goals_v5',
             smallIcon: SMALL_ICON_NAME,
             largeIcon: LARGE_ICON_NAME,
             iconColor: '#730217',
@@ -872,7 +899,7 @@ export async function syncOfflineSmartNotificationSchedules(
               lang === 'id'
                 ? `Intip pola keuanganmu selama ${monthLabel} di Analisis biar bulan ini makin terarah.`
                 : `Explore your ${monthLabel} cash flow patterns in Analytics to plan ahead.`,
-            channelId: 'mykas_goals_v4',
+            channelId: 'mykas_goals_v5',
             smallIcon: SMALL_ICON_NAME,
             largeIcon: LARGE_ICON_NAME,
             iconColor: '#730217',
