@@ -352,10 +352,10 @@ function formatTxDateLabel(dateISO: string, isID: boolean): string {
 }
 
 // Satu Arah: batas tiap kategori minimal sebesar total Pos Rutinnya, total minimal sebesar jumlah kategori
-function computeEffectiveTotalBudget(
+function computeEffectiveBudgetSummary(
   monthlyBudget: MonthlyBudgetPlan | null,
   routineItems: RoutineItem[]
-): number {
+): { totalBudget: number; budgetedCategoryKeys: Set<string> } {
   const routineEstimateByCat = new Map<string, number>();
   routineItems.forEach((item) => {
     const est =
@@ -395,17 +395,24 @@ function computeEffectiveTotalBudget(
   });
 
   let sumCategories = 0;
-  effectiveCatLimit.forEach((val) => {
-    sumCategories += val;
+  const budgetedCategoryKeys = new Set<string>();
+  effectiveCatLimit.forEach((val, key) => {
+    if (val > 0) {
+      sumCategories += val;
+      budgetedCategoryKeys.add(key);
+    }
   });
 
+  let totalBudget = 0;
   if (monthlyBudget?.isCustomTotal && monthlyBudget.totalLimit > 0) {
-    return Math.max(Math.round(monthlyBudget.totalLimit), sumCategories);
+    totalBudget = Math.max(Math.round(monthlyBudget.totalLimit), sumCategories);
+  } else if (sumCategories > 0) {
+    totalBudget = sumCategories;
+  } else {
+    totalBudget = Math.max(0, Math.round(monthlyBudget?.totalLimit || 0));
   }
-  if (sumCategories > 0) {
-    return sumCategories;
-  }
-  return Math.max(0, Math.round(monthlyBudget?.totalLimit || 0));
+
+  return { totalBudget, budgetedCategoryKeys };
 }
 
 export const BerandaPage: React.FC<BerandaPageProps> = ({
@@ -657,43 +664,67 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
     [wallets]
   );
 
-  const { monthlyIncome, monthlyExpense, growthBadgeText, isGrowthPositive } =
-    useMemo(() => {
-      let income = 0;
-      let expense = 0;
-      transactions.forEach((tx) => {
-        if (tx.periodKey !== currentPeriodKey) return;
-        if (tx.type === 'income') income += tx.amount;
-        if (tx.type === 'expense') expense += tx.amount;
-      });
-      if (income <= 0) {
-        return {
-          monthlyIncome: income,
-          monthlyExpense: expense,
-          growthBadgeText: '0%',
-          isGrowthPositive: true
-        };
+  const { totalBudget, budgetedCategoryKeys } = useMemo(
+    () => computeEffectiveBudgetSummary(monthlyBudget, routineItems),
+    [monthlyBudget, routineItems]
+  );
+
+  const {
+    monthlyIncome,
+    monthlyExpense,
+    monthlyBudgetSpent,
+    growthBadgeText,
+    isGrowthPositive
+  } = useMemo(() => {
+    let income = 0;
+    let expense = 0;
+    let budgetSpent = 0;
+    const hasCategoryBudgets = budgetedCategoryKeys.size > 0;
+
+    transactions.forEach((tx) => {
+      if (tx.periodKey !== currentPeriodKey) return;
+      if (tx.type === 'income') {
+        income += tx.amount;
+      } else if (tx.type === 'expense') {
+        expense += tx.amount;
+        if (totalBudget > 0) {
+          const isIncluded = !tx.excludeFromBudget || Boolean(tx.routineId);
+          const matchesBudgetScope =
+            !hasCategoryBudgets || budgetedCategoryKeys.has(tx.categoryKey);
+          if (isIncluded && matchesBudgetScope) {
+            budgetSpent += tx.amount;
+          }
+        }
       }
-      const rawPct = ((income - expense) / income) * 100;
-      const formatted = Math.abs(rawPct).toFixed(1).replace('.', ',');
+    });
+
+    if (income <= 0) {
       return {
         monthlyIncome: income,
         monthlyExpense: expense,
-        growthBadgeText: `${rawPct >= 0 ? '+' : '-'}${formatted}%`,
-        isGrowthPositive: rawPct >= 0
+        monthlyBudgetSpent: budgetSpent,
+        growthBadgeText: '0%',
+        isGrowthPositive: true
       };
-    }, [transactions, currentPeriodKey]);
+    }
 
-  const totalBudget = useMemo(
-    () => computeEffectiveTotalBudget(monthlyBudget, routineItems),
-    [monthlyBudget, routineItems]
-  );
-  const remainingBudget = Math.max(0, totalBudget - monthlyExpense);
+    const rawPct = ((income - expense) / income) * 100;
+    const formatted = Math.abs(rawPct).toFixed(1).replace('.', ',');
+    return {
+      monthlyIncome: income,
+      monthlyExpense: expense,
+      monthlyBudgetSpent: budgetSpent,
+      growthBadgeText: `${rawPct >= 0 ? '+' : '-'}${formatted}%`,
+      isGrowthPositive: rawPct >= 0
+    };
+  }, [transactions, currentPeriodKey, totalBudget, budgetedCategoryKeys]);
+
+  const remainingBudget = Math.max(0, totalBudget - monthlyBudgetSpent);
   const budgetPercentage =
     totalBudget > 0
-      ? Math.min(100, Math.round((monthlyExpense / totalBudget) * 100))
+      ? Math.min(100, Math.round((monthlyBudgetSpent / totalBudget) * 100))
       : 0;
-  const isBudgetExceeded = totalBudget > 0 && monthlyExpense > totalBudget;
+  const isBudgetExceeded = totalBudget > 0 && monthlyBudgetSpent > totalBudget;
 
   const recentTransactions = useMemo(
     () =>
@@ -1202,7 +1233,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             )}
           </section>
 
-          {/* 4. Kartu Anggaran Bulan Ini (Sisa Menonjol + Terpakai/Total + Kalender Anggaran + Sinkron Pos Rutin) */}
+          {/* 4. Kartu Anggaran Bulan Ini (Sisa Menonjol + Terpakai/Total Khusus Budget + Kalender Anggaran) */}
           <SkeletonSection
             isLoading={showSkeleton}
             hasData={!showSkeleton}
@@ -1268,7 +1299,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                       {isBudgetExceeded
                         ? hideAmounts
                           ? 'Rp ••••••••'
-                          : `-${formatIDRCompact(monthlyExpense - totalBudget)}`
+                          : `-${formatIDRCompact(monthlyBudgetSpent - totalBudget)}`
                         : displayAmount(remainingBudget, 'Rp ••••••••')}
                     </span>
                   </p>
@@ -1285,7 +1316,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                       {
                         dotCls: isBudgetExceeded ? 'bg-[#FCA5A5]' : 'bg-[#F28C0F]',
                         label: isID ? 'Terpakai' : 'Spent',
-                        value: monthlyExpense
+                        value: monthlyBudgetSpent
                       },
                       {
                         dotCls: 'bg-white',
