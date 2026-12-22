@@ -43,6 +43,8 @@ export interface MyKasTransaction {
   toWalletId?: string;
   toWalletName?: string;
   routineId?: string;
+  /** True jika pengeluaran dikecualikan dari perhitungan realisasi & sisa anggaran bulanan */
+  excludeFromBudget?: boolean;
   dateISO: string;
   periodKey: string;
   note?: string;
@@ -63,6 +65,8 @@ export interface NewTransactionInput {
   toWalletId?: string;
   toWalletName?: string;
   routineId?: string;
+  /** True jika pengeluaran dikecualikan dari perhitungan realisasi & sisa anggaran bulanan */
+  excludeFromBudget?: boolean;
   dateISO: string;
   note?: string;
 }
