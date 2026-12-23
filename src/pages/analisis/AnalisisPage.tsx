@@ -7,6 +7,7 @@ import {
   Check,
   Copy,
   Edit3,
+  ExternalLink,
   FileSpreadsheet,
   Film,
   Fuel,
@@ -15,6 +16,7 @@ import {
   Heart,
   HeartPulse,
   Home,
+  Layers,
   MoreHorizontal,
   PiggyBank,
   Plane,
@@ -136,6 +138,7 @@ export interface AnalisisPageProps {
 const CUSTOM_CATEGORIES_PREF_KEY = 'mykas_custom_categories_v1';
 const HIDDEN_CATEGORIES_PREF_KEY = 'mykas_hidden_category_keys_v1';
 const GOALS_PREF_KEY = 'mykas_financial_goals_v1';
+const BUDGET_ILLUSTRATION_SRC = '/images/mykas/analisis/analisis-budget.png';
 const EXPENSE_ICON_DIR = '/images/mykas/transaksi/pengeluaran/';
 const INCOME_ICON_DIR = '/images/mykas/transaksi/pemasukan/';
 
@@ -423,6 +426,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const [budgetLimitInput, setBudgetLimitInput] = useState<number>(0);
   const [savingBudget, setSavingBudget] = useState(false);
   const [isBudgetInputFocused, setIsBudgetInputFocused] = useState(false);
+  const [budgetIllustrationError, setBudgetIllustrationError] = useState(false);
   const [categoryBudgetSheetOpen, setCategoryBudgetSheetOpen] = useState(false);
   const [isAddingCategoryBudget, setIsAddingCategoryBudget] = useState(false);
   const [selectedBudgetCategoryKey, setSelectedBudgetCategoryKey] =
@@ -504,6 +508,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
   useEffect(() => {
     [
+      BUDGET_ILLUSTRATION_SRC,
       ...MYKAS_TRANSACTION_CATEGORY_ASSETS,
       ...MYKAS_CUSTOM_CATEGORY_PNG_ASSETS
     ].forEach((src) => {
@@ -849,6 +854,12 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const budgetUsagePct =
     totalBudget > 0
       ? Math.min(100, Math.round((budgetSpent / totalBudget) * 100))
+      : 0;
+  const budgetVisualRatio =
+    totalBudget > 0
+      ? budgetSpent > 0
+        ? Math.max(budgetUsagePct / 100, 0.14)
+        : 0
       : 0;
   const remainingBudget = Math.max(0, totalBudget - budgetSpent);
   const isTotalBudgetOver = totalBudget > 0 && budgetSpent > totalBudget;
@@ -1904,106 +1915,124 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       {/* ==================== TAB 2: BUDGET ==================== */}
       {activeSubTab === 'budget' && (
         <div className="space-y-[calc(14*var(--u))]">
-          <section className="bg-[#730217] text-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(16*var(--u))] space-y-[calc(12*var(--u))]">
-            <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
-              <div className="flex items-center gap-[calc(7*var(--u))] min-w-0">
+          {/* Kartu Anggaran Bulanan */}
+          <section className="relative overflow-hidden bg-[#730217] text-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(16*var(--u))]">
+            {/* Baris 1: Judul & Tombol Edit Pensil */}
+            <div className="relative z-10 flex items-center justify-between gap-[calc(8*var(--u))]">
+              <div className="flex items-center gap-[calc(7.5*var(--u))] min-w-0">
                 <Target
-                  className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] shrink-0"
+                  className="w-[calc(19*var(--u))] h-[calc(19*var(--u))] text-white shrink-0"
                   strokeWidth={2.2}
                 />
-                <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] truncate">
-                  {isID ? 'Anggaran Bulan Ini' : 'Monthly Budget'}
+                <h2 className="text-[calc(15.5*var(--u))] font-bold tracking-[-0.015em] text-white truncate">
+                  {isID ? 'Anggaran Bulanan' : 'Monthly Budget'}
                 </h2>
               </div>
 
-              <div className="flex items-center gap-[calc(6*var(--u))] shrink-0">
-                {onSaveBudgetLimit && (
-                  <button
-                    type="button"
-                    onClick={openBudgetSheet}
-                    aria-label={isID ? 'Atur Anggaran' : 'Edit Budget'}
-                    className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-[calc(8*var(--u))] bg-white/15 active:bg-white/25 text-white flex items-center justify-center transition-transform active:scale-90"
-                  >
-                    <Edit3 className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]" />
-                  </button>
-                )}
-                <span className="px-[calc(9*var(--u))] py-[calc(3*var(--u))] rounded-full bg-white text-[#730217] text-[calc(11*var(--u))] font-bold tabular-nums">
-                  {budgetUsagePct}%
-                </span>
-              </div>
+              {onSaveBudgetLimit && (
+                <button
+                  type="button"
+                  onClick={openBudgetSheet}
+                  aria-label={isID ? 'Atur Anggaran' : 'Edit Budget'}
+                  className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] -mr-[calc(4*var(--u))] rounded-[calc(8*var(--u))] active:bg-white/15 text-white flex items-center justify-center shrink-0 transition-transform duration-200 active:scale-90"
+                >
+                  <Edit3
+                    className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))]"
+                    strokeWidth={2}
+                  />
+                </button>
+              )}
             </div>
 
-            <div className="flex items-stretch gap-[calc(12*var(--u))]">
-              <div className="min-w-0 flex-[1.15] flex flex-col justify-center">
-                <p className="text-[calc(11*var(--u))] font-medium text-white/85 leading-none">
-                  {isTotalBudgetOver
-                    ? isID
-                      ? 'Melebihi Batas'
-                      : 'Over Budget'
-                    : isID
-                      ? 'Sisa Anggaran'
-                      : 'Remaining'}
-                </p>
-                <p className="text-[calc(22*var(--u))] font-bold tracking-[-0.03em] text-white leading-tight mt-[calc(4*var(--u))] tabular-nums truncate">
-                  {isTotalBudgetOver
-                    ? `-${formatIDR(budgetSpent - totalBudget)}`
-                    : formatIDR(remainingBudget)}
-                </p>
+            {/* Baris 2: Sisa Anggaran + Progress Bar (Kiri) & Ilustrasi Dompet (Kanan) */}
+            <div className="relative z-10 mt-[calc(14*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+              <div className="min-w-0 flex-1 space-y-[calc(10*var(--u))]">
+                <div>
+                  <p className="text-[calc(11.5*var(--u))] font-semibold text-white/90 leading-none">
+                    {isTotalBudgetOver
+                      ? isID
+                        ? 'Melebihi Batas'
+                        : 'Over Budget'
+                      : isID
+                        ? 'Sisa Anggaran'
+                        : 'Remaining Budget'}
+                  </p>
+                  <p className="text-[calc(23*var(--u))] font-bold tracking-[-0.03em] text-white leading-tight mt-[calc(4*var(--u))] tabular-nums truncate">
+                    {isTotalBudgetOver
+                      ? `-${formatIDR(budgetSpent - totalBudget)}`
+                      : formatIDR(remainingBudget)}
+                  </p>
+                </div>
+
+                {/* Progress Bar & Kapsul Persentase */}
+                <div className="relative h-[calc(19*var(--u))] rounded-full bg-white/20 flex items-center pr-[calc(4*var(--u))] overflow-hidden">
+                  <div
+                    style={{ transform: `scaleX(${budgetVisualRatio})` }}
+                    className={`absolute inset-y-0 left-0 w-full rounded-full origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
+                      isTotalBudgetOver ? 'bg-[#FCA5A5]' : 'bg-white'
+                    }`}
+                  />
+                  <span className="relative z-10 ml-auto px-[calc(7.5*var(--u))] py-[calc(2*var(--u))] rounded-full bg-[#5A0212]/65 text-white text-[calc(10.5*var(--u))] font-bold tabular-nums leading-none">
+                    {budgetUsagePct}%
+                  </span>
+                </div>
+              </div>
+
+              {!budgetIllustrationError && (
+                <img
+                  src={BUDGET_ILLUSTRATION_SRC}
+                  alt=""
+                  aria-hidden="true"
+                  draggable={false}
+                  decoding="sync"
+                  onError={() => setBudgetIllustrationError(true)}
+                  className="w-[calc(92*var(--u))] h-[calc(92*var(--u))] -my-[calc(6*var(--u))] -mr-[calc(4*var(--u))] object-contain shrink-0 block pointer-events-none select-none"
+                />
+              )}
+            </div>
+
+            {/* Baris 3: Terpakai | Garis Vertikal | Total Anggaran */}
+            <div className="relative z-10 mt-[calc(16*var(--u))] pt-[calc(2*var(--u))] flex items-center gap-[calc(12*var(--u))]">
+              <div className="flex-1 min-w-0 flex items-center gap-[calc(9*var(--u))]">
+                <ExternalLink
+                  className="w-[calc(19*var(--u))] h-[calc(19*var(--u))] text-white/95 shrink-0"
+                  strokeWidth={2}
+                />
+                <div className="min-w-0">
+                  <p className="text-[calc(10.5*var(--u))] font-medium text-white/80 leading-none">
+                    {isID ? 'Terpakai' : 'Spent'}
+                  </p>
+                  <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.02em] text-white leading-tight mt-[calc(3*var(--u))] tabular-nums truncate">
+                    {formatIDR(budgetSpent)}
+                  </p>
+                </div>
               </div>
 
               <span
                 aria-hidden="true"
-                className="w-[1px] self-stretch my-[calc(2*var(--u))] bg-white/30 shrink-0"
+                className="w-[1px] h-[calc(28*var(--u))] bg-white/25 shrink-0"
               />
 
-              <div className="min-w-0 flex-1 flex flex-col justify-center gap-[calc(7*var(--u))]">
-                {(
-                  [
-                    {
-                      dotCls: isTotalBudgetOver ? 'bg-[#FCA5A5]' : 'bg-[#F28C0F]',
-                      label: isID ? 'Terpakai' : 'Spent',
-                      value: budgetSpent
-                    },
-                    {
-                      dotCls: 'bg-white',
-                      label: 'Total',
-                      value: totalBudget
-                    }
-                  ] as const
-                ).map(({ dotCls, label, value }) => (
-                  <div
-                    key={label}
-                    className="flex items-start gap-[calc(6*var(--u))] min-w-0"
-                  >
-                    <span
-                      className={`w-[calc(6.5*var(--u))] h-[calc(6.5*var(--u))] rounded-full ${dotCls} shrink-0 mt-[calc(2.5*var(--u))]`}
-                    />
-                    <div className="min-w-0">
-                      <p className="text-[calc(10*var(--u))] font-medium text-white/80 leading-none">
-                        {label}
-                      </p>
-                      <p className="text-[calc(12.5*var(--u))] font-bold text-white leading-tight mt-[calc(2*var(--u))] tabular-nums truncate">
-                        {formatIDR(value)}
-                      </p>
-                    </div>
-                  </div>
-                ))}
+              <div className="flex-1 min-w-0 flex items-center gap-[calc(9*var(--u))]">
+                <Layers
+                  className="w-[calc(19*var(--u))] h-[calc(19*var(--u))] text-white/95 shrink-0"
+                  strokeWidth={2}
+                />
+                <div className="min-w-0">
+                  <p className="text-[calc(10.5*var(--u))] font-medium text-white/80 leading-none">
+                    {isID ? 'Total Anggaran' : 'Total Budget'}
+                  </p>
+                  <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.02em] text-white leading-tight mt-[calc(3*var(--u))] tabular-nums truncate">
+                    {formatIDR(totalBudget)}
+                  </p>
+                </div>
               </div>
             </div>
 
-            <div className="relative h-[calc(10.5*var(--u))] rounded-full bg-white/25 overflow-hidden">
-              <div
-                style={{ transform: `scaleX(${budgetUsagePct / 100})` }}
-                className={`absolute inset-y-0 left-0 w-full rounded-full origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
-                  isTotalBudgetOver ? 'bg-[#EF4444]' : 'bg-[#F28C0F]'
-                }`}
-              />
-            </div>
-
             {syncedRoutineCategoryCount > 0 && (
-              <div className="flex items-center gap-[calc(6*var(--u))] pt-[calc(1*var(--u))] text-[calc(10.5*var(--u))] text-white/90">
+              <div className="relative z-10 mt-[calc(11*var(--u))] pt-[calc(9*var(--u))] border-t border-white/15 flex items-center gap-[calc(6*var(--u))] text-[calc(10.5*var(--u))] text-white/85">
                 <Repeat
-                  className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))] text-[#FDE68A] shrink-0"
+                  className="w-[calc(12*var(--u))] h-[calc(12*var(--u))] text-[#FDE68A] shrink-0"
                   strokeWidth={2.2}
                 />
                 <span className="truncate">
@@ -2015,29 +2044,25 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             )}
           </section>
 
+          {/* Kartu Anggaran per Kategori */}
           <section className={`${CARD_CLS} space-y-[calc(14*var(--u))]`}>
             <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
-              <div className="min-w-0">
-                <h3 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
-                  {isID ? 'Anggaran per Kategori' : 'Budget by Category'}
-                </h3>
-                <p className="text-[calc(10.5*var(--u))] text-[#64748B] mt-[calc(1.5*var(--u))] truncate">
-                  {isID
-                    ? 'Ketuk kategori untuk ubah atau sesuaikan batas'
-                    : 'Tap a category to edit or customize limit'}
-                </p>
-              </div>
+              <h3 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
+                {isID ? 'Anggaran per Kategori' : 'Budget by Category'}
+              </h3>
 
               <button
                 type="button"
                 onClick={openAddCategoryBudgetSheet}
-                className="h-[calc(32*var(--u))] px-[calc(11*var(--u))] rounded-full bg-[#730217]/[0.08] active:bg-[#730217]/[0.15] text-[#730217] text-[calc(11.5*var(--u))] font-semibold inline-flex items-center gap-[calc(4*var(--u))] shrink-0 transition-transform active:scale-95"
+                aria-label={
+                  isID ? 'Tambah Kategori Budget' : 'Add Category Budget'
+                }
+                className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] -mr-[calc(4*var(--u))] rounded-[calc(8*var(--u))] active:bg-[#730217]/[0.08] text-[#730217] flex items-center justify-center shrink-0 transition-transform duration-200 active:scale-90"
               >
                 <Plus
-                  className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
-                  strokeWidth={2.4}
+                  className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
+                  strokeWidth={2.3}
                 />
-                <span>{isID ? 'Tambah' : 'Add'}</span>
               </button>
             </div>
 
@@ -2070,92 +2095,82 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             ) : (
               <div className="space-y-[calc(14*var(--u))]">
                 {visibleCategoryBudgetRows.map((cat) => {
-                  const customCat = customCategoryByKey.get(cat.key);
-                  const style = getCategoryStyle(cat.key, 'expense', customCat);
                   const ratioPct = Math.min(
                     100,
                     Math.round((cat.spent / cat.limit) * 100)
                   );
+                  const barScale =
+                    cat.spent > 0 ? Math.max(ratioPct / 100, 0.045) : 0;
                   const isOverLimit = cat.spent > cat.limit;
-                  const catRemaining = Math.max(0, cat.limit - cat.spent);
+                  const hasRoutineSync =
+                    cat.source === 'routine' ||
+                    cat.source === 'routine_plus_manual';
 
                   return (
                     <button
                       key={cat.key}
                       type="button"
                       onClick={() => openEditCategoryBudgetSheet(cat)}
-                      className="w-full text-left space-y-[calc(7*var(--u))] transition-opacity active:opacity-80"
+                      className="w-full flex items-center gap-[calc(10*var(--u))] text-left transition-opacity duration-200 active:opacity-75"
                     >
-                      <div className="flex items-center justify-between gap-[calc(10*var(--u))]">
-                        <div className="flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1">
-                          {renderCategoryIcon(
-                            cat.key,
-                            'expense',
-                            cat.label[language],
-                            'w-[calc(44*var(--u))] h-[calc(44*var(--u))]'
-                          )}
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
-                              <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] truncate">
-                                {cat.label[language]}
-                              </p>
-                              {cat.source === 'routine' && (
-                                <span className="px-[calc(6*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] text-[calc(9.5*var(--u))] font-semibold leading-none shrink-0">
-                                  {isID ? 'Pos Rutin' : 'Routine'}
-                                </span>
-                              )}
-                              {cat.source === 'routine_plus_manual' && (
-                                <span className="px-[calc(6*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#FEF3C7] text-[#B45309] text-[calc(9.5*var(--u))] font-semibold leading-none shrink-0">
-                                  {isID ? 'Pos Rutin + Kustom' : 'Routine + Custom'}
-                                </span>
-                              )}
-                              {cat.source === 'manual' && (
-                                <span className="px-[calc(6*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#F1F5F9] text-[#475569] text-[calc(9.5*var(--u))] font-semibold leading-none shrink-0">
-                                  {isID ? 'Kustom' : 'Custom'}
-                                </span>
-                              )}
-                            </div>
+                      {renderCategoryIcon(
+                        cat.key,
+                        'expense',
+                        cat.label[language],
+                        'w-[calc(36*var(--u))] h-[calc(36*var(--u))]',
+                        'w-[calc(17*var(--u))] h-[calc(17*var(--u))]'
+                      )}
 
-                            <p className="text-[calc(11*var(--u))] text-[#64748B] mt-[calc(2*var(--u))] tabular-nums truncate">
-                              {isOverLimit ? (
-                                <span className="font-semibold text-[#BF0B2C]">
-                                  {isID ? 'Lewat' : 'Over'}{' '}
-                                  {formatIDR(cat.spent - cat.limit)}
-                                </span>
-                              ) : (
-                                <span className="font-semibold text-[#0F172A]">
-                                  {isID ? 'Sisa' : 'Left'}{' '}
-                                  {formatIDR(catRemaining)}
-                                </span>
-                              )}
-                              <span>
-                                {' '}
-                                • {formatIDR(cat.spent)} /{' '}
-                                {formatIDR(cat.limit)}
-                              </span>
+                      <div className="min-w-0 flex-1 space-y-[calc(6*var(--u))]">
+                        <div className="flex items-baseline justify-between gap-[calc(6*var(--u))] min-w-0">
+                          <div className="flex items-center gap-[calc(4*var(--u))] min-w-0">
+                            <p className="text-[calc(13*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate leading-tight">
+                              {cat.label[language]}
                             </p>
+                            {hasRoutineSync && (
+                              <Repeat
+                                className="w-[calc(11*var(--u))] h-[calc(11*var(--u))] text-[#730217]/75 shrink-0"
+                                strokeWidth={2.3}
+                              />
+                            )}
                           </div>
+
+                          <p className="text-[calc(11*var(--u))] tabular-nums whitespace-nowrap shrink-0 leading-tight">
+                            <span
+                              className={`font-bold ${
+                                isOverLimit
+                                  ? 'text-[#BF0B2C]'
+                                  : 'text-[#0F172A]'
+                              }`}
+                            >
+                              {formatIDR(cat.spent)}
+                            </span>
+                            <span className="font-medium text-[#64748B]">
+                              {' '}
+                              / {formatIDR(cat.limit)}
+                            </span>
+                          </p>
                         </div>
 
-                        <span
-                          className={`px-[calc(7*var(--u))] py-[calc(2.5*var(--u))] rounded-[calc(6*var(--u))] text-[calc(11*var(--u))] font-semibold tabular-nums shrink-0 ${
-                            isOverLimit
-                              ? 'bg-[#BF0B2C]/10 text-[#BF0B2C]'
-                              : 'bg-[#FAFAFA] text-[#0F172A]'
-                          }`}
-                        >
-                          {ratioPct}%
-                        </span>
+                        <div className="relative h-[calc(6.5*var(--u))] rounded-full bg-[#F1F5F9] overflow-hidden">
+                          <div
+                            style={{ transform: `scaleX(${barScale})` }}
+                            className={`absolute inset-y-0 left-0 w-full rounded-full origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
+                              isOverLimit ? 'bg-[#BF0B2C]' : 'bg-[#730217]'
+                            }`}
+                          />
+                        </div>
                       </div>
 
-                      <div className="relative h-[calc(7*var(--u))] rounded-full bg-[#F1F5F9] overflow-hidden">
-                        <div
-                          style={{ transform: `scaleX(${ratioPct / 100})` }}
-                          className={`absolute inset-y-0 left-0 w-full rounded-full origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                            isOverLimit ? 'bg-[#BF0B2C]' : style.barColor
-                          }`}
-                        />
-                      </div>
+                      <span
+                        className={`min-w-[calc(42*var(--u))] h-[calc(24*var(--u))] px-[calc(8*var(--u))] rounded-full text-[calc(11*var(--u))] font-bold tabular-nums flex items-center justify-center shrink-0 ${
+                          isOverLimit
+                            ? 'bg-[#BF0B2C]/12 text-[#BF0B2C]'
+                            : 'bg-[#F1F5F9] text-[#730217]'
+                        }`}
+                      >
+                        {ratioPct}%
+                      </span>
                     </button>
                   );
                 })}
