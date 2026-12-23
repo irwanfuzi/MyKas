@@ -427,6 +427,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const [savingBudget, setSavingBudget] = useState(false);
   const [isBudgetInputFocused, setIsBudgetInputFocused] = useState(false);
   const [budgetIllustrationError, setBudgetIllustrationError] = useState(false);
+  const [activeRoutineBudgetDot, setActiveRoutineBudgetDot] = useState(0);
   const [categoryBudgetSheetOpen, setCategoryBudgetSheetOpen] = useState(false);
   const [isAddingCategoryBudget, setIsAddingCategoryBudget] = useState(false);
   const [selectedBudgetCategoryKey, setSelectedBudgetCategoryKey] =
@@ -458,6 +459,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     Record<string, boolean>
   >({});
   const budgetInputRef = useRef<HTMLInputElement | null>(null);
+  const routineBudgetScrollRef = useRef<HTMLDivElement | null>(null);
 
   const sortedWallets = useMemo(
     () => [...wallets].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
@@ -812,14 +814,35 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     [allCategoryBudgetMap, language]
   );
 
-  const syncedRoutineCategoryCount = useMemo(
+  const routineBudgetRows = useMemo(
     () =>
       visibleCategoryBudgetRows.filter(
         (row) =>
           row.source === 'routine' || row.source === 'routine_plus_manual'
-      ).length,
+      ),
     [visibleCategoryBudgetRows]
   );
+
+  const manualCategoryBudgetRows = useMemo(
+    () => visibleCategoryBudgetRows.filter((row) => row.source === 'manual'),
+    [visibleCategoryBudgetRows]
+  );
+
+  const handleRoutineBudgetScroll = () => {
+    const el = routineBudgetScrollRef.current;
+    if (!el || routineBudgetRows.length <= 1) return;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    if (maxScroll <= 0) {
+      setActiveRoutineBudgetDot(0);
+      return;
+    }
+    const index = Math.round(
+      (el.scrollLeft / maxScroll) * (routineBudgetRows.length - 1)
+    );
+    setActiveRoutineBudgetDot(
+      Math.min(routineBudgetRows.length - 1, Math.max(0, index))
+    );
+  };
 
   const autoAllocatedTotalBudget = useMemo(() => {
     let sum = 0;
@@ -856,11 +879,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       ? Math.min(100, Math.round((budgetSpent / totalBudget) * 100))
       : 0;
   const budgetVisualRatio =
-    totalBudget > 0
-      ? budgetSpent > 0
-        ? Math.max(budgetUsagePct / 100, 0.14)
-        : 0
-      : 0;
+    totalBudget > 0 ? Math.max(budgetUsagePct / 100, 0.14) : 0;
   const remainingBudget = Math.max(0, totalBudget - budgetSpent);
   const isTotalBudgetOver = totalBudget > 0 && budgetSpent > totalBudget;
 
@@ -1945,7 +1964,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             </div>
 
             {/* Baris 2: Sisa Anggaran + Progress Bar (Kiri) & Ilustrasi Dompet (Kanan) */}
-            <div className="relative z-10 mt-[calc(14*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+            <div className="relative z-10 mt-[calc(14*var(--u))] flex items-center justify-between gap-[calc(8*var(--u))]">
               <div className="min-w-0 flex-1 space-y-[calc(10*var(--u))]">
                 <div>
                   <p className="text-[calc(11.5*var(--u))] font-semibold text-white/90 leading-none">
@@ -1986,7 +2005,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   draggable={false}
                   decoding="sync"
                   onError={() => setBudgetIllustrationError(true)}
-                  className="w-[calc(100*var(--u))] h-[calc(100*var(--u))] -my-[calc(10*var(--u))] -mr-[calc(4*var(--u))] object-contain shrink-0 block pointer-events-none select-none"
+                  className="w-[calc(114*var(--u))] h-[calc(110*var(--u))] -my-[calc(15*var(--u))] -mr-[calc(6*var(--u))] object-contain scale-x-[1.036] shrink-0 block pointer-events-none select-none"
                 />
               )}
             </div>
@@ -2028,23 +2047,132 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                 </div>
               </div>
             </div>
-
-            {syncedRoutineCategoryCount > 0 && (
-              <div className="relative z-10 mt-[calc(11*var(--u))] pt-[calc(9*var(--u))] border-t border-white/15 flex items-center gap-[calc(6*var(--u))] text-[calc(10.5*var(--u))] text-white/85">
-                <Repeat
-                  className="w-[calc(12*var(--u))] h-[calc(12*var(--u))] text-[#FDE68A] shrink-0"
-                  strokeWidth={2.2}
-                />
-                <span className="truncate">
-                  {isID
-                    ? `Termasuk ${syncedRoutineCategoryCount} kategori Pos Rutin`
-                    : `Includes ${syncedRoutineCategoryCount} Routine categories`}
-                </span>
-              </div>
-            )}
           </section>
 
-          {/* Kartu Anggaran per Kategori */}
+          {/* Kartu Anggaran Pos Rutin (Carousel Horizontal + Indikator Titik) */}
+          {routineBudgetRows.length > 0 && (
+            <section className={`${CARD_CLS} space-y-[calc(12*var(--u))]`}>
+              <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
+                <h3 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
+                  {isID ? 'Anggaran Pos Rutin' : 'Routine Budget'}
+                </h3>
+                <span className="text-[calc(11.5*var(--u))] font-semibold text-[#64748B] tabular-nums shrink-0">
+                  {routineBudgetRows.length}{' '}
+                  {isID
+                    ? 'Kategori'
+                    : routineBudgetRows.length === 1
+                      ? 'Category'
+                      : 'Categories'}
+                </span>
+              </div>
+
+              <div
+                ref={routineBudgetScrollRef}
+                onScroll={handleRoutineBudgetScroll}
+                className="-mx-[calc(15*var(--u))] px-[calc(15*var(--u))] py-[calc(4*var(--u))] -my-[calc(4*var(--u))] flex gap-[calc(9*var(--u))] overflow-x-auto no-scrollbar snap-x snap-mandatory"
+              >
+                {routineBudgetRows.map((cat) => {
+                  const ratioPct = Math.min(
+                    100,
+                    Math.round((cat.spent / cat.limit) * 100)
+                  );
+                  const barScale =
+                    cat.spent > 0 ? Math.max(ratioPct / 100, 0.06) : 0;
+                  const isOverLimit = cat.spent > cat.limit;
+                  const accentBarCls = isOverLimit
+                    ? 'bg-[#BF0B2C]'
+                    : 'bg-[#730217]';
+
+                  return (
+                    <button
+                      key={cat.key}
+                      type="button"
+                      onClick={() => openEditCategoryBudgetSheet(cat)}
+                      className="snap-start w-[calc(154*var(--u))] shrink-0 bg-white rounded-[calc(10*var(--u))] shadow-[0_2px_8px_rgba(15,23,42,0.06)] px-[calc(10*var(--u))] py-[calc(10*var(--u))] text-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+                    >
+                      <div className="flex items-center gap-[calc(8*var(--u))] min-w-0">
+                        {renderCategoryIcon(
+                          cat.key,
+                          'expense',
+                          cat.label[language],
+                          'w-[calc(32*var(--u))] h-[calc(32*var(--u))]',
+                          'w-[calc(16*var(--u))] h-[calc(16*var(--u))]',
+                          'rounded-[calc(8*var(--u))]',
+                          'bg-transparent'
+                        )}
+
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[calc(12*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate leading-tight">
+                            {cat.label[language]}
+                          </p>
+                          <p className="text-[calc(9.5*var(--u))] tabular-nums truncate leading-tight mt-[calc(2.5*var(--u))]">
+                            <span
+                              className={`font-bold ${
+                                isOverLimit
+                                  ? 'text-[#BF0B2C]'
+                                  : 'text-[#0F172A]'
+                              }`}
+                            >
+                              {formatIDR(cat.spent)}
+                            </span>
+                            <span className="font-medium text-[#64748B]">
+                              {' '}
+                              / {formatIDR(cat.limit)}
+                            </span>
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-[calc(10*var(--u))] flex items-center gap-[calc(8*var(--u))]">
+                        <div className="relative flex-1 h-[calc(5.5*var(--u))] rounded-full bg-[#F1F5F9] overflow-hidden">
+                          <div
+                            style={{ transform: `scaleX(${barScale})` }}
+                            className={`absolute inset-y-0 left-0 w-full rounded-full origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${accentBarCls}`}
+                          />
+                          <span
+                            aria-hidden="true"
+                            className={`absolute left-0 inset-y-0 w-[calc(5.5*var(--u))] rounded-full ${accentBarCls}`}
+                          />
+                        </div>
+
+                        <span
+                          className={`min-w-[calc(36*var(--u))] h-[calc(20*var(--u))] px-[calc(7*var(--u))] rounded-full text-[calc(10*var(--u))] font-bold tabular-nums flex items-center justify-center shrink-0 ${
+                            isOverLimit
+                              ? 'bg-[#BF0B2C]/15 text-[#BF0B2C]'
+                              : 'bg-[#FCECEF] text-[#730217]'
+                          }`}
+                        >
+                          {ratioPct}%
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {routineBudgetRows.length > 1 && (
+                <div className="flex items-center justify-center gap-[calc(6*var(--u))] pt-[calc(2*var(--u))]">
+                  {routineBudgetRows.map((item, idx) => {
+                    const active =
+                      Math.min(
+                        routineBudgetRows.length - 1,
+                        activeRoutineBudgetDot
+                      ) === idx;
+                    return (
+                      <span
+                        key={item.key}
+                        className={`w-[calc(5.5*var(--u))] h-[calc(5.5*var(--u))] rounded-full transition-colors duration-[260ms] ${
+                          active ? 'bg-[#730217]' : 'bg-[#CBD5E1]'
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Kartu Anggaran per Kategori (Khusus Kategori Budget Kustom) */}
           <section className={`${CARD_CLS} space-y-[calc(14*var(--u))]`}>
             <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
               <h3 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
@@ -2066,35 +2194,43 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               </button>
             </div>
 
-            {visibleCategoryBudgetRows.length === 0 ? (
-              <div className="py-[calc(22*var(--u))] text-center space-y-[calc(8*var(--u))]">
-                <span className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center mx-auto">
+            {manualCategoryBudgetRows.length === 0 ? (
+              <div className="py-[calc(18*var(--u))] text-center space-y-[calc(7*var(--u))]">
+                <span className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center mx-auto">
                   <Target
-                    className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
+                    className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
                     strokeWidth={2}
                   />
                 </span>
-                <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
-                  {isID
-                    ? 'Belum Ada Alokasi Kategori'
-                    : 'No Category Budgets Yet'}
+                <p className="text-[calc(13*var(--u))] font-semibold text-[#0F172A]">
+                  {routineBudgetRows.length > 0
+                    ? isID
+                      ? 'Belum Ada Kategori Tambahan'
+                      : 'No Extra Category Budgets'
+                    : isID
+                      ? 'Belum Ada Alokasi Kategori'
+                      : 'No Category Budgets Yet'}
                 </p>
-                <p className="text-[calc(11.5*var(--u))] text-[#64748B] max-w-[calc(240*var(--u))] mx-auto leading-snug">
-                  {isID
-                    ? 'Buat Pos Rutin untuk sinkronisasi otomatis, atau tambah kategori budget kustommu sendiri.'
-                    : 'Create Routine Items for auto-sync, or add your own custom category budgets.'}
+                <p className="text-[calc(11*var(--u))] text-[#64748B] max-w-[calc(240*var(--u))] mx-auto leading-snug">
+                  {routineBudgetRows.length > 0
+                    ? isID
+                      ? 'Tambahkan batas anggaran kategori lain di luar Pos Rutin.'
+                      : 'Add custom category budget limits outside Routine items.'
+                    : isID
+                      ? 'Buat Pos Rutin untuk sinkronisasi otomatis, atau tambah kategori budget kustommu sendiri.'
+                      : 'Create Routine Items for auto-sync, or add your own custom category budgets.'}
                 </p>
                 <button
                   type="button"
                   onClick={openAddCategoryBudgetSheet}
-                  className="mt-[calc(4*var(--u))] h-[calc(38*var(--u))] px-[calc(16*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold transition-transform active:scale-95"
+                  className="mt-[calc(4*var(--u))] h-[calc(36*var(--u))] px-[calc(15*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12*var(--u))] font-semibold transition-transform active:scale-95"
                 >
                   {isID ? '+ Tambah Kategori Budget' : '+ Add Category Budget'}
                 </button>
               </div>
             ) : (
               <div className="space-y-[calc(14*var(--u))]">
-                {visibleCategoryBudgetRows.map((cat) => {
+                {manualCategoryBudgetRows.map((cat) => {
                   const ratioPct = Math.min(
                     100,
                     Math.round((cat.spent / cat.limit) * 100)
@@ -2102,9 +2238,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   const barScale =
                     cat.spent > 0 ? Math.max(ratioPct / 100, 0.045) : 0;
                   const isOverLimit = cat.spent > cat.limit;
-                  const hasRoutineSync =
-                    cat.source === 'routine' ||
-                    cat.source === 'routine_plus_manual';
 
                   return (
                     <button
@@ -2123,17 +2256,9 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
                       <div className="min-w-0 flex-1 space-y-[calc(6*var(--u))]">
                         <div className="flex items-baseline justify-between gap-[calc(6*var(--u))] min-w-0">
-                          <div className="flex items-center gap-[calc(4*var(--u))] min-w-0">
-                            <p className="text-[calc(13*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate leading-tight">
-                              {cat.label[language]}
-                            </p>
-                            {hasRoutineSync && (
-                              <Repeat
-                                className="w-[calc(11*var(--u))] h-[calc(11*var(--u))] text-[#730217]/75 shrink-0"
-                                strokeWidth={2.3}
-                              />
-                            )}
-                          </div>
+                          <p className="text-[calc(13*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate leading-tight">
+                            {cat.label[language]}
+                          </p>
 
                           <p className="text-[calc(11*var(--u))] tabular-nums whitespace-nowrap shrink-0 leading-tight">
                             <span
