@@ -113,6 +113,7 @@ const BERANDA_DEFAULT_QUICK_ACTIONS: BerandaQuickActionId[] = [
 ];
 
 const CUSTOM_CATEGORIES_PREF_KEY = 'mykas_custom_categories_v1';
+const MANUAL_BUDGET_KEY_PREFIX = 'manual::';
 const CASH_WALLET_LOGO_SRC = '/images/mykas/wallets/wallet-tunai.png';
 const BUDGET_CALENDAR_IMG_SRC = '/images/mykas/beranda/kalender-anggaran.png';
 const EXPENSE_ICON_DIR = '/images/mykas/transaksi/pengeluaran/';
@@ -248,6 +249,12 @@ const formatIDRCompact = (amount: number): string =>
     Math.max(0, Math.round(amount))
   )}`;
 
+function parseBudgetBaseCategoryKey(key: string): string {
+  if (!key.startsWith(MANUAL_BUDGET_KEY_PREFIX)) return key;
+  const parts = key.split('::');
+  return parts[1] || 'other_expense';
+}
+
 function toLocalDateISO(dt: Date): string {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 }
@@ -351,7 +358,7 @@ function formatTxDateLabel(dateISO: string, isID: boolean): string {
   });
 }
 
-// Satu Arah: batas tiap kategori minimal sebesar total Pos Rutinnya, total minimal sebesar jumlah kategori
+// Ringkasan Budget efektif: Pos Rutin + Kategori Budget kustom (`manual::...`) tanpa saling menimpa
 function computeEffectiveBudgetSummary(
   monthlyBudget: MonthlyBudgetPlan | null,
   routineItems: RoutineItem[]
@@ -375,12 +382,17 @@ function computeEffectiveBudgetSummary(
   if (monthlyBudget?.categories) {
     monthlyBudget.categories.forEach((cat) => {
       seenKeys.add(cat.categoryKey);
-      const routineEst = routineEstimateByCat.get(cat.categoryKey) || 0;
+      const isManual = cat.categoryKey.startsWith(MANUAL_BUDGET_KEY_PREFIX);
+      const routineEst = isManual
+        ? 0
+        : routineEstimateByCat.get(cat.categoryKey) || 0;
       const savedLimit = Math.round(cat.limit || 0);
 
-      const effectiveLimit = cat.syncedFromRoutine
-        ? routineEst
-        : Math.max(savedLimit, routineEst);
+      const effectiveLimit = isManual
+        ? savedLimit
+        : cat.syncedFromRoutine
+          ? routineEst
+          : Math.max(savedLimit, routineEst);
 
       if (effectiveLimit > 0) {
         effectiveCatLimit.set(cat.categoryKey, effectiveLimit);
@@ -399,7 +411,7 @@ function computeEffectiveBudgetSummary(
   effectiveCatLimit.forEach((val, key) => {
     if (val > 0) {
       sumCategories += val;
-      budgetedCategoryKeys.add(key);
+      budgetedCategoryKeys.add(parseBudgetBaseCategoryKey(key));
     }
   });
 
