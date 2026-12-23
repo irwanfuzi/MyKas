@@ -19,6 +19,7 @@ export const MYKAS_CORE_IMAGE_ASSETS: ReadonlyArray<string> = [
   '/images/mykas/beranda/kelola-wallet.png',
   '/images/mykas/beranda/kelola-budget.png',
   '/images/mykas/beranda/catat-transaksi.png',
+  '/images/mykas/beranda/kalender-anggaran.png',
   '/images/mykas/beranda/budget-clipboard.png',
   '/images/mykas/beranda/transaksi-terbaru.png',
 
@@ -166,6 +167,10 @@ export const MYKAS_CUSTOM_CATEGORY_ASSETS: ReadonlyArray<string> = [
 
 export const MYKAS_ROUTINE_ASSETS: ReadonlyArray<string> = [
   '/images/mykas/rutin/estimasi-bulanan.png'
+];
+
+export const MYKAS_ANALISIS_ASSETS: ReadonlyArray<string> = [
+  '/images/mykas/analisis/analisis-budget.png'
 ];
 
 const EMPTY_EXTRA_URLS: ReadonlyArray<string> = [];
@@ -368,6 +373,7 @@ export function warmSecondaryMyKasAssets(): void {
   secondaryWarmStarted = true;
 
   const secondaryGroups: ReadonlyArray<ReadonlyArray<string>> = [
+    MYKAS_ANALISIS_ASSETS,
     MYKAS_TRANSACTION_CATEGORY_ASSETS,
     MYKAS_CUSTOM_CATEGORY_ASSETS,
     MYKAS_WALLET_CATEGORY_ASSETS,
