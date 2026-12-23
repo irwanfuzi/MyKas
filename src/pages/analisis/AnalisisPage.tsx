@@ -1986,7 +1986,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   draggable={false}
                   decoding="sync"
                   onError={() => setBudgetIllustrationError(true)}
-                  className="w-[calc(92*var(--u))] h-[calc(92*var(--u))] -my-[calc(6*var(--u))] -mr-[calc(4*var(--u))] object-contain shrink-0 block pointer-events-none select-none"
+                  className="w-[calc(100*var(--u))] h-[calc(100*var(--u))] -my-[calc(10*var(--u))] -mr-[calc(4*var(--u))] object-contain shrink-0 block pointer-events-none select-none"
                 />
               )}
             </div>
