@@ -72,6 +72,7 @@ import {
 
 type AnalisisSubTabKey = 'ringkasan' | 'budget' | 'tujuan';
 type FlowKindKey = 'expense' | 'income';
+type CategoryBudgetSheetMode = 'add_manual' | 'edit_manual' | 'edit_routine';
 
 type IconCompType = React.ComponentType<{
   className?: string;
@@ -89,6 +90,7 @@ interface CategoryStyleMeta {
 
 interface BudgetCategoryRow {
   key: string;
+  baseCategoryKey: string;
   label: Record<AppLanguage, string>;
   spent: number;
   limit: number;
@@ -138,6 +140,7 @@ export interface AnalisisPageProps {
 const CUSTOM_CATEGORIES_PREF_KEY = 'mykas_custom_categories_v1';
 const HIDDEN_CATEGORIES_PREF_KEY = 'mykas_hidden_category_keys_v1';
 const GOALS_PREF_KEY = 'mykas_financial_goals_v1';
+const MANUAL_BUDGET_KEY_PREFIX = 'manual::';
 const BUDGET_ILLUSTRATION_SRC = '/images/mykas/analisis/analisis-budget.png';
 const EXPENSE_ICON_DIR = '/images/mykas/transaksi/pengeluaran/';
 const INCOME_ICON_DIR = '/images/mykas/transaksi/pemasukan/';
@@ -232,6 +235,20 @@ const formatIDR = (val: number): string =>
 const formatNumberID = (num: number): string =>
   num ? new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(num) : '';
 
+function isManualBudgetKey(key: string): boolean {
+  return key.startsWith(MANUAL_BUDGET_KEY_PREFIX);
+}
+
+function parseBaseCategoryKey(key: string): string {
+  if (!isManualBudgetKey(key)) return key;
+  const parts = key.split('::');
+  return parts[1] || 'other_expense';
+}
+
+function buildManualBudgetKey(baseCategoryKey: string): string {
+  return `${MANUAL_BUDGET_KEY_PREFIX}${baseCategoryKey}::${Date.now()}`;
+}
+
 function formatAxisShort(val: number, isID: boolean): string {
   if (val <= 0) return '0';
   if (val >= 1_000_000) {
@@ -316,6 +333,7 @@ function getCategoryStyle(
   flowType: FlowKindKey,
   customCategory?: CustomCategoryItem
 ): CategoryStyleMeta {
+  const baseKey = parseBaseCategoryKey(categoryKey);
   if (customCategory) {
     const colorStyle = getCustomColorStyle(customCategory.colorKey);
     return {
@@ -327,7 +345,7 @@ function getCategoryStyle(
       Icon: getCustomLegacyIconComponent(customCategory.iconKey)
     };
   }
-  const hit = CATEGORY_SPECS[categoryKey];
+  const hit = CATEGORY_SPECS[baseKey];
   if (hit) {
     return {
       imageSrc: `${hit[0] === 'inc' ? INCOME_ICON_DIR : EXPENSE_ICON_DIR}${hit[1]}`,
@@ -428,10 +446,17 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const [isBudgetInputFocused, setIsBudgetInputFocused] = useState(false);
   const [budgetIllustrationError, setBudgetIllustrationError] = useState(false);
   const [activeRoutineBudgetDot, setActiveRoutineBudgetDot] = useState(0);
+
+  // State Sheet Anggaran per Kategori (Manual & Pos Rutin)
   const [categoryBudgetSheetOpen, setCategoryBudgetSheetOpen] = useState(false);
-  const [isAddingCategoryBudget, setIsAddingCategoryBudget] = useState(false);
-  const [selectedBudgetCategoryKey, setSelectedBudgetCategoryKey] =
+  const [categoryBudgetMode, setCategoryBudgetMode] =
+    useState<CategoryBudgetSheetMode>('add_manual');
+  const [editingCategoryBudgetKey, setEditingCategoryBudgetKey] = useState<
+    string | null
+  >(null);
+  const [selectedBaseCategoryKey, setSelectedBaseCategoryKey] =
     useState<string>('food_drink');
+  const [categoryBudgetNameInput, setCategoryBudgetNameInput] = useState('');
   const [categoryBudgetInput, setCategoryBudgetInput] = useState<number>(0);
 
   // State Tujuan Finansial
@@ -551,7 +576,9 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     prevExpense,
     expenseBreakdown,
     incomeBreakdown,
-    budgetExpenseByCategoryKey
+    routineExpenseByCategoryKey,
+    nonRoutineExpenseByCategoryKey,
+    nonRoutineBudgetTxs
   } = useMemo(() => {
     let totalInc = 0;
     let totalExp = 0;
@@ -567,7 +594,13 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     };
     const expMap = new Map<string, AggItem>();
     const incMap = new Map<string, AggItem>();
-    const budgetCatExpMap = new Map<string, number>();
+    const routineCatExpMap = new Map<string, number>();
+    const nonRoutineCatExpMap = new Map<string, number>();
+    const nonRoutineList: Array<{
+      categoryKey: string;
+      amount: number;
+      note: string;
+    }> = [];
 
     transactions.forEach((tx) => {
       if (tx.periodKey === prevMonthMeta.key) {
@@ -606,12 +639,23 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
           });
         }
 
-        if (!tx.excludeFromBudget || Boolean(tx.routineId)) {
+        if (tx.routineId) {
           totalBudgetEligibleExp += tx.amount;
-          budgetCatExpMap.set(
+          routineCatExpMap.set(
             tx.categoryKey,
-            (budgetCatExpMap.get(tx.categoryKey) || 0) + tx.amount
+            (routineCatExpMap.get(tx.categoryKey) || 0) + tx.amount
           );
+        } else if (!tx.excludeFromBudget) {
+          totalBudgetEligibleExp += tx.amount;
+          nonRoutineCatExpMap.set(
+            tx.categoryKey,
+            (nonRoutineCatExpMap.get(tx.categoryKey) || 0) + tx.amount
+          );
+          nonRoutineList.push({
+            categoryKey: tx.categoryKey,
+            amount: tx.amount,
+            note: (tx.note || '').trim().toLowerCase()
+          });
         }
       }
     });
@@ -628,7 +672,9 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       incomeBreakdown: Array.from(incMap.values()).sort(
         (a, b) => b.amount - a.amount
       ),
-      budgetExpenseByCategoryKey: budgetCatExpMap
+      routineExpenseByCategoryKey: routineCatExpMap,
+      nonRoutineExpenseByCategoryKey: nonRoutineCatExpMap,
+      nonRoutineBudgetTxs: nonRoutineList
     };
   }, [transactions, activePeriod.key, prevMonthMeta.key]);
 
@@ -720,113 +766,153 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     return list;
   }, [activeCustomCategories, hiddenCategorySet]);
 
-  const allCategoryBudgetMap = useMemo(() => {
-    const savedBudgetMap = new Map<string, CategoryBudgetItem>();
-    monthlyBudget?.categories?.forEach((c) =>
-      savedBudgetMap.set(c.categoryKey, c)
-    );
+  // Pisahkan baris Pos Rutin & baris Anggaran per Kategori (manual/kustom dengan nama bebas)
+  const {
+    allCategoryBudgetMap,
+    routineBudgetRows,
+    manualCategoryBudgetRows,
+    allBudgetedBaseCategoryKeys
+  } = useMemo(() => {
+    const savedList = monthlyBudget?.categories || [];
+    const savedByKey = new Map<string, CategoryBudgetItem>();
+    const manualBaseCounts = new Map<string, number>();
+
+    savedList.forEach((c) => {
+      savedByKey.set(c.categoryKey, c);
+      const limitVal = Math.round(c.limit || 0);
+      if (limitVal <= 0) return;
+
+      const isExplicitManual = isManualBudgetKey(c.categoryKey);
+      const hasRoutine = routineSummaryByCategoryKey.has(c.categoryKey);
+      if (isExplicitManual || (!c.syncedFromRoutine && !hasRoutine)) {
+        const baseKey = parseBaseCategoryKey(c.categoryKey);
+        manualBaseCounts.set(baseKey, (manualBaseCounts.get(baseKey) || 0) + 1);
+      }
+    });
 
     const rowMap = new Map<string, BudgetCategoryRow>();
-    const registerCategory = (
+    const routineRows: BudgetCategoryRow[] = [];
+    const manualRows: BudgetCategoryRow[] = [];
+    const baseKeysSet = new Set<string>();
+
+    const resolveCategoryLabel = (
       key: string,
-      label: Record<AppLanguage, string>
-    ) => {
-      if (rowMap.has(key)) return;
-      const saved = savedBudgetMap.get(key);
-      const routineInfo = routineSummaryByCategoryKey.get(key);
-      const routineEst = routineInfo?.estimate || 0;
-      const routineNames = routineInfo?.names || [];
-      const spent = budgetExpenseByCategoryKey.get(key) || 0;
+      fallback?: Record<AppLanguage, string>
+    ): Record<AppLanguage, string> => {
+      if (fallback) return fallback;
+      const custom = customCategoryByKey.get(key);
+      if (custom) return { id: custom.name, en: custom.name };
+      const sys = SYSTEM_EXPENSE_META.find((s) => s.key === key);
+      if (sys) return sys.label;
+      return { id: 'Lainnya', en: 'Others' };
+    };
+
+    // 1. Kategori Anggaran Pos Rutin
+    routineSummaryByCategoryKey.forEach((routineInfo, catKey) => {
+      const saved = savedByKey.get(catKey);
+      const routineEst = routineInfo.estimate;
       const savedLimit = saved ? Math.round(saved.limit || 0) : 0;
+      const hasManualSibling = (manualBaseCounts.get(catKey) || 0) > 0;
 
-      let limit = 0;
-      let source: BudgetCategoryRow['source'] = 'none';
-
-      if (saved?.syncedFromRoutine) {
-        if (routineEst > 0) {
-          limit = routineEst;
-          source = 'routine';
-        }
-      } else if (routineEst > 0) {
-        if (savedLimit > routineEst) {
-          limit = savedLimit;
-          source = 'routine_plus_manual';
-        } else {
-          limit = routineEst;
-          source = 'routine';
-        }
-      } else if (savedLimit > 0) {
+      let limit = routineEst;
+      let source: BudgetCategoryRow['source'] = 'routine';
+      if (saved && !saved.syncedFromRoutine && savedLimit > routineEst) {
         limit = savedLimit;
-        source = 'manual';
+        source = 'routine_plus_manual';
       }
 
-      rowMap.set(key, {
-        key,
-        label,
+      const routineSpent = routineExpenseByCategoryKey.get(catKey) || 0;
+      const nonRoutineSpent = nonRoutineExpenseByCategoryKey.get(catKey) || 0;
+      const spent = hasManualSibling
+        ? routineSpent
+        : routineSpent + nonRoutineSpent;
+
+      const row: BudgetCategoryRow = {
+        key: catKey,
+        baseCategoryKey: catKey,
+        label: resolveCategoryLabel(catKey, saved?.categoryLabel),
         spent,
         limit,
         routineEstimate: routineEst,
-        routineNames,
+        routineNames: routineInfo.names,
         source
+      };
+
+      rowMap.set(row.key, row);
+      if (row.limit > 0) {
+        routineRows.push(row);
+        baseKeysSet.add(catKey);
+      }
+    });
+
+    // 2. Kategori Anggaran per Kategori (Manual / Kustom — terpisah & tanpa batas minimal Pos Rutin)
+    savedList.forEach((saved) => {
+      const limit = Math.round(saved.limit || 0);
+      if (limit <= 0) return;
+
+      const explicitManual = isManualBudgetKey(saved.categoryKey);
+      const isRoutineEntry =
+        !explicitManual && routineSummaryByCategoryKey.has(saved.categoryKey);
+      if (isRoutineEntry) return;
+
+      const baseCategoryKey = parseBaseCategoryKey(saved.categoryKey);
+      const customLabel = saved.categoryLabel;
+      const sameBaseManualCount = manualBaseCounts.get(baseCategoryKey) || 1;
+
+      let spent = 0;
+      if (sameBaseManualCount <= 1) {
+        spent = nonRoutineExpenseByCategoryKey.get(baseCategoryKey) || 0;
+      } else {
+        const needle = (customLabel[language] || customLabel.id || '')
+          .trim()
+          .toLowerCase();
+        spent = nonRoutineBudgetTxs.reduce((acc, tx) => {
+          if (tx.categoryKey !== baseCategoryKey) return acc;
+          if (needle && tx.note && tx.note.includes(needle)) {
+            return acc + tx.amount;
+          }
+          return acc;
+        }, 0);
+      }
+
+      const row: BudgetCategoryRow = {
+        key: saved.categoryKey,
+        baseCategoryKey,
+        label: resolveCategoryLabel(baseCategoryKey, customLabel),
+        spent,
+        limit,
+        routineEstimate: 0,
+        routineNames: [],
+        source: 'manual'
+      };
+
+      rowMap.set(row.key, row);
+      manualRows.push(row);
+      baseKeysSet.add(baseCategoryKey);
+    });
+
+    const sortRows = (rows: BudgetCategoryRow[]) =>
+      rows.sort((a, b) => {
+        if (b.limit !== a.limit) return b.limit - a.limit;
+        if (b.spent !== a.spent) return b.spent - a.spent;
+        return a.label[language].localeCompare(b.label[language]);
       });
+
+    return {
+      allCategoryBudgetMap: rowMap,
+      routineBudgetRows: sortRows(routineRows),
+      manualCategoryBudgetRows: sortRows(manualRows),
+      allBudgetedBaseCategoryKeys: baseKeysSet
     };
-
-    selectableBudgetCategories.forEach((cat) =>
-      registerCategory(cat.key, cat.label)
-    );
-
-    routineSummaryByCategoryKey.forEach((_info, key) => {
-      if (rowMap.has(key)) return;
-      const custom = customCategoryByKey.get(key);
-      const sys = SYSTEM_EXPENSE_META.find((s) => s.key === key);
-      registerCategory(
-        key,
-        custom
-          ? { id: custom.name, en: custom.name }
-          : sys
-            ? sys.label
-            : { id: 'Lainnya', en: 'Others' }
-      );
-    });
-
-    savedBudgetMap.forEach((saved, key) => {
-      if (!rowMap.has(key)) registerCategory(key, saved.categoryLabel);
-    });
-
-    return rowMap;
   }, [
-    budgetExpenseByCategoryKey,
     customCategoryByKey,
+    language,
     monthlyBudget?.categories,
-    routineSummaryByCategoryKey,
-    selectableBudgetCategories
+    nonRoutineBudgetTxs,
+    nonRoutineExpenseByCategoryKey,
+    routineExpenseByCategoryKey,
+    routineSummaryByCategoryKey
   ]);
-
-  const visibleCategoryBudgetRows = useMemo(
-    () =>
-      Array.from(allCategoryBudgetMap.values())
-        .filter((row) => row.limit > 0)
-        .sort((a, b) => {
-          if (b.limit !== a.limit) return b.limit - a.limit;
-          if (b.spent !== a.spent) return b.spent - a.spent;
-          return a.label[language].localeCompare(b.label[language]);
-        }),
-    [allCategoryBudgetMap, language]
-  );
-
-  const routineBudgetRows = useMemo(
-    () =>
-      visibleCategoryBudgetRows.filter(
-        (row) =>
-          row.source === 'routine' || row.source === 'routine_plus_manual'
-      ),
-    [visibleCategoryBudgetRows]
-  );
-
-  const manualCategoryBudgetRows = useMemo(
-    () => visibleCategoryBudgetRows.filter((row) => row.source === 'manual'),
-    [visibleCategoryBudgetRows]
-  );
 
   const handleRoutineBudgetScroll = () => {
     const el = routineBudgetScrollRef.current;
@@ -866,13 +952,24 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       ? autoAllocatedTotalBudget
       : Math.max(0, Math.round(monthlyBudget?.totalLimit || 0));
 
+  // Hitung realisasi total tanpa double counting antar Pos Rutin & Anggaran per Kategori
   const budgetSpent = useMemo(() => {
     if (totalBudget <= 0) return 0;
-    if (visibleCategoryBudgetRows.length > 0) {
-      return visibleCategoryBudgetRows.reduce((acc, row) => acc + row.spent, 0);
-    }
-    return budgetEligibleExpense;
-  }, [budgetEligibleExpense, totalBudget, visibleCategoryBudgetRows]);
+    if (allBudgetedBaseCategoryKeys.size === 0) return budgetEligibleExpense;
+
+    let sum = 0;
+    allBudgetedBaseCategoryKeys.forEach((baseKey) => {
+      sum += routineExpenseByCategoryKey.get(baseKey) || 0;
+      sum += nonRoutineExpenseByCategoryKey.get(baseKey) || 0;
+    });
+    return sum;
+  }, [
+    allBudgetedBaseCategoryKeys,
+    budgetEligibleExpense,
+    nonRoutineExpenseByCategoryKey,
+    routineExpenseByCategoryKey,
+    totalBudget
+  ]);
 
   const budgetUsagePct =
     totalBudget > 0
@@ -987,37 +1084,38 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
   const openAddCategoryBudgetSheet = () => {
     triggerHaptic(8);
-    const firstUnbudgeted = selectableBudgetCategories.find(
-      (cat) => (allCategoryBudgetMap.get(cat.key)?.limit || 0) === 0
-    );
-    const initialKey =
-      firstUnbudgeted?.key || selectableBudgetCategories[0]?.key || 'food_drink';
-    const existingRow = allCategoryBudgetMap.get(initialKey);
-
-    setIsAddingCategoryBudget(true);
-    setSelectedBudgetCategoryKey(initialKey);
-    setCategoryBudgetInput(
-      existingRow?.limit || existingRow?.routineEstimate || 0
-    );
+    const initialBaseKey = selectableBudgetCategories[0]?.key || 'food_drink';
+    setCategoryBudgetMode('add_manual');
+    setEditingCategoryBudgetKey(null);
+    setSelectedBaseCategoryKey(initialBaseKey);
+    setCategoryBudgetNameInput('');
+    setCategoryBudgetInput(0);
     setCategoryBudgetSheetOpen(true);
   };
 
   const openEditCategoryBudgetSheet = (row: BudgetCategoryRow) => {
     triggerHaptic(8);
-    setIsAddingCategoryBudget(false);
-    setSelectedBudgetCategoryKey(row.key);
+    const isRoutineRow =
+      row.source === 'routine' || row.source === 'routine_plus_manual';
+    setCategoryBudgetMode(isRoutineRow ? 'edit_routine' : 'edit_manual');
+    setEditingCategoryBudgetKey(row.key);
+    setSelectedBaseCategoryKey(row.baseCategoryKey);
+    setCategoryBudgetNameInput(row.label[language]);
     setCategoryBudgetInput(row.limit);
     setCategoryBudgetSheetOpen(true);
   };
 
-  const activeCategoryBudgetRow = useMemo(() => {
-    const hit = allCategoryBudgetMap.get(selectedBudgetCategoryKey);
-    if (hit) return hit;
+  const activeEditingRow = useMemo(() => {
+    if (editingCategoryBudgetKey) {
+      const hit = allCategoryBudgetMap.get(editingCategoryBudgetKey);
+      if (hit) return hit;
+    }
     const picked = selectableBudgetCategories.find(
-      (c) => c.key === selectedBudgetCategoryKey
+      (c) => c.key === selectedBaseCategoryKey
     );
     return {
-      key: selectedBudgetCategoryKey,
+      key: editingCategoryBudgetKey || selectedBaseCategoryKey,
+      baseCategoryKey: selectedBaseCategoryKey,
       label: picked?.label || { id: 'Lainnya', en: 'Others' },
       spent: 0,
       limit: 0,
@@ -1027,53 +1125,100 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     };
   }, [
     allCategoryBudgetMap,
+    editingCategoryBudgetKey,
     selectableBudgetCategories,
-    selectedBudgetCategoryKey
+    selectedBaseCategoryKey
   ]);
 
   const handleSaveCategoryLimit = async (e: React.FormEvent) => {
     e.preventDefault();
-    triggerHaptic(10);
     const cleanLimit = Math.max(0, Math.round(categoryBudgetInput));
-    const routineFloor = activeCategoryBudgetRow.routineEstimate;
-    const finalLimit =
-      routineFloor > 0 ? Math.max(cleanLimit, routineFloor) : cleanLimit;
+    if (cleanLimit <= 0) return;
+
+    triggerHaptic(10);
+
+    // Mode edit kartu Pos Rutin (tetap menjaga batas minimal Pos Rutin)
+    if (categoryBudgetMode === 'edit_routine') {
+      const routineFloor = activeEditingRow.routineEstimate;
+      const finalLimit =
+        routineFloor > 0 ? Math.max(cleanLimit, routineFloor) : cleanLimit;
+
+      setCategoryBudgetSheetOpen(false);
+      await onSaveCategoryBudget?.(activePeriod.key, {
+        categoryKey: activeEditingRow.key,
+        categoryLabel: activeEditingRow.label,
+        limit: finalLimit,
+        spent: activeEditingRow.spent,
+        syncedFromRoutine: routineFloor > 0 && finalLimit <= routineFloor
+      });
+      return;
+    }
+
+    // Mode tambah / ubah Anggaran per Kategori (manual — nama kustom & bebas nominal tanpa batas Pos Rutin)
+    const trimmedName = categoryBudgetNameInput.trim();
+    if (!trimmedName) return;
+
+    const customLabel: Record<AppLanguage, string> = {
+      id: trimmedName,
+      en: trimmedName
+    };
+
+    const previousKey = editingCategoryBudgetKey;
+    const isReplacingKey =
+      categoryBudgetMode === 'edit_manual' &&
+      Boolean(previousKey) &&
+      (!isManualBudgetKey(previousKey as string) ||
+        parseBaseCategoryKey(previousKey as string) !==
+          selectedBaseCategoryKey);
+
+    const targetKey =
+      categoryBudgetMode === 'edit_manual' && previousKey && !isReplacingKey
+        ? previousKey
+        : buildManualBudgetKey(selectedBaseCategoryKey);
 
     setCategoryBudgetSheetOpen(false);
+
+    if (isReplacingKey && previousKey) {
+      await onSaveCategoryBudget?.(activePeriod.key, {
+        categoryKey: previousKey,
+        categoryLabel: activeEditingRow.label,
+        limit: 0,
+        spent: 0,
+        syncedFromRoutine: false
+      });
+    }
+
     await onSaveCategoryBudget?.(activePeriod.key, {
-      categoryKey: activeCategoryBudgetRow.key,
-      categoryLabel: activeCategoryBudgetRow.label,
-      limit: finalLimit,
-      spent: activeCategoryBudgetRow.spent,
-      syncedFromRoutine: routineFloor > 0 && finalLimit <= routineFloor
+      categoryKey: targetKey,
+      categoryLabel: customLabel,
+      limit: cleanLimit,
+      spent: activeEditingRow.spent,
+      syncedFromRoutine: false
     });
   };
 
   const handleSyncCategoryToRoutine = async () => {
-    if (activeCategoryBudgetRow.routineEstimate <= 0) return;
+    if (activeEditingRow.routineEstimate <= 0) return;
     triggerHaptic(10);
     setCategoryBudgetSheetOpen(false);
     await onSaveCategoryBudget?.(activePeriod.key, {
-      categoryKey: activeCategoryBudgetRow.key,
-      categoryLabel: activeCategoryBudgetRow.label,
-      limit: activeCategoryBudgetRow.routineEstimate,
-      spent: activeCategoryBudgetRow.spent,
+      categoryKey: activeEditingRow.key,
+      categoryLabel: activeEditingRow.label,
+      limit: activeEditingRow.routineEstimate,
+      spent: activeEditingRow.spent,
       syncedFromRoutine: true
     });
   };
 
   const handleRemoveCategoryLimit = async () => {
+    if (!editingCategoryBudgetKey) return;
     triggerHaptic(10);
-    if (activeCategoryBudgetRow.routineEstimate > 0) {
-      await handleSyncCategoryToRoutine();
-      return;
-    }
     setCategoryBudgetSheetOpen(false);
     await onSaveCategoryBudget?.(activePeriod.key, {
-      categoryKey: activeCategoryBudgetRow.key,
-      categoryLabel: activeCategoryBudgetRow.label,
+      categoryKey: editingCategoryBudgetKey,
+      categoryLabel: activeEditingRow.label,
       limit: 0,
-      spent: activeCategoryBudgetRow.spent,
+      spent: activeEditingRow.spent,
       syncedFromRoutine: false
     });
   };
@@ -1289,9 +1434,10 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     shapeClass = 'rounded-full',
     surfaceClass = 'bg-[#F1F5F9]'
   ) => {
-    const customCat = customCategoryByKey.get(categoryKey);
+    const baseKey = parseBaseCategoryKey(categoryKey);
+    const customCat = customCategoryByKey.get(baseKey);
     const { imageSrc, iconBg, iconText, Icon } = getCategoryStyle(
-      categoryKey,
+      baseKey,
       flowType,
       customCat
     );
@@ -1664,6 +1810,11 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       </div>
     );
   };
+
+  const isManualCategorySheet = categoryBudgetMode !== 'edit_routine';
+  const isCategoryBudgetSaveDisabled =
+    categoryBudgetInput <= 0 ||
+    (isManualCategorySheet && !categoryBudgetNameInput.trim());
 
   return (
     <div
@@ -2092,7 +2243,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                     >
                       <div className="flex items-center gap-[calc(8*var(--u))] min-w-0">
                         {renderCategoryIcon(
-                          cat.key,
+                          cat.baseCategoryKey,
                           'expense',
                           cat.label[language],
                           'w-[calc(32*var(--u))] h-[calc(32*var(--u))]',
@@ -2179,19 +2330,21 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                 {isID ? 'Anggaran per Kategori' : 'Budget by Category'}
               </h3>
 
-              <button
-                type="button"
-                onClick={openAddCategoryBudgetSheet}
-                aria-label={
-                  isID ? 'Tambah Kategori Budget' : 'Add Category Budget'
-                }
-                className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] -mr-[calc(4*var(--u))] rounded-[calc(8*var(--u))] active:bg-[#730217]/[0.08] text-[#730217] flex items-center justify-center shrink-0 transition-transform duration-200 active:scale-90"
-              >
-                <Plus
-                  className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
-                  strokeWidth={2.3}
-                />
-              </button>
+              {manualCategoryBudgetRows.length > 0 && (
+                <button
+                  type="button"
+                  onClick={openAddCategoryBudgetSheet}
+                  aria-label={
+                    isID ? 'Tambah Kategori Budget' : 'Add Category Budget'
+                  }
+                  className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] -mr-[calc(4*var(--u))] rounded-[calc(8*var(--u))] active:bg-[#730217]/[0.08] text-[#730217] flex items-center justify-center shrink-0 transition-transform duration-200 active:scale-90"
+                >
+                  <Plus
+                    className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
+                    strokeWidth={2.3}
+                  />
+                </button>
+              )}
             </div>
 
             {manualCategoryBudgetRows.length === 0 ? (
@@ -2247,7 +2400,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                       className="w-full flex items-center gap-[calc(10*var(--u))] text-left transition-opacity duration-200 active:opacity-75"
                     >
                       {renderCategoryIcon(
-                        cat.key,
+                        cat.baseCategoryKey,
                         'expense',
                         cat.label[language],
                         'w-[calc(36*var(--u))] h-[calc(36*var(--u))]',
@@ -2663,86 +2816,128 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         open={categoryBudgetSheetOpen}
         onClose={() => setCategoryBudgetSheetOpen(false)}
         title={
-          isAddingCategoryBudget
+          categoryBudgetMode === 'add_manual'
             ? isID
-              ? 'Atur Kategori Budget'
-              : 'Configure Category Budget'
-            : `${isID ? 'Batas Anggaran' : 'Budget Limit'}: ${activeCategoryBudgetRow.label[language]}`
+              ? 'Tambah Kategori Budget'
+              : 'Add Category Budget'
+            : categoryBudgetMode === 'edit_manual'
+              ? isID
+                ? 'Ubah Kategori Budget'
+                : 'Edit Category Budget'
+              : `${isID ? 'Anggaran Pos Rutin' : 'Routine Budget'}: ${activeEditingRow.label[language]}`
         }
       >
         <form
           onSubmit={(e) => void handleSaveCategoryLimit(e)}
           className="space-y-[calc(13*var(--u))]"
         >
-          {isAddingCategoryBudget && (
-            <div className="space-y-[calc(6*var(--u))]">
-              <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
-                {isID
-                  ? 'Pilih Kategori (Utama & Kustom)'
-                  : 'Select Category (System & Custom)'}
-              </p>
-              <div className="grid grid-cols-4 gap-[calc(6*var(--u))] max-h-[calc(184*var(--u))] overflow-y-auto pr-[calc(2*var(--u))]">
-                {selectableBudgetCategories.map((cat) => {
-                  const selected = cat.key === selectedBudgetCategoryKey;
-                  const rowInfo = allCategoryBudgetMap.get(cat.key);
-                  return (
+          {/* Input Nama Kategori & Grid Pilih Kategori (Khusus Anggaran per Kategori / Manual) */}
+          {isManualCategorySheet && (
+            <>
+              <div className="space-y-[calc(6*var(--u))]">
+                <label
+                  htmlFor="mk-cat-budget-name"
+                  className="block text-[calc(11.5*var(--u))] font-semibold text-[#0F172A]"
+                >
+                  {isID ? 'Nama Kategori' : 'Category Name'}
+                </label>
+                <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus-within:border-[#730217] focus-within:bg-white transition-colors">
+                  <input
+                    id="mk-cat-budget-name"
+                    type="text"
+                    maxLength={32}
+                    value={categoryBudgetNameInput}
+                    onChange={(e) => setCategoryBudgetNameInput(e.target.value)}
+                    placeholder={
+                      isID
+                        ? 'Contoh: Belanja Dapur, Jajan Kopi'
+                        : 'e.g. Groceries, Coffee Budget'
+                    }
+                    className="w-full bg-transparent text-[calc(13.5*var(--u))] font-medium text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
+                  />
+                  {categoryBudgetNameInput.length > 0 && (
                     <button
-                      key={cat.key}
                       type="button"
                       onClick={() => {
                         triggerHaptic(6);
-                        setSelectedBudgetCategoryKey(cat.key);
-                        setCategoryBudgetInput(
-                          rowInfo?.limit || rowInfo?.routineEstimate || 0
-                        );
+                        setCategoryBudgetNameInput('');
                       }}
-                      className={`rounded-[calc(8*var(--u))] py-[calc(7*var(--u))] px-[calc(4*var(--u))] flex flex-col items-center gap-[calc(4*var(--u))] transition-colors active:scale-95 ${
-                        selected
-                          ? 'bg-[#FCECEF] ring-1 ring-[#730217]'
-                          : 'bg-[#FAFAFA]'
-                      }`}
+                      aria-label={isID ? 'Hapus nama' : 'Clear name'}
+                      className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] bg-white text-[#64748B] flex items-center justify-center shrink-0"
                     >
-                      {renderCategoryIcon(
-                        cat.key,
-                        'expense',
-                        cat.label[language],
-                        'w-[calc(32*var(--u))] h-[calc(32*var(--u))]',
-                        'w-[calc(15*var(--u))] h-[calc(15*var(--u))]'
-                      )}
-                      <span
-                        className={`text-[calc(10*var(--u))] font-semibold leading-tight text-center line-clamp-1 ${
-                          selected ? 'text-[#730217]' : 'text-[#475569]'
+                      <X className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-[calc(6*var(--u))]">
+                <p className="text-[calc(11.5*var(--u))] font-semibold text-[#0F172A]">
+                  {isID
+                    ? 'Pilih Kategori (Utama & Kustom)'
+                    : 'Select Category (System & Custom)'}
+                </p>
+                <div className="grid grid-cols-4 gap-[calc(6*var(--u))] max-h-[calc(168*var(--u))] overflow-y-auto pr-[calc(2*var(--u))]">
+                  {selectableBudgetCategories.map((cat) => {
+                    const selected = cat.key === selectedBaseCategoryKey;
+                    return (
+                      <button
+                        key={cat.key}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(6);
+                          setSelectedBaseCategoryKey(cat.key);
+                        }}
+                        className={`rounded-[calc(8*var(--u))] py-[calc(7*var(--u))] px-[calc(4*var(--u))] flex flex-col items-center gap-[calc(4*var(--u))] transition-colors active:scale-95 ${
+                          selected
+                            ? 'bg-[#FCECEF] ring-1 ring-[#730217]'
+                            : 'bg-[#FAFAFA]'
                         }`}
                       >
-                        {cat.label[language]}
-                      </span>
-                    </button>
-                  );
-                })}
+                        {renderCategoryIcon(
+                          cat.key,
+                          'expense',
+                          cat.label[language],
+                          'w-[calc(32*var(--u))] h-[calc(32*var(--u))]',
+                          'w-[calc(15*var(--u))] h-[calc(15*var(--u))]'
+                        )}
+                        <span
+                          className={`text-[calc(10*var(--u))] font-semibold leading-tight text-center line-clamp-1 ${
+                            selected ? 'text-[#730217]' : 'text-[#475569]'
+                          }`}
+                        >
+                          {cat.label[language]}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            </>
           )}
 
-          {activeCategoryBudgetRow.routineNames.length > 0 && (
-            <div className="rounded-[calc(8*var(--u))] bg-[#FAFAFA] px-[calc(12*var(--u))] py-[calc(9*var(--u))] space-y-[calc(3*var(--u))]">
-              <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
-                <p className="text-[calc(10.5*var(--u))] font-semibold text-[#730217]">
-                  {isID ? 'Termasuk Pos Rutin:' : 'Includes Routine Items:'}
+          {/* Info Pos Rutin (Hanya muncul saat mengedit kartu dari Anggaran Pos Rutin) */}
+          {categoryBudgetMode === 'edit_routine' &&
+            activeEditingRow.routineNames.length > 0 && (
+              <div className="rounded-[calc(8*var(--u))] bg-[#FAFAFA] px-[calc(12*var(--u))] py-[calc(9*var(--u))] space-y-[calc(3*var(--u))]">
+                <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
+                  <p className="text-[calc(10.5*var(--u))] font-semibold text-[#730217]">
+                    {isID ? 'Termasuk Pos Rutin:' : 'Includes Routine Items:'}
+                  </p>
+                  <span className="text-[calc(11*var(--u))] font-bold text-[#730217] tabular-nums shrink-0">
+                    {formatIDR(activeEditingRow.routineEstimate)}
+                  </span>
+                </div>
+                <p className="text-[calc(11.5*var(--u))] text-[#475569] leading-snug">
+                  {activeEditingRow.routineNames.join(', ')}
                 </p>
-                <span className="text-[calc(11*var(--u))] font-bold text-[#730217] tabular-nums shrink-0">
-                  {formatIDR(activeCategoryBudgetRow.routineEstimate)}
-                </span>
               </div>
-              <p className="text-[calc(11.5*var(--u))] text-[#475569] leading-snug">
-                {activeCategoryBudgetRow.routineNames.join(', ')}
-              </p>
-            </div>
-          )}
+            )}
 
           <div className="space-y-[calc(6*var(--u))]">
             <label
               htmlFor="mk-cat-budget-limit"
-              className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]"
+              className="block text-[calc(11.5*var(--u))] font-semibold text-[#0F172A]"
             >
               {isID ? 'Batas Anggaran Bulanan' : 'Monthly Budget Limit'}
             </label>
@@ -2759,23 +2954,25 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   const num = Number(e.target.value.replace(/\D/g, '') || 0);
                   if (num <= 999_999_999_999) setCategoryBudgetInput(num);
                 }}
-                placeholder={isID ? '0 (tanpa batas)' : '0 (no limit)'}
+                placeholder="0"
                 className="w-full bg-transparent text-[calc(18*var(--u))] font-bold text-[#0F172A] placeholder:text-[#94A3B8] tabular-nums outline-none focus:outline-none select-text"
               />
             </div>
 
-            {activeCategoryBudgetRow.routineEstimate > 0 &&
-              categoryBudgetInput < activeCategoryBudgetRow.routineEstimate && (
+            {categoryBudgetMode === 'edit_routine' &&
+              activeEditingRow.routineEstimate > 0 &&
+              categoryBudgetInput < activeEditingRow.routineEstimate && (
                 <p className="text-[calc(11*var(--u))] text-[#B45309] leading-snug">
                   {isID
-                    ? `Batas minimal otomatis mengikuti total Pos Rutin (${formatIDR(activeCategoryBudgetRow.routineEstimate)}).`
-                    : `Minimum limit automatically follows Routine total (${formatIDR(activeCategoryBudgetRow.routineEstimate)}).`}
+                    ? `Batas minimal otomatis mengikuti total Pos Rutin (${formatIDR(activeEditingRow.routineEstimate)}).`
+                    : `Minimum limit automatically follows Routine total (${formatIDR(activeEditingRow.routineEstimate)}).`}
                 </p>
               )}
           </div>
 
-          {activeCategoryBudgetRow.routineEstimate > 0 &&
-            activeCategoryBudgetRow.source === 'routine_plus_manual' && (
+          {categoryBudgetMode === 'edit_routine' &&
+            activeEditingRow.routineEstimate > 0 &&
+            activeEditingRow.source === 'routine_plus_manual' && (
               <button
                 type="button"
                 onClick={() => void handleSyncCategoryToRoutine()}
@@ -2790,7 +2987,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   </span>
                 </span>
                 <span className="font-bold tabular-nums shrink-0">
-                  {formatIDR(activeCategoryBudgetRow.routineEstimate)}
+                  {formatIDR(activeEditingRow.routineEstimate)}
                 </span>
               </button>
             )}
@@ -2803,24 +3000,27 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             >
               {t.common.cancel}
             </button>
-            <button type="submit" className={PRIMARY_BTN_CLS}>
+            <button
+              type="submit"
+              disabled={isCategoryBudgetSaveDisabled}
+              className={`${PRIMARY_BTN_CLS} disabled:bg-[#CBD5E1] disabled:cursor-not-allowed`}
+            >
               {t.common.save}
             </button>
           </div>
 
-          {!isAddingCategoryBudget &&
-            activeCategoryBudgetRow.source === 'manual' && (
-              <button
-                type="button"
-                onClick={() => void handleRemoveCategoryLimit()}
-                className="w-full h-[calc(40*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] text-[#BF0B2C] text-[calc(12.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))]"
-              >
-                <Trash2 className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]" />
-                <span>
-                  {isID ? 'Hapus Batas Kategori' : 'Remove Category Limit'}
-                </span>
-              </button>
-            )}
+          {categoryBudgetMode === 'edit_manual' && (
+            <button
+              type="button"
+              onClick={() => void handleRemoveCategoryLimit()}
+              className="w-full h-[calc(40*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] text-[#BF0B2C] text-[calc(12.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))]"
+            >
+              <Trash2 className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]" />
+              <span>
+                {isID ? 'Hapus Kategori Budget' : 'Remove Category Budget'}
+              </span>
+            </button>
+          )}
         </form>
       </BottomSheet>
 
