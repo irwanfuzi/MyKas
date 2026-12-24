@@ -2,7 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown,
   ArrowLeftRight,
+  ArrowUp,
   Briefcase,
+  Calendar,
+  Edit3,
   Film,
   Fuel,
   Gift,
@@ -13,7 +16,6 @@ import {
   MoreHorizontal,
   Plane,
   Receipt,
-  ReceiptText,
   Search,
   ShoppingBag,
   ShoppingCart,
@@ -21,21 +23,19 @@ import {
   Trash2,
   TrendingUp,
   Utensils,
+  Wallet,
   X
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet';
-import {
-  SkeletonList,
-  SkeletonSection,
-  SkeletonTitle
-} from '../../components/skeleton';
+import { SkeletonList, SkeletonSection } from '../../components/skeleton';
 import { useBackAction } from '../../lib/back';
+import { UpdateTransactionInput } from '../../lib/firebase';
 import {
   MYKAS_TRANSACTION_CATEGORY_ASSETS,
   isImagePredecoded,
   preloadAndDecodeImage
 } from '../../lib/imagePreload';
-import { useAppLanguage } from '../../lib/language';
+import { AppLanguage, useAppLanguage } from '../../lib/language';
 import { readContextPreference, triggerHaptic } from '../../lib/context';
 import {
   CustomCategoryItem,
@@ -44,82 +44,175 @@ import {
   getCustomLegacyIconComponent,
   resolveCustomCategoryImageSrc
 } from '../kategori/KelolaKategoriPage';
-import { MyKasTransaction } from '../../types/finance';
+import { MyKasTransaction, MyKasWallet } from '../../types/finance';
 
-export type HistoryFilterKey = 'all' | 'expense' | 'income' | 'transfer';
+export interface RiwayatPageProps {
+  transactions: MyKasTransaction[];
+  wallets?: MyKasWallet[];
+  customCategories?: CustomCategoryItem[];
+  hiddenCategoryKeys?: string[];
+  isLoading?: boolean;
+  isRefreshing?: boolean;
+  onUpdateTransaction?: (
+    txId: string,
+    updates: UpdateTransactionInput
+  ) => Promise<void> | void;
+  onDeleteTransaction?: (txId: string) => Promise<void> | void;
+  onSelectTransaction?: (transactionId: string) => void;
+}
+
+type HistoryFilterTab = 'all' | 'income' | 'expense';
 
 type IconCompType = React.ComponentType<{
   className?: string;
   strokeWidth?: number;
 }>;
 
-interface CategoryVisual {
-  imageSrc: string | null;
-  iconBg: string;
-  iconText: string;
-  Icon: IconCompType;
-}
-
-export interface RiwayatPageProps {
-  transactions: MyKasTransaction[];
-  customCategories?: CustomCategoryItem[];
-  isLoading?: boolean;
-  isRefreshing?: boolean;
-  onDeleteTransaction: (txId: string) => Promise<void>;
-  onSelectTransaction?: (transactionId: string) => void;
-  /** @deprecated Ditangani otomatis oleh Global Back Handler (src/lib/back.ts) via BottomSheet */
-  onOverlayOpenChange?: (
-    overlayId: string,
-    isOpen: boolean,
-    closeFn: () => void
-  ) => void;
-}
-
 const CUSTOM_CATEGORIES_PREF_KEY = 'mykas_custom_categories_v1';
-const CATEGORY_ICON_BASE_DIR = '/images/mykas/transaksi/';
+const HIDDEN_CATEGORIES_PREF_KEY = 'mykas_hidden_category_keys_v1';
+const ALL_PERIODS_KEY = '__all__';
+const EXPENSE_ICON_DIR = '/images/mykas/transaksi/pengeluaran/';
+const INCOME_ICON_DIR = '/images/mykas/transaksi/pemasukan/';
+const SWIPE_ACTIONS_WIDTH = 132;
+const SWIPE_OPEN_THRESHOLD = 46;
+
 const OUTLINE_BTN_CLS =
-  'h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13*var(--u))] font-semibold transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]';
-const DANGER_BTN_CLS =
-  'h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold disabled:opacity-50 transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]';
+  'h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]';
+const PRIMARY_BTN_CLS =
+  'h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]';
 
-const CATEGORY_VISUAL_SPECS: Record<
+const SYSTEM_EXPENSE_CATS: ReadonlyArray<{
+  key: string;
+  label: Record<AppLanguage, string>;
+}> = [
+  { key: 'food_drink', label: { id: 'Konsumsi', en: 'Food' } },
+  { key: 'household', label: { id: 'Rumah Tangga', en: 'Household' } },
+  { key: 'shopping', label: { id: 'Belanja', en: 'Shopping' } },
+  { key: 'transport', label: { id: 'Transportasi', en: 'Transport' } },
+  { key: 'bills', label: { id: 'Tagihan', en: 'Bills' } },
+  { key: 'housing', label: { id: 'Hunian', en: 'Housing' } },
+  { key: 'health', label: { id: 'Kesehatan', en: 'Healthcare' } },
+  { key: 'entertainment', label: { id: 'Hiburan', en: 'Entertainment' } },
+  { key: 'travel', label: { id: 'Travel', en: 'Travel' } },
+  { key: 'education', label: { id: 'Pendidikan', en: 'Education' } },
+  { key: 'social', label: { id: 'Sosial', en: 'Social' } },
+  { key: 'other_expense', label: { id: 'Lainnya', en: 'Others' } }
+];
+
+const SYSTEM_INCOME_CATS: ReadonlyArray<{
+  key: string;
+  label: Record<AppLanguage, string>;
+}> = [
+  { key: 'salary', label: { id: 'Gaji', en: 'Salary' } },
+  { key: 'bonus', label: { id: 'Bonus', en: 'Bonus' } },
+  { key: 'business', label: { id: 'Usaha', en: 'Business' } },
+  { key: 'investment_return', label: { id: 'Investasi', en: 'Investment' } },
+  { key: 'gift', label: { id: 'Hadiah', en: 'Gift' } },
+  { key: 'other_income', label: { id: 'Lainnya', en: 'Others' } }
+];
+
+const CATEGORY_VISUAL_MAP: Record<
   string,
-  [string, string, string, IconCompType]
+  ['exp' | 'inc', string, string, string, IconCompType]
 > = {
-  // Pengeluaran (12 Kategori)
-  food_drink: ['pengeluaran/konsumsi.png', 'bg-[#059669]/[0.09]', 'text-[#059669]', Utensils],
-  household: ['pengeluaran/rumah-tangga.png', 'bg-[#0284C7]/[0.09]', 'text-[#0284C7]', ShoppingCart],
-  shopping: ['pengeluaran/belanja.png', 'bg-[#BF0B2C]/[0.08]', 'text-[#BF0B2C]', ShoppingBag],
-  transport: ['pengeluaran/transportasi.png', 'bg-[#730217]/[0.08]', 'text-[#730217]', Fuel],
-  bills: ['pengeluaran/tagihan.png', 'bg-[#F28C0F]/[0.12]', 'text-[#D97706]', Receipt],
-  housing: ['pengeluaran/hunian.png', 'bg-[#730217]/[0.08]', 'text-[#730217]', Home],
-  health: ['pengeluaran/kesehatan.png', 'bg-[#059669]/[0.09]', 'text-[#059669]', HeartPulse],
-  entertainment: ['pengeluaran/hiburan.png', 'bg-[#9333EA]/[0.09]', 'text-[#9333EA]', Film],
-  travel: ['pengeluaran/travel.png', 'bg-[#0284C7]/[0.09]', 'text-[#0284C7]', Plane],
-  education: ['pengeluaran/pendidikan.png', 'bg-[#F28C0F]/[0.12]', 'text-[#D97706]', GraduationCap],
-  social: ['pengeluaran/sosial.png', 'bg-[#BF0B2C]/[0.08]', 'text-[#BF0B2C]', Heart],
-  other_expense: ['pengeluaran/lainnya.png', 'bg-[#64748B]/[0.09]', 'text-[#64748B]', MoreHorizontal],
-
-  // Pemasukan (6 Kategori)
-  salary: ['pemasukan/gaji.png', 'bg-[#059669]/[0.09]', 'text-[#059669]', ArrowDown],
-  bonus: ['pemasukan/bonus.png', 'bg-[#F28C0F]/[0.12]', 'text-[#D97706]', Sparkles],
-  business: ['pemasukan/usaha.png', 'bg-[#730217]/[0.08]', 'text-[#730217]', Briefcase],
-  investment_return: ['pemasukan/investasi.png', 'bg-[#059669]/[0.09]', 'text-[#059669]', TrendingUp],
-  gift: ['pemasukan/hadiah.png', 'bg-[#BF0B2C]/[0.08]', 'text-[#BF0B2C]', Gift],
-  other_income: ['pemasukan/lainnya.png', 'bg-[#64748B]/[0.09]', 'text-[#64748B]', MoreHorizontal]
+  food_drink: ['exp', 'konsumsi.png', 'bg-[#059669]/[0.09]', 'text-[#059669]', Utensils],
+  household: ['exp', 'rumah-tangga.png', 'bg-[#0284C7]/[0.09]', 'text-[#0284C7]', ShoppingCart],
+  shopping: ['exp', 'belanja.png', 'bg-[#BF0B2C]/[0.08]', 'text-[#BF0B2C]', ShoppingBag],
+  transport: ['exp', 'transportasi.png', 'bg-[#730217]/[0.08]', 'text-[#730217]', Fuel],
+  bills: ['exp', 'tagihan.png', 'bg-[#F28C0F]/[0.12]', 'text-[#D97706]', Receipt],
+  housing: ['exp', 'hunian.png', 'bg-[#730217]/[0.08]', 'text-[#730217]', Home],
+  health: ['exp', 'kesehatan.png', 'bg-[#059669]/[0.09]', 'text-[#059669]', HeartPulse],
+  entertainment: ['exp', 'hiburan.png', 'bg-[#9333EA]/[0.09]', 'text-[#9333EA]', Film],
+  travel: ['exp', 'travel.png', 'bg-[#0284C7]/[0.09]', 'text-[#0284C7]', Plane],
+  education: ['exp', 'pendidikan.png', 'bg-[#F28C0F]/[0.12]', 'text-[#D97706]', GraduationCap],
+  social: ['exp', 'sosial.png', 'bg-[#BF0B2C]/[0.08]', 'text-[#BF0B2C]', Heart],
+  other_expense: ['exp', 'lainnya.png', 'bg-[#64748B]/[0.09]', 'text-[#64748B]', MoreHorizontal],
+  salary: ['inc', 'gaji.png', 'bg-[#059669]/[0.09]', 'text-[#059669]', ArrowDown],
+  bonus: ['inc', 'bonus.png', 'bg-[#F28C0F]/[0.12]', 'text-[#D97706]', Sparkles],
+  business: ['inc', 'usaha.png', 'bg-[#730217]/[0.08]', 'text-[#730217]', Briefcase],
+  investment_return: ['inc', 'investasi.png', 'bg-[#059669]/[0.09]', 'text-[#059669]', TrendingUp],
+  gift: ['inc', 'hadiah.png', 'bg-[#BF0B2C]/[0.08]', 'text-[#BF0B2C]', Gift],
+  other_income: ['inc', 'lainnya.png', 'bg-[#64748B]/[0.09]', 'text-[#64748B]', MoreHorizontal]
 };
 
 const formatIDR = (val: number): string =>
-  `Rp ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(val)}`;
+  `Rp ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(
+    Math.max(0, Math.round(val))
+  )}`;
+
+const formatNumberID = (num: number): string =>
+  num ? new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(num) : '';
+
+function toLocalDateISO(dt: Date): string {
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
+function getCurrentPeriodKey(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function formatPeriodFullLabel(periodKey: string, lang: AppLanguage): string {
+  if (periodKey === ALL_PERIODS_KEY) {
+    return lang === 'id' ? 'Semua Periode' : 'All Periods';
+  }
+  const [y, m] = periodKey.split('-').map(Number);
+  const dt = new Date(y || new Date().getFullYear(), (m || 1) - 1, 1);
+  return dt.toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', {
+    month: 'long',
+    year: 'numeric'
+  });
+}
+
+function formatPeriodChipLabel(periodKey: string, lang: AppLanguage): string {
+  if (periodKey === ALL_PERIODS_KEY) {
+    return lang === 'id' ? 'Semua' : 'All';
+  }
+  const [y, m] = periodKey.split('-').map(Number);
+  const dt = new Date(y || new Date().getFullYear(), (m || 1) - 1, 1);
+  const rawMonth = dt
+    .toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', { month: 'short' })
+    .replace('.', '')
+    .slice(0, 3);
+  const month3 = rawMonth
+    ? `${rawMonth.charAt(0).toUpperCase()}${rawMonth.slice(1).toLowerCase()}`
+    : '';
+  return `${month3} ${dt.getFullYear()}`.trim();
+}
+
+function formatGroupDateLabel(dateISO: string, isID: boolean): string {
+  const now = new Date();
+  const yest = new Date(now);
+  yest.setDate(now.getDate() - 1);
+
+  if (dateISO === toLocalDateISO(now)) {
+    return isID ? 'Hari Ini' : 'Today';
+  }
+  if (dateISO === toLocalDateISO(yest)) {
+    return isID ? 'Kemarin' : 'Yesterday';
+  }
+
+  const [y, m, d] = dateISO.split('-').map(Number);
+  if (!y || !m || !d) return dateISO;
+  const dt = new Date(y, m - 1, d);
+  const rawMonth = dt
+    .toLocaleDateString(isID ? 'id-ID' : 'en-US', { month: 'short' })
+    .replace('.', '')
+    .slice(0, 3);
+  const month3 = rawMonth
+    ? `${rawMonth.charAt(0).toUpperCase()}${rawMonth.slice(1).toLowerCase()}`
+    : '';
+  return `${d} ${month3} ${y}`.trim();
+}
 
 function getCategoryVisual(
   categoryKey: string,
   type: MyKasTransaction['type'],
   customCategory?: CustomCategoryItem
-): CategoryVisual {
+) {
   if (type === 'transfer') {
     return {
-      imageSrc: null,
+      imageSrc: null as string | null,
       iconBg: 'bg-[#730217]/[0.08]',
       iconText: 'text-[#730217]',
       Icon: ArrowLeftRight
@@ -135,475 +228,1148 @@ function getCategoryVisual(
       Icon: getCustomLegacyIconComponent(customCategory.iconKey)
     };
   }
-  const hit = CATEGORY_VISUAL_SPECS[categoryKey];
-  if (hit) {
+  const spec = CATEGORY_VISUAL_MAP[categoryKey];
+  if (spec) {
+    const [dir, file, iconBg, iconText, Icon] = spec;
     return {
-      imageSrc: `${CATEGORY_ICON_BASE_DIR}${hit[0]}`,
-      iconBg: hit[1],
-      iconText: hit[2],
-      Icon: hit[3]
+      imageSrc: `${dir === 'inc' ? INCOME_ICON_DIR : EXPENSE_ICON_DIR}${file}`,
+      iconBg,
+      iconText,
+      Icon
     };
   }
   return {
-    imageSrc: `${CATEGORY_ICON_BASE_DIR}${type === 'income' ? 'pemasukan' : 'pengeluaran'}/lainnya.png`,
+    imageSrc:
+      type === 'income'
+        ? `${INCOME_ICON_DIR}lainnya.png`
+        : `${EXPENSE_ICON_DIR}lainnya.png`,
     iconBg: 'bg-[#730217]/[0.08]',
     iconText: 'text-[#730217]',
     Icon: Receipt
   };
 }
 
-function getRelativeDateISO(offsetDays = 0): string {
-  const dt = new Date();
-  dt.setDate(dt.getDate() + offsetDays);
-  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+interface SwipeableTxRowProps {
+  tx: MyKasTransaction;
+  language: AppLanguage;
+  isID: boolean;
+  isOpen: boolean;
+  customCategory?: CustomCategoryItem;
+  failedImages: Record<string, boolean>;
+  onImageError: (src: string) => void;
+  onOpenSwipe: (txId: string) => void;
+  onCloseSwipe: () => void;
+  onSelect: (txId: string) => void;
+  onEdit: (tx: MyKasTransaction) => void;
+  onDelete: (tx: MyKasTransaction) => void;
+  canEdit: boolean;
+  canDelete: boolean;
 }
 
-function formatDateHeading(dateISO: string, lang: 'id' | 'en'): string {
-  if (dateISO === getRelativeDateISO(0)) return lang === 'id' ? 'Hari Ini' : 'Today';
-  if (dateISO === getRelativeDateISO(-1)) return lang === 'id' ? 'Kemarin' : 'Yesterday';
+const SwipeableTxRow: React.FC<SwipeableTxRowProps> = ({
+  tx,
+  language,
+  isID,
+  isOpen,
+  customCategory,
+  failedImages,
+  onImageError,
+  onOpenSwipe,
+  onCloseSwipe,
+  onSelect,
+  onEdit,
+  onDelete,
+  canEdit,
+  canDelete
+}) => {
+  const [dragOffset, setDragOffset] = useState<number | null>(null);
+  const startXRef = useRef<number | null>(null);
+  const startYRef = useRef<number | null>(null);
+  const baseOffsetRef = useRef<number>(0);
+  const lockAxisRef = useRef<'x' | 'y' | null>(null);
+  const didSwipeRef = useRef<boolean>(false);
 
-  const [y, m, d] = dateISO.split('-').map(Number);
-  if (!y || !m || !d) return dateISO;
-  return new Date(y, m - 1, d).toLocaleDateString(
-    lang === 'id' ? 'id-ID' : 'en-US',
-    { day: 'numeric', month: 'short', year: 'numeric' }
+  const actionCount = (canEdit ? 1 : 0) + (canDelete ? 1 : 0);
+  const maxReveal = actionCount > 0 ? (actionCount === 2 ? SWIPE_ACTIONS_WIDTH : 70) : 0;
+
+  const currentOffset =
+    dragOffset !== null ? dragOffset : isOpen ? maxReveal : 0;
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (maxReveal <= 0 || e.touches.length !== 1) return;
+    startXRef.current = e.touches[0].clientX;
+    startYRef.current = e.touches[0].clientY;
+    baseOffsetRef.current = isOpen ? maxReveal : 0;
+    lockAxisRef.current = null;
+    didSwipeRef.current = false;
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (
+      maxReveal <= 0 ||
+      startXRef.current === null ||
+      startYRef.current === null
+    ) {
+      return;
+    }
+
+    const dx = startXRef.current - e.touches[0].clientX;
+    const dy = Math.abs(e.touches[0].clientY - startYRef.current);
+
+    if (lockAxisRef.current === null) {
+      if (Math.abs(dx) < 8 && dy < 8) return;
+      lockAxisRef.current = Math.abs(dx) > dy ? 'x' : 'y';
+    }
+
+    if (lockAxisRef.current !== 'x') return;
+
+    didSwipeRef.current = true;
+    const raw = baseOffsetRef.current + dx;
+    const clamped = Math.max(0, Math.min(maxReveal + 14, raw));
+    setDragOffset(clamped);
+  };
+
+  const handleTouchEnd = () => {
+    if (lockAxisRef.current === 'x' && dragOffset !== null) {
+      const shouldOpen =
+        baseOffsetRef.current > 0
+          ? dragOffset > maxReveal - SWIPE_OPEN_THRESHOLD
+          : dragOffset >= SWIPE_OPEN_THRESHOLD;
+
+      if (shouldOpen) {
+        if (!isOpen) triggerHaptic(8);
+        onOpenSwipe(tx.id);
+      } else {
+        onCloseSwipe();
+      }
+    }
+
+    startXRef.current = null;
+    startYRef.current = null;
+    lockAxisRef.current = null;
+    setDragOffset(null);
+  };
+
+  const handleForegroundClick = () => {
+    if (didSwipeRef.current) {
+      didSwipeRef.current = false;
+      return;
+    }
+    if (isOpen) {
+      triggerHaptic(6);
+      onCloseSwipe();
+      return;
+    }
+    triggerHaptic(10);
+    onSelect(tx.id);
+  };
+
+  const { imageSrc, iconBg, iconText, Icon: IconComp } = getCategoryVisual(
+    tx.categoryKey,
+    tx.type,
+    customCategory
   );
-}
+  const isIncome = tx.type === 'income';
+  const isTransfer = tx.type === 'transfer';
+  const showCatImage = Boolean(imageSrc && !failedImages[imageSrc]);
+  const walletLabel =
+    isTransfer && tx.toWalletName
+      ? `${tx.walletName} → ${tx.toWalletName}`
+      : tx.walletName;
+
+  return (
+    <div className="relative overflow-hidden bg-white">
+      {/* Aksi Swipe di Belakang Kanan (Ubah & Hapus) */}
+      {maxReveal > 0 && (
+        <div
+          style={{ width: `${maxReveal}px` }}
+          className="absolute inset-y-0 right-0 flex items-stretch select-none"
+        >
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(10);
+                onCloseSwipe();
+                onEdit(tx);
+              }}
+              aria-label={isID ? 'Ubah Transaksi' : 'Edit Transaction'}
+              className="flex-1 bg-[#F28C0F] active:bg-[#D97706] text-white flex flex-col items-center justify-center gap-[calc(3*var(--u))] transition-colors"
+            >
+              <Edit3
+                className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]"
+                strokeWidth={2.2}
+              />
+              <span className="text-[calc(10*var(--u))] font-semibold leading-none">
+                {isID ? 'Ubah' : 'Edit'}
+              </span>
+            </button>
+          )}
+          {canDelete && (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(12);
+                onCloseSwipe();
+                onDelete(tx);
+              }}
+              aria-label={isID ? 'Hapus Transaksi' : 'Delete Transaction'}
+              className="flex-1 bg-[#BF0B2C] active:bg-[#991B1B] text-white flex flex-col items-center justify-center gap-[calc(3*var(--u))] transition-colors"
+            >
+              <Trash2
+                className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]"
+                strokeWidth={2.2}
+              />
+              <span className="text-[calc(10*var(--u))] font-semibold leading-none">
+                {isID ? 'Hapus' : 'Delete'}
+              </span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Lapisan Depan Baris Transaksi (GPU-only translate3d) */}
+      <div
+        role="button"
+        tabIndex={0}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchEnd}
+        onClick={handleForegroundClick}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            handleForegroundClick();
+          }
+        }}
+        style={{
+          transform: `translate3d(${-currentOffset}px, 0, 0)`,
+          transition:
+            dragOffset !== null
+              ? 'none'
+              : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)'
+        }}
+        className="relative z-10 bg-white px-[calc(16*var(--u))] py-[calc(10.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left will-change-transform active:bg-[#FAFAFA]"
+      >
+        <div className="flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1">
+          {showCatImage && imageSrc ? (
+            <span className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-full bg-[#F1F5F9] p-0 flex items-center justify-center shrink-0 overflow-hidden">
+              <img
+                src={imageSrc}
+                alt={tx.categoryLabel[language]}
+                draggable={false}
+                decoding="sync"
+                onError={() => onImageError(imageSrc)}
+                className="w-full h-full object-contain scale-[1.06] pointer-events-none select-none"
+              />
+            </span>
+          ) : (
+            <span
+              className={`w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-full ${iconBg} ${iconText} flex items-center justify-center shrink-0`}
+            >
+              <IconComp
+                className="w-[calc(18.5*var(--u))] h-[calc(18.5*var(--u))]"
+                strokeWidth={2.1}
+              />
+            </span>
+          )}
+
+          <div className="min-w-0 flex-1">
+            <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-tight truncate">
+              {tx.categoryLabel[language]}
+            </p>
+            <p className="text-[calc(11*var(--u))] font-normal text-[#64748B] leading-tight truncate mt-[calc(2.5*var(--u))]">
+              {tx.note ? `${walletLabel} · ${tx.note}` : walletLabel}
+            </p>
+          </div>
+        </div>
+
+        <div className="text-right shrink-0 max-w-[42%]">
+          <p
+            className={`text-[calc(13.5*var(--u))] font-bold tracking-[-0.02em] leading-tight tabular-nums truncate ${
+              isIncome
+                ? 'text-[#059669]'
+                : isTransfer
+                  ? 'text-[#730217]'
+                  : 'text-[#BF0B2C]'
+            }`}
+          >
+            {`${isIncome ? '+' : isTransfer ? '' : '-'}${formatIDR(tx.amount)}`}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 export const RiwayatPage: React.FC<RiwayatPageProps> = ({
   transactions,
+  wallets = [],
   customCategories: controlledCustomCategories,
+  hiddenCategoryKeys: controlledHiddenCategoryKeys,
   isLoading = false,
   isRefreshing = false,
+  onUpdateTransaction,
   onDeleteTransaction,
   onSelectTransaction
 }) => {
   const { language, t } = useAppLanguage();
   const isID = language === 'id';
 
-  const [filterType, setFilterType] = useState<HistoryFilterKey>('all');
+  const [filterTab, setFilterTab] = useState<HistoryFilterTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [isSearchFocused, setIsSearchFocused] = useState(false);
-  const [pendingDeleteItem, setPendingDeleteItem] =
-    useState<MyKasTransaction | null>(null);
-  const [deleting, setDeleting] = useState(false);
-  const [failedCategoryImages, setFailedCategoryImages] = useState<
-    Record<string, boolean>
-  >({});
-  const [, setCategoryAssetTick] = useState(0);
+  const [selectedPeriodKey, setSelectedPeriodKey] = useState<string>(() =>
+    getCurrentPeriodKey()
+  );
+  const [periodSheetOpen, setPeriodSheetOpen] = useState(false);
+  const [draftPeriodKey, setDraftPeriodKey] = useState<string>(() =>
+    getCurrentPeriodKey()
+  );
 
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  // Swipe state
+  const [openSwipeTxId, setOpenSwipeTxId] = useState<string | null>(null);
+
+  // Edit BottomSheet state
+  const [editingTx, setEditingTx] = useState<MyKasTransaction | null>(null);
+  const [editAmount, setEditAmount] = useState<number>(0);
+  const [editCategoryKey, setEditCategoryKey] = useState<string>('');
+  const [editWalletId, setEditWalletId] = useState<string>('');
+  const [editToWalletId, setEditToWalletId] = useState<string>('');
+  const [editDateISO, setEditDateISO] = useState<string>('');
+  const [editNote, setEditNote] = useState<string>('');
+  const [editExcludeFromBudget, setEditExcludeFromBudget] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  // Delete confirmation BottomSheet state
+  const [deletingTx, setDeletingTx] = useState<MyKasTransaction | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+
+  useBackAction(
+    Boolean(openSwipeTxId) && !periodSheetOpen && !editingTx && !deletingTx,
+    useCallback(() => setOpenSwipeTxId(null), [])
+  );
+
+  const activeCustomCategories = useMemo(
+    () =>
+      controlledCustomCategories ??
+      readContextPreference<CustomCategoryItem[]>(CUSTOM_CATEGORIES_PREF_KEY, []),
+    [controlledCustomCategories]
+  );
+
+  const hiddenCategorySet = useMemo(() => {
+    const keys =
+      controlledHiddenCategoryKeys ??
+      readContextPreference<string[]>(HIDDEN_CATEGORIES_PREF_KEY, []);
+    return new Set(keys);
+  }, [controlledHiddenCategoryKeys]);
 
   const customCategoryByKey = useMemo(() => {
-    const list =
-      controlledCustomCategories ??
-      readContextPreference<CustomCategoryItem[]>(CUSTOM_CATEGORIES_PREF_KEY, []);
     const map = new Map<string, CustomCategoryItem>();
-    list.forEach((cat) => {
-      map.set(cat.key, cat);
-    });
+    activeCustomCategories.forEach((cat) => map.set(cat.key, cat));
     return map;
-  }, [controlledCustomCategories, transactions]);
+  }, [activeCustomCategories]);
 
-  // Pre-decode seluruh ikon PNG kategori utama & 22 ikon PNG kategori kustom
+  const sortedWallets = useMemo(
+    () => [...wallets].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
+    [wallets]
+  );
+
   useEffect(() => {
-    let active = true;
     [
       ...MYKAS_TRANSACTION_CATEGORY_ASSETS,
       ...MYKAS_CUSTOM_CATEGORY_PNG_ASSETS
     ].forEach((src) => {
-      if (!isImagePredecoded(src)) {
-        void preloadAndDecodeImage(src).then(() => {
-          if (active) setCategoryAssetTick((n) => n + 1);
-        });
+      if (!isImagePredecoded(src)) void preloadAndDecodeImage(src);
+    });
+  }, []);
+
+  // Daftar periode bulan (18 bulan terakhir + bulan dari transaksi lama + Semua Periode di akhir)
+  const periodOptions = useMemo(() => {
+    const keySet = new Set<string>();
+    const now = new Date();
+    for (let i = 0; i < 18; i++) {
+      const dt = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      keySet.add(
+        `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`
+      );
+    }
+    transactions.forEach((tx) => {
+      if (tx.periodKey && /^\d{4}-\d{2}$/.test(tx.periodKey)) {
+        keySet.add(tx.periodKey);
       }
     });
-    return () => {
-      active = false;
-    };
-  }, []);
 
-  const blurSearchInput = useCallback(() => {
-    triggerHaptic(8);
-    searchInputRef.current?.blur();
-    if (
-      typeof document !== 'undefined' &&
-      document.activeElement instanceof HTMLElement
-    ) {
-      document.activeElement.blur();
-    }
-    setIsSearchFocused(false);
-  }, []);
+    const sortedMonths = Array.from(keySet).sort((a, b) => b.localeCompare(a));
+    return [
+      ...sortedMonths.map((key) => ({
+        key,
+        label: formatPeriodFullLabel(key, language)
+      })),
+      {
+        key: ALL_PERIODS_KEY,
+        label: formatPeriodFullLabel(ALL_PERIODS_KEY, language)
+      }
+    ];
+  }, [language, transactions]);
 
-  const clearSearch = useCallback(() => {
-    triggerHaptic(8);
-    setSearchQuery('');
-  }, []);
-
-  // Prioritas 1 Back Handler bertahap (LIFO)
-  useBackAction(
-    pendingDeleteItem === null && searchQuery.trim().length > 0,
-    clearSearch
-  );
-  useBackAction(
-    pendingDeleteItem === null && isSearchFocused,
-    blurSearchInput
-  );
-
-  const showSkeleton = isLoading || isRefreshing;
-  const hasTransactionData = !showSkeleton && transactions.length > 0;
-
-  const openDeleteConfirm = useCallback(
-    (item: MyKasTransaction) => {
-      if (isSearchFocused) blurSearchInput();
-      triggerHaptic(12);
-      setPendingDeleteItem(item);
-    },
-    [isSearchFocused, blurSearchInput]
-  );
-
-  const closeDeleteConfirm = useCallback(() => {
-    setPendingDeleteItem(null);
-  }, []);
-
-  const confirmDelete = async () => {
-    if (!pendingDeleteItem || deleting) return;
-    setDeleting(true);
-    try {
-      await onDeleteTransaction(pendingDeleteItem.id);
-      triggerHaptic([15, 30, 15]);
-      closeDeleteConfirm();
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-  // Filter & urutkan kronologis dari tanggal transaksi (dateISO) terbaru, lalu waktu catat (createdAt) terbaru
-  const filteredItems = useMemo(() => {
+  const filteredTransactions = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return transactions
-      .filter((item) => {
-        if (filterType !== 'all' && item.type !== filterType) return false;
+      .filter((tx) => {
+        if (
+          selectedPeriodKey !== ALL_PERIODS_KEY &&
+          tx.periodKey !== selectedPeriodKey
+        ) {
+          return false;
+        }
+        if (filterTab === 'income' && tx.type !== 'income') return false;
+        if (filterTab === 'expense' && tx.type !== 'expense') return false;
         if (!q) return true;
-        return (
-          item.categoryLabel[language].toLowerCase().includes(q) ||
-          Boolean(item.note && item.note.toLowerCase().includes(q)) ||
-          item.walletName.toLowerCase().includes(q) ||
-          Boolean(
-            item.toWalletName && item.toWalletName.toLowerCase().includes(q)
-          )
-        );
+
+        const haystack = [
+          tx.categoryLabel.id,
+          tx.categoryLabel.en,
+          tx.walletName,
+          tx.toWalletName || '',
+          tx.note || ''
+        ]
+          .join(' ')
+          .toLowerCase();
+        return haystack.includes(q);
       })
       .sort((a, b) => {
         const dateDiff = (b.dateISO || '').localeCompare(a.dateISO || '');
         if (dateDiff !== 0) return dateDiff;
         return (b.createdAt || '').localeCompare(a.createdAt || '');
       });
-  }, [transactions, filterType, searchQuery, language]);
+  }, [filterTab, searchQuery, selectedPeriodKey, transactions]);
 
-  const groupedSections = useMemo(() => {
-    const groups: Array<{
-      dateKey: string;
-      dateLabel: string;
-      items: MyKasTransaction[];
-    }> = [];
-
-    filteredItems.forEach((item) => {
-      const existing = groups.find((g) => g.dateKey === item.dateISO);
-      if (existing) {
-        existing.items.push(item);
+  const groupedByDate = useMemo(() => {
+    const groups: Array<{ dateISO: string; items: MyKasTransaction[] }> = [];
+    const map = new Map<string, MyKasTransaction[]>();
+    filteredTransactions.forEach((tx) => {
+      const key = tx.dateISO || 'unknown';
+      const list = map.get(key);
+      if (list) {
+        list.push(tx);
       } else {
-        groups.push({
-          dateKey: item.dateISO,
-          dateLabel: formatDateHeading(item.dateISO, language),
-          items: [item]
-        });
+        const next = [tx];
+        map.set(key, next);
+        groups.push({ dateISO: key, items: next });
       }
     });
-
     return groups;
-  }, [filteredItems, language]);
+  }, [filteredTransactions]);
 
-  const filterChips: ReadonlyArray<{ key: HistoryFilterKey; label: string }> = [
-    { key: 'all', label: t.common.all },
-    { key: 'expense', label: t.common.expense },
-    { key: 'income', label: t.common.income },
-    { key: 'transfer', label: t.common.transfer }
-  ];
+  const editableCategories = useMemo(() => {
+    if (!editingTx || editingTx.type === 'transfer') return [];
+    const txType = editingTx.type;
+    const baseList =
+      txType === 'income' ? SYSTEM_INCOME_CATS : SYSTEM_EXPENSE_CATS;
+    const result: Array<{ key: string; label: Record<AppLanguage, string> }> = [];
+    const seen = new Set<string>();
+
+    activeCustomCategories
+      .filter((c) => c.type === txType)
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .forEach((cat) => {
+        if (hiddenCategorySet.has(cat.key) && cat.key !== editingTx.categoryKey) {
+          return;
+        }
+        seen.add(cat.key);
+        result.push({ key: cat.key, label: { id: cat.name, en: cat.name } });
+      });
+
+    baseList.forEach((sys) => {
+      if (
+        (hiddenCategorySet.has(sys.key) && sys.key !== editingTx.categoryKey) ||
+        seen.has(sys.key)
+      ) {
+        return;
+      }
+      seen.add(sys.key);
+      result.push(sys);
+    });
+
+    if (!seen.has(editingTx.categoryKey)) {
+      result.unshift({
+        key: editingTx.categoryKey,
+        label: editingTx.categoryLabel
+      });
+    }
+
+    return result;
+  }, [activeCustomCategories, editingTx, hiddenCategorySet]);
+
+  const openPeriodSheet = () => {
+    triggerHaptic(8);
+    setOpenSwipeTxId(null);
+    setDraftPeriodKey(selectedPeriodKey);
+    setPeriodSheetOpen(true);
+  };
+
+  const handleApplyPeriod = () => {
+    triggerHaptic(10);
+    setSelectedPeriodKey(draftPeriodKey);
+    setPeriodSheetOpen(false);
+  };
+
+  const handleOpenEditSheet = useCallback((tx: MyKasTransaction) => {
+    setEditingTx(tx);
+    setEditAmount(tx.amount);
+    setEditCategoryKey(tx.categoryKey);
+    setEditWalletId(tx.walletId);
+    setEditToWalletId(tx.toWalletId || '');
+    setEditDateISO(tx.dateISO);
+    setEditNote(tx.note || '');
+    setEditExcludeFromBudget(Boolean(tx.excludeFromBudget));
+  }, []);
+
+  const handleSubmitEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingTx || editAmount <= 0 || savingEdit) return;
+    if (
+      editingTx.type === 'transfer' &&
+      (!editToWalletId || editToWalletId === editWalletId)
+    ) {
+      return;
+    }
+
+    triggerHaptic([10, 22, 10]);
+    setSavingEdit(true);
+
+    try {
+      const pickedWallet = sortedWallets.find((w) => w.id === editWalletId);
+      const pickedToWallet =
+        editingTx.type === 'transfer'
+          ? sortedWallets.find((w) => w.id === editToWalletId)
+          : undefined;
+
+      const pickedCategory =
+        editingTx.type === 'transfer'
+          ? { key: editingTx.categoryKey, label: editingTx.categoryLabel }
+          : editableCategories.find((c) => c.key === editCategoryKey) || {
+              key: editingTx.categoryKey,
+              label: editingTx.categoryLabel
+            };
+
+      await Promise.resolve(
+        onUpdateTransaction?.(editingTx.id, {
+          amount: editAmount,
+          categoryKey: pickedCategory.key,
+          categoryLabel: pickedCategory.label,
+          walletId: pickedWallet?.id || editingTx.walletId,
+          walletName: pickedWallet?.name || editingTx.walletName,
+          ...(editingTx.type === 'transfer'
+            ? {
+                toWalletId: pickedToWallet?.id || editingTx.toWalletId,
+                toWalletName: pickedToWallet?.name || editingTx.toWalletName
+              }
+            : {}),
+          dateISO: editDateISO || editingTx.dateISO,
+          note: editNote.trim(),
+          excludeFromBudget:
+            editingTx.type === 'expense' && !editingTx.routineId
+              ? editExcludeFromBudget
+              : false
+        })
+      );
+
+      setEditingTx(null);
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingTx || isDeleting) return;
+    triggerHaptic(14);
+    setIsDeleting(true);
+    try {
+      await Promise.resolve(onDeleteTransaction?.(deletingTx.id));
+      setDeletingTx(null);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleImageError = useCallback((src: string) => {
+    setFailedImages((prev) => ({ ...prev, [src]: true }));
+  }, []);
+
+  const activeTabIndex =
+    filterTab === 'all' ? 0 : filterTab === 'income' ? 1 : 2;
+  const showSkeleton = isLoading || isRefreshing;
 
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="space-y-[calc(24*var(--u))] pb-[calc(16*var(--u))] select-none"
+      className="bg-[#730217] min-h-[calc(100dvh-110px)] flex flex-col select-none"
     >
-      {/* Kelompok Kontrol Pencarian & Filter */}
-      <div className="space-y-[calc(12*var(--u))]">
-        {/* 1. Kolom Pencarian Cepat */}
-        {showSkeleton ? (
-          <div className="mykas-skeleton h-[calc(44*var(--u))] w-full rounded-[calc(8*var(--u))]" />
-        ) : (
-          <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] border border-transparent focus-within:border-[#730217] transition-colors duration-[240ms] mykas-skeleton-reveal">
-            <Search className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] text-[#64748B] shrink-0" />
-            <input
-              ref={searchInputRef}
-              type="text"
-              value={searchQuery}
-              onFocus={() => setIsSearchFocused(true)}
-              onBlur={() => setIsSearchFocused(false)}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t.riwayat.searchPlaceholder}
-              className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
+      {/* Panel Utama Melengkung di Bawah Header Maroon */}
+      <div className="flex-1 bg-white rounded-t-[calc(20*var(--u))] pt-[calc(14*var(--u))] pb-[calc(24*var(--u))]">
+        {/* 1. Segmented Control 3 Tab: Semua / Pemasukan / Pengeluaran */}
+        <div className="px-[calc(16*var(--u))] space-y-[calc(12*var(--u))]">
+          <div
+            role="tablist"
+            aria-label={isID ? 'Filter jenis transaksi' : 'Transaction filter'}
+            className="relative grid grid-cols-3 h-[calc(40*var(--u))] p-[calc(3*var(--u))] rounded-full bg-white border border-[#E2E8F0]/80 shadow-[0_1px_3px_rgba(15,23,42,0.03)]"
+          >
+            <span
+              aria-hidden="true"
+              style={{
+                transform: `translate3d(${activeTabIndex * 100}%, 0, 0)`
+              }}
+              className="pointer-events-none absolute top-[calc(3*var(--u))] bottom-[calc(3*var(--u))] left-[calc(3*var(--u))] w-[calc((100%-6*var(--u))/3)] rounded-full bg-[#730217] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
             />
-            {searchQuery.length > 0 && (
-              <button
-                type="button"
-                onClick={clearSearch}
-                aria-label={isID ? 'Hapus pencarian' : 'Clear search'}
-                className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-[#FAFAFA] active:bg-[#F1F5F9] text-[#64748B] flex items-center justify-center shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
-              >
-                <X
-                  className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]"
-                  strokeWidth={2.4}
-                />
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* 2. Chip Filter Jenis Transaksi */}
-        {showSkeleton ? (
-          <div className="flex items-center gap-[calc(6*var(--u))] overflow-hidden">
-            {[58, 92, 86, 76].map((w, idx) => (
-              <div
-                key={idx}
-                style={{ width: `calc(${w} * var(--u))` }}
-                className="mykas-skeleton h-[calc(33*var(--u))] rounded-[calc(8*var(--u))] shrink-0"
-              />
-            ))}
-          </div>
-        ) : (
-          <div className="flex items-center gap-[calc(6*var(--u))] overflow-x-auto no-scrollbar py-[calc(2*var(--u))] -my-[calc(2*var(--u))] mykas-skeleton-reveal">
-            {filterChips.map((chip) => {
-              const active = filterType === chip.key;
+            {(
+              [
+                { key: 'all', label: isID ? 'Semua' : 'All' },
+                { key: 'income', label: t.common.income },
+                { key: 'expense', label: t.common.expense }
+              ] as const
+            ).map((tab) => {
+              const active = filterTab === tab.key;
               return (
                 <button
-                  key={chip.key}
+                  key={tab.key}
                   type="button"
+                  role="tab"
+                  aria-selected={active}
                   onClick={() => {
+                    if (active) return;
                     triggerHaptic(8);
-                    setFilterType(chip.key);
+                    setOpenSwipeTxId(null);
+                    setFilterTab(tab.key);
                   }}
-                  className={`px-[calc(13*var(--u))] h-[calc(33*var(--u))] rounded-[calc(8*var(--u))] text-[calc(12*var(--u))] font-semibold shrink-0 transition-[transform,background-color,color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
-                    active
-                      ? 'bg-[#730217] text-white'
-                      : 'bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[#64748B]'
+                  className={`relative z-10 text-[calc(12.5*var(--u))] font-semibold transition-colors duration-[220ms] ${
+                    active ? 'text-white' : 'text-[#0F172A]'
                   }`}
                 >
-                  {chip.label}
+                  {tab.label}
                 </button>
               );
             })}
           </div>
-        )}
+
+          {/* 2. Baris Pencarian & Chip Filter Periode */}
+          <div className="flex items-center gap-[calc(8*var(--u))]">
+            <div className="flex-1 min-w-0 h-[calc(40*var(--u))] px-[calc(12*var(--u))] rounded-[calc(10*var(--u))] bg-[#F1F5F9] flex items-center gap-[calc(8*var(--u))] focus-within:ring-1 focus-within:ring-[#730217]/40 transition-shadow">
+              <Search
+                className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#64748B] shrink-0"
+                strokeWidth={2.1}
+              />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setOpenSwipeTxId(null);
+                  setSearchQuery(e.target.value);
+                }}
+                placeholder={
+                  isID
+                    ? 'Cari transaksi, kategori, atau wallet...'
+                    : 'Search transaction, category, or wallet...'
+                }
+                className="w-full min-w-0 bg-transparent text-[calc(12.5*var(--u))] text-[#0F172A] placeholder:text-[#64748B] outline-none focus:outline-none select-text"
+              />
+              {searchQuery.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    setSearchQuery('');
+                  }}
+                  aria-label={isID ? 'Hapus pencarian' : 'Clear search'}
+                  className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-white text-[#64748B] flex items-center justify-center shrink-0"
+                >
+                  <X className="w-[calc(12*var(--u))] h-[calc(12*var(--u))]" />
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={openPeriodSheet}
+              aria-label={isID ? 'Pilih Periode' : 'Select Period'}
+              className="h-[calc(40*var(--u))] px-[calc(11*var(--u))] rounded-[calc(10*var(--u))] bg-[#FCECEF] active:bg-[#F9D8E0] text-[#730217] text-[calc(12*var(--u))] font-semibold flex items-center gap-[calc(6*var(--u))] shrink-0 transition-[transform,background-color] duration-200 active:scale-95"
+            >
+              <Calendar
+                className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] shrink-0"
+                strokeWidth={2.1}
+              />
+              <span className="whitespace-nowrap">
+                {formatPeriodChipLabel(selectedPeriodKey, language)}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* 3. Daftar Transaksi Dikelompokkan per Tanggal */}
+        <div className="mt-[calc(16*var(--u))]">
+          <SkeletonSection
+            isLoading={showSkeleton}
+            hasData={!showSkeleton}
+            fallback={
+              <div className="px-[calc(16*var(--u))]">
+                <SkeletonList count={5} variant="transaction" />
+              </div>
+            }
+          >
+            {groupedByDate.length === 0 ? (
+              <div className="px-[calc(24*var(--u))] py-[calc(44*var(--u))] text-center space-y-[calc(8*var(--u))]">
+                <span className="w-[calc(48*var(--u))] h-[calc(48*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center mx-auto">
+                  <Receipt
+                    className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
+                    strokeWidth={2}
+                  />
+                </span>
+                <p className="text-[calc(14*var(--u))] font-semibold text-[#0F172A]">
+                  {isID ? 'Belum Ada Transaksi' : 'No Transactions Found'}
+                </p>
+                <p className="text-[calc(12*var(--u))] text-[#64748B] max-w-[calc(240*var(--u))] mx-auto leading-snug">
+                  {searchQuery.trim()
+                    ? isID
+                      ? 'Coba ubah kata kunci pencarian atau pilih periode lain.'
+                      : 'Try another keyword or switch the period filter.'
+                    : isID
+                      ? `Belum ada catatan transaksi pada ${formatPeriodFullLabel(selectedPeriodKey, language)}.`
+                      : `No transactions recorded in ${formatPeriodFullLabel(selectedPeriodKey, language)}.`}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-[calc(16*var(--u))]">
+                {groupedByDate.map((group) => (
+                  <section key={group.dateISO}>
+                    <div className="px-[calc(16*var(--u))] pb-[calc(8*var(--u))] flex items-baseline justify-between gap-[calc(8*var(--u))]">
+                      <h2 className="text-[calc(14*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A]">
+                        {formatGroupDateLabel(group.dateISO, isID)}
+                      </h2>
+                      <span className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] tabular-nums shrink-0">
+                        {group.items.length}{' '}
+                        {isID
+                          ? 'transaksi'
+                          : group.items.length === 1
+                            ? 'transaction'
+                            : 'transactions'}
+                      </span>
+                    </div>
+
+                    <div className="border-t border-b border-[#F1F5F9] divide-y divide-[#F1F5F9]">
+                      {group.items.map((tx) => (
+                        <SwipeableTxRow
+                          key={tx.id}
+                          tx={tx}
+                          language={language}
+                          isID={isID}
+                          isOpen={openSwipeTxId === tx.id}
+                          customCategory={customCategoryByKey.get(tx.categoryKey)}
+                          failedImages={failedImages}
+                          onImageError={handleImageError}
+                          onOpenSwipe={(id) => setOpenSwipeTxId(id)}
+                          onCloseSwipe={() => setOpenSwipeTxId(null)}
+                          onSelect={(id) => onSelectTransaction?.(id)}
+                          onEdit={handleOpenEditSheet}
+                          onDelete={(target) => setDeletingTx(target)}
+                          canEdit={Boolean(onUpdateTransaction)}
+                          canDelete={Boolean(onDeleteTransaction)}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                ))}
+              </div>
+            )}
+          </SkeletonSection>
+        </div>
       </div>
 
-      {/* 3. Daftar Riwayat Transaksi */}
-      <SkeletonSection
-        isLoading={showSkeleton}
-        hasData={hasTransactionData}
-        fallback={
-          <div className="space-y-[calc(24*var(--u))]">
-            <div className="space-y-[calc(12*var(--u))]">
-              <SkeletonTitle width="78px" size="sm" />
-              <SkeletonList count={3} variant="transaction" />
-            </div>
-            <div className="space-y-[calc(12*var(--u))]">
-              <SkeletonTitle width="96px" size="sm" />
-              <SkeletonList count={2} variant="transaction" />
-            </div>
-          </div>
+      {/* ==================== BOTTOM SHEET: PILIH PERIODE ==================== */}
+      <BottomSheet
+        open={periodSheetOpen}
+        onClose={() => setPeriodSheetOpen(false)}
+        title={isID ? 'Pilih Periode' : 'Select Period'}
+        subtitle={
+          isID
+            ? 'Tampilkan riwayat transaksi sesuai periode.'
+            : 'Show transaction history by period.'
         }
       >
-        {groupedSections.length === 0 ? (
-          <div className="py-[calc(32*var(--u))] px-[calc(16*var(--u))] flex flex-col items-center justify-center text-center opacity-80">
-            <span className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full bg-[#F1F5F9] text-[#94A3B8] flex items-center justify-center mb-[calc(8*var(--u))]">
-              <ReceiptText
-                className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
-                strokeWidth={2}
-              />
-            </span>
-            <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#64748B]">
-              {t.common.noResults}
-            </p>
-            <p className="mt-[calc(3*var(--u))] text-[calc(11.5*var(--u))] font-normal text-[#94A3B8] max-w-[calc(240*var(--u))] leading-snug">
-              {isID
-                ? 'Belum ada transaksi atau coba ubah filter pencarian.'
-                : 'No transactions found or try changing your filter.'}
-            </p>
+        <div className="space-y-[calc(14*var(--u))]">
+          <div className="max-h-[calc(310*var(--u))] overflow-y-auto no-scrollbar [scrollbar-width:none] [&::-webkit-scrollbar]:hidden divide-y divide-[#F1F5F9]">
+            {periodOptions.map((opt) => {
+              const selected = draftPeriodKey === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    setDraftPeriodKey(opt.key);
+                  }}
+                  className={`w-full px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-colors ${
+                    selected
+                      ? 'bg-[#FCECEF] rounded-[calc(10*var(--u))]'
+                      : 'bg-white active:bg-[#FAFAFA]'
+                  }`}
+                >
+                  <span
+                    className={`text-[calc(14*var(--u))] leading-snug capitalize ${
+                      selected
+                        ? 'font-bold text-[#0F172A]'
+                        : 'font-semibold text-[#0F172A]'
+                    }`}
+                  >
+                    {opt.label}
+                  </span>
+
+                  <span
+                    className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
+                      selected ? 'border-[#730217]' : 'border-[#94A3B8]'
+                    }`}
+                  >
+                    {selected && (
+                      <span className="w-[calc(10*var(--u))] h-[calc(10*var(--u))] rounded-full bg-[#730217]" />
+                    )}
+                  </span>
+                </button>
+              );
+            })}
           </div>
-        ) : (
-          <div className="space-y-[calc(24*var(--u))]">
-            {groupedSections.map((group) => (
-              <section
-                key={group.dateKey}
-                className="space-y-[calc(12*var(--u))]"
+
+          <button
+            type="button"
+            onClick={handleApplyPeriod}
+            className="w-full h-[calc(46*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
+          >
+            {isID ? 'Terapkan' : 'Apply'}
+          </button>
+        </div>
+      </BottomSheet>
+
+      {/* ==================== BOTTOM SHEET: UBAH TRANSAKSI ==================== */}
+      <BottomSheet
+        open={editingTx !== null}
+        onClose={() => !savingEdit && setEditingTx(null)}
+        title={isID ? 'Ubah Transaksi' : 'Edit Transaction'}
+        subtitle={
+          editingTx
+            ? editingTx.type === 'income'
+              ? t.common.income
+              : editingTx.type === 'transfer'
+                ? 'Transfer'
+                : t.common.expense
+            : undefined
+        }
+      >
+        {editingTx && (
+          <form
+            onSubmit={(e) => void handleSubmitEdit(e)}
+            className="space-y-[calc(13*var(--u))]"
+          >
+            {/* Nominal */}
+            <div className="space-y-[calc(6*var(--u))]">
+              <label
+                htmlFor="mk-edit-tx-amount"
+                className="block text-[calc(11.5*var(--u))] font-semibold text-[#0F172A]"
               >
-                <h3 className="text-[calc(12*var(--u))] font-semibold text-[#64748B] px-[calc(2*var(--u))]">
-                  {group.dateLabel}
-                </h3>
+                {isID ? 'Nominal' : 'Amount'}
+              </label>
+              <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(14*var(--u))] h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus-within:border-[#730217] focus-within:bg-white transition-colors">
+                <span className="text-[calc(16*var(--u))] font-bold text-[#0F172A] shrink-0">
+                  Rp
+                </span>
+                <input
+                  id="mk-edit-tx-amount"
+                  type="text"
+                  inputMode="numeric"
+                  value={formatNumberID(editAmount)}
+                  onChange={(e) => {
+                    const num = Number(e.target.value.replace(/\D/g, '') || 0);
+                    if (num <= 999_999_999_999) setEditAmount(num);
+                  }}
+                  placeholder="0"
+                  className="w-full bg-transparent text-[calc(17*var(--u))] font-bold text-[#0F172A] tabular-nums outline-none focus:outline-none select-text"
+                />
+              </div>
+            </div>
 
-                <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(14*var(--u))] py-[calc(6*var(--u))] space-y-[calc(4*var(--u))]">
-                  {group.items.map((item) => {
-                    const customCategory = customCategoryByKey.get(
-                      item.categoryKey
-                    );
-                    const {
-                      imageSrc,
-                      iconBg,
-                      iconText,
-                      Icon: IconComp
-                    } = getCategoryVisual(
-                      item.categoryKey,
-                      item.type,
-                      customCategory
-                    );
-                    const isIncome = item.type === 'income';
-                    const isTransfer = item.type === 'transfer';
-                    const showCatImage = Boolean(
-                      imageSrc && !failedCategoryImages[imageSrc]
-                    );
-
-                    const walletLabel =
-                      isTransfer && item.toWalletName
-                        ? `${item.walletName} → ${item.toWalletName}`
-                        : item.walletName;
+            {/* Kategori (khusus Pemasukan & Pengeluaran) */}
+            {editingTx.type !== 'transfer' && editableCategories.length > 0 && (
+              <div className="space-y-[calc(6*var(--u))]">
+                <p className="text-[calc(11.5*var(--u))] font-semibold text-[#0F172A]">
+                  {isID ? 'Kategori' : 'Category'}
+                </p>
+                <div className="grid grid-cols-4 gap-[calc(6*var(--u))] max-h-[calc(154*var(--u))] overflow-y-auto no-scrollbar [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {editableCategories.map((cat) => {
+                    const selected = cat.key === editCategoryKey;
+                    const { imageSrc, iconBg, iconText, Icon: IconComp } =
+                      getCategoryVisual(
+                        cat.key,
+                        editingTx.type,
+                        customCategoryByKey.get(cat.key)
+                      );
+                    const showImg = Boolean(imageSrc && !failedImages[imageSrc]);
 
                     return (
-                      <div
-                        key={item.id}
-                        className="py-[calc(9*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]"
+                      <button
+                        key={cat.key}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(6);
+                          setEditCategoryKey(cat.key);
+                        }}
+                        className={`rounded-[calc(8*var(--u))] py-[calc(7*var(--u))] px-[calc(4*var(--u))] flex flex-col items-center gap-[calc(4*var(--u))] transition-colors active:scale-95 ${
+                          selected
+                            ? 'bg-[#FCECEF] ring-1 ring-[#730217]'
+                            : 'bg-[#FAFAFA]'
+                        }`}
                       >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (isSearchFocused) blurSearchInput();
-                            triggerHaptic(10);
-                            onSelectTransaction?.(item.id);
-                          }}
-                          className="flex-1 flex items-center gap-[calc(11*var(--u))] min-w-0 text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
+                        {showImg && imageSrc ? (
+                          <span className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full bg-[#F1F5F9] flex items-center justify-center overflow-hidden">
+                            <img
+                              src={imageSrc}
+                              alt={cat.label[language]}
+                              draggable={false}
+                              decoding="sync"
+                              onError={() => handleImageError(imageSrc)}
+                              className="w-full h-full object-contain scale-[1.06] pointer-events-none"
+                            />
+                          </span>
+                        ) : (
+                          <span
+                            className={`w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full ${iconBg} ${iconText} flex items-center justify-center`}
+                          >
+                            <IconComp className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]" />
+                          </span>
+                        )}
+                        <span
+                          className={`text-[calc(10*var(--u))] font-semibold leading-tight text-center line-clamp-1 ${
+                            selected ? 'text-[#730217]' : 'text-[#475569]'
+                          }`}
                         >
-                          {showCatImage && imageSrc ? (
-                            <span className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full bg-[#F1F5F9] p-0 flex items-center justify-center shrink-0 overflow-hidden">
-                              <img
-                                src={imageSrc}
-                                alt={item.categoryLabel[language]}
-                                draggable={false}
-                                decoding="sync"
-                                onError={() =>
-                                  setFailedCategoryImages((prev) => ({
-                                    ...prev,
-                                    [imageSrc]: true
-                                  }))
-                                }
-                                className="w-full h-full object-contain scale-[1.06] pointer-events-none select-none"
-                              />
-                            </span>
-                          ) : (
-                            <span
-                              className={`w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full ${iconBg} ${iconText} flex items-center justify-center shrink-0`}
-                            >
-                              <IconComp
-                                className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
-                                strokeWidth={2.1}
-                              />
-                            </span>
-                          )}
-
-                          <div className="min-w-0 flex-1">
-                            <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] truncate">
-                              {item.categoryLabel[language]}
-                            </p>
-                            <p className="text-[calc(10.5*var(--u))] text-[#64748B] truncate mt-[calc(2*var(--u))]">
-                              {walletLabel}
-                              {item.note ? ` • ${item.note}` : ''}
-                            </p>
-                          </div>
-                        </button>
-
-                        <div className="flex items-center gap-[calc(8*var(--u))] shrink-0">
-                          <p
-                            className={`text-[calc(13*var(--u))] font-semibold tracking-[-0.02em] tabular-nums ${
-                              isIncome
-                                ? 'text-[#059669]'
-                                : isTransfer
-                                  ? 'text-[#730217]'
-                                  : 'text-[#BF0B2C]'
-                            }`}
-                          >
-                            {isIncome ? '+' : isTransfer ? '' : '-'}
-                            {formatIDR(item.amount)}
-                          </p>
-
-                          <button
-                            type="button"
-                            onClick={() => openDeleteConfirm(item)}
-                            aria-label={t.common.delete}
-                            className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#64748B] hover:text-[#BF0B2C] flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
-                          >
-                            <Trash2 className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]" />
-                          </button>
-                        </div>
-                      </div>
+                          {cat.label[language]}
+                        </span>
+                      </button>
                     );
                   })}
                 </div>
-              </section>
-            ))}
-          </div>
-        )}
-      </SkeletonSection>
+              </div>
+            )}
 
-      {/* Bottom Sheet Konfirmasi Hapus Transaksi */}
+            {/* Wallet Sumber (dan Tujuan jika Transfer) */}
+            {sortedWallets.length > 0 && (
+              <div className="space-y-[calc(8*var(--u))]">
+                <div className="space-y-[calc(5*var(--u))]">
+                  <p className="text-[calc(11.5*var(--u))] font-semibold text-[#0F172A]">
+                    {editingTx.type === 'transfer'
+                      ? isID
+                        ? 'Dari Wallet'
+                        : 'From Wallet'
+                      : 'Wallet'}
+                  </p>
+                  <div className="flex gap-[calc(6*var(--u))] overflow-x-auto no-scrollbar [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-[calc(2*var(--u))]">
+                    {sortedWallets.map((w) => {
+                      const active = w.id === editWalletId;
+                      return (
+                        <button
+                          key={w.id}
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic(6);
+                            setEditWalletId(w.id);
+                          }}
+                          className={`h-[calc(34*var(--u))] px-[calc(11*var(--u))] rounded-full text-[calc(12*var(--u))] font-semibold flex items-center gap-[calc(5*var(--u))] shrink-0 transition-colors ${
+                            active
+                              ? 'bg-[#730217] text-white'
+                              : 'bg-[#F1F5F9] text-[#0F172A]'
+                          }`}
+                        >
+                          <Wallet className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]" />
+                          <span>{w.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {editingTx.type === 'transfer' && (
+                  <div className="space-y-[calc(5*var(--u))]">
+                    <p className="text-[calc(11.5*var(--u))] font-semibold text-[#0F172A]">
+                      {isID ? 'Ke Wallet' : 'To Wallet'}
+                    </p>
+                    <div className="flex gap-[calc(6*var(--u))] overflow-x-auto no-scrollbar [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-[calc(2*var(--u))]">
+                      {sortedWallets
+                        .filter((w) => w.id !== editWalletId)
+                        .map((w) => {
+                          const active = w.id === editToWalletId;
+                          return (
+                            <button
+                              key={w.id}
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic(6);
+                                setEditToWalletId(w.id);
+                              }}
+                              className={`h-[calc(34*var(--u))] px-[calc(11*var(--u))] rounded-full text-[calc(12*var(--u))] font-semibold flex items-center gap-[calc(5*var(--u))] shrink-0 transition-colors ${
+                                active
+                                  ? 'bg-[#730217] text-white'
+                                  : 'bg-[#F1F5F9] text-[#0F172A]'
+                              }`}
+                            >
+                              <Wallet className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]" />
+                              <span>{w.name}</span>
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Tanggal & Catatan */}
+            <div className="grid grid-cols-2 gap-[calc(8*var(--u))]">
+              <div className="space-y-[calc(5*var(--u))]">
+                <label
+                  htmlFor="mk-edit-tx-date"
+                  className="block text-[calc(11.5*var(--u))] font-semibold text-[#0F172A]"
+                >
+                  {isID ? 'Tanggal' : 'Date'}
+                </label>
+                <input
+                  id="mk-edit-tx-date"
+                  type="date"
+                  value={editDateISO}
+                  onChange={(e) => setEditDateISO(e.target.value)}
+                  className="w-full h-[calc(42*var(--u))] px-[calc(10*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus:border-[#730217] focus:bg-white text-[calc(12.5*var(--u))] font-medium text-[#0F172A] tabular-nums outline-none"
+                />
+              </div>
+
+              <div className="space-y-[calc(5*var(--u))]">
+                <label
+                  htmlFor="mk-edit-tx-note"
+                  className="block text-[calc(11.5*var(--u))] font-semibold text-[#0F172A]"
+                >
+                  {isID ? 'Catatan' : 'Note'}
+                </label>
+                <input
+                  id="mk-edit-tx-note"
+                  type="text"
+                  maxLength={60}
+                  value={editNote}
+                  onChange={(e) => setEditNote(e.target.value)}
+                  placeholder={isID ? 'Opsional' : 'Optional'}
+                  className="w-full h-[calc(42*var(--u))] px-[calc(10*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus:border-[#730217] focus:bg-white text-[calc(12.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] outline-none select-text"
+                />
+              </div>
+            </div>
+
+            {editingTx.type === 'expense' && !editingTx.routineId && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(6);
+                  setEditExcludeFromBudget((v) => !v);
+                }}
+                className="w-full px-[calc(12*var(--u))] py-[calc(9.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] flex items-center justify-between gap-[calc(10*var(--u))] text-left"
+              >
+                <span className="text-[calc(12*var(--u))] font-medium text-[#475569]">
+                  {isID
+                    ? 'Kecualikan dari perhitungan anggaran'
+                    : 'Exclude from monthly budget'}
+                </span>
+                <span
+                  className={`w-[calc(36*var(--u))] h-[calc(20*var(--u))] rounded-full p-[calc(2*var(--u))] flex items-center transition-colors shrink-0 ${
+                    editExcludeFromBudget ? 'bg-[#730217]' : 'bg-[#CBD5E1]'
+                  }`}
+                >
+                  <span
+                    style={{
+                      transform: editExcludeFromBudget
+                        ? 'translate3d(calc(16*var(--u)), 0, 0)'
+                        : 'translate3d(0, 0, 0)'
+                    }}
+                    className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] rounded-full bg-white transition-transform duration-200"
+                  />
+                </span>
+              </button>
+            )}
+
+            <div className="grid grid-cols-2 gap-[calc(10*var(--u))] pt-[calc(2*var(--u))]">
+              <button
+                type="button"
+                disabled={savingEdit}
+                onClick={() => setEditingTx(null)}
+                className={OUTLINE_BTN_CLS}
+              >
+                {t.common.cancel}
+              </button>
+              <button
+                type="submit"
+                disabled={
+                  editAmount <= 0 ||
+                  savingEdit ||
+                  (editingTx.type === 'transfer' &&
+                    (!editToWalletId || editToWalletId === editWalletId))
+                }
+                className={`${PRIMARY_BTN_CLS} disabled:bg-[#CBD5E1] disabled:cursor-not-allowed`}
+              >
+                {savingEdit ? t.common.loading : t.common.save}
+              </button>
+            </div>
+          </form>
+        )}
+      </BottomSheet>
+
+      {/* ==================== BOTTOM SHEET: KONFIRMASI HAPUS ==================== */}
       <BottomSheet
-        open={pendingDeleteItem !== null}
-        onClose={closeDeleteConfirm}
-        title={t.riwayat.deleteConfirmTitle}
-        subtitle={t.riwayat.deleteConfirmDesc}
+        open={deletingTx !== null}
+        onClose={() => !isDeleting && setDeletingTx(null)}
+        title={isID ? 'Hapus Transaksi?' : 'Delete Transaction?'}
       >
-        {pendingDeleteItem && (
+        {deletingTx && (
           <div className="space-y-[calc(14*var(--u))]">
-            <div className="p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] flex items-center justify-between gap-[calc(10*var(--u))]">
+            <div className="rounded-[calc(10*var(--u))] bg-[#FAFAFA] px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
               <div className="min-w-0">
-                <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] truncate">
-                  {pendingDeleteItem.categoryLabel[language]}
+                <p className="text-[calc(13.5*var(--u))] font-bold text-[#0F172A] truncate">
+                  {deletingTx.categoryLabel[language]}
                 </p>
-                <p className="text-[calc(11.5*var(--u))] text-[#64748B] truncate mt-[calc(1.5*var(--u))]">
-                  {pendingDeleteItem.walletName} • {pendingDeleteItem.dateISO}
+                <p className="text-[calc(11.5*var(--u))] text-[#64748B] truncate mt-[calc(2*var(--u))]">
+                  {deletingTx.walletName} ·{' '}
+                  {formatGroupDateLabel(deletingTx.dateISO, isID)}
                 </p>
               </div>
-              <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.02em] text-[#BF0B2C] tabular-nums shrink-0">
-                {formatIDR(pendingDeleteItem.amount)}
-              </p>
+              <span className="text-[calc(13.5*var(--u))] font-bold text-[#BF0B2C] tabular-nums shrink-0">
+                {formatIDR(deletingTx.amount)}
+              </span>
             </div>
+
+            <p className="text-[calc(12*var(--u))] text-[#64748B] leading-snug">
+              {isID
+                ? 'Saldo wallet terkait akan otomatis dikembalikan setelah transaksi ini dihapus.'
+                : 'The linked wallet balance will be automatically restored after deletion.'}
+            </p>
 
             <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
               <button
                 type="button"
-                onClick={() => {
-                  triggerHaptic(8);
-                  closeDeleteConfirm();
-                }}
+                disabled={isDeleting}
+                onClick={() => setDeletingTx(null)}
                 className={OUTLINE_BTN_CLS}
               >
                 {t.common.cancel}
               </button>
               <button
                 type="button"
-                disabled={deleting}
-                onClick={confirmDelete}
-                className={DANGER_BTN_CLS}
+                disabled={isDeleting}
+                onClick={() => void handleConfirmDelete()}
+                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] active:bg-[#991B1B] text-white text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] disabled:bg-[#CBD5E1]"
               >
-                {deleting ? t.common.loading : t.common.delete}
+                {isDeleting ? t.common.loading : isID ? 'Hapus' : 'Delete'}
               </button>
             </div>
           </div>
