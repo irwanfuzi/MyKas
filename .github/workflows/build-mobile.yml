@@ -67,18 +67,149 @@ jobs:
 
       - name: Generate & Enforce App Icon, Notification Icons & Custom Notification Sound
         run: |
+          if ! python3 -c "import PIL" 2>/dev/null; then
+            python3 -m pip install --quiet --break-system-packages pillow || (sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil)
+          fi
+
           python3 - << 'PY'
           import re
           import shutil
           from pathlib import Path
+          from PIL import Image, ImageDraw
+
+          LANCZOS = getattr(Image, "Resampling", Image).LANCZOS
 
           res_dir = Path("android/app/src/main/res")
           raw_dir = res_dir / "raw"
           values_dir = res_dir / "values"
-          raw_dir.mkdir(parents=True, exist_ok=True)
-          values_dir.mkdir(parents=True, exist_ok=True)
+          drawable_dir = res_dir / "drawable"
+          anydpi_dir = res_dir / "mipmap-anydpi-v26"
 
-          # 1. Salin suara notifikasi kustom MyKas ke res/raw/suara_notif_mykas.*
+          for d in (raw_dir, values_dir, drawable_dir, anydpi_dir):
+              d.mkdir(parents=True, exist_ok=True)
+
+          # 1. Generate Launcher App Icon (Legacy + Round + Adaptive Android 8-15)
+          logo_candidates = [
+              Path("public/images/mykas/logo/logo-baru-mykas.png"),
+              Path("public/images/mykas/logo/logo_mykas.png"),
+              Path("public/icon-512.png"),
+              Path("public/pwa-512x512.png"),
+          ]
+          logo_src = next((p for p in logo_candidates if p.exists()), None)
+          logo_label = "default"
+
+          if logo_src:
+              logo_label = str(logo_src)
+              logo_img = Image.open(logo_src).convert("RGBA")
+              w, h = logo_img.size
+
+              sample_pts = [
+                  (min(2, w - 1), min(2, h - 1)),
+                  (max(0, w - 3), min(2, h - 1)),
+                  (min(2, w - 1), max(0, h - 3)),
+                  (max(0, w - 3), max(0, h - 3)),
+              ]
+              opaque_corners = [
+                  logo_img.getpixel(p)
+                  for p in sample_pts
+                  if logo_img.getpixel(p)[3] >= 240
+              ]
+              if len(opaque_corners) == 4:
+                  bg_rgb = (
+                      sum(c[0] for c in opaque_corners) // 4,
+                      sum(c[1] for c in opaque_corners) // 4,
+                      sum(c[2] for c in opaque_corners) // 4,
+                  )
+                  is_full_bleed = True
+              else:
+                  bg_rgb = (255, 255, 255)
+                  is_full_bleed = False
+
+              bg_hex = f"#{bg_rgb[0]:02X}{bg_rgb[1]:02X}{bg_rgb[2]:02X}"
+
+              def fit_centered(img: Image.Image, size: int, ratio: float, bg_rgba: tuple) -> Image.Image:
+                  canvas = Image.new("RGBA", (size, size), bg_rgba)
+                  target = max(1, int(round(size * ratio)))
+                  resized = img.copy()
+                  resized.thumbnail((target, target), LANCZOS)
+                  ox = (size - resized.width) // 2
+                  oy = (size - resized.height) // 2
+                  canvas.paste(resized, (ox, oy), resized)
+                  return canvas
+
+              for obsolete in (
+                  res_dir / "drawable-v24" / "ic_launcher_foreground.xml",
+                  res_dir / "drawable" / "ic_launcher_foreground.xml",
+                  res_dir / "drawable" / "ic_launcher_background.xml",
+              ):
+                  if obsolete.exists():
+                      obsolete.unlink()
+
+              density_sizes = {
+                  "mipmap-mdpi": (48, 108),
+                  "mipmap-hdpi": (72, 162),
+                  "mipmap-xhdpi": (96, 216),
+                  "mipmap-xxhdpi": (144, 324),
+                  "mipmap-xxxhdpi": (192, 432),
+              }
+
+              for folder, (legacy_px, fg_px) in density_sizes.items():
+                  out_dir = res_dir / folder
+                  out_dir.mkdir(parents=True, exist_ok=True)
+
+                  legacy_img = fit_centered(
+                      logo_img,
+                      legacy_px,
+                      1.0 if is_full_bleed else 0.88,
+                      (*bg_rgb, 255),
+                  )
+                  legacy_img.save(out_dir / "ic_launcher.png", format="PNG")
+
+                  round_img = legacy_img.copy()
+                  mask = Image.new("L", (legacy_px, legacy_px), 0)
+                  ImageDraw.Draw(mask).ellipse((0, 0, legacy_px - 1, legacy_px - 1), fill=255)
+                  round_img.putalpha(mask)
+                  round_img.save(out_dir / "ic_launcher_round.png", format="PNG")
+
+                  fg_img = fit_centered(logo_img, fg_px, 0.68, (0, 0, 0, 0))
+                  fg_img.save(out_dir / "ic_launcher_foreground.png", format="PNG")
+
+              (values_dir / "ic_launcher_background.xml").write_text(
+                  '<?xml version="1.0" encoding="utf-8"?>\n'
+                  '<resources>\n'
+                  f'    <color name="ic_launcher_background">{bg_hex}</color>\n'
+                  '</resources>\n',
+                  encoding="utf-8",
+              )
+
+              adaptive_xml = (
+                  '<?xml version="1.0" encoding="utf-8"?>\n'
+                  '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+                  '    <background android:drawable="@color/ic_launcher_background" />\n'
+                  '    <foreground android:drawable="@mipmap/ic_launcher_foreground" />\n'
+                  '</adaptive-icon>\n'
+              )
+              (anydpi_dir / "ic_launcher.xml").write_text(adaptive_xml, encoding="utf-8")
+              (anydpi_dir / "ic_launcher_round.xml").write_text(adaptive_xml, encoding="utf-8")
+
+              large_notif = fit_centered(
+                  logo_img,
+                  192,
+                  1.0 if is_full_bleed else 0.9,
+                  (*bg_rgb, 255),
+              )
+              large_notif.save(drawable_dir / "ic_notif_large_mykas.png", format="PNG")
+
+          # 2. Salin ikon notifikasi status bar (ic_stat_mykas.png)
+          stat_src = Path("public/images/mykas/logo/ic_stat_mykas.png")
+          has_stat_icon = False
+          if stat_src.exists():
+              stat_img = Image.open(stat_src).convert("RGBA")
+              stat_img.thumbnail((96, 96), LANCZOS)
+              stat_img.save(drawable_dir / "ic_stat_mykas.png", format="PNG")
+              has_stat_icon = True
+
+          # 3. Salin suara notifikasi kustom MyKas ke res/raw/suara_notif_mykas.*
           sound_label = "default"
           for old_pattern in ("mykas_notif.*", "suara_notif_mykas.*"):
               for old in raw_dir.glob(old_pattern):
@@ -91,7 +222,7 @@ jobs:
                   sound_label = f"suara_notif_mykas.{ext}"
                   break
 
-          # 2. Pastikan @raw/suara_notif_mykas terlindungi di keep.xml
+          # 4. Pastikan @raw/suara_notif_mykas & ikon notifikasi terlindungi di keep.xml
           keep_file = raw_dir / "keep.xml"
           keep_entries = [
               "@raw/suara_notif_mykas",
@@ -121,7 +252,7 @@ jobs:
               content = f'<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="{",".join(keep_entries)}" />\n'
           keep_file.write_text(content, encoding="utf-8")
 
-          # 3. Pastikan warna aksen Maroon (#730217) tersedia di colors.xml
+          # 5. Pastikan warna aksen Maroon (#730217) tersedia di colors.xml
           colors_file = values_dir / "colors.xml"
           if not colors_file.exists():
               colors_file.write_text(
@@ -134,7 +265,7 @@ jobs:
                   encoding="utf-8"
               )
 
-          # 4. Perbarui default FCM channel ke mykas_reminder_v5 di AndroidManifest.xml
+          # 6. Perbarui default FCM channel, ikon, & warna di AndroidManifest.xml
           manifest_file = Path("android/app/src/main/AndroidManifest.xml")
           if manifest_file.exists():
               manifest = manifest_file.read_text(encoding="utf-8")
@@ -142,6 +273,10 @@ jobs:
                   ('com.google.firebase.messaging.default_notification_channel_id', 'android:value="mykas_reminder_v5"'),
                   ('com.google.firebase.messaging.default_notification_color', 'android:resource="@color/colorAccent"'),
               ]
+              if has_stat_icon:
+                  meta_entries.append(
+                      ('com.google.firebase.messaging.default_notification_icon', 'android:resource="@drawable/ic_stat_mykas"')
+                  )
               for meta_name, meta_attr in meta_entries:
                   pattern = rf'<meta-data[^>]*android:name="{re.escape(meta_name)}"[^>]*/>'
                   replacement = f'<meta-data android:name="{meta_name}" {meta_attr} />'
@@ -151,7 +286,7 @@ jobs:
                       manifest = manifest.replace("</application>", f"        {replacement}\n    </application>")
               manifest_file.write_text(manifest, encoding="utf-8")
 
-          print(f"Konfigurasi aset selesai: suara={sound_label}, keep=@raw/suara_notif_mykas, channel=mykas_reminder_v5")
+          print(f"Konfigurasi aset selesai: logo={logo_label}, stat_icon={has_stat_icon}, suara={sound_label}, channel=mykas_reminder_v5")
           PY
 
       - name: Configure Native Notification Channels v5 (No Vibration) in MainActivity
@@ -316,12 +451,13 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --max-workers=2
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/MyKas.apk
 
       - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: MyKas-Android-APK
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: android/app/build/outputs/apk/debug/MyKas.apk
 
   build-ios:
     name: Build iOS Unsigned IPA
