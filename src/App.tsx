@@ -2091,9 +2091,9 @@ export default function App() {
           {isRiwayatRoot && (
             <header
               style={{ paddingTop: 'calc(12 * var(--u) + var(--sat) + 2px)' }}
-              className="sticky top-0 z-30 shrink-0 bg-[#730217] text-white -mt-[2px] px-[calc(16*var(--u))] pb-[calc(14*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]"
+              className="sticky top-0 z-30 shrink-0 bg-[#730217] text-white -mt-[2px] -mb-[2px] px-[calc(16*var(--u))] pb-[calc(16*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]"
             >
-              <h1 className="text-[calc(20*var(--u))] font-bold tracking-[-0.02em] text-white leading-tight truncate">
+              <h1 className="text-[calc(20*var(--u))] font-bold tracking-[-0.02em] text-white leading-[calc(24*var(--u))] truncate">
                 {getHeaderTitle()}
               </h1>
             </header>
