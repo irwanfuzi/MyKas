@@ -108,6 +108,8 @@ import {
   subscribeUserRoutineItems,
   subscribeUserTransactions,
   subscribeUserWallets,
+  updateAtomicTransaction,
+  UpdateTransactionInput,
   updateUserProfileData,
   upsertUserCustomCategory,
   upsertUserFcmToken,
@@ -583,10 +585,12 @@ export default function App() {
     isAppShellReady && !isSubpageOpen && activeTab === 'beranda';
   const isAnalisisRoot =
     isAppShellReady && !isSubpageOpen && activeTab === 'analisis';
+  const isRiwayatRoot =
+    isAppShellReady && !isSubpageOpen && activeTab === 'riwayat';
   const isProfilRoot =
     isAppShellReady && !isSubpageOpen && activeTab === 'profil';
   const isMaroonTopShell =
-    isBerandaRoot || isAnalisisRoot || isFullScreenSubpage;
+    isBerandaRoot || isAnalisisRoot || isRiwayatRoot || isFullScreenSubpage;
 
   const ingestDeliveredPushItems = useCallback(
     (items: CreateNotificationInput[]) => {
@@ -1097,6 +1101,102 @@ export default function App() {
       });
     },
     [firebaseUser]
+  );
+
+  const handleUpdateTransaction = useCallback(
+    async (txId: string, updates: UpdateTransactionInput) => {
+      if (firebaseUser) {
+        await updateAtomicTransaction(firebaseUser.uid, txId, updates);
+        return;
+      }
+
+      const oldTx = transactions.find((tItem) => tItem.id === txId);
+      if (!oldTx) return;
+
+      const cleanAmount = Math.max(0, Math.round(updates.amount));
+      if (cleanAmount <= 0) return;
+
+      const nowIso = new Date().toISOString();
+      const shouldExcludeFromBudget =
+        oldTx.type === 'expense' &&
+        Boolean(updates.excludeFromBudget) &&
+        !oldTx.routineId;
+
+      setTransactions((prev) => {
+        const next = prev.map((item) => {
+          if (item.id !== txId) return item;
+          const updatedItem: MyKasTransaction = {
+            ...item,
+            amount: cleanAmount,
+            categoryKey: updates.categoryKey,
+            categoryLabel: updates.categoryLabel,
+            walletId: updates.walletId,
+            walletName: updates.walletName,
+            dateISO: updates.dateISO,
+            periodKey: updates.dateISO.slice(0, 7),
+            note: (updates.note || '').trim(),
+            updatedAt: nowIso
+          };
+          if (
+            item.type === 'transfer' &&
+            updates.toWalletId &&
+            updates.toWalletName
+          ) {
+            updatedItem.toWalletId = updates.toWalletId;
+            updatedItem.toWalletName = updates.toWalletName;
+          }
+          if (shouldExcludeFromBudget) {
+            updatedItem.excludeFromBudget = true;
+          } else {
+            delete updatedItem.excludeFromBudget;
+          }
+          return updatedItem;
+        });
+        writeContextPreference('local_transactions_v1', next);
+        return next;
+      });
+
+      setWallets((prev) => {
+        const deltaMap = new Map<string, number>();
+        const addDelta = (wId: string | undefined, delta: number) => {
+          if (!wId) return;
+          deltaMap.set(wId, (deltaMap.get(wId) || 0) + delta);
+        };
+
+        // Batalkan efek saldo transaksi lama
+        if (oldTx.type === 'income') {
+          addDelta(oldTx.walletId, -oldTx.amount);
+        } else if (oldTx.type === 'expense') {
+          addDelta(oldTx.walletId, oldTx.amount);
+        } else if (oldTx.type === 'transfer') {
+          addDelta(oldTx.walletId, oldTx.amount);
+          addDelta(oldTx.toWalletId, -oldTx.amount);
+        }
+
+        // Terapkan efek saldo transaksi baru
+        if (oldTx.type === 'income') {
+          addDelta(updates.walletId, cleanAmount);
+        } else if (oldTx.type === 'expense') {
+          addDelta(updates.walletId, -cleanAmount);
+        } else if (oldTx.type === 'transfer') {
+          addDelta(updates.walletId, -cleanAmount);
+          addDelta(updates.toWalletId, cleanAmount);
+        }
+
+        const next = prev.map((w) => {
+          const delta = deltaMap.get(w.id);
+          if (!delta) return w;
+          return {
+            ...w,
+            balance: Math.max(0, Math.round(w.balance + delta)),
+            updatedAt: nowIso
+          };
+        });
+        writeContextPreference('local_wallets_v1', next);
+        return next;
+      });
+    },
+    [firebaseUser, transactions]
   );
 
   // Sinkronisasi satu arah: perubahan Pos Rutin langsung memperbarui Budget tanpa menghapus porsi non-rutin
@@ -1832,6 +1932,9 @@ export default function App() {
     }
   };
 
+  const isEdgeToEdgeMaroonTab =
+    isBerandaRoot || isAnalisisRoot || isRiwayatRoot;
+
   return (
     <>
       {subpage?.id === 'scan-receipt' && (
@@ -1928,11 +2031,11 @@ export default function App() {
       <div
         onContextMenu={(e) => e.preventDefault()}
         aria-hidden={isFullScreenSubpage}
-        className={`relative min-h-dvh w-full bg-[#FAFAFA] text-[#0F172A] justify-center overscroll-y-none overflow-x-clip ${
-          isFullScreenSubpage ? 'hidden' : 'flex'
-        }`}
+        className={`relative min-h-dvh w-full text-[#0F172A] justify-center overscroll-y-none overflow-x-clip ${
+          isRiwayatRoot ? 'bg-white' : 'bg-[#FAFAFA]'
+        } ${isFullScreenSubpage ? 'hidden' : 'flex'}`}
       >
-        {(isBerandaRoot || isAnalisisRoot) && (
+        {isEdgeToEdgeMaroonTab && (
           <div
             aria-hidden="true"
             className="absolute inset-x-0 -top-[120px] h-[122px] bg-[#730217] pointer-events-none z-20"
@@ -1941,16 +2044,15 @@ export default function App() {
 
         <div
           style={{
-            paddingTop:
-              isBerandaRoot || isAnalisisRoot
-                ? '0px'
-                : 'calc(16 * var(--u) + var(--sat))',
+            paddingTop: isEdgeToEdgeMaroonTab
+              ? '0px'
+              : 'calc(16 * var(--u) + var(--sat))',
             paddingBottom: isSubpageOpen
               ? 'calc(24 * var(--u) + var(--sab))'
               : 'calc(88 * var(--u) + var(--sab))'
           }}
           className={`w-full max-w-[680px] flex flex-col ${
-            isBerandaRoot || isAnalisisRoot ? '' : 'px-[calc(16*var(--u))]'
+            isEdgeToEdgeMaroonTab ? '' : 'px-[calc(16*var(--u))]'
           }`}
         >
           {isAnalisisRoot && (
@@ -1986,6 +2088,17 @@ export default function App() {
             </header>
           )}
 
+          {isRiwayatRoot && (
+            <header
+              style={{ paddingTop: 'calc(12 * var(--u) + var(--sat) + 2px)' }}
+              className="sticky top-0 z-30 shrink-0 bg-[#730217] text-white -mt-[2px] px-[calc(16*var(--u))] pb-[calc(14*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]"
+            >
+              <h1 className="text-[calc(20*var(--u))] font-bold tracking-[-0.02em] text-white leading-tight truncate">
+                {getHeaderTitle()}
+              </h1>
+            </header>
+          )}
+
           {isProfilRoot && (
             <header className="pb-[calc(14*var(--u))]">
               <h1 className="text-[calc(22*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] leading-tight">
@@ -1994,7 +2107,7 @@ export default function App() {
             </header>
           )}
 
-          {!isBerandaRoot && !isAnalisisRoot && !isProfilRoot && (
+          {!isEdgeToEdgeMaroonTab && !isProfilRoot && (
             <header className="flex items-center justify-between gap-[calc(12*var(--u))] pb-[calc(14*var(--u))]">
               <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
                 {isSubpageOpen ? (
@@ -2156,8 +2269,11 @@ export default function App() {
                 {({ isRefreshing }) => (
                   <RiwayatPage
                     transactions={transactions}
+                    wallets={wallets}
                     customCategories={customCategories}
+                    hiddenCategoryKeys={hiddenCategoryKeys}
                     isRefreshing={isRefreshing}
+                    onUpdateTransaction={handleUpdateTransaction}
                     onDeleteTransaction={handleDeleteTransaction}
                     onSelectTransaction={(transactionId) =>
                       openSubpage({ id: 'transaction-detail', transactionId })
