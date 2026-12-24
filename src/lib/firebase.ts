@@ -14,7 +14,9 @@ import {
   updateProfile
 } from 'firebase/auth';
 import {
+  DocumentData,
   Firestore,
+  UpdateData,
   collection,
   deleteDoc,
   deleteField,
@@ -538,7 +540,7 @@ export async function updateAtomicTransaction(
       Boolean(updates.excludeFromBudget) &&
       !oldTx.routineId;
 
-    const txPatch: Record<string, unknown> = {
+    const txPatch: UpdateData<DocumentData> = {
       amount: cleanAmount,
       categoryKey: updates.categoryKey,
       categoryLabel: updates.categoryLabel,
