@@ -25,6 +25,14 @@ const config: CapacitorConfig = {
       launchAutoHide: true,
       backgroundColor: '#730217',
       showSpinner: false
+    },
+    LocalNotifications: {
+      smallIcon: 'ic_stat_mykas',
+      iconColor: '#730217',
+      sound: 'suara_notif_mykas.wav'
+    },
+    PushNotifications: {
+      presentationOptions: ['badge', 'sound', 'alert']
     }
   }
 };
