@@ -812,14 +812,14 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
       {/* Bahu Lengkungan Canvas Putih & Kontrol Filter Menyatu Sticky di Bawah App Header Maroon */}
       <div
         style={{ top: 'calc(50 * var(--u) + var(--sat))' }}
-        className="sticky z-20 bg-[#730217]"
+        className="sticky z-20 bg-[#730217] -mt-[1px]"
       >
-        <div className="bg-white rounded-t-[calc(20*var(--u))] px-[calc(16*var(--u))] pt-[calc(14*var(--u))] pb-[calc(12*var(--u))] space-y-[calc(12*var(--u))] border-b border-[#F1F5F9]">
-          {/* 1. Segmented Control 3 Tab: Semua / Pemasukan / Pengeluaran */}
+        <div className="bg-white rounded-t-[calc(24*var(--u))] overflow-hidden px-[calc(16*var(--u))] pt-[calc(18*var(--u))] pb-[calc(12*var(--u))] space-y-[calc(12*var(--u))] border-b border-[#F1F5F9]">
+          {/* 1. Segmented Control 3 Tab Borderless: Semua / Pemasukan / Pengeluaran */}
           <div
             role="tablist"
             aria-label={isID ? 'Filter jenis transaksi' : 'Transaction filter'}
-            className="relative grid grid-cols-3 h-[calc(40*var(--u))] p-[calc(3*var(--u))] rounded-full bg-white border border-[#E2E8F0]/80 shadow-[0_1px_3px_rgba(15,23,42,0.03)]"
+            className="relative grid grid-cols-3 h-[calc(40*var(--u))] p-[calc(3*var(--u))] rounded-full bg-white shadow-[0_1px_4px_rgba(15,23,42,0.05)]"
           >
             <span
               aria-hidden="true"
@@ -858,9 +858,9 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
             })}
           </div>
 
-          {/* 2. Baris Pencarian & Chip Filter Periode */}
+          {/* 2. Baris Pencarian Kapsul & Tombol Filter Periode */}
           <div className="flex items-center gap-[calc(8*var(--u))]">
-            <div className="flex-1 min-w-0 h-[calc(40*var(--u))] px-[calc(12*var(--u))] rounded-[calc(10*var(--u))] bg-[#F1F5F9] flex items-center gap-[calc(8*var(--u))] focus-within:ring-1 focus-within:ring-[#730217]/40 transition-shadow">
+            <div className="flex-1 min-w-0 h-[calc(40*var(--u))] px-[calc(14*var(--u))] rounded-full bg-[#F1F5F9] flex items-center gap-[calc(8*var(--u))] focus-within:ring-1 focus-within:ring-[#730217]/35 transition-shadow">
               <Search
                 className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#64748B] shrink-0"
                 strokeWidth={2.1}
@@ -898,7 +898,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
               type="button"
               onClick={openPeriodSheet}
               aria-label={isID ? 'Pilih Periode' : 'Select Period'}
-              className="h-[calc(40*var(--u))] px-[calc(11*var(--u))] rounded-[calc(10*var(--u))] bg-[#FCECEF] active:bg-[#F9D8E0] text-[#730217] text-[calc(12*var(--u))] font-semibold flex items-center gap-[calc(6*var(--u))] shrink-0 transition-[transform,background-color] duration-200 active:scale-95"
+              className="h-[calc(40*var(--u))] px-[calc(11*var(--u))] rounded-[calc(12*var(--u))] bg-[#FCECEF] active:bg-[#F9D8E0] text-[#730217] text-[calc(12*var(--u))] font-semibold flex items-center gap-[calc(6*var(--u))] shrink-0 transition-[transform,background-color] duration-200 active:scale-95"
             >
               <Calendar
                 className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] shrink-0"
