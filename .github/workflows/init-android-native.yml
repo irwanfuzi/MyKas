@@ -605,7 +605,9 @@ jobs:
             git add .gitignore
           fi
           git add android
-          git update-index --chmod=+x android/gradlew
+          if [ -f "android/gradlew" ]; then
+            git update-index --chmod=+x android/gradlew
+          fi
           if git diff --cached --quiet; then
             echo "Tidak ada perubahan pada folder android/."
           else
