@@ -48,10 +48,10 @@ interface PendingUpdateRecord {
 const PENDING_UPDATE_STORAGE_KEY = 'mykas_pending_update_v1';
 const CONFIRMED_BUILD_ID_STORAGE_KEY = 'mykas_confirmed_build_id_v1';
 
-const PRESERVED_CACHE_PREFIXES = [
+// Aset gambar & font wajib selalu dipertahankan saat pembaruan bundle
+const ALWAYS_PRESERVED_CACHE_PREFIXES = [
   'mykas-static-images-',
-  'mykas-google-fonts-',
-  'workbox-precache'
+  'mykas-google-fonts-'
 ];
 
 const NO_CACHE_INIT: RequestInit = {
@@ -295,24 +295,34 @@ function waitForWaitingWorker(
   });
 }
 
-function waitForControllerChange(timeoutMs = 2000): Promise<void> {
+function waitForControllerChange(timeoutMs = 2200): Promise<boolean> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
-    return Promise.resolve();
+    return Promise.resolve(false);
   }
   return new Promise((resolve) => {
     let done = false;
-    const finish = () => {
+    const finish = (switched: boolean) => {
       if (done) return;
       done = true;
       window.clearTimeout(timer);
-      navigator.serviceWorker.removeEventListener('controllerchange', finish);
-      resolve();
+      navigator.serviceWorker.removeEventListener(
+        'controllerchange',
+        onControllerChange
+      );
+      resolve(switched);
     };
-    const timer = window.setTimeout(finish, timeoutMs);
-    navigator.serviceWorker.addEventListener('controllerchange', finish, {
-      once: true
-    });
+    const onControllerChange = () => finish(true);
+    const timer = window.setTimeout(() => finish(false), timeoutMs);
+    navigator.serviceWorker.addEventListener(
+      'controllerchange',
+      onControllerChange,
+      { once: true }
+    );
   });
+}
+
+function isAbortError(err: unknown): boolean {
+  return err instanceof DOMException && err.name === 'AbortError';
 }
 
 export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
@@ -371,12 +381,27 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
   const checkingRef = useRef(false);
   const abortControllerRef = useRef<AbortController | null>(null);
   const isBusyRef = useRef(false);
+  const swSwitchedRef = useRef(false);
 
   const isFlowActive =
     stage === 'preparing' || stage === 'downloading' || stage === 'installing';
   const effectiveDismissed = isMobileOrPwa ? false : dismissed;
   const shouldShowSnackbar =
     updateAvailable && (!effectiveDismissed || isFlowActive);
+
+  // Bersihkan parameter ?_mk_upd=... dari URL setelah reload pembaruan selesai
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('_mk_upd')) {
+        url.searchParams.delete('_mk_upd');
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+      }
+    } catch {
+      // Abaikan
+    }
+  }, []);
 
   useEffect(() => {
     if (shouldShowSnackbar) {
@@ -677,6 +702,7 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
     void cancelAppUpdateNotification();
     void clearDeliveredUpdatePushNotifications();
     isBusyRef.current = true;
+    swSwitchedRef.current = false;
     setDismissed(false);
 
     const controller = new AbortController();
@@ -684,7 +710,7 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
     const { signal } = controller;
 
     try {
-      // Proses 1: Persiapan
+      // Proses 1: Persiapan — selalu segarkan metadata & daftar script dari server terbaru
       setStage('preparing');
       setProgress(0);
 
@@ -706,12 +732,12 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
             versionTotalBytesRef.current = data.totalBytes;
           }
         }
-      } catch {
-        // Abaikan jika gagal mengambil metadata ukuran
+      } catch (err) {
+        if (isAbortError(err)) throw err;
       }
 
-      let urlsToDownload = latestScriptUrlsRef.current;
-      if (urlsToDownload.length === 0) {
+      let urlsToDownload: string[] = [];
+      try {
         const htmlRes = await fetch(`/index.html?t=${Date.now()}`, {
           ...NO_CACHE_INIT,
           signal
@@ -720,8 +746,12 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
           urlsToDownload = extractEntryScriptUrls(await htmlRes.text());
           latestScriptUrlsRef.current = urlsToDownload;
         }
+      } catch (err) {
+        if (isAbortError(err)) throw err;
+        urlsToDownload = latestScriptUrlsRef.current;
       }
-      await waitMs(450, signal);
+
+      await waitMs(400, signal);
 
       // Proses 2: Unduh (dapat dibatalkan via tombol X, throttled agar scroll tetap 60fps)
       setStage('downloading');
@@ -767,40 +797,53 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
       if (urlsToDownload.length > 0) {
         for (let i = 0; i < urlsToDownload.length; i++) {
           if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
-          const res = await fetch(urlsToDownload[i], { cache: 'reload', signal });
-          const headerLen = Number(res.headers.get('content-length') || 0);
-          if (headerLen > 0) headerTotalBytes += headerLen;
+          try {
+            const res = await fetch(urlsToDownload[i], {
+              cache: 'reload',
+              signal
+            });
+            if (!res.ok) continue;
 
-          if (res.body && typeof res.body.getReader === 'function') {
-            const reader = res.body.getReader();
-            while (true) {
-              if (signal.aborted) {
-                await reader.cancel().catch(() => {});
-                throw new DOMException('Aborted', 'AbortError');
+            const headerLen = Number(res.headers.get('content-length') || 0);
+            if (headerLen > 0) headerTotalBytes += headerLen;
+
+            if (res.body && typeof res.body.getReader === 'function') {
+              const reader = res.body.getReader();
+              while (true) {
+                if (signal.aborted) {
+                  await reader.cancel().catch(() => {});
+                  throw new DOMException('Aborted', 'AbortError');
+                }
+                const { done, value } = await reader.read();
+                if (done) break;
+                if (value) {
+                  accumulatedBytes += value.byteLength;
+                  pushDownloadMetrics();
+                }
               }
-              const { done, value } = await reader.read();
-              if (done) break;
-              if (value) {
-                accumulatedBytes += value.byteLength;
-                pushDownloadMetrics();
-              }
+              pushDownloadMetrics(undefined, true);
+            } else {
+              const blob = await res.blob();
+              accumulatedBytes += blob.size;
+              pushDownloadMetrics(
+                Math.min(
+                  60,
+                  Math.round(((i + 1) / urlsToDownload.length) * 60)
+                ),
+                true
+              );
             }
-            pushDownloadMetrics(undefined, true);
-          } else {
-            const blob = await res.blob();
-            accumulatedBytes += blob.size;
-            pushDownloadMetrics(
-              Math.min(60, Math.round(((i + 1) / urlsToDownload.length) * 60)),
-              true
-            );
+          } catch (err) {
+            if (isAbortError(err)) throw err;
+            // Lanjutkan ke tahap pasang jika 1 berkas gagal di-prefetch
           }
         }
       } else {
-        await waitMs(380, signal);
+        await waitMs(350, signal);
         setDownloadedBytes(fallbackTotal * 0.5);
         setSpeedBytesPerSec(fallbackTotal * 1.4);
         setProgress(35);
-        await waitMs(360, signal);
+        await waitMs(320, signal);
         setDownloadedBytes(fallbackTotal);
         setProgress(60);
       }
@@ -812,45 +855,71 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
       setStage('installing');
       setProgress(68);
 
-      let waitingWorker: ServiceWorker | null = null;
+      let controllerSwitched = false;
+
       if ('serviceWorker' in navigator) {
-        const reg = await navigator.serviceWorker.getRegistration();
-        if (reg) {
-          const waitPromise = waitForWaitingWorker(reg, 4500);
-          await reg.update().catch(() => {});
-          waitingWorker = await waitPromise;
+        try {
+          const reg = await navigator.serviceWorker.getRegistration();
+          if (reg) {
+            const waitPromise = waitForWaitingWorker(reg, 4000);
+            await reg.update().catch(() => {});
+            const waitingWorker = await waitPromise;
+            if (waitingWorker) {
+              const controllerReady = waitForControllerChange(2200);
+              waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+              controllerSwitched = await controllerReady;
+            }
+          }
+        } catch {
+          controllerSwitched = false;
         }
       }
 
       setProgress(80);
 
-      // Bersihkan HANYA cache runtime non-precache; pertahankan workbox-precache,
-      // mykas-static-images-*, dan mykas-google-fonts-* agar NavigationRoute tidak melempar ERR_FAILED.
+      // Jika SW baru tidak mengambil alih (misalnya SW lama macet di WebView Android),
+      // unregister SW lama terlebih dahulu agar cache bundle bisa dibersihkan aman tanpa ERR_FAILED.
+      if (!controllerSwitched && 'serviceWorker' in navigator) {
+        try {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister().catch(() => false)));
+        } catch {
+          // Abaikan
+        }
+      }
+
+      swSwitchedRef.current = controllerSwitched;
+
+      // Pertahankan mykas-static-images-* & mykas-google-fonts-*;
+      // workbox-precache dipertahankan hanya bila SW baru sudah aktif menggantikan SW lama.
+      const preservedPrefixes = controllerSwitched
+        ? [...ALWAYS_PRESERVED_CACHE_PREFIXES, 'workbox-precache']
+        : ALWAYS_PRESERVED_CACHE_PREFIXES;
+
       if (typeof caches !== 'undefined') {
-        const keys = await caches.keys();
-        await Promise.all(
-          keys
-            .filter(
-              (key) =>
-                !PRESERVED_CACHE_PREFIXES.some((prefix) =>
-                  key.startsWith(prefix)
-                )
-            )
-            .map((key) => caches.delete(key))
-        );
+        try {
+          const keys = await caches.keys();
+          await Promise.all(
+            keys
+              .filter(
+                (key) =>
+                  !preservedPrefixes.some((prefix) => key.startsWith(prefix))
+              )
+              .map((key) => caches.delete(key))
+          );
+        } catch {
+          // Abaikan
+        }
       }
 
-      setProgress(90);
+      setProgress(92);
 
-      if (waitingWorker) {
-        const controllerReady = waitForControllerChange(2000);
-        waitingWorker.postMessage({ type: 'SKIP_WAITING' });
-        await controllerReady;
-      }
+      // Segarkan cache HTTP /index.html di WebView sebelum memuat ulang
+      await fetch('/index.html', { cache: 'reload' }).catch(() => {});
 
-      await waitMs(300);
+      await waitMs(260);
       setProgress(100);
-      await waitMs(220);
+      await waitMs(200);
 
       // Proses 4: Selesai — kunci versi terkonfirmasi & bersihkan status pembaruan tertunda
       writeConfirmedBuildId(latestBuildIdRef.current || getCurrentBuildId());
@@ -873,13 +942,20 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
     clearPendingUpdate();
     clearPendingUpdatePushSignal();
 
-    // Muat ulang ke URL root bersih tanpa parameter query tambahan agar cocok dengan NavigationRoute SW
     try {
-      const cleanRoot = `${window.location.origin}/`;
-      if (window.location.href !== cleanRoot) {
-        window.location.replace(cleanRoot);
+      if (swSwitchedRef.current) {
+        const cleanRoot = `${window.location.origin}/`;
+        if (window.location.href !== cleanRoot) {
+          window.location.replace(cleanRoot);
+        } else {
+          window.location.reload();
+        }
       } else {
-        window.location.reload();
+        // Bypass cache HTTP Android WebView dengan parameter sementara yang dibersihkan saat mount
+        const bustToken = encodeURIComponent(
+          latestBuildIdRef.current || String(Date.now())
+        );
+        window.location.replace(`${window.location.origin}/?_mk_upd=${bustToken}`);
       }
     } catch {
       window.location.reload();
