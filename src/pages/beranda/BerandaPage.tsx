@@ -1284,7 +1284,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               className="bg-[#730217] text-white rounded-[calc(10*var(--u))] px-[calc(15*var(--u))] pt-[calc(14*var(--u))] pb-[calc(13*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] relative overflow-hidden cursor-pointer transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
             >
               {/* Baris 1: Judul Kartu (Ukuran font sama dengan judul Rincian Wallet & Transaksi Terbaru) */}
-              <div className="relative z-10 pr-[calc(74*var(--u))] flex items-center gap-[calc(6*var(--u))]">
+              <div className="relative z-10 pr-[calc(76*var(--u))] flex items-center gap-[calc(6*var(--u))]">
                 <Target
                   className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-white shrink-0"
                   strokeWidth={2.2}
@@ -1294,9 +1294,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 </h2>
               </div>
 
-              {/* Baris 2: Sisa (Fokus Utama Kiri) | Garis Vertikal | Terpakai & Total (Dua Kelompok Konsisten) */}
-              <div className="relative z-10 mt-[calc(11*var(--u))] pr-[calc(74*var(--u))] flex items-stretch">
-                <div className="min-w-0 pr-[calc(22*var(--u))] flex flex-col justify-center pb-[calc(4*var(--u))]">
+              {/* Baris 2: Sisa (Fokus Utama Kiri, Lebar Minimum Terkunci) | Garis Vertikal | Terpakai & Total */}
+              <div className="relative z-10 mt-[calc(12*var(--u))] pr-[calc(76*var(--u))] flex items-stretch">
+                <div className="min-w-[calc(142*var(--u))] pr-[calc(14*var(--u))] flex flex-col justify-between py-[calc(1*var(--u))]">
                   <p className="text-[calc(11.5*var(--u))] font-semibold text-white/95 leading-none">
                     {isBudgetExceeded
                       ? isID
@@ -1306,7 +1306,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                         ? 'Sisa'
                         : 'Remaining'}
                   </p>
-                  <p className="text-[calc(21*var(--u))] font-bold tracking-[-0.03em] text-white leading-none mt-[calc(3.5*var(--u))] tabular-nums whitespace-nowrap">
+                  <p className="text-[calc(21*var(--u))] font-bold tracking-[-0.03em] text-white leading-none mt-[calc(6*var(--u))] tabular-nums whitespace-nowrap">
                     <span className={amountMotionClass}>
                       {isBudgetExceeded
                         ? hideAmounts
@@ -1319,10 +1319,10 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
                 <span
                   aria-hidden="true"
-                  className="w-[1px] self-stretch -mt-[calc(2*var(--u))] mb-[calc(1*var(--u))] bg-white/30 shrink-0"
+                  className="w-[1px] self-stretch bg-white/30 shrink-0"
                 />
 
-                <div className="min-w-0 pl-[calc(12*var(--u))] -mt-[calc(6*var(--u))] flex flex-col justify-center gap-[calc(7*var(--u))]">
+                <div className="min-w-0 pl-[calc(12*var(--u))] flex flex-col justify-center gap-[calc(6.5*var(--u))]">
                   {(
                     [
                       {
@@ -1373,7 +1373,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               )}
 
               {/* Baris Bawah: Progress Bar & Kapsul Persentase Sama Tinggi */}
-              <div className="relative z-10 mt-[calc(7*var(--u))] flex items-center gap-[calc(10*var(--u))]">
+              <div className="relative z-10 mt-[calc(10*var(--u))] flex items-center gap-[calc(10*var(--u))]">
                 <div className="relative flex-1 h-[calc(16*var(--u))] rounded-full bg-white/25 overflow-hidden">
                   <div
                     style={{
