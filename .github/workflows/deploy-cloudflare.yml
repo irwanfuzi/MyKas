@@ -44,3 +44,32 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy dist --project-name=mykas
+
+      - name: Broadcast Notifikasi Update ke Perangkat Aktif
+        continue-on-error: true
+        env:
+          PUSH_WORKER_URL: ${{ secrets.MYKAS_PUSH_WORKER_URL }}
+          PUSH_API_SECRET: ${{ secrets.MYKAS_PUSH_API_SECRET }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          if [ -z "$PUSH_WORKER_URL" ] || [ -z "$PUSH_API_SECRET" ]; then
+            echo "Lewati broadcast update: MYKAS_PUSH_WORKER_URL atau MYKAS_PUSH_API_SECRET belum diset."
+            exit 0
+          fi
+
+          VERSION=$(node -e "
+            const fs = require('fs');
+            try {
+              const v = JSON.parse(fs.readFileSync('dist/version.json', 'utf8'));
+              process.stdout.write(String(v.buildId || process.env.GITHUB_SHA || ''));
+            } catch {
+              process.stdout.write(String(process.env.GITHUB_SHA || ''));
+            }
+          ")
+
+          BASE_URL="${PUSH_WORKER_URL%/}"
+          curl --fail-with-body -sS -X POST "${BASE_URL}/broadcast-update" \
+            -H "Authorization: Bearer ${PUSH_API_SECRET}" \
+            -H "Content-Type: application/json" \
+            -d "{\"version\":\"${VERSION}\"}"
+          echo ""
