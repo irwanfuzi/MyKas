@@ -176,6 +176,13 @@ const ANDROID_CHANNELS: ReadonlyArray<Channel> = [
   }
 ];
 
+function isNativeLocalNotifAvailable(): boolean {
+  return (
+    Capacitor.isNativePlatform() &&
+    Capacitor.isPluginAvailable('LocalNotifications')
+  );
+}
+
 function hashStringUnsigned(input: string): number {
   let hash = 2166136261;
   for (let i = 0; i < input.length; i++) {
@@ -282,15 +289,11 @@ export function isNotificationCategoryEnabled(
 export function hashDedupeKeyToNotificationId(dedupeKey: string): number {
   let hash = 2166136261;
   for (let i = 0; i < dedupeKey.length; i++) {
-    hash ^= inputCharCode(dedupeKey, i);
+    hash ^= dedupeKey.charCodeAt(i);
     hash = Math.imul(hash, 16777619);
   }
   const positive = Math.abs(hash) % 800000000;
   return positive + 1000;
-}
-
-function inputCharCode(value: string, index: number): number {
-  return value.charCodeAt(index);
 }
 
 export function resolveNotificationChannelId(
@@ -300,7 +303,10 @@ export function resolveNotificationChannelId(
 }
 
 export async function ensureAndroidNotificationChannels(): Promise<void> {
-  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') {
+  if (
+    !isNativeLocalNotifAvailable() ||
+    Capacitor.getPlatform() !== 'android'
+  ) {
     return;
   }
   if (CHANNELS_INITIALIZED_FLAG.current) return;
@@ -315,7 +321,11 @@ export async function ensureAndroidNotificationChannels(): Promise<void> {
     }
 
     for (const channel of ANDROID_CHANNELS) {
-      await LocalNotifications.createChannel(channel);
+      try {
+        await LocalNotifications.createChannel(channel);
+      } catch {
+        // Lanjut ke channel berikutnya jika satu channel gagal dibuat
+      }
     }
     CHANNELS_INITIALIZED_FLAG.current = true;
   } catch {
@@ -324,7 +334,7 @@ export async function ensureAndroidNotificationChannels(): Promise<void> {
 }
 
 export async function checkLocalNotificationPermission(): Promise<boolean> {
-  if (Capacitor.isNativePlatform()) {
+  if (isNativeLocalNotifAvailable()) {
     try {
       const status = await LocalNotifications.checkPermissions();
       return status.display === 'granted';
@@ -341,7 +351,7 @@ export async function checkLocalNotificationPermission(): Promise<boolean> {
 }
 
 export async function requestLocalNotificationPermission(): Promise<boolean> {
-  if (Capacitor.isNativePlatform()) {
+  if (isNativeLocalNotifAvailable()) {
     try {
       await ensureAndroidNotificationChannels();
       const current = await LocalNotifications.checkPermissions();
@@ -383,7 +393,7 @@ export async function dispatchLocalNotification(
   const title = item.title[lang] || item.title.id;
   const body = item.body[lang] || item.body.id;
 
-  if (Capacitor.isNativePlatform()) {
+  if (isNativeLocalNotifAvailable()) {
     try {
       await ensureAndroidNotificationChannels();
       const channelId = resolveNotificationChannelId(item.category);
@@ -486,7 +496,7 @@ export async function dispatchAppUpdateNotification(
       ? 'Perbaikan & peningkatan siap dipakai. Buka MyKas dan ketuk Perbarui ya.'
       : 'Fresh improvements are ready. Open MyKas and tap Update.';
 
-  if (Capacitor.isNativePlatform()) {
+  if (isNativeLocalNotifAvailable()) {
     try {
       await ensureAndroidNotificationChannels();
       await LocalNotifications.schedule({
@@ -552,7 +562,7 @@ export async function cancelAppUpdateNotification(): Promise<void> {
     }
   }
 
-  if (!Capacitor.isNativePlatform()) return;
+  if (!isNativeLocalNotifAvailable()) return;
   try {
     await LocalNotifications.cancel({
       notifications: [{ id: APP_UPDATE_NOTIFICATION_ID }]
@@ -565,7 +575,7 @@ export async function cancelAppUpdateNotification(): Promise<void> {
 /**
  * Smart Reminder Harian bergulir 7 hari (acak antara 17:00-20:30 waktu lokal perangkat):
  * - Aktif sebagai cadangan saat HP offline atau FCM belum aktif.
- * - Jika hari ini sudah ada transaksi atau slot hari ini sudah lewat, langsung lanjut ke besok.
+ * - Menggunakan penjadwalan standar (tanpa allowWhileIdle) agar bebas SecurityException di Android 14/15.
  */
 export async function scheduleDailyExpenseReminder(
   lang: AppLanguage,
@@ -577,7 +587,7 @@ export async function scheduleDailyExpenseReminder(
     useRandomWindow?: boolean;
   }
 ): Promise<void> {
-  if (!Capacitor.isNativePlatform()) return;
+  if (!isNativeLocalNotifAvailable()) return;
 
   const granted = await checkLocalNotificationPermission();
   if (!granted) return;
@@ -636,8 +646,7 @@ export async function scheduleDailyExpenseReminder(
         sound: CUSTOM_SOUND_NAME,
         autoCancel: true,
         schedule: {
-          at: target,
-          allowWhileIdle: true
+          at: target
         },
         extra: {
           target: 'notifikasi',
@@ -655,7 +664,7 @@ export async function scheduleDailyExpenseReminder(
 }
 
 export async function cancelDailyExpenseReminder(): Promise<void> {
-  if (!Capacitor.isNativePlatform()) return;
+  if (!isNativeLocalNotifAvailable()) return;
   try {
     const ids = Array.from({ length: DAILY_REMINDER_ROLLING_DAYS }, (_, idx) => ({
       id: DAILY_REMINDER_ID + idx
@@ -678,7 +687,7 @@ export async function cancelDailyExpenseReminder(): Promise<void> {
 export async function syncOfflineSmartNotificationSchedules(
   params: OfflineSmartScheduleParams
 ): Promise<void> {
-  if (!Capacitor.isNativePlatform()) return;
+  if (!isNativeLocalNotifAvailable()) return;
 
   const granted = await checkLocalNotificationPermission();
   if (!granted) return;
@@ -798,8 +807,7 @@ export async function syncOfflineSmartNotificationSchedules(
             sound: CUSTOM_SOUND_NAME,
             autoCancel: true,
             schedule: {
-              at: fireAt,
-              allowWhileIdle: true
+              at: fireAt
             },
             extra: {
               target: 'notifikasi',
@@ -851,8 +859,7 @@ export async function syncOfflineSmartNotificationSchedules(
             sound: CUSTOM_SOUND_NAME,
             autoCancel: true,
             schedule: {
-              at: fireAt,
-              allowWhileIdle: true
+              at: fireAt
             },
             extra: {
               target: 'notifikasi',
@@ -906,8 +913,7 @@ export async function syncOfflineSmartNotificationSchedules(
             sound: CUSTOM_SOUND_NAME,
             autoCancel: true,
             schedule: {
-              at: nextMonthFirst,
-              allowWhileIdle: true
+              at: nextMonthFirst
             },
             extra: {
               target: 'notifikasi',
@@ -937,7 +943,7 @@ export async function syncOfflineSmartNotificationSchedules(
 export function registerLocalNotificationTapListener(
   onTap: (payload: LocalNotificationTapPayload) => void
 ): () => void {
-  if (!Capacitor.isNativePlatform()) {
+  if (!isNativeLocalNotifAvailable()) {
     return () => {};
   }
 
@@ -971,6 +977,8 @@ export function registerLocalNotificationTapListener(
     } else {
       handleRef = handle;
     }
+  }).catch(() => {
+    // Abaikan jika listener gagal didaftarkan
   });
 
   return () => {
