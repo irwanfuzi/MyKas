@@ -27,6 +27,9 @@ interface WindowWithCapacitor extends Window {
       App?: CapacitorAppPluginLike;
     };
   };
+  MyKasNative?: {
+    syncSystemBars?: (statusHex: string, darkTheme: boolean) => void;
+  };
   __mykasHandleNativeBack?: () => boolean;
 }
 
@@ -54,6 +57,16 @@ function getTotalLayers(): number {
 
 function hasAnyBackLayer(): boolean {
   return getTotalLayers() > 0;
+}
+
+function isAndroidNative(): boolean {
+  return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+}
+
+function hasNativeAndroidBackBridge(): boolean {
+  if (typeof window === 'undefined' || !isAndroidNative()) return false;
+  const win = window as WindowWithCapacitor;
+  return Boolean(win.MyKasNative);
 }
 
 function isDesktopViewport(): boolean {
@@ -98,7 +111,7 @@ function isOnGuardHash(): boolean {
 }
 
 function pushHashGuard() {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || hasNativeAndroidBackBridge()) return;
   cancelPendingHashClean();
 
   guardSequence += 1;
@@ -112,7 +125,7 @@ function pushHashGuard() {
 
 /**
  * Panggil secara sinkron di dalam handler klik (mis. openSubpage) saat userActivation aktif
- * agar setiap perpindahan subpage punya entri history non-skippable sendiri.
+ * agar setiap perpindahan subpage punya entri history non-skippable sendiri pada PWA/Mobile Web.
  */
 export function pushBackGuardNow() {
   ensureGlobalListeners();
@@ -120,7 +133,7 @@ export function pushBackGuardNow() {
 }
 
 function scheduleCleanHashInPlace() {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || hasNativeAndroidBackBridge()) return;
   cancelPendingHashClean();
 
   if (hasAnyBackLayer() || !isOnGuardHash()) return;
@@ -191,6 +204,8 @@ export function executeSingleStepBack(fromPopState = false): boolean {
 }
 
 function handleGlobalPopState(event: PopStateEvent) {
+  if (hasNativeAndroidBackBridge()) return;
+
   if (!hasAnyBackLayer()) {
     scheduleCleanHashInPlace();
     return;
@@ -202,6 +217,7 @@ function handleGlobalPopState(event: PopStateEvent) {
 
 function handleGlobalTouchStart(event: TouchEvent) {
   if (
+    isAndroidNative() ||
     isDesktopViewport() ||
     !hasAnyBackLayer() ||
     event.touches.length !== 1 ||
@@ -266,8 +282,9 @@ function attachNativeBackBridge() {
 
   const win = window as WindowWithCapacitor;
   win.__mykasHandleNativeBack = () => {
+    if (isInCooldown()) return true;
     if (!hasAnyBackLayer()) return false;
-    return executeSingleStepBack(true);
+    return executeSingleStepBack(false);
   };
 
   if (isNativeBackAttached || !Capacitor.isNativePlatform()) {
@@ -282,8 +299,9 @@ function attachNativeBackBridge() {
   isNativeBackAttached = true;
   try {
     void appPlugin.addListener('backButton', () => {
+      if (isInCooldown()) return;
       if (hasAnyBackLayer()) {
-        executeSingleStepBack(true);
+        executeSingleStepBack(false);
       }
     });
   } catch {
@@ -335,7 +353,7 @@ export function registerBackAction(onCancel: () => void): () => void {
   const id = Symbol('mykas-back-action');
   actionStack.push({ id, onBack: onCancel });
 
-  if (hasUserActivation() || !isOnGuardHash()) {
+  if (!hasNativeAndroidBackBridge() && (hasUserActivation() || !isOnGuardHash())) {
     pushHashGuard();
   }
 
@@ -351,7 +369,7 @@ export function registerScreenBack(onBack: () => void): () => void {
   const id = Symbol('mykas-screen-back');
   screenStack.push({ id, onBack });
 
-  if (!isOnGuardHash()) {
+  if (!hasNativeAndroidBackBridge() && !isOnGuardHash()) {
     pushHashGuard();
   }
 
