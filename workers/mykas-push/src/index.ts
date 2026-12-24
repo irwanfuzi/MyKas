@@ -3,6 +3,8 @@ export interface Env {
   FIREBASE_SERVICE_ACCOUNT_JSON: string;
   /** Kunci rahasia bebas untuk mengamankan endpoint /broadcast-update, /send-test, & /run-cron-now */
   PUSH_API_SECRET: string;
+  /** Opsional: URL version.json produksi (default: https://mykas.pages.dev/version.json) */
+  APP_VERSION_URL?: string;
 }
 
 interface ScheduledEvent {
@@ -49,6 +51,7 @@ interface PushMessagePayload {
   category: string;
   dedupeKey: string;
   target: 'notifikasi' | 'update';
+  version?: string;
   titleId?: string;
   titleEn?: string;
   bodyId?: string;
@@ -68,12 +71,15 @@ interface FirestoreDocument {
   fields?: Record<string, FirestoreValue>;
 }
 
-type ForcedJobMode = 'auto' | 'daily' | 'monthly' | 'routine';
+type ForcedJobMode = 'auto' | 'daily' | 'monthly' | 'routine' | 'update';
 
 interface SendFcmOutcome {
   status: 'sent' | 'stale' | 'failed';
   detail?: string;
 }
+
+const DEFAULT_APP_VERSION_URL = 'https://mykas.pages.dev/version.json';
+const WORKER_STATE_DOC_PATH = 'mykasMeta/pushWorkerState';
 
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const OAUTH_SCOPES = [
@@ -532,6 +538,7 @@ async function sendFcmHighPriority(
         target: payload.target,
         category: payload.category,
         dedupeKey: payload.dedupeKey,
+        ...(payload.version ? { version: payload.version } : {}),
         titleId: payload.titleId ?? payload.title,
         titleEn: payload.titleEn ?? payload.title,
         bodyId: payload.bodyId ?? payload.body,
@@ -592,6 +599,152 @@ async function sendFcmHighPriority(
   return { status: 'failed', detail };
 }
 
+async function broadcastAppUpdateToDevices(
+  projectId: string,
+  accessToken: string,
+  devices: TokenDeviceRecord[],
+  versionTag: string
+): Promise<{ sent: number; stale: number; errors: string[] }> {
+  let sent = 0;
+  let stale = 0;
+  const errors: string[] = [];
+
+  const titleId = 'Ada yang baru di MyKas ✨';
+  const bodyId =
+    'Perbaikan & peningkatan siap dipakai. Buka MyKas dan ketuk Perbarui ya.';
+  const titleEn = 'Something new in MyKas ✨';
+  const bodyEn =
+    'Fresh improvements are ready. Open MyKas and tap Update.';
+
+  for (const device of devices) {
+    const res = await sendFcmHighPriority(projectId, accessToken, device, {
+      title: device.language === 'en' ? titleEn : titleId,
+      body: device.language === 'en' ? bodyEn : bodyId,
+      channelId: 'mykas_reminder_v5',
+      category: 'reminder',
+      dedupeKey: `mykas_update:${versionTag}`,
+      target: 'update',
+      version: versionTag,
+      titleId,
+      titleEn,
+      bodyId,
+      bodyEn
+    });
+    if (res.status === 'sent') sent++;
+    else if (res.status === 'stale') stale++;
+    else if (res.detail) errors.push(res.detail);
+  }
+
+  return { sent, stale, errors };
+}
+
+async function readLastBroadcastBuildId(
+  projectId: string,
+  accessToken: string
+): Promise<{ exists: boolean; buildId: string | null }> {
+  const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/${WORKER_STATE_DOC_PATH}`;
+  const res = await fetch(url, {
+    headers: { Authorization: `Bearer ${accessToken}` }
+  });
+  if (res.status === 404) {
+    return { exists: false, buildId: null };
+  }
+  if (!res.ok) {
+    throw new Error(`Gagal membaca state versi Worker (${res.status})`);
+  }
+  const doc = (await res.json()) as FirestoreDocument;
+  const saved = readStr(doc.fields, 'lastBroadcastBuildId').trim();
+  return { exists: true, buildId: saved || null };
+}
+
+async function writeLastBroadcastBuildId(
+  projectId: string,
+  accessToken: string,
+  buildId: string
+): Promise<void> {
+  const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/${WORKER_STATE_DOC_PATH}?updateMask.fieldPaths=lastBroadcastBuildId&updateMask.fieldPaths=updatedAt`;
+  await fetch(url, {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      fields: {
+        lastBroadcastBuildId: { stringValue: buildId },
+        updatedAt: { stringValue: new Date().toISOString() }
+      }
+    })
+  });
+}
+
+async function checkAndBroadcastAppUpdate(env: Env): Promise<{
+  checked: boolean;
+  broadcasted: boolean;
+  buildId?: string;
+  sent?: number;
+  stale?: number;
+}> {
+  try {
+    const versionUrl = (env.APP_VERSION_URL || DEFAULT_APP_VERSION_URL).trim();
+    const versionRes = await fetch(`${versionUrl}?t=${Date.now()}`, {
+      headers: {
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        Pragma: 'no-cache'
+      }
+    });
+    if (!versionRes.ok) {
+      return { checked: false, broadcasted: false };
+    }
+
+    const versionJson = (await versionRes.json()) as { buildId?: string };
+    const remoteBuildId =
+      typeof versionJson?.buildId === 'string'
+        ? versionJson.buildId.trim()
+        : '';
+
+    if (!remoteBuildId || remoteBuildId === 'dev') {
+      return { checked: false, broadcasted: false };
+    }
+
+    const sa = parseServiceAccount(env);
+    const accessToken = await getGoogleAccessToken(sa);
+    const state = await readLastBroadcastBuildId(sa.project_id, accessToken);
+
+    if (!state.exists) {
+      await writeLastBroadcastBuildId(
+        sa.project_id,
+        accessToken,
+        remoteBuildId
+      );
+      return { checked: true, broadcasted: false, buildId: remoteBuildId };
+    }
+
+    if (state.buildId === remoteBuildId) {
+      return { checked: true, broadcasted: false, buildId: remoteBuildId };
+    }
+
+    const devices = await fetchAllActiveDevices(sa, accessToken);
+    const result = await broadcastAppUpdateToDevices(
+      sa.project_id,
+      accessToken,
+      devices,
+      remoteBuildId
+    );
+    await writeLastBroadcastBuildId(sa.project_id, accessToken, remoteBuildId);
+
+    return {
+      checked: true,
+      broadcasted: true,
+      buildId: remoteBuildId,
+      sent: result.sent,
+      stale: result.stale
+    };
+  } catch {
+    return { checked: false, broadcasted: false };
+  }
+}
+
 async function runScheduledPushJobs(
   env: Env,
   forceAll = false,
@@ -603,6 +756,18 @@ async function runScheduledPushJobs(
   skipped: number;
   stale: number;
 }> {
+  if (mode === 'update') {
+    const upd = await checkAndBroadcastAppUpdate(env);
+    const wib = getWibNow();
+    return {
+      job: upd.broadcasted ? 'app_update_broadcasted' : 'app_update_up_to_date',
+      wibTime: `${String(wib.hour).padStart(2, '0')}:${String(wib.minute).padStart(2, '0')} WIB`,
+      sent: upd.sent ?? 0,
+      skipped: 0,
+      stale: upd.stale ?? 0
+    };
+  }
+
   const wib = getWibNow();
   const wibTime = `${String(wib.hour).padStart(2, '0')}:${String(wib.minute).padStart(2, '0')} WIB`;
 
@@ -897,46 +1062,24 @@ export default {
           version?: string;
         };
         const versionTag = body.version?.trim() || `${Date.now()}`;
-
-        let sent = 0;
-        let stale = 0;
-        const errors: string[] = [];
-        const titleId = 'Ada yang baru di MyKas ✨';
-        const bodyId =
-          'Perbaikan & peningkatan siap dipakai. Buka MyKas dan ketuk Perbarui ya.';
-        const titleEn = 'Something new in MyKas ✨';
-        const bodyEn =
-          'Fresh improvements are ready. Open MyKas and tap Update.';
-
-        for (const device of devices) {
-          const res = await sendFcmHighPriority(
-            sa.project_id,
-            accessToken,
-            device,
-            {
-              title: device.language === 'en' ? titleEn : titleId,
-              body: device.language === 'en' ? bodyEn : bodyId,
-              channelId: 'mykas_reminder_v5',
-              category: 'reminder',
-              dedupeKey: `mykas_update:${versionTag}`,
-              target: 'update',
-              titleId,
-              titleEn,
-              bodyId,
-              bodyEn
-            }
-          );
-          if (res.status === 'sent') sent++;
-          else if (res.status === 'stale') stale++;
-          else if (res.detail) errors.push(res.detail);
-        }
+        const result = await broadcastAppUpdateToDevices(
+          sa.project_id,
+          accessToken,
+          devices,
+          versionTag
+        );
+        await writeLastBroadcastBuildId(
+          sa.project_id,
+          accessToken,
+          versionTag
+        ).catch(() => {});
 
         return jsonResponse({
           ok: true,
           totalDevices: devices.length,
-          sent,
-          stale,
-          ...(errors.length > 0 ? { errors } : {})
+          sent: result.sent,
+          stale: result.stale,
+          ...(result.errors.length > 0 ? { errors: result.errors } : {})
         });
       }
 
@@ -994,7 +1137,8 @@ export default {
         const mode: ForcedJobMode =
           body.mode === 'daily' ||
           body.mode === 'monthly' ||
-          body.mode === 'routine'
+          body.mode === 'routine' ||
+          body.mode === 'update'
             ? body.mode
             : 'auto';
         const summary = await runScheduledPushJobs(
@@ -1002,7 +1146,13 @@ export default {
           Boolean(body.forceAll),
           mode
         );
-        return jsonResponse({ ok: true, ...summary });
+        const updateCheck =
+          mode === 'auto' ? await checkAndBroadcastAppUpdate(env) : undefined;
+        return jsonResponse({
+          ok: true,
+          ...summary,
+          ...(updateCheck ? { updateCheck } : {})
+        });
       }
 
       return jsonResponse({ error: 'Not found' }, 404);
@@ -1019,6 +1169,11 @@ export default {
     env: Env,
     ctx: ExecutionContext
   ): Promise<void> {
-    ctx.waitUntil(runScheduledPushJobs(env, false, 'auto'));
+    ctx.waitUntil(
+      Promise.allSettled([
+        runScheduledPushJobs(env, false, 'auto'),
+        checkAndBroadcastAppUpdate(env)
+      ])
+    );
   }
 };
