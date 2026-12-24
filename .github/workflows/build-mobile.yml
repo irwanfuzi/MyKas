@@ -61,9 +61,30 @@ jobs:
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            echo "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
-          fi
+          python3 - << 'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          raw = (os.environ.get("GOOGLE_SERVICES_JSON") or "").strip()
+          target = Path("android/app/google-services.json")
+          if not raw:
+              print("WARNING: Secret GOOGLE_SERVICES_JSON kosong. Push FCM native akan dinonaktifkan aman.")
+              raise SystemExit(0)
+          try:
+              parsed = json.loads(raw)
+              clients = parsed.get("client", [])
+              pkgs = [
+                  c.get("client_info", {}).get("android_client_info", {}).get("package_name")
+                  for c in clients
+              ]
+              target.write_text(raw, encoding="utf-8")
+              print(f"google-services.json ditulis ({len(raw)} bytes), package_names={pkgs}")
+              if "id.mykas.app" not in pkgs:
+                  print("WARNING: package_name 'id.mykas.app' tidak ditemukan di google-services.json!")
+          except Exception as exc:
+              print(f"WARNING: GOOGLE_SERVICES_JSON bukan JSON valid ({exc}). File dilewati agar build tetap aman.")
+          PY
 
       - name: Generate & Enforce App Icon, Notification Icons & Custom Notification Sound
         run: |
@@ -200,14 +221,35 @@ jobs:
               )
               large_notif.save(drawable_dir / "ic_notif_large_mykas.png", format="PNG")
 
-          # 2. Salin ikon notifikasi status bar (ic_stat_mykas.png)
+          # 2. Pastikan ikon notifikasi status bar (ic_stat_mykas.png) SELALU tersedia
           stat_src = Path("public/images/mykas/logo/ic_stat_mykas.png")
-          has_stat_icon = False
           if stat_src.exists():
               stat_img = Image.open(stat_src).convert("RGBA")
               stat_img.thumbnail((96, 96), LANCZOS)
               stat_img.save(drawable_dir / "ic_stat_mykas.png", format="PNG")
-              has_stat_icon = True
+              stat_label = str(stat_src)
+          elif logo_src:
+              base = Image.open(logo_src).convert("RGBA")
+              base.thumbnail((72, 72), LANCZOS)
+              alpha = base.getchannel("A")
+              mono = Image.new("RGBA", (96, 96), (0, 0, 0, 0))
+              if alpha.getextrema()[0] >= 240:
+                  draw = ImageDraw.Draw(mono)
+                  draw.rounded_rectangle((14, 22, 82, 74), radius=14, fill=(255, 255, 255, 255))
+                  draw.rounded_rectangle((54, 40, 86, 56), radius=6, fill=(255, 255, 255, 255))
+              else:
+                  white = Image.new("RGBA", base.size, (255, 255, 255, 255))
+                  white.putalpha(alpha)
+                  ox = (96 - white.width) // 2
+                  oy = (96 - white.height) // 2
+                  mono.paste(white, (ox, oy), white)
+              mono.save(drawable_dir / "ic_stat_mykas.png", format="PNG")
+              stat_label = "generated_from_logo"
+          else:
+              mono = Image.new("RGBA", (96, 96), (0, 0, 0, 0))
+              ImageDraw.Draw(mono).ellipse((16, 16, 80, 80), fill=(255, 255, 255, 255))
+              mono.save(drawable_dir / "ic_stat_mykas.png", format="PNG")
+              stat_label = "generated_fallback"
 
           # 3. Salin suara notifikasi kustom MyKas ke res/raw/suara_notif_mykas.*
           sound_label = "default"
@@ -272,11 +314,8 @@ jobs:
               meta_entries = [
                   ('com.google.firebase.messaging.default_notification_channel_id', 'android:value="mykas_reminder_v5"'),
                   ('com.google.firebase.messaging.default_notification_color', 'android:resource="@color/colorAccent"'),
+                  ('com.google.firebase.messaging.default_notification_icon', 'android:resource="@drawable/ic_stat_mykas"'),
               ]
-              if has_stat_icon:
-                  meta_entries.append(
-                      ('com.google.firebase.messaging.default_notification_icon', 'android:resource="@drawable/ic_stat_mykas"')
-                  )
               for meta_name, meta_attr in meta_entries:
                   pattern = rf'<meta-data[^>]*android:name="{re.escape(meta_name)}"[^>]*/>'
                   replacement = f'<meta-data android:name="{meta_name}" {meta_attr} />'
@@ -286,10 +325,10 @@ jobs:
                       manifest = manifest.replace("</application>", f"        {replacement}\n    </application>")
               manifest_file.write_text(manifest, encoding="utf-8")
 
-          print(f"Konfigurasi aset selesai: logo={logo_label}, stat_icon={has_stat_icon}, suara={sound_label}, channel=mykas_reminder_v5")
+          print(f"Konfigurasi aset selesai: logo={logo_label}, stat_icon={stat_label}, suara={sound_label}, channel=mykas_reminder_v5")
           PY
 
-      - name: Configure Native Notification Channels v5 (No Vibration) in MainActivity
+      - name: Configure Native Notification Channels v5 & Safe FCM Guard in MainActivity
         run: |
           python3 - << 'PY'
           import textwrap
@@ -309,11 +348,16 @@ jobs:
               import android.app.NotificationChannel;
               import android.app.NotificationManager;
               import android.content.ContentResolver;
+              import android.content.Context;
               import android.media.AudioAttributes;
               import android.net.Uri;
               import android.os.Build;
               import android.os.Bundle;
+              import android.webkit.WebSettings;
+              import android.webkit.WebView;
               import com.getcapacitor.BridgeActivity;
+              import java.lang.reflect.Method;
+              import java.util.List;
 
               public class MainActivity extends BridgeActivity {{
 
@@ -321,6 +365,39 @@ jobs:
                   public void onCreate(Bundle savedInstanceState) {{
                       super.onCreate(savedInstanceState);
                       createMyKasNotificationChannels();
+                      tagNativePushReadiness();
+                  }}
+
+                  @Override
+                  public void onStart() {{
+                      super.onStart();
+                      tagNativePushReadiness();
+                  }}
+
+                  private void tagNativePushReadiness() {{
+                      try {{
+                          boolean fcmReady = false;
+                          try {{
+                              Class<?> firebaseAppClass = Class.forName("com.google.firebase.FirebaseApp");
+                              Method getAppsMethod = firebaseAppClass.getMethod("getApps", Context.class);
+                              Object appsObj = getAppsMethod.invoke(null, getApplicationContext());
+                              if (appsObj instanceof List && !((List<?>) appsObj).isEmpty()) {{
+                                  fcmReady = true;
+                              }}
+                          }} catch (Throwable ignored) {{
+                              fcmReady = false;
+                          }}
+
+                          if (this.bridge != null && this.bridge.getWebView() != null) {{
+                              WebView webView = this.bridge.getWebView();
+                              WebSettings settings = webView.getSettings();
+                              String currentUa = settings.getUserAgentString();
+                              String marker = fcmReady ? "MyKasFcmReady/1" : "MyKasFcmReady/0";
+                              if (currentUa != null && !currentUa.contains("MyKasFcmReady/")) {{
+                                  settings.setUserAgentString(currentUa + " " + marker);
+                              }}
+                          }}
+                      }} catch (Throwable ignored) {{}}
                   }}
 
                   private void createMyKasNotificationChannels() {{
