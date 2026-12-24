@@ -17,6 +17,7 @@ import {
   Firestore,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getFirestore,
@@ -49,6 +50,19 @@ import {
   WalletKind
 } from '../types/finance';
 import { MyKasUserProfile, UpdateUserProfileInput } from '../types/user';
+
+export interface UpdateTransactionInput {
+  amount: number;
+  categoryKey: string;
+  categoryLabel: { id: string; en: string };
+  walletId: string;
+  walletName: string;
+  toWalletId?: string;
+  toWalletName?: string;
+  dateISO: string;
+  note?: string;
+  excludeFromBudget?: boolean;
+}
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY as string | undefined,
@@ -442,6 +456,109 @@ export async function createAtomicTransaction(
   });
 
   return newTxRef.id;
+}
+
+export async function updateAtomicTransaction(
+  uid: string,
+  txId: string,
+  updates: UpdateTransactionInput
+): Promise<void> {
+  const firestore = requireFirestore();
+  const txRef = doc(firestore, 'users', uid, 'transactions', txId);
+  const cleanAmount = Math.max(0, Math.round(updates.amount));
+  if (cleanAmount <= 0) return;
+
+  await runTransaction(firestore, async (transaction) => {
+    const txSnap = await transaction.get(txRef);
+    if (!txSnap.exists()) return;
+
+    const oldTx = txSnap.data() as MyKasTransaction;
+    const txType = oldTx.type;
+    const nowIso = new Date().toISOString();
+
+    const walletIds = Array.from(
+      new Set(
+        [
+          oldTx.walletId,
+          oldTx.type === 'transfer' ? oldTx.toWalletId : undefined,
+          updates.walletId,
+          txType === 'transfer' ? updates.toWalletId : undefined
+        ].filter((id): id is string => Boolean(id))
+      )
+    );
+
+    const walletBalances = new Map<string, number>();
+    const walletRefs = new Map<string, ReturnType<typeof doc>>();
+
+    for (const wId of walletIds) {
+      const ref = doc(firestore, 'users', uid, 'wallets', wId);
+      const snap = await transaction.get(ref);
+      if (snap.exists()) {
+        walletRefs.set(wId, ref);
+        walletBalances.set(wId, Number(snap.data().balance || 0));
+      }
+    }
+
+    const adjustBalance = (wId: string | undefined, delta: number) => {
+      if (!wId || !walletBalances.has(wId)) return;
+      walletBalances.set(wId, (walletBalances.get(wId) || 0) + delta);
+    };
+
+    // 1. Batalkan efek saldo dari transaksi lama
+    if (oldTx.type === 'income') {
+      adjustBalance(oldTx.walletId, -oldTx.amount);
+    } else if (oldTx.type === 'expense') {
+      adjustBalance(oldTx.walletId, oldTx.amount);
+    } else if (oldTx.type === 'transfer') {
+      adjustBalance(oldTx.walletId, oldTx.amount);
+      adjustBalance(oldTx.toWalletId, -oldTx.amount);
+    }
+
+    // 2. Terapkan efek saldo dari transaksi yang diperbarui
+    if (txType === 'income') {
+      adjustBalance(updates.walletId, cleanAmount);
+    } else if (txType === 'expense') {
+      adjustBalance(updates.walletId, -cleanAmount);
+    } else if (txType === 'transfer') {
+      adjustBalance(updates.walletId, -cleanAmount);
+      adjustBalance(updates.toWalletId, cleanAmount);
+    }
+
+    // 3. Simpan perubahan saldo seluruh wallet terkait
+    walletRefs.forEach((ref, wId) => {
+      const nextBalance = Math.max(0, Math.round(walletBalances.get(wId) || 0));
+      transaction.update(ref, {
+        balance: nextBalance,
+        updatedAt: nowIso
+      });
+    });
+
+    const shouldExcludeFromBudget =
+      txType === 'expense' &&
+      Boolean(updates.excludeFromBudget) &&
+      !oldTx.routineId;
+
+    const txPatch: Record<string, unknown> = {
+      amount: cleanAmount,
+      categoryKey: updates.categoryKey,
+      categoryLabel: updates.categoryLabel,
+      walletId: updates.walletId,
+      walletName: updates.walletName,
+      dateISO: updates.dateISO,
+      periodKey: updates.dateISO.slice(0, 7),
+      note: (updates.note || '').trim(),
+      updatedAt: nowIso,
+      serverUpdatedAt: serverTimestamp(),
+      excludeFromBudget: shouldExcludeFromBudget ? true : deleteField()
+    };
+
+    if (txType === 'transfer' && updates.toWalletId && updates.toWalletName) {
+      txPatch.toWalletId = updates.toWalletId;
+      txPatch.toWalletName = updates.toWalletName;
+    }
+
+    transaction.update(txRef, txPatch);
+  });
 }
 
 export async function deleteAtomicTransaction(
