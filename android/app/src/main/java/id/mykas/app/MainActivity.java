@@ -70,6 +70,13 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void load() {
+        configureWebViewAndBridge();
+        tagNativePushReadiness();
+        super.load();
+    }
+
+    @Override
     public void onStart() {
         super.onStart();
         configureWebViewAndBridge();
