@@ -1,5 +1,5 @@
 name: Build MyKas Mobile (Android & iOS)
-
+  
 on:
   workflow_dispatch:
   push:
