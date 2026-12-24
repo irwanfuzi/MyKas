@@ -601,7 +601,10 @@ jobs:
           chmod +x android/gradlew
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .gitignore android
+          if [ -f ".gitignore" ]; then
+            git add .gitignore
+          fi
+          git add android
           git update-index --chmod=+x android/gradlew
           if git diff --cached --quiet; then
             echo "Tidak ada perubahan pada folder android/."
