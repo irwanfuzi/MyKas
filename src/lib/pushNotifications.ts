@@ -76,6 +76,31 @@ const VALID_KINDS = new Set<MyKasNotificationKind>([
   'sync_failed'
 ]);
 
+function isNativePushPluginAvailable(): boolean {
+  return (
+    Capacitor.isNativePlatform() &&
+    Capacitor.isPluginAvailable('PushNotifications')
+  );
+}
+
+/**
+ * Mencegah fatal crash FirebaseMessaging.getInstance() di Android saat
+ * google-services.json kosong/tidak cocok dengan appId (ditandai MyKasFcmReady/0
+ * oleh MainActivity.java).
+ */
+function isNativePushSafeToRegister(): boolean {
+  if (!isNativePushPluginAvailable()) return false;
+  if (
+    Capacitor.getPlatform() === 'android' &&
+    typeof navigator !== 'undefined' &&
+    typeof navigator.userAgent === 'string' &&
+    navigator.userAgent.includes('MyKasFcmReady/0')
+  ) {
+    return false;
+  }
+  return true;
+}
+
 function normalizeCategory(raw: unknown): MyKasNotificationCategory {
   if (
     typeof raw === 'string' &&
@@ -205,7 +230,7 @@ function emitUpdatePushSignal(
  */
 export async function clearDeliveredUpdatePushNotifications(): Promise<void> {
   clearPendingUpdatePushSignal();
-  if (!Capacitor.isNativePlatform()) return;
+  if (!isNativePushPluginAvailable()) return;
 
   try {
     const delivered = await PushNotifications.getDeliveredNotifications();
@@ -293,7 +318,7 @@ function mapPushToCreateInput(
 export async function fetchDeliveredPushNotifications(): Promise<
   CreateNotificationInput[]
 > {
-  if (!Capacitor.isNativePlatform()) return [];
+  if (!isNativePushPluginAvailable()) return [];
   try {
     const delivered = await PushNotifications.getDeliveredNotifications();
     const list = delivered?.notifications ?? [];
@@ -316,12 +341,13 @@ export async function fetchDeliveredPushNotifications(): Promise<
 
 /**
  * Menginisialisasi Push Notifications (FCM) pada platform Native Capacitor.
- * Aman dipanggil saat shell aplikasi siap; otomatis no-op di Web/PWA.
+ * Aman dipanggil saat shell aplikasi siap; otomatis no-op di Web/PWA atau bila
+ * Firebase native belum terinisialisasi.
  */
 export function initNativePushNotifications(
   callbacks: PushRegistrationCallbacks
 ): () => void {
-  if (!Capacitor.isNativePlatform()) {
+  if (!isNativePushPluginAvailable()) {
     return () => {};
   }
 
@@ -408,6 +434,15 @@ export function initNativePushNotifications(
       await ensureAndroidNotificationChannels();
       if (disposed) return;
 
+      const delivered = await fetchDeliveredPushNotifications();
+      if (!disposed && delivered.length > 0) {
+        callbacks.onDeliveredNotifications?.(delivered);
+      }
+
+      if (!isNativePushSafeToRegister() || disposed) {
+        return;
+      }
+
       const perm = await PushNotifications.checkPermissions();
       if (disposed) return;
 
@@ -417,12 +452,8 @@ export function initNativePushNotifications(
         granted = !disposed && requested.receive === 'granted';
       }
 
-      if (granted && !disposed) {
+      if (granted && !disposed && isNativePushSafeToRegister()) {
         await PushNotifications.register();
-        const delivered = await fetchDeliveredPushNotifications();
-        if (!disposed && delivered.length > 0) {
-          callbacks.onDeliveredNotifications?.(delivered);
-        }
       }
     } catch {
       // Jangan blokir aplikasi jika izin/registrasi FCM gagal
