@@ -807,12 +807,15 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="bg-[#730217] min-h-[calc(100dvh-110px)] flex flex-col select-none"
+      className="bg-white min-h-[calc(100dvh-110px)] flex flex-col select-none"
     >
-      {/* Panel Utama Melengkung di Bawah Header Maroon */}
-      <div className="flex-1 bg-white rounded-t-[calc(20*var(--u))] pt-[calc(14*var(--u))] pb-[calc(24*var(--u))]">
-        {/* 1. Segmented Control 3 Tab: Semua / Pemasukan / Pengeluaran */}
-        <div className="px-[calc(16*var(--u))] space-y-[calc(12*var(--u))]">
+      {/* Bahu Lengkungan Canvas Putih & Kontrol Filter Menyatu Sticky di Bawah App Header Maroon */}
+      <div
+        style={{ top: 'calc(50 * var(--u) + var(--sat))' }}
+        className="sticky z-20 bg-[#730217]"
+      >
+        <div className="bg-white rounded-t-[calc(20*var(--u))] px-[calc(16*var(--u))] pt-[calc(14*var(--u))] pb-[calc(12*var(--u))] space-y-[calc(12*var(--u))] border-b border-[#F1F5F9]">
+          {/* 1. Segmented Control 3 Tab: Semua / Pemasukan / Pengeluaran */}
           <div
             role="tablist"
             aria-label={isID ? 'Filter jenis transaksi' : 'Transaction filter'}
@@ -907,84 +910,84 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
             </button>
           </div>
         </div>
+      </div>
 
-        {/* 3. Daftar Transaksi Dikelompokkan per Tanggal */}
-        <div className="mt-[calc(16*var(--u))]">
-          <SkeletonSection
-            isLoading={showSkeleton}
-            hasData={!showSkeleton}
-            fallback={
-              <div className="px-[calc(16*var(--u))]">
-                <SkeletonList count={5} variant="transaction" />
-              </div>
-            }
-          >
-            {groupedByDate.length === 0 ? (
-              <div className="px-[calc(24*var(--u))] py-[calc(44*var(--u))] text-center space-y-[calc(8*var(--u))]">
-                <span className="w-[calc(48*var(--u))] h-[calc(48*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center mx-auto">
-                  <Receipt
-                    className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
-                    strokeWidth={2}
-                  />
-                </span>
-                <p className="text-[calc(14*var(--u))] font-semibold text-[#0F172A]">
-                  {isID ? 'Belum Ada Transaksi' : 'No Transactions Found'}
-                </p>
-                <p className="text-[calc(12*var(--u))] text-[#64748B] max-w-[calc(240*var(--u))] mx-auto leading-snug">
-                  {searchQuery.trim()
-                    ? isID
-                      ? 'Coba ubah kata kunci pencarian atau pilih periode lain.'
-                      : 'Try another keyword or switch the period filter.'
-                    : isID
-                      ? `Belum ada catatan transaksi pada ${formatPeriodFullLabel(selectedPeriodKey, language)}.`
-                      : `No transactions recorded in ${formatPeriodFullLabel(selectedPeriodKey, language)}.`}
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-[calc(16*var(--u))]">
-                {groupedByDate.map((group) => (
-                  <section key={group.dateISO}>
-                    <div className="px-[calc(16*var(--u))] pb-[calc(8*var(--u))] flex items-baseline justify-between gap-[calc(8*var(--u))]">
-                      <h2 className="text-[calc(14*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A]">
-                        {formatGroupDateLabel(group.dateISO, isID)}
-                      </h2>
-                      <span className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] tabular-nums shrink-0">
-                        {group.items.length}{' '}
-                        {isID
-                          ? 'transaksi'
-                          : group.items.length === 1
-                            ? 'transaction'
-                            : 'transactions'}
-                      </span>
-                    </div>
+      {/* 3. Daftar Transaksi Dikelompokkan per Tanggal */}
+      <div className="flex-1 bg-white pt-[calc(14*var(--u))] pb-[calc(24*var(--u))]">
+        <SkeletonSection
+          isLoading={showSkeleton}
+          hasData={!showSkeleton}
+          fallback={
+            <div className="px-[calc(16*var(--u))]">
+              <SkeletonList count={5} variant="transaction" />
+            </div>
+          }
+        >
+          {groupedByDate.length === 0 ? (
+            <div className="px-[calc(24*var(--u))] py-[calc(44*var(--u))] text-center space-y-[calc(8*var(--u))]">
+              <span className="w-[calc(48*var(--u))] h-[calc(48*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center mx-auto">
+                <Receipt
+                  className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
+                  strokeWidth={2}
+                />
+              </span>
+              <p className="text-[calc(14*var(--u))] font-semibold text-[#0F172A]">
+                {isID ? 'Belum Ada Transaksi' : 'No Transactions Found'}
+              </p>
+              <p className="text-[calc(12*var(--u))] text-[#64748B] max-w-[calc(240*var(--u))] mx-auto leading-snug">
+                {searchQuery.trim()
+                  ? isID
+                    ? 'Coba ubah kata kunci pencarian atau pilih periode lain.'
+                    : 'Try another keyword or switch the period filter.'
+                  : isID
+                    ? `Belum ada catatan transaksi pada ${formatPeriodFullLabel(selectedPeriodKey, language)}.`
+                    : `No transactions recorded in ${formatPeriodFullLabel(selectedPeriodKey, language)}.`}
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-[calc(16*var(--u))]">
+              {groupedByDate.map((group) => (
+                <section key={group.dateISO}>
+                  <div className="px-[calc(16*var(--u))] pb-[calc(8*var(--u))] flex items-baseline justify-between gap-[calc(8*var(--u))]">
+                    <h2 className="text-[calc(14*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A]">
+                      {formatGroupDateLabel(group.dateISO, isID)}
+                    </h2>
+                    <span className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] tabular-nums shrink-0">
+                      {group.items.length}{' '}
+                      {isID
+                        ? 'transaksi'
+                        : group.items.length === 1
+                          ? 'transaction'
+                          : 'transactions'}
+                    </span>
+                  </div>
 
-                    <div className="border-t border-b border-[#F1F5F9] divide-y divide-[#F1F5F9]">
-                      {group.items.map((tx) => (
-                        <SwipeableTxRow
-                          key={tx.id}
-                          tx={tx}
-                          language={language}
-                          isID={isID}
-                          isOpen={openSwipeTxId === tx.id}
-                          customCategory={customCategoryByKey.get(tx.categoryKey)}
-                          failedImages={failedImages}
-                          onImageError={handleImageError}
-                          onOpenSwipe={(id) => setOpenSwipeTxId(id)}
-                          onCloseSwipe={() => setOpenSwipeTxId(null)}
-                          onSelect={(id) => onSelectTransaction?.(id)}
-                          onEdit={handleOpenEditSheet}
-                          onDelete={(target) => setDeletingTx(target)}
-                          canEdit={Boolean(onUpdateTransaction)}
-                          canDelete={Boolean(onDeleteTransaction)}
-                        />
-                      ))}
-                    </div>
-                  </section>
-                ))}
-              </div>
-            )}
-          </SkeletonSection>
-        </div>
+                  <div className="border-t border-b border-[#F1F5F9] divide-y divide-[#F1F5F9]">
+                    {group.items.map((tx) => (
+                      <SwipeableTxRow
+                        key={tx.id}
+                        tx={tx}
+                        language={language}
+                        isID={isID}
+                        isOpen={openSwipeTxId === tx.id}
+                        customCategory={customCategoryByKey.get(tx.categoryKey)}
+                        failedImages={failedImages}
+                        onImageError={handleImageError}
+                        onOpenSwipe={(id) => setOpenSwipeTxId(id)}
+                        onCloseSwipe={() => setOpenSwipeTxId(null)}
+                        onSelect={(id) => onSelectTransaction?.(id)}
+                        onEdit={handleOpenEditSheet}
+                        onDelete={(target) => setDeletingTx(target)}
+                        canEdit={Boolean(onUpdateTransaction)}
+                        canDelete={Boolean(onDeleteTransaction)}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
+        </SkeletonSection>
       </div>
 
       {/* ==================== BOTTOM SHEET: PILIH PERIODE ==================== */}
