@@ -12,20 +12,59 @@ import android.os.Bundle;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
 import java.lang.reflect.Method;
 import java.util.List;
 
 public class MainActivity extends BridgeActivity {
 
+    private boolean webViewBridgeConfigured = false;
+    private String lastStatusBarHex = "#730217";
+    private boolean lastDarkTheme = false;
+
+    private static final String SYSTEM_BAR_OBSERVER_JS =
+        "(function(){" +
+        "if(window.__mykasBarObserverAttached){" +
+        "if(typeof window.__mykasSyncBars==='function') window.__mykasSyncBars();" +
+        "return;}" +
+        "window.__mykasBarObserverAttached=true;" +
+        "var sync=function(){" +
+        "try{" +
+        "if(!window.MyKasNative||typeof window.MyKasNative.syncSystemBars!=='function') return;" +
+        "var m=document.querySelector('meta[name=\"theme-color\"]');" +
+        "var c=(m&&m.getAttribute('content'))||'#730217';" +
+        "var dark=document.documentElement.classList.contains('dark')||document.documentElement.dataset.theme==='dark';" +
+        "window.MyKasNative.syncSystemBars(c,Boolean(dark));" +
+        "}catch(e){}" +
+        "};" +
+        "window.__mykasSyncBars=sync;" +
+        "sync();" +
+        "var obs=new MutationObserver(sync);" +
+        "var meta=document.querySelector('meta[name=\"theme-color\"]');" +
+        "if(meta) obs.observe(meta,{attributes:true,attributeFilter:['content']});" +
+        "obs.observe(document.documentElement,{attributes:true,attributeFilter:['class','data-theme']});" +
+        "})();";
+
+    private final class MyKasSystemBarBridge {
+        @JavascriptInterface
+        public void syncSystemBars(final String statusHex, final boolean darkTheme) {
+            runOnUiThread(() -> applySystemBars(statusHex, darkTheme));
+        }
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        configureMyKasSystemBarsAndWebView();
+        applySystemBars(lastStatusBarHex, lastDarkTheme);
+        configureWebViewAndBridge();
+        registerNativeBackHandler();
         createMyKasNotificationChannels();
         tagNativePushReadiness();
     }
@@ -33,18 +72,91 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onStart() {
         super.onStart();
-        configureMyKasSystemBarsAndWebView();
+        configureWebViewAndBridge();
+        applySystemBars(lastStatusBarHex, lastDarkTheme);
         tagNativePushReadiness();
     }
 
     @Override
     public void onResume() {
         super.onResume();
-        configureMyKasSystemBarsAndWebView();
+        applySystemBars(lastStatusBarHex, lastDarkTheme);
+        if (this.bridge != null && this.bridge.getWebView() != null) {
+            this.bridge.getWebView().evaluateJavascript(SYSTEM_BAR_OBSERVER_JS, null);
+        }
     }
 
-    private void configureMyKasSystemBarsAndWebView() {
+    private void registerNativeBackHandler() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (bridge != null && bridge.getWebView() != null) {
+                    WebView webView = bridge.getWebView();
+                    webView.evaluateJavascript(
+                        "(function(){try{return typeof window.__mykasHandleNativeBack==='function'?Boolean(window.__mykasHandleNativeBack()):false;}catch(e){return false;}})();",
+                        result -> {
+                            if (!"true".equals(result)) {
+                                moveTaskToBack(true);
+                            }
+                        }
+                    );
+                } else {
+                    moveTaskToBack(true);
+                }
+            }
+        });
+    }
+
+    private void configureWebViewAndBridge() {
         try {
+            if (this.bridge == null || this.bridge.getWebView() == null) return;
+            WebView webView = this.bridge.getWebView();
+            webView.setVerticalScrollBarEnabled(false);
+            webView.setHorizontalScrollBarEnabled(false);
+            webView.setScrollbarFadingEnabled(true);
+            webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+
+            WebSettings settings = webView.getSettings();
+            settings.setTextZoom(100);
+
+            if (!webViewBridgeConfigured) {
+                webViewBridgeConfigured = true;
+                webView.addJavascriptInterface(new MyKasSystemBarBridge(), "MyKasNative");
+                this.bridge.setWebViewClient(new BridgeWebViewClient(this.bridge) {
+                    @Override
+                    public void onPageFinished(WebView view, String url) {
+                        super.onPageFinished(view, url);
+                        view.evaluateJavascript(SYSTEM_BAR_OBSERVER_JS, null);
+                    }
+                });
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void applySystemBars(String statusHex, boolean darkTheme) {
+        try {
+            int parsedStatusColor;
+            try {
+                String cleanHex = (statusHex != null && !statusHex.trim().isEmpty())
+                    ? statusHex.trim()
+                    : "#730217";
+                parsedStatusColor = Color.parseColor(cleanHex);
+                lastStatusBarHex = cleanHex;
+            } catch (IllegalArgumentException ignored) {
+                parsedStatusColor = Color.parseColor("#730217");
+                lastStatusBarHex = "#730217";
+            }
+            lastDarkTheme = darkTheme;
+
+            int r = Color.red(parsedStatusColor);
+            int g = Color.green(parsedStatusColor);
+            int b = Color.blue(parsedStatusColor);
+            double luminance = (0.299 * r) + (0.587 * g) + (0.114 * b);
+            boolean useLightStatusBarIcons = luminance > 186.0;
+
+            int navBarColor = darkTheme ? Color.parseColor("#0B1120") : Color.WHITE;
+            boolean useLightNavBarIcons = !darkTheme;
+
             Window window = getWindow();
             if (window != null) {
                 WindowCompat.setDecorFitsSystemWindows(window, true);
@@ -53,23 +165,15 @@ public class MainActivity extends BridgeActivity {
                     WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS |
                     WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION
                 );
-                window.setStatusBarColor(Color.parseColor("#730217"));
-                window.setNavigationBarColor(Color.WHITE);
+                window.setStatusBarColor(parsedStatusColor);
+                window.setNavigationBarColor(navBarColor);
 
                 WindowInsetsControllerCompat insetsController =
                     WindowCompat.getInsetsController(window, window.getDecorView());
                 if (insetsController != null) {
-                    insetsController.setAppearanceLightStatusBars(false);
-                    insetsController.setAppearanceLightNavigationBars(true);
+                    insetsController.setAppearanceLightStatusBars(useLightStatusBarIcons);
+                    insetsController.setAppearanceLightNavigationBars(useLightNavBarIcons);
                 }
-            }
-
-            if (this.bridge != null && this.bridge.getWebView() != null) {
-                WebView webView = this.bridge.getWebView();
-                webView.setVerticalScrollBarEnabled(false);
-                webView.setHorizontalScrollBarEnabled(false);
-                webView.setScrollbarFadingEnabled(true);
-                webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
             }
         } catch (Throwable ignored) {}
     }
