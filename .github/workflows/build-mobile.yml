@@ -1,5 +1,5 @@
 name: Build MyKas Mobile (Android & iOS)
-  
+
 on:
   workflow_dispatch:
   push:
@@ -61,6 +61,48 @@ jobs:
 
       - name: Sync Capacitor Android
         run: npx cap sync android
+
+      - name: Normalize Status Bar Notification Icon Safe-Zone
+        run: |
+          if ! python3 -c "import PIL" 2>/dev/null; then
+            python3 -m pip install --quiet --break-system-packages pillow || (sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil)
+          fi
+
+          python3 - << 'PY'
+          from pathlib import Path
+          from PIL import Image
+
+          LANCZOS = getattr(Image, "Resampling", Image).LANCZOS
+          src = Path("public/images/mykas/logo/ic_stat_mykas.png")
+          dst = Path("android/app/src/main/res/drawable/ic_stat_mykas.png")
+
+          source_file = src if src.exists() else (dst if dst.exists() else None)
+          if not source_file:
+              print("WARNING: ic_stat_mykas.png tidak ditemukan, melewati normalisasi.")
+              raise SystemExit(0)
+
+          dst.parent.mkdir(parents=True, exist_ok=True)
+          img = Image.open(source_file).convert("RGBA")
+          alpha = img.getchannel("A")
+          bbox = alpha.getbbox()
+          if bbox:
+              img = img.crop(bbox)
+              alpha = img.getchannel("A")
+
+          # Standar Android status bar icon: 66x66 px active glyph di tengah kanvas 96x96 px
+          img.thumbnail((66, 66), LANCZOS)
+          alpha = img.getchannel("A")
+
+          mono = Image.new("RGBA", img.size, (255, 255, 255, 255))
+          mono.putalpha(alpha)
+
+          canvas = Image.new("RGBA", (96, 96), (0, 0, 0, 0))
+          ox = (96 - mono.width) // 2
+          oy = (96 - mono.height) // 2
+          canvas.paste(mono, (ox, oy), mono)
+          canvas.save(dst, format="PNG")
+          print(f"ic_stat_mykas.png dinormalisasi ke 96x96 px (glyph aktif {mono.width}x{mono.height} px)")
+          PY
 
       - name: Configure Firebase google-services.json
         env:
@@ -155,5 +197,3 @@ jobs:
         with:
           name: MyKas-iOS-IPA
           path: MyKas-iOS-Unsigned.ipa
-
-  
