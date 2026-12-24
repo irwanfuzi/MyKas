@@ -9,11 +9,15 @@ import {
   MyKasNotificationCategory,
   MyKasNotificationKind
 } from '../types/finance';
-import { ensureAndroidNotificationChannels } from './localNotifications';
+import {
+  cancelScheduledNotificationByDedupeKey,
+  ensureAndroidNotificationChannels
+} from './localNotifications';
 import { CreateNotificationInput } from './notifications';
 
 const FCM_TOKEN_STORAGE_KEY = 'mykas_fcm_token_v1';
 const UPDATE_PUSH_SIGNAL_STORAGE_KEY = 'mykas_push_update_signal_v1';
+const REGISTER_RETRY_DELAY_MS = 6000;
 
 export const MYKAS_UPDATE_PUSH_EVENT = 'mykas:push-update-signal';
 
@@ -330,7 +334,9 @@ export async function fetchDeliveredPushNotifications(): Promise<
         emitUpdatePushSignal(data, false, item?.id);
         continue;
       }
-      inboxItems.push(mapPushToCreateInput(item));
+      const mapped = mapPushToCreateInput(item);
+      void cancelScheduledNotificationByDedupeKey(mapped.dedupeKey);
+      inboxItems.push(mapped);
     }
 
     return inboxItems;
@@ -341,8 +347,8 @@ export async function fetchDeliveredPushNotifications(): Promise<
 
 /**
  * Menginisialisasi Push Notifications (FCM) pada platform Native Capacitor.
- * Aman dipanggil saat shell aplikasi siap; otomatis no-op di Web/PWA atau bila
- * Firebase native belum terinisialisasi.
+ * Selalu menyegarkan registrasi token di setiap sesi aktif agar token lama
+ * bekas reinstall APK langsung tergantikan dengan token FCM terbaru.
  */
 export function initNativePushNotifications(
   callbacks: PushRegistrationCallbacks
@@ -352,6 +358,8 @@ export function initNativePushNotifications(
   }
 
   let disposed = false;
+  let retryAttempted = false;
+  let retryTimer: number | null = null;
   const listenerHandles: Array<{ remove: () => Promise<void> }> = [];
 
   const registerHandle = (
@@ -380,7 +388,14 @@ export function initNativePushNotifications(
 
   registerHandle(
     PushNotifications.addListener('registrationError', () => {
-      // Abaikan diam-diam agar tidak mengganggu UX saat google-services.json belum terpasang
+      if (disposed || retryAttempted || !isNativePushSafeToRegister()) return;
+      retryAttempted = true;
+      retryTimer = window.setTimeout(() => {
+        retryTimer = null;
+        if (!disposed && isNativePushSafeToRegister()) {
+          void PushNotifications.register().catch(() => {});
+        }
+      }, REGISTER_RETRY_DELAY_MS);
     })
   );
 
@@ -395,6 +410,7 @@ export function initNativePushNotifications(
           return;
         }
         const mapped = mapPushToCreateInput(notification);
+        void cancelScheduledNotificationByDedupeKey(mapped.dedupeKey);
         callbacks.onForegroundNotification?.(mapped);
       }
     )
@@ -413,6 +429,9 @@ export function initNativePushNotifications(
         }
 
         const mapped = notif ? mapPushToCreateInput(notif) : undefined;
+        if (mapped) {
+          void cancelScheduledNotificationByDedupeKey(mapped.dedupeKey);
+        }
         callbacks.onNotificationTap?.({
           target: 'notifikasi',
           notificationId:
@@ -462,6 +481,10 @@ export function initNativePushNotifications(
 
   return () => {
     disposed = true;
+    if (retryTimer !== null) {
+      window.clearTimeout(retryTimer);
+      retryTimer = null;
+    }
     while (listenerHandles.length > 0) {
       const handle = listenerHandles.pop();
       if (handle) {
