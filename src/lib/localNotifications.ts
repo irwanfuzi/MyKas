@@ -58,7 +58,7 @@ export interface OfflineSmartScheduleParams {
   serverPushActive?: boolean;
   /** Status jaringan perangkat (true = online, false = offline) */
   isOnline?: boolean;
-  /** Aktifkan jendela waktu acak (17:00-20:30 & 08:00-10:45) saat cadangan offline berjalan */
+  /** Aktifkan jendela waktu acak (17:00-20:30 & 08:00-10:45) */
   useRandomWindow?: boolean;
 }
 
@@ -573,9 +573,45 @@ export async function cancelAppUpdateNotification(): Promise<void> {
 }
 
 /**
+ * Membatalkan alarm lokal yang sesuai ketika push FCM dari server sudah tiba
+ * agar pengguna tidak menerima notifikasi ganda untuk pemicu yang sama.
+ */
+export async function cancelScheduledNotificationByDedupeKey(
+  dedupeKey: string
+): Promise<void> {
+  if (!isNativeLocalNotifAvailable() || !dedupeKey.trim()) return;
+
+  const cleanKey = dedupeKey.trim();
+  const idsToCancel: Array<{ id: number }> = [
+    { id: hashDedupeKeyToNotificationId(cleanKey) }
+  ];
+
+  if (cleanKey.startsWith('daily_expense_reminder:')) {
+    const targetDateISO = cleanKey.slice('daily_expense_reminder:'.length);
+    const now = new Date();
+    for (let offset = 0; offset < DAILY_REMINDER_ROLLING_DAYS; offset++) {
+      const dt = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + offset
+      );
+      if (formatDateISO(dt) === targetDateISO) {
+        idsToCancel.push({ id: DAILY_REMINDER_ID + offset });
+      }
+    }
+  }
+
+  try {
+    await LocalNotifications.cancel({ notifications: idsToCancel });
+  } catch {
+    // Abaikan
+  }
+}
+
+/**
  * Smart Reminder Harian bergulir 7 hari (acak antara 17:00-20:30 waktu lokal perangkat):
- * - Aktif sebagai cadangan saat HP offline atau FCM belum aktif.
- * - Menggunakan penjadwalan standar (tanpa allowWhileIdle) agar bebas SecurityException di Android 14/15.
+ * - Memakai `allowWhileIdle: true` (setAndAllowWhileIdle) agar tetap berjalan saat perangkat Doze/layar mati
+ *   tanpa memerlukan izin SCHEDULE_EXACT_ALARM di Android 14/15.
  */
 export async function scheduleDailyExpenseReminder(
   lang: AppLanguage,
@@ -646,7 +682,8 @@ export async function scheduleDailyExpenseReminder(
         sound: CUSTOM_SOUND_NAME,
         autoCancel: true,
         schedule: {
-          at: target
+          at: target,
+          allowWhileIdle: true
         },
         extra: {
           target: 'notifikasi',
@@ -676,13 +713,10 @@ export async function cancelDailyExpenseReminder(): Promise<void> {
 }
 
 /**
- * Menjadwalkan Smart Notification berbasis waktu ke sistem OS (Android/iOS) dengan mode anti-dobel:
- * - Saat ONLINE & FCM aktif (`serverPushActive && isOnline`):
- *   Pengingat Harian, Pos Rutin tgl 20, dan Laporan Bulanan tgl 1 diserahkan penuh ke Cloudflare Worker
- *   (alarm lokal untuk ketiganya dibatalkan agar tidak pernah bunyi dua kali).
- * - Saat OFFLINE atau FCM belum aktif:
- *   Ketiganya langsung dijadwalkan lokal memakai jendela acak (17:00-20:30 & 08:00-10:45).
- * - Risiko Tenggat Goals (H-7 & H-3 pukul 10:00) selalu dijadwalkan lokal (online maupun offline).
+ * Menjadwalkan Smart Notification berbasis waktu ke sistem OS (Android/iOS) dengan `allowWhileIdle: true`:
+ * - Selalu menjadwalkan cadangan OS lokal (7 hari pengingat harian, Pos Rutin tgl 20, tenggat Goals,
+ *   dan Laporan Bulanan tgl 1) agar tetap berjalan saat aplikasi ditutup total maupun saat offline.
+ * - Jika push FCM dari server datang lebih dulu, alarm lokal dengan dedupeKey sama otomatis dibatalkan.
  */
 export async function syncOfflineSmartNotificationSchedules(
   params: OfflineSmartScheduleParams
@@ -703,13 +737,10 @@ export async function syncOfflineSmartNotificationSchedules(
     dailyHour = 17,
     dailyMinute = 0,
     uid = null,
-    serverPushActive = false,
-    isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true,
     useRandomWindow = true
   } = params;
 
   const seedUid = uid?.trim() || 'mykas_local_device';
-  const delegateScheduledToServer = serverPushActive && isOnline;
 
   try {
     await ensureAndroidNotificationChannels();
@@ -722,8 +753,8 @@ export async function syncOfflineSmartNotificationSchedules(
 
     const hasRecordedToday = transactions.some((tx) => tx.dateISO === todayISO);
 
-    // 1. Pengingat Harian (7 hari bergulir) — hanya dijadwalkan lokal bila tidak ditangani server FCM
-    if (dailyReminderEnabled && !delegateScheduledToServer) {
+    // 1. Pengingat Harian (7 hari bergulir)
+    if (dailyReminderEnabled) {
       await scheduleDailyExpenseReminder(
         lang,
         hasRecordedToday,
@@ -735,7 +766,7 @@ export async function syncOfflineSmartNotificationSchedules(
       await cancelDailyExpenseReminder();
     }
 
-    // Bersihkan jadwal smart offline sebelumnya agar bebas ghost alarm & bebas dobel
+    // Bersihkan jadwal smart sebelumnya agar bebas ghost alarm
     const prevIds = readStoredScheduledIds();
     if (prevIds.length > 0) {
       await LocalNotifications.cancel({
@@ -745,8 +776,8 @@ export async function syncOfflineSmartNotificationSchedules(
 
     const scheduled: LocalNotificationSchema[] = [];
 
-    // 2. Cadangan Offline: Pos Rutin bulanan (tgl 20, acak 08:00-10:45) bila belum tercatat
-    if (!delegateScheduledToServer && routineAlertEnabled && routineItems.length > 0) {
+    // 2. Pos Rutin bulanan (tgl 20, acak 08:00-10:45) bila belum tercatat
+    if (routineAlertEnabled && routineItems.length > 0) {
       const recordedRoutineIds = new Set(
         transactions
           .filter(
@@ -807,7 +838,8 @@ export async function syncOfflineSmartNotificationSchedules(
             sound: CUSTOM_SOUND_NAME,
             autoCancel: true,
             schedule: {
-              at: fireAt
+              at: fireAt,
+              allowWhileIdle: true
             },
             extra: {
               target: 'notifikasi',
@@ -818,7 +850,7 @@ export async function syncOfflineSmartNotificationSchedules(
       }
     }
 
-    // 3. Risiko Tenggat Goals (H-7 & H-3 pukul 10:00) — selalu aktif lokal (tidak ditangani Worker)
+    // 3. Risiko Tenggat Goals (H-7 & H-3 pukul 10:00)
     if (goalsReportEnabled) {
       goals.forEach((goal) => {
         if (!goal.deadlineISO || !goal.targetAmount || goal.targetAmount <= 0) {
@@ -859,7 +891,8 @@ export async function syncOfflineSmartNotificationSchedules(
             sound: CUSTOM_SOUND_NAME,
             autoCancel: true,
             schedule: {
-              at: fireAt
+              at: fireAt,
+              allowWhileIdle: true
             },
             extra: {
               target: 'notifikasi',
@@ -869,58 +902,57 @@ export async function syncOfflineSmartNotificationSchedules(
         });
       });
 
-      // 4. Cadangan Offline: Laporan Bulanan (tgl 1 bulan berikutnya, acak 08:00-10:45)
-      if (!delegateScheduledToServer) {
-        const nextMonthDay = new Date(currentYear, currentMonth, 1);
-        const nextMonthDateISO = formatDateISO(nextMonthDay);
-        const reportSlot = useRandomWindow
-          ? pickRandomWindowTime(
-              seedUid,
-              nextMonthDateISO,
-              'monthly_report',
-              MORNING_START_HOUR,
-              MORNING_SLOTS
-            )
-          : { hour: 9, minute: 0 };
+      // 4. Laporan Bulanan (tgl 1 bulan berikutnya, acak 08:00-10:45)
+      const nextMonthDay = new Date(currentYear, currentMonth, 1);
+      const nextMonthDateISO = formatDateISO(nextMonthDay);
+      const reportSlot = useRandomWindow
+        ? pickRandomWindowTime(
+            seedUid,
+            nextMonthDateISO,
+            'monthly_report',
+            MORNING_START_HOUR,
+            MORNING_SLOTS
+          )
+        : { hour: 9, minute: 0 };
 
-        const nextMonthFirst = new Date(
-          currentYear,
-          currentMonth,
-          1,
-          reportSlot.hour,
-          reportSlot.minute,
-          0,
-          0
-        );
+      const nextMonthFirst = new Date(
+        currentYear,
+        currentMonth,
+        1,
+        reportSlot.hour,
+        reportSlot.minute,
+        0,
+        0
+      );
 
-        if (nextMonthFirst.getTime() > now.getTime()) {
-          const monthLabel = formatMonthYearLabel(now, lang);
-          const dedupeKey = `monthly_report_available:${currentPeriodKey}`;
-          scheduled.push({
-            id: hashDedupeKeyToNotificationId(dedupeKey),
-            title:
-              lang === 'id'
-                ? `Kilas balik ${monthLabel} siap ✨`
-                : `Your ${monthLabel} recap is ready ✨`,
-            body:
-              lang === 'id'
-                ? `Intip pola keuanganmu selama ${monthLabel} di Analisis biar bulan ini makin terarah.`
-                : `Explore your ${monthLabel} cash flow patterns in Analytics to plan ahead.`,
-            channelId: 'mykas_goals_v5',
-            smallIcon: SMALL_ICON_NAME,
-            largeIcon: LARGE_ICON_NAME,
-            iconColor: '#730217',
-            sound: CUSTOM_SOUND_NAME,
-            autoCancel: true,
-            schedule: {
-              at: nextMonthFirst
-            },
-            extra: {
-              target: 'notifikasi',
-              dedupeKey
-            }
-          });
-        }
+      if (nextMonthFirst.getTime() > now.getTime()) {
+        const monthLabel = formatMonthYearLabel(now, lang);
+        const dedupeKey = `monthly_report_available:${currentPeriodKey}`;
+        scheduled.push({
+          id: hashDedupeKeyToNotificationId(dedupeKey),
+          title:
+            lang === 'id'
+              ? `Kilas balik ${monthLabel} siap ✨`
+              : `Your ${monthLabel} recap is ready ✨`,
+          body:
+            lang === 'id'
+              ? `Intip pola keuanganmu selama ${monthLabel} di Analisis biar bulan ini makin terarah.`
+              : `Explore your ${monthLabel} cash flow patterns in Analytics to plan ahead.`,
+          channelId: 'mykas_goals_v5',
+          smallIcon: SMALL_ICON_NAME,
+          largeIcon: LARGE_ICON_NAME,
+          iconColor: '#730217',
+          sound: CUSTOM_SOUND_NAME,
+          autoCancel: true,
+          schedule: {
+            at: nextMonthFirst,
+            allowWhileIdle: true
+          },
+          extra: {
+            target: 'notifikasi',
+            dedupeKey
+          }
+        });
       }
     }
 
