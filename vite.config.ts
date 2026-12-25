@@ -115,7 +115,9 @@ export default defineConfig({
       },
       workbox: {
         cleanupOutdatedCaches: true,
-        clientsClaim: false,
+        // clientsClaim: true agar cache gambar CacheFirst langsung aktif sejak kunjungan pertama,
+        // sementara skipWaiting: false menjaga pembaruan tetap 100% manual via tombol Perbarui.
+        clientsClaim: true,
         skipWaiting: false,
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/version\.json/],
@@ -128,7 +130,7 @@ export default defineConfig({
             options: {
               cacheName: 'mykas-static-images-v1',
               expiration: {
-                maxEntries: 200,
+                maxEntries: 250,
                 maxAgeSeconds: 60 * 60 * 24 * 365
               },
               cacheableResponse: {
