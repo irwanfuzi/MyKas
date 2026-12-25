@@ -48,10 +48,12 @@ interface PendingUpdateRecord {
 const PENDING_UPDATE_STORAGE_KEY = 'mykas_pending_update_v1';
 const CONFIRMED_BUILD_ID_STORAGE_KEY = 'mykas_confirmed_build_id_v1';
 
-// Aset gambar & font wajib selalu dipertahankan saat pembaruan bundle
+// Aset gambar, font, dan workbox-precache wajib dipertahankan agar SW aktif tidak crash (net::ERR_FAILED).
+// Pembersihan workbox-precache lama ditangani aman oleh cleanupOutdatedCaches: true di vite.config.ts.
 const ALWAYS_PRESERVED_CACHE_PREFIXES = [
   'mykas-static-images-',
-  'mykas-google-fonts-'
+  'mykas-google-fonts-',
+  'workbox-precache'
 ];
 
 const NO_CACHE_INIT: RequestInit = {
@@ -64,8 +66,8 @@ const NO_CACHE_INIT: RequestInit = {
 
 const METRIC_THROTTLE_MS = 120;
 const PREPARE_FETCH_TIMEOUT_MS = 5000;
-const SW_UPDATE_TIMEOUT_MS = 3000;
-const SW_WAITING_TIMEOUT_MS = 4500;
+const SW_UPDATE_TIMEOUT_MS = 5000;
+const SW_WAITING_TIMEOUT_MS = 6500;
 const FINAL_HTML_REFRESH_TIMEOUT_MS = 3500;
 
 const CLOSE_BTN_CLS =
@@ -363,7 +365,7 @@ function waitForWaitingWorker(
   });
 }
 
-function waitForControllerChange(timeoutMs = 2000): Promise<boolean> {
+function waitForControllerChange(timeoutMs = 2500): Promise<boolean> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
     return Promise.resolve(false);
   }
@@ -784,7 +786,7 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
     const { signal } = controller;
 
     try {
-      // Proses 1: Persiapan — selalu segarkan metadata & daftar script dengan timeout ketat
+      // Proses 1: Persiapan — segarkan metadata & daftar script dengan timeout ketat
       setStage('preparing');
       setProgress(0);
 
@@ -928,7 +930,7 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
 
       if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
 
-      // Proses 3: Pasang (anti-stuck dengan batas waktu ketat pada SW & cache)
+      // Proses 3: Pasang (anti-stuck & anti net::ERR_FAILED)
       abortControllerRef.current = null;
       setStage('installing');
       setProgress(68);
@@ -950,7 +952,7 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
             await withTimeout(reg.update(), SW_UPDATE_TIMEOUT_MS, undefined);
             const waitingWorker = await waitPromise;
             if (waitingWorker) {
-              const controllerReady = waitForControllerChange(2000);
+              const controllerReady = waitForControllerChange(2500);
               waitingWorker.postMessage({ type: 'SKIP_WAITING' });
               controllerSwitched = await controllerReady;
             }
@@ -962,8 +964,8 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
 
       setProgress(80);
 
-      // Jika SW baru tidak mengambil alih (misalnya SW lama macet / jaringan lambat di WebView Android),
-      // unregister SW lama terlebih dahulu agar cache bundle bisa dibersihkan aman tanpa ERR_FAILED.
+      // Jika SW baru belum mengambil alih, unregister SW lama agar navigasi berikutnya memuat versi segar,
+      // namun JANGAN hapus workbox-precache agar SW yang masih mengontrol tab tidak memicu net::ERR_FAILED.
       if (!controllerSwitched && 'serviceWorker' in navigator) {
         try {
           const regs = await withTimeout(
@@ -983,12 +985,6 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
 
       swSwitchedRef.current = controllerSwitched;
 
-      // Pertahankan mykas-static-images-* & mykas-google-fonts-*;
-      // workbox-precache dipertahankan hanya bila SW baru sudah aktif menggantikan SW lama.
-      const preservedPrefixes = controllerSwitched
-        ? [...ALWAYS_PRESERVED_CACHE_PREFIXES, 'workbox-precache']
-        : ALWAYS_PRESERVED_CACHE_PREFIXES;
-
       if (typeof caches !== 'undefined') {
         try {
           const keys = await withTimeout(caches.keys(), 2000, []);
@@ -997,7 +993,9 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
               keys
                 .filter(
                   (key) =>
-                    !preservedPrefixes.some((prefix) => key.startsWith(prefix))
+                    !ALWAYS_PRESERVED_CACHE_PREFIXES.some((prefix) =>
+                      key.startsWith(prefix)
+                    )
                 )
                 .map((key) => caches.delete(key).catch(() => false))
             ),
@@ -1044,7 +1042,8 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
     clearPendingUpdatePushSignal();
 
     try {
-      if (swSwitchedRef.current) {
+      const online = typeof navigator === 'undefined' ? true : navigator.onLine;
+      if (swSwitchedRef.current || !online) {
         const cleanRoot = `${window.location.origin}/`;
         if (window.location.href !== cleanRoot) {
           window.location.replace(cleanRoot);
