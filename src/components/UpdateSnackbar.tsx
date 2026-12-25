@@ -63,6 +63,10 @@ const NO_CACHE_INIT: RequestInit = {
 };
 
 const METRIC_THROTTLE_MS = 120;
+const PREPARE_FETCH_TIMEOUT_MS = 5000;
+const SW_UPDATE_TIMEOUT_MS = 3000;
+const SW_WAITING_TIMEOUT_MS = 4500;
+const FINAL_HTML_REFRESH_TIMEOUT_MS = 3500;
 
 const CLOSE_BTN_CLS =
   'p-[calc(3*var(--u))] -mr-[calc(2*var(--u))] text-white/90 active:text-white transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:opacity-75';
@@ -257,9 +261,73 @@ function waitMs(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  fallback: T
+): Promise<T> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      resolve(fallback);
+    }, timeoutMs);
+
+    promise
+      .then((val) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        resolve(val);
+      })
+      .catch(() => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        resolve(fallback);
+      });
+  });
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  parentSignal?: AbortSignal
+): Promise<Response> {
+  const timeoutController = new AbortController();
+  let timedOut = false;
+
+  const onParentAbort = () => timeoutController.abort();
+  if (parentSignal) {
+    if (parentSignal.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+    parentSignal.addEventListener('abort', onParentAbort, { once: true });
+  }
+
+  const timer = window.setTimeout(() => {
+    timedOut = true;
+    timeoutController.abort();
+  }, timeoutMs);
+
+  try {
+    return await fetch(url, { ...init, signal: timeoutController.signal });
+  } catch (err) {
+    if (timedOut && !parentSignal?.aborted) {
+      throw new Error('Request timeout');
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
+    parentSignal?.removeEventListener('abort', onParentAbort);
+  }
+}
+
 function waitForWaitingWorker(
   reg: ServiceWorkerRegistration,
-  timeoutMs = 4500
+  timeoutMs = SW_WAITING_TIMEOUT_MS
 ): Promise<ServiceWorker | null> {
   if (reg.waiting) return Promise.resolve(reg.waiting);
 
@@ -295,7 +363,7 @@ function waitForWaitingWorker(
   });
 }
 
-function waitForControllerChange(timeoutMs = 2200): Promise<boolean> {
+function waitForControllerChange(timeoutMs = 2000): Promise<boolean> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
     return Promise.resolve(false);
   }
@@ -477,9 +545,10 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
         // agar Service Worker baru tidak terunduh/aktif otomatis saat aplikasi ditutup total.
         if (currentBuildId) {
           try {
-            const versionRes = await fetch(
+            const versionRes = await fetchWithTimeout(
               `/version.json?t=${Date.now()}`,
-              NO_CACHE_INIT
+              NO_CACHE_INIT,
+              PREPARE_FETCH_TIMEOUT_MS
             );
             const contentType = versionRes.headers.get('content-type') || '';
             if (versionRes.ok && contentType.includes('json')) {
@@ -523,9 +592,10 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
 
         if (currentSig) {
           try {
-            const res = await fetch(
+            const res = await fetchWithTimeout(
               `/index.html?t=${Date.now()}`,
-              NO_CACHE_INIT
+              NO_CACHE_INIT,
+              PREPARE_FETCH_TIMEOUT_MS
             );
             if (res.ok) {
               const html = await res.text();
@@ -549,7 +619,11 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
         // 3. Fallback pasif (read-only, tanpa reg.update): deteksi waiting worker yang sudah ada
         if ('serviceWorker' in navigator) {
           try {
-            const reg = await navigator.serviceWorker.getRegistration();
+            const reg = await withTimeout(
+              navigator.serviceWorker.getRegistration(),
+              2000,
+              undefined
+            );
             if (reg?.waiting) {
               markUpdateDetected(`sw:${reg.waiting.scriptURL}`);
               return true;
@@ -710,15 +784,17 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
     const { signal } = controller;
 
     try {
-      // Proses 1: Persiapan — selalu segarkan metadata & daftar script dari server terbaru
+      // Proses 1: Persiapan — selalu segarkan metadata & daftar script dengan timeout ketat
       setStage('preparing');
       setProgress(0);
 
       try {
-        const versionRes = await fetch(`/version.json?t=${Date.now()}`, {
-          ...NO_CACHE_INIT,
+        const versionRes = await fetchWithTimeout(
+          `/version.json?t=${Date.now()}`,
+          NO_CACHE_INIT,
+          PREPARE_FETCH_TIMEOUT_MS,
           signal
-        });
+        );
         const contentType = versionRes.headers.get('content-type') || '';
         if (versionRes.ok && contentType.includes('json')) {
           const data = (await versionRes.json()) as {
@@ -738,10 +814,12 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
 
       let urlsToDownload: string[] = [];
       try {
-        const htmlRes = await fetch(`/index.html?t=${Date.now()}`, {
-          ...NO_CACHE_INIT,
+        const htmlRes = await fetchWithTimeout(
+          `/index.html?t=${Date.now()}`,
+          NO_CACHE_INIT,
+          PREPARE_FETCH_TIMEOUT_MS,
           signal
-        });
+        );
         if (htmlRes.ok) {
           urlsToDownload = extractEntryScriptUrls(await htmlRes.text());
           latestScriptUrlsRef.current = urlsToDownload;
@@ -850,7 +928,7 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
 
       if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
 
-      // Proses 3: Pasang (tanpa tombol tutup/pembatalan)
+      // Proses 3: Pasang (anti-stuck dengan batas waktu ketat pada SW & cache)
       abortControllerRef.current = null;
       setStage('installing');
       setProgress(68);
@@ -859,13 +937,20 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
 
       if ('serviceWorker' in navigator) {
         try {
-          const reg = await navigator.serviceWorker.getRegistration();
+          const reg = await withTimeout(
+            navigator.serviceWorker.getRegistration(),
+            2000,
+            undefined
+          );
           if (reg) {
-            const waitPromise = waitForWaitingWorker(reg, 4000);
-            await reg.update().catch(() => {});
+            const waitPromise = waitForWaitingWorker(
+              reg,
+              SW_WAITING_TIMEOUT_MS
+            );
+            await withTimeout(reg.update(), SW_UPDATE_TIMEOUT_MS, undefined);
             const waitingWorker = await waitPromise;
             if (waitingWorker) {
-              const controllerReady = waitForControllerChange(2200);
+              const controllerReady = waitForControllerChange(2000);
               waitingWorker.postMessage({ type: 'SKIP_WAITING' });
               controllerSwitched = await controllerReady;
             }
@@ -877,12 +962,20 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
 
       setProgress(80);
 
-      // Jika SW baru tidak mengambil alih (misalnya SW lama macet di WebView Android),
+      // Jika SW baru tidak mengambil alih (misalnya SW lama macet / jaringan lambat di WebView Android),
       // unregister SW lama terlebih dahulu agar cache bundle bisa dibersihkan aman tanpa ERR_FAILED.
       if (!controllerSwitched && 'serviceWorker' in navigator) {
         try {
-          const regs = await navigator.serviceWorker.getRegistrations();
-          await Promise.all(regs.map((r) => r.unregister().catch(() => false)));
+          const regs = await withTimeout(
+            navigator.serviceWorker.getRegistrations(),
+            2000,
+            []
+          );
+          await withTimeout(
+            Promise.all(regs.map((r) => r.unregister().catch(() => false))),
+            2000,
+            []
+          );
         } catch {
           // Abaikan
         }
@@ -898,14 +991,18 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
 
       if (typeof caches !== 'undefined') {
         try {
-          const keys = await caches.keys();
-          await Promise.all(
-            keys
-              .filter(
-                (key) =>
-                  !preservedPrefixes.some((prefix) => key.startsWith(prefix))
-              )
-              .map((key) => caches.delete(key))
+          const keys = await withTimeout(caches.keys(), 2000, []);
+          await withTimeout(
+            Promise.all(
+              keys
+                .filter(
+                  (key) =>
+                    !preservedPrefixes.some((prefix) => key.startsWith(prefix))
+                )
+                .map((key) => caches.delete(key).catch(() => false))
+            ),
+            2500,
+            []
           );
         } catch {
           // Abaikan
@@ -914,8 +1011,12 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
 
       setProgress(92);
 
-      // Segarkan cache HTTP /index.html di WebView sebelum memuat ulang
-      await fetch('/index.html', { cache: 'reload' }).catch(() => {});
+      // Segarkan cache HTTP /index.html di WebView dengan timeout agar tidak pernah menggantung
+      await fetchWithTimeout(
+        '/index.html',
+        { cache: 'reload' },
+        FINAL_HTML_REFRESH_TIMEOUT_MS
+      ).catch(() => {});
 
       await waitMs(260);
       setProgress(100);
