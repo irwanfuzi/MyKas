@@ -181,6 +181,9 @@ const LOCAL_DEFAULT_PROFILE: UserProfileData = {
   avatarDataUrl: null
 };
 
+const HEADER_TITLE_BASE_CLS =
+  'text-[calc(20*var(--u))] font-bold tracking-[-0.02em] leading-[calc(24*var(--u))] truncate';
+
 function formatPeriodChipLabel(periodKey: string, lang: 'id' | 'en'): string {
   const [y, m] = periodKey.split('-').map(Number);
   const dt = new Date(y || new Date().getFullYear(), (m || 1) - 1, 1);
@@ -2060,7 +2063,7 @@ export default function App() {
               style={{ paddingTop: 'calc(11 * var(--u) + var(--sat) + 2px)' }}
               className="sticky top-0 z-30 shrink-0 bg-[#730217] text-white -mt-[2px] px-[calc(16*var(--u))] pb-[calc(12*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]"
             >
-              <h1 className="text-[calc(17*var(--u))] font-semibold tracking-[-0.015em] text-white truncate">
+              <h1 className={`${HEADER_TITLE_BASE_CLS} text-white`}>
                 {getHeaderTitle()}
               </h1>
 
@@ -2093,7 +2096,7 @@ export default function App() {
               style={{ paddingTop: 'calc(12 * var(--u) + var(--sat))' }}
               className="sticky top-0 z-30 shrink-0 bg-[#730217] text-white px-[calc(16*var(--u))] pb-[calc(14*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]"
             >
-              <h1 className="text-[calc(20*var(--u))] font-bold tracking-[-0.02em] text-white leading-[calc(24*var(--u))] truncate">
+              <h1 className={`${HEADER_TITLE_BASE_CLS} text-white`}>
                 {getHeaderTitle()}
               </h1>
             </header>
@@ -2101,7 +2104,7 @@ export default function App() {
 
           {isProfilRoot && (
             <header className="pb-[calc(14*var(--u))]">
-              <h1 className="text-[calc(22*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] leading-tight">
+              <h1 className={`${HEADER_TITLE_BASE_CLS} text-[#0F172A]`}>
                 {getHeaderTitle()}
               </h1>
             </header>
@@ -2132,7 +2135,7 @@ export default function App() {
                   />
                 )}
 
-                <h1 className="text-[calc(17.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-tight truncate">
+                <h1 className={`${HEADER_TITLE_BASE_CLS} text-[#0F172A]`}>
                   {getHeaderTitle()}
                 </h1>
               </div>
