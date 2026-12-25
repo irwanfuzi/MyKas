@@ -1093,9 +1093,8 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
     segDragIndex !== null
       ? segDragIndex
       : Math.max(0, Math.min(2, activeTabIndex + pagerProgress));
-  const visualActiveIdx = Math.round(visualTabPos);
-  const keepAllPanesExpanded =
-    isPagerDragging || isPagerSnapping || segDragIndex !== null;
+  const isInteractingTab = isPagerDragging || segDragIndex !== null;
+  const keepAllPanesExpanded = isInteractingTab || isPagerSnapping;
 
   return (
     <div
@@ -1112,7 +1111,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
           className="pointer-events-none absolute inset-x-0 top-0 h-[calc(28*var(--u))] bg-[#730217]"
         />
         <div className="relative bg-white rounded-t-[calc(24*var(--u))] px-[calc(16*var(--u))] pt-[calc(18*var(--u))] pb-[calc(12*var(--u))] space-y-[calc(12*var(--u))]">
-          {/* 1. Segmented Control 3 Tab Borderless (Bisa Tap & Slide) */}
+          {/* 1. Segmented Control 3 Tab Borderless: Cross-fade Pil Per Tab (Anti Potong Teks) */}
           <div
             ref={segBarRef}
             role="tablist"
@@ -1121,19 +1120,8 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
             onTouchMove={handleSegTouchMove}
             onTouchEnd={handleSegTouchEnd}
             onTouchCancel={handleSegTouchEnd}
-            className="relative grid grid-cols-3 h-[calc(40*var(--u))] p-[calc(3*var(--u))] rounded-full bg-white shadow-[0_1px_4px_rgba(15,23,42,0.05)] touch-pan-y"
+            className="grid grid-cols-3 h-[calc(40*var(--u))] p-[calc(3*var(--u))] rounded-full bg-white shadow-[0_1px_4px_rgba(15,23,42,0.05)] touch-pan-y"
           >
-            <span
-              aria-hidden="true"
-              style={{
-                transform: `translate3d(${visualTabPos * 100}%, 0, 0)`,
-                transition:
-                  isPagerDragging || segDragIndex !== null
-                    ? 'none'
-                    : `transform ${PAGER_SNAP_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`
-              }}
-              className="pointer-events-none absolute top-[calc(3*var(--u))] bottom-[calc(3*var(--u))] left-[calc(3*var(--u))] w-[calc((100%-6*var(--u))/3)] rounded-full bg-[#730217] will-change-transform"
-            />
             {(
               [
                 { key: 'all', label: isID ? 'Semua' : 'All' },
@@ -1141,7 +1129,14 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                 { key: 'expense', label: t.common.expense }
               ] as const
             ).map((tab, idx) => {
-              const active = visualActiveIdx === idx;
+              const activeWeight = Math.max(
+                0,
+                1 - Math.abs(visualTabPos - idx)
+              );
+              const fadeTransition = isInteractingTab
+                ? 'none'
+                : `opacity ${PAGER_SNAP_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+
               return (
                 <button
                   key={tab.key}
@@ -1155,11 +1150,35 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                     }
                     switchFilterTab(tab.key);
                   }}
-                  className={`relative z-10 text-[calc(12.5*var(--u))] font-semibold transition-colors duration-[200ms] ${
-                    active ? 'text-white' : 'text-[#0F172A]'
-                  }`}
+                  className="relative flex items-center justify-center rounded-full text-[calc(12.5*var(--u))] font-semibold"
                 >
-                  {tab.label}
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      opacity: activeWeight,
+                      transition: fadeTransition
+                    }}
+                    className="pointer-events-none absolute inset-0 rounded-full bg-[#730217] will-change-[opacity]"
+                  />
+                  <span
+                    style={{
+                      opacity: 1 - activeWeight,
+                      transition: fadeTransition
+                    }}
+                    className="relative z-10 text-[#0F172A] will-change-[opacity]"
+                  >
+                    {tab.label}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      opacity: activeWeight,
+                      transition: fadeTransition
+                    }}
+                    className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center text-white will-change-[opacity]"
+                  >
+                    {tab.label}
+                  </span>
                 </button>
               );
             })}
