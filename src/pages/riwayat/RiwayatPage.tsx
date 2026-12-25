@@ -82,6 +82,17 @@ const OUTLINE_BTN_CLS =
 const PRIMARY_BTN_CLS =
   'h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]';
 
+const UPPERCASE_ACRONYMS = new Set([
+  'BCA', 'BNI', 'BRI', 'BSI', 'BTN', 'BJB', 'BNC', 'CIMB', 'OCBC', 'UOB', 'DKI',
+  'OVO', 'QRIS', 'ATM', 'VA', 'PLN', 'PDAM', 'BPJS', 'KAI', 'KRL', 'MRT', 'LRT',
+  'SPBU', 'BBM', 'STNK', 'SIM', 'PBB', 'PPN', 'PPH', 'NPWP', 'THR', 'DP', 'COD',
+  'KPR', 'CC', 'KTA', 'TV', 'AC', 'HP', 'PC', 'USB', 'VIP', 'UMKM', 'RT', 'RW',
+  'RS', 'RSUD', 'IGD', 'UGD', 'MCU', 'KTP', 'KK', 'SPP', 'UKT', 'PT', 'CV', 'IPO',
+  'RDN', 'SBN', 'ORI', 'SBR', 'USD', 'IDR', 'SGD', 'JNE', 'JNT', 'TIKI', 'KFC',
+  'PHD', 'XXI', 'CGV', 'DIY', 'BSD', 'PIK', 'SCBD', 'GBK', 'WA', 'IG', 'FB', 'YT',
+  'AHASS', 'BUMN', 'CPNS', 'PNS', 'ASN', 'PPPK', 'BPS'
+]);
+
 const SYSTEM_EXPENSE_CATS: ReadonlyArray<{
   key: string;
   label: Record<AppLanguage, string>;
@@ -144,13 +155,14 @@ const formatIDR = (val: number): string =>
 const formatNumberID = (num: number): string =>
   num ? new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(num) : '';
 
-function formatNoteTitleCase(note?: string): string {
-  const trimmed = (note || '').trim();
-  if (!trimmed) return '';
-  return trimmed.replace(
-    /(^|\s)(\S)/g,
-    (_, space: string, ch: string) => `${space}${ch.toUpperCase()}`
-  );
+function formatNoteSmartCase(raw?: string): string {
+  if (!raw) return '';
+  return raw.replace(/[A-Za-zÀ-ÖØ-öø-ÿ0-9]+/g, (word) => {
+    const upper = word.toUpperCase();
+    if (UPPERCASE_ACRONYMS.has(upper)) return upper;
+    if (word.length >= 2 && word === upper && /[A-Z]/.test(word)) return word;
+    return `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
+  });
 }
 
 function toLocalDateISO(dt: Date): string {
@@ -395,7 +407,7 @@ const SwipeableTxRow: React.FC<SwipeableTxRowProps> = ({
     isTransfer && tx.toWalletName
       ? `${tx.walletName} → ${tx.toWalletName}`
       : tx.walletName;
-  const formattedNote = formatNoteTitleCase(tx.note);
+  const formattedNote = formatNoteSmartCase(tx.note).trim();
 
   return (
     <div className="relative overflow-hidden bg-white">
@@ -749,7 +761,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
     setEditWalletId(tx.walletId);
     setEditToWalletId(tx.toWalletId || '');
     setEditDateISO(tx.dateISO);
-    setEditNote(tx.note || '');
+    setEditNote(formatNoteSmartCase(tx.note || ''));
     setEditExcludeFromBudget(Boolean(tx.excludeFromBudget));
   }, []);
 
@@ -795,7 +807,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
               }
             : {}),
           dateISO: editDateISO || editingTx.dateISO,
-          note: editNote.trim(),
+          note: formatNoteSmartCase(editNote).trim(),
           excludeFromBudget:
             editingTx.type === 'expense' && !editingTx.routineId
               ? editExcludeFromBudget
@@ -1293,9 +1305,12 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                 <input
                   id="mk-edit-tx-note"
                   type="text"
+                  autoCapitalize="words"
                   maxLength={60}
                   value={editNote}
-                  onChange={(e) => setEditNote(e.target.value)}
+                  onChange={(e) =>
+                    setEditNote(formatNoteSmartCase(e.target.value))
+                  }
                   placeholder={isID ? 'Opsional' : 'Optional'}
                   className="w-full h-[calc(42*var(--u))] px-[calc(10*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus:border-[#730217] focus:bg-white text-[calc(12.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] outline-none select-text"
                 />
