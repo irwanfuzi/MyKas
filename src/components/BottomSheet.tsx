@@ -33,6 +33,105 @@ const SHEET_EXIT_EASING = 'cubic-bezier(0.32, 0.72, 0, 1)';
 const DISMISS_THRESHOLD_PX = 96;
 const DISMISS_VELOCITY_PX_MS = 0.55;
 
+const BACKDROP_RGB: readonly [number, number, number] = [15, 23, 42]; // #0F172A
+const BACKDROP_ALPHA = 0.45;
+
+let activeSheetThemeCount = 0;
+let savedThemeState: {
+  metaContent: string | null;
+  htmlBg: string;
+  bodyBg: string;
+} | null = null;
+
+function parseHexToRgb(hex: string): [number, number, number] | null {
+  const clean = hex.trim().replace(/^#/, '');
+  if (clean.length === 3) {
+    const r = parseInt(clean[0] + clean[0], 16);
+    const g = parseInt(clean[1] + clean[1], 16);
+    const b = parseInt(clean[2] + clean[2], 16);
+    return Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)
+      ? null
+      : [r, g, b];
+  }
+  if (clean.length === 6) {
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)
+      ? null
+      : [r, g, b];
+  }
+  return null;
+}
+
+function blendWithBackdropHex(baseHex: string): string | null {
+  const baseRgb = parseHexToRgb(baseHex);
+  if (!baseRgb) return null;
+  const toHex = (n: number) =>
+    Math.max(0, Math.min(255, Math.round(n)))
+      .toString(16)
+      .padStart(2, '0');
+  const r = baseRgb[0] * (1 - BACKDROP_ALPHA) + BACKDROP_RGB[0] * BACKDROP_ALPHA;
+  const g = baseRgb[1] * (1 - BACKDROP_ALPHA) + BACKDROP_RGB[1] * BACKDROP_ALPHA;
+  const b = baseRgb[2] * (1 - BACKDROP_ALPHA) + BACKDROP_RGB[2] * BACKDROP_ALPHA;
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+function setNativeStatusBarColor(color: string): void {
+  if (typeof window === 'undefined') return;
+  const cap = (
+    window as unknown as {
+      Capacitor?: {
+        Plugins?: {
+          StatusBar?: {
+            setBackgroundColor?: (opts: { color: string }) => Promise<void>;
+          };
+        };
+      };
+    }
+  ).Capacitor;
+  void cap?.Plugins?.StatusBar?.setBackgroundColor?.({ color })?.catch?.(
+    () => {}
+  );
+}
+
+function acquireDimmedStatusBar(): void {
+  if (typeof document === 'undefined') return;
+  if (activeSheetThemeCount === 0) {
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    const currentMeta = metaTheme?.getAttribute('content') ?? null;
+    savedThemeState = {
+      metaContent: currentMeta,
+      htmlBg: document.documentElement.style.backgroundColor,
+      bodyBg: document.body.style.backgroundColor
+    };
+
+    const dimmed = currentMeta ? blendWithBackdropHex(currentMeta) : null;
+    if (dimmed) {
+      metaTheme?.setAttribute('content', dimmed);
+      document.documentElement.style.backgroundColor = dimmed;
+      document.body.style.backgroundColor = dimmed;
+      setNativeStatusBarColor(dimmed);
+    }
+  }
+  activeSheetThemeCount += 1;
+}
+
+function releaseDimmedStatusBar(): void {
+  if (typeof document === 'undefined') return;
+  activeSheetThemeCount = Math.max(0, activeSheetThemeCount - 1);
+  if (activeSheetThemeCount === 0 && savedThemeState) {
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (savedThemeState.metaContent !== null) {
+      metaTheme?.setAttribute('content', savedThemeState.metaContent);
+      setNativeStatusBarColor(savedThemeState.metaContent);
+    }
+    document.documentElement.style.backgroundColor = savedThemeState.htmlBg;
+    document.body.style.backgroundColor = savedThemeState.bodyBg;
+    savedThemeState = null;
+  }
+}
+
 export const BottomSheet: React.FC<BottomSheetProps> = ({
   open,
   onClose,
@@ -90,6 +189,15 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 
   // Daftarkan ke Global Back Handler (Prioritas 1: tutup Bottom Sheet dulu sebelum pindah layar)
   useBackAction(open, onClose);
+
+  // Sinkronisasi warna status bar (PWA & Capacitor) dengan backdrop gelap saat sheet terbuka
+  useEffect(() => {
+    if (!open) return;
+    acquireDimmedStatusBar();
+    return () => {
+      releaseDimmedStatusBar();
+    };
+  }, [open]);
 
   // Sinkronisasi mount, animasi masuk (RAF ganda), dan unmount +40ms
   useEffect(() => {
