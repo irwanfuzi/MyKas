@@ -1815,794 +1815,822 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const isCategoryBudgetSaveDisabled =
     categoryBudgetInput <= 0 ||
     (isManualCategorySheet && !categoryBudgetNameInput.trim());
+  const activeSubTabIndex =
+    activeSubTab === 'ringkasan' ? 0 : activeSubTab === 'budget' ? 1 : 2;
 
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="px-[calc(16*var(--u))] pt-[calc(20*var(--u))] pb-[calc(20*var(--u))] space-y-[calc(14*var(--u))] select-none"
+      className="bg-[#FAFAFA] min-h-[calc(100dvh-110px)] flex flex-col select-none"
     >
-      {/* 1. Segmented Control Sub-Tab: Ringkasan / Budget / Tujuan */}
-      <div className="bg-white rounded-full p-[calc(4*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] grid grid-cols-3 gap-[calc(4*var(--u))]">
-        {(
-          [
-            { key: 'ringkasan', label: isID ? 'Ringkasan' : 'Summary' },
-            { key: 'budget', label: 'Budget' },
-            { key: 'tujuan', label: isID ? 'Tujuan' : 'Goals' }
-          ] as const
-        ).map((tab) => {
-          const active = activeSubTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => {
-                if (activeSubTab === tab.key) return;
-                triggerHaptic(8);
-                setActiveSubTab(tab.key);
-              }}
-              className={`h-[calc(36*var(--u))] rounded-full text-[calc(12.5*var(--u))] font-semibold transition-[transform,background-color,color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] ${
-                active ? 'bg-[#730217] text-white' : 'text-[#0F172A]'
-              }`}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* ==================== TAB 1: RINGKASAN ==================== */}
-      {activeSubTab === 'ringkasan' && (
-        <div className="space-y-[calc(14*var(--u))]">
-          {/* Kartu 1: Arus Kas */}
-          <SkeletonSection
-            isLoading={showSkeleton}
-            hasData={hasTransactionData || wallets.length > 0 || !showSkeleton}
-            fallback={
-              <SkeletonCard className="p-[calc(15*var(--u))]">
-                <div className="space-y-[calc(12*var(--u))]">
-                  <SkeletonTitle width="84px" size="sm" />
-                  <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
-                    <div className="mykas-skeleton h-[calc(66*var(--u))] rounded-[calc(10*var(--u))]" />
-                    <div className="mykas-skeleton h-[calc(66*var(--u))] rounded-[calc(10*var(--u))]" />
-                  </div>
-                  <div className="mykas-skeleton h-[calc(42*var(--u))] rounded-[calc(8*var(--u))]" />
-                </div>
-              </SkeletonCard>
+      {/* Bahu Lengkungan Canvas Putih & Segmented Control Menyatu Sticky di Bawah App Header Maroon */}
+      <div
+        style={{ top: 'calc(54 * var(--u) + var(--sat))' }}
+        className="sticky z-20 bg-[#730217] -mt-[1px]"
+      >
+        <div className="bg-white rounded-t-[calc(24*var(--u))] overflow-hidden px-[calc(16*var(--u))] pt-[calc(18*var(--u))] pb-[calc(12*var(--u))] border-b border-[#F1F5F9]">
+          {/* 1. Segmented Control 3 Tab Borderless: Ringkasan / Budget / Tujuan */}
+          <div
+            role="tablist"
+            aria-label={
+              isID ? 'Menu analisis keuangan' : 'Financial analytics tabs'
             }
+            className="relative grid grid-cols-3 h-[calc(40*var(--u))] p-[calc(3*var(--u))] rounded-full bg-white shadow-[0_1px_4px_rgba(15,23,42,0.05)]"
           >
-            <section className={`${CARD_CLS} space-y-[calc(12*var(--u))]`}>
-              <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A]">
-                {t.analisis.cashflow}
-              </h2>
-
-              <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
-                <div className="rounded-[calc(10*var(--u))] bg-[#ECFDF5] p-[calc(11*var(--u))] flex items-center gap-[calc(9*var(--u))] min-w-0">
-                  <span className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full bg-[#065F46] text-white flex items-center justify-center shrink-0">
-                    <ArrowDown
-                      className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
-                      strokeWidth={2.4}
-                    />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[calc(10.5*var(--u))] font-semibold text-[#065F46] leading-none">
-                      {t.common.income}
-                    </p>
-                    <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] truncate mt-[calc(4*var(--u))] tabular-nums">
-                      {formatIDR(income)}
-                    </p>
-                    {incomeDeltaPct !== null && (
-                      <p className="mt-[calc(3*var(--u))] flex items-center gap-[calc(2*var(--u))] text-[calc(9.5*var(--u))] font-semibold tabular-nums truncate">
-                        <span
-                          className={
-                            incomeDeltaPct >= 0
-                              ? 'text-[#065F46]'
-                              : 'text-[#BF0B2C]'
-                          }
-                        >
-                          {incomeDeltaPct >= 0 ? '↑' : '↓'}{' '}
-                          {incomeDeltaPct >= 0 ? '+' : ''}
-                          {incomeDeltaPct.toFixed(1).replace('.', ',')}%
-                        </span>
-                        <span className="text-[#64748B] font-medium truncate">
-                          vs {prevMonthMeta.shortName}
-                        </span>
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="rounded-[calc(10*var(--u))] bg-[#FEF2F2] p-[calc(11*var(--u))] flex items-center gap-[calc(9*var(--u))] min-w-0">
-                  <span className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full bg-[#BF0B2C] text-white flex items-center justify-center shrink-0">
-                    <ArrowUp
-                      className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
-                      strokeWidth={2.4}
-                    />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[calc(10.5*var(--u))] font-semibold text-[#BF0B2C] leading-none">
-                      {t.common.expense}
-                    </p>
-                    <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] truncate mt-[calc(4*var(--u))] tabular-nums">
-                      {formatIDR(expense)}
-                    </p>
-                    {expenseDeltaPct !== null && (
-                      <p className="mt-[calc(3*var(--u))] flex items-center gap-[calc(2*var(--u))] text-[calc(9.5*var(--u))] font-semibold tabular-nums truncate">
-                        <span
-                          className={
-                            expenseDeltaPct <= 0
-                              ? 'text-[#065F46]'
-                              : 'text-[#BF0B2C]'
-                          }
-                        >
-                          {expenseDeltaPct <= 0 ? '↓' : '↑'}{' '}
-                          {expenseDeltaPct > 0 ? '+' : ''}
-                          {expenseDeltaPct.toFixed(1).replace('.', ',')}%
-                        </span>
-                        <span className="text-[#64748B] font-medium truncate">
-                          vs {prevMonthMeta.shortName}
-                        </span>
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              <div className="rounded-[calc(8*var(--u))] bg-[#F1F5F9] px-[calc(13*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
-                <span className="text-[calc(12.5*var(--u))] font-semibold text-[#475569]">
-                  {isID ? 'Selisih' : 'Net Difference'}
-                </span>
-                <span
-                  className={`text-[calc(14.5*var(--u))] font-bold tracking-[-0.02em] tabular-nums ${
-                    netCashflow < 0 ? 'text-[#BF0B2C]' : 'text-[#0F172A]'
+            <span
+              aria-hidden="true"
+              style={{
+                transform: `translate3d(${activeSubTabIndex * 100}%, 0, 0)`
+              }}
+              className="pointer-events-none absolute top-[calc(3*var(--u))] bottom-[calc(3*var(--u))] left-[calc(3*var(--u))] w-[calc((100%-6*var(--u))/3)] rounded-full bg-[#730217] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
+            />
+            {(
+              [
+                { key: 'ringkasan', label: isID ? 'Ringkasan' : 'Summary' },
+                { key: 'budget', label: 'Budget' },
+                { key: 'tujuan', label: isID ? 'Tujuan' : 'Goals' }
+              ] as const
+            ).map((tab) => {
+              const active = activeSubTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    if (active) return;
+                    triggerHaptic(8);
+                    setActiveSubTab(tab.key);
+                  }}
+                  className={`relative z-10 text-[calc(12.5*var(--u))] font-semibold transition-colors duration-[220ms] ${
+                    active ? 'text-white' : 'text-[#0F172A]'
                   }`}
                 >
-                  {netCashflow > 0 ? '+' : netCashflow < 0 ? '-' : ''}
-                  {formatIDR(Math.abs(netCashflow))}
-                </span>
-              </div>
-            </section>
-          </SkeletonSection>
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
 
-          {/* Kartu 2: Komposisi Keuangan */}
-          <SkeletonSection
-            isLoading={showSkeleton}
-            hasData={!showSkeleton}
-            fallback={<SkeletonList count={3} variant="transaction" />}
-          >
-            <section className={`${CARD_CLS} space-y-[calc(14*var(--u))]`}>
-              <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
-                <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
-                  {isID ? 'Komposisi Keuangan' : 'Financial Composition'}
+      {/* Konten Utama Analisis */}
+      <div className="flex-1 bg-[#FAFAFA] px-[calc(16*var(--u))] pt-[calc(14*var(--u))] pb-[calc(20*var(--u))] space-y-[calc(14*var(--u))]">
+        {/* ==================== TAB 1: RINGKASAN ==================== */}
+        {activeSubTab === 'ringkasan' && (
+          <div className="space-y-[calc(14*var(--u))]">
+            {/* Kartu 1: Arus Kas */}
+            <SkeletonSection
+              isLoading={showSkeleton}
+              hasData={hasTransactionData || wallets.length > 0 || !showSkeleton}
+              fallback={
+                <SkeletonCard className="p-[calc(15*var(--u))]">
+                  <div className="space-y-[calc(12*var(--u))]">
+                    <SkeletonTitle width="84px" size="sm" />
+                    <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
+                      <div className="mykas-skeleton h-[calc(66*var(--u))] rounded-[calc(10*var(--u))]" />
+                      <div className="mykas-skeleton h-[calc(66*var(--u))] rounded-[calc(10*var(--u))]" />
+                    </div>
+                    <div className="mykas-skeleton h-[calc(42*var(--u))] rounded-[calc(8*var(--u))]" />
+                  </div>
+                </SkeletonCard>
+              }
+            >
+              <section className={`${CARD_CLS} space-y-[calc(12*var(--u))]`}>
+                <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A]">
+                  {t.analisis.cashflow}
                 </h2>
 
-                {renderFlowToggle(compositionType, (next) => {
-                  setSelectedCompositionCatKey(null);
-                  setCompositionType(next);
-                })}
-              </div>
+                <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
+                  <div className="rounded-[calc(10*var(--u))] bg-[#ECFDF5] p-[calc(11*var(--u))] flex items-center gap-[calc(9*var(--u))] min-w-0">
+                    <span className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full bg-[#065F46] text-white flex items-center justify-center shrink-0">
+                      <ArrowDown
+                        className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
+                        strokeWidth={2.4}
+                      />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[calc(10.5*var(--u))] font-semibold text-[#065F46] leading-none">
+                        {t.common.income}
+                      </p>
+                      <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] truncate mt-[calc(4*var(--u))] tabular-nums">
+                        {formatIDR(income)}
+                      </p>
+                      {incomeDeltaPct !== null && (
+                        <p className="mt-[calc(3*var(--u))] flex items-center gap-[calc(2*var(--u))] text-[calc(9.5*var(--u))] font-semibold tabular-nums truncate">
+                          <span
+                            className={
+                              incomeDeltaPct >= 0
+                                ? 'text-[#065F46]'
+                                : 'text-[#BF0B2C]'
+                            }
+                          >
+                            {incomeDeltaPct >= 0 ? '↑' : '↓'}{' '}
+                            {incomeDeltaPct >= 0 ? '+' : ''}
+                            {incomeDeltaPct.toFixed(1).replace('.', ',')}%
+                          </span>
+                          <span className="text-[#64748B] font-medium truncate">
+                            vs {prevMonthMeta.shortName}
+                          </span>
+                        </p>
+                      )}
+                    </div>
+                  </div>
 
-              {donutSegments.length === 0 ? (
-                <div className="py-[calc(22*var(--u))] text-center space-y-[calc(4*var(--u))]">
-                  <p className="text-[calc(13*var(--u))] font-semibold text-[#64748B]">
-                    {compositionType === 'expense'
-                      ? isID
-                        ? 'Belum Ada Pengeluaran'
-                        : 'No Expenses Yet'
-                      : isID
-                        ? 'Belum Ada Pemasukan'
-                        : 'No Income Yet'}
-                  </p>
-                  <p className="text-[calc(11.5*var(--u))] text-[#94A3B8]">
-                    {isID
-                      ? 'Belum ada catatan transaksi pada periode ini.'
-                      : 'No transactions recorded in this period.'}
-                  </p>
+                  <div className="rounded-[calc(10*var(--u))] bg-[#FEF2F2] p-[calc(11*var(--u))] flex items-center gap-[calc(9*var(--u))] min-w-0">
+                    <span className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full bg-[#BF0B2C] text-white flex items-center justify-center shrink-0">
+                      <ArrowUp
+                        className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
+                        strokeWidth={2.4}
+                      />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[calc(10.5*var(--u))] font-semibold text-[#BF0B2C] leading-none">
+                        {t.common.expense}
+                      </p>
+                      <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] truncate mt-[calc(4*var(--u))] tabular-nums">
+                        {formatIDR(expense)}
+                      </p>
+                      {expenseDeltaPct !== null && (
+                        <p className="mt-[calc(3*var(--u))] flex items-center gap-[calc(2*var(--u))] text-[calc(9.5*var(--u))] font-semibold tabular-nums truncate">
+                          <span
+                            className={
+                              expenseDeltaPct <= 0
+                                ? 'text-[#065F46]'
+                                : 'text-[#BF0B2C]'
+                            }
+                          >
+                            {expenseDeltaPct <= 0 ? '↓' : '↑'}{' '}
+                            {expenseDeltaPct > 0 ? '+' : ''}
+                            {expenseDeltaPct.toFixed(1).replace('.', ',')}%
+                          </span>
+                          <span className="text-[#64748B] font-medium truncate">
+                            vs {prevMonthMeta.shortName}
+                          </span>
+                        </p>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              ) : (
-                <div className="flex items-center gap-[calc(8*var(--u))]">
-                  {renderDonutChart()}
 
-                  <div className="w-px self-stretch bg-[#F1F5F9] shrink-0" />
+                <div className="rounded-[calc(8*var(--u))] bg-[#F1F5F9] px-[calc(13*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+                  <span className="text-[calc(12.5*var(--u))] font-semibold text-[#475569]">
+                    {isID ? 'Selisih' : 'Net Difference'}
+                  </span>
+                  <span
+                    className={`text-[calc(14.5*var(--u))] font-bold tracking-[-0.02em] tabular-nums ${
+                      netCashflow < 0 ? 'text-[#BF0B2C]' : 'text-[#0F172A]'
+                    }`}
+                  >
+                    {netCashflow > 0 ? '+' : netCashflow < 0 ? '-' : ''}
+                    {formatIDR(Math.abs(netCashflow))}
+                  </span>
+                </div>
+              </section>
+            </SkeletonSection>
 
-                  <div className="flex-1 min-w-0 divide-y divide-[#F1F5F9]">
-                    {donutSegments.map((seg) => {
-                      const isDimmed =
-                        selectedCompositionCatKey !== null &&
-                        selectedCompositionCatKey !== seg.key;
-                      return (
-                        <button
-                          key={seg.key}
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic(6);
-                            setSelectedCompositionCatKey((prev) =>
-                              prev === seg.key ? null : seg.key
-                            );
-                          }}
-                          style={{ opacity: isDimmed ? 0.45 : 1 }}
-                          className="w-full py-[calc(6.5*var(--u))] first:pt-0 last:pb-0 flex items-center justify-between gap-[calc(6*var(--u))] text-left transition-opacity duration-200"
-                        >
-                          <div className="flex items-center gap-[calc(7*var(--u))] min-w-0 flex-1">
-                            {renderCategoryIcon(
-                              seg.key === '__grouped_others__'
-                                ? compositionType === 'income'
-                                  ? 'other_income'
-                                  : 'other_expense'
-                                : seg.key,
-                              compositionType,
-                              seg.label[language],
-                              'w-[calc(26*var(--u))] h-[calc(26*var(--u))]',
-                              'w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]',
-                              'rounded-[calc(7*var(--u))]',
-                              compositionType === 'income'
-                                ? 'bg-[#ECFDF5]'
-                                : 'bg-[#FDF2F5]'
-                            )}
+            {/* Kartu 2: Komposisi Keuangan */}
+            <SkeletonSection
+              isLoading={showSkeleton}
+              hasData={!showSkeleton}
+              fallback={<SkeletonList count={3} variant="transaction" />}
+            >
+              <section className={`${CARD_CLS} space-y-[calc(14*var(--u))]`}>
+                <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
+                  <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
+                    {isID ? 'Komposisi Keuangan' : 'Financial Composition'}
+                  </h2>
 
-                            <div className="min-w-0">
-                              <p className="text-[calc(11*var(--u))] font-bold text-[#0F172A] truncate leading-tight">
-                                {seg.label[language]}
+                  {renderFlowToggle(compositionType, (next) => {
+                    setSelectedCompositionCatKey(null);
+                    setCompositionType(next);
+                  })}
+                </div>
+
+                {donutSegments.length === 0 ? (
+                  <div className="py-[calc(22*var(--u))] text-center space-y-[calc(4*var(--u))]">
+                    <p className="text-[calc(13*var(--u))] font-semibold text-[#64748B]">
+                      {compositionType === 'expense'
+                        ? isID
+                          ? 'Belum Ada Pengeluaran'
+                          : 'No Expenses Yet'
+                        : isID
+                          ? 'Belum Ada Pemasukan'
+                          : 'No Income Yet'}
+                    </p>
+                    <p className="text-[calc(11.5*var(--u))] text-[#94A3B8]">
+                      {isID
+                        ? 'Belum ada catatan transaksi pada periode ini.'
+                        : 'No transactions recorded in this period.'}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-[calc(8*var(--u))]">
+                    {renderDonutChart()}
+
+                    <div className="w-px self-stretch bg-[#F1F5F9] shrink-0" />
+
+                    <div className="flex-1 min-w-0 divide-y divide-[#F1F5F9]">
+                      {donutSegments.map((seg) => {
+                        const isDimmed =
+                          selectedCompositionCatKey !== null &&
+                          selectedCompositionCatKey !== seg.key;
+                        return (
+                          <button
+                            key={seg.key}
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(6);
+                              setSelectedCompositionCatKey((prev) =>
+                                prev === seg.key ? null : seg.key
+                              );
+                            }}
+                            style={{ opacity: isDimmed ? 0.45 : 1 }}
+                            className="w-full py-[calc(6.5*var(--u))] first:pt-0 last:pb-0 flex items-center justify-between gap-[calc(6*var(--u))] text-left transition-opacity duration-200"
+                          >
+                            <div className="flex items-center gap-[calc(7*var(--u))] min-w-0 flex-1">
+                              {renderCategoryIcon(
+                                seg.key === '__grouped_others__'
+                                  ? compositionType === 'income'
+                                    ? 'other_income'
+                                    : 'other_expense'
+                                  : seg.key,
+                                compositionType,
+                                seg.label[language],
+                                'w-[calc(26*var(--u))] h-[calc(26*var(--u))]',
+                                'w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]',
+                                'rounded-[calc(7*var(--u))]',
+                                compositionType === 'income'
+                                  ? 'bg-[#ECFDF5]'
+                                  : 'bg-[#FDF2F5]'
+                              )}
+
+                              <div className="min-w-0">
+                                <p className="text-[calc(11*var(--u))] font-bold text-[#0F172A] truncate leading-tight">
+                                  {seg.label[language]}
+                                </p>
+                                <p className="text-[calc(9.5*var(--u))] font-medium text-[#64748B] tabular-nums leading-tight mt-[calc(2*var(--u))] truncate">
+                                  {seg.count}{' '}
+                                  {isID ? 'transaksi' : 'transactions'}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="text-right shrink-0">
+                              <p className="text-[calc(10.5*var(--u))] font-bold text-[#0F172A] tabular-nums leading-tight whitespace-nowrap">
+                                {formatIDR(seg.amount)}
                               </p>
-                              <p className="text-[calc(9.5*var(--u))] font-medium text-[#64748B] tabular-nums leading-tight mt-[calc(2*var(--u))] truncate">
-                                {seg.count}{' '}
-                                {isID ? 'transaksi' : 'transactions'}
+                              <p className="text-[calc(9.5*var(--u))] font-medium text-[#64748B] tabular-nums leading-tight mt-[calc(2*var(--u))]">
+                                {seg.pct}%
                               </p>
                             </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </section>
+            </SkeletonSection>
+
+            {/* Kartu 3: Tren Keuangan 6 Bulan Terakhir */}
+            <section className={`${CARD_CLS} space-y-[calc(12*var(--u))]`}>
+              <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
+                <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
+                  {isID ? 'Tren Keuangan' : 'Financial Trend'}
+                </h2>
+
+                {renderFlowToggle(trendType, setTrendType)}
+              </div>
+
+              {renderTrendChart()}
+            </section>
+          </div>
+        )}
+
+        {/* ==================== TAB 2: BUDGET ==================== */}
+        {activeSubTab === 'budget' && (
+          <div className="space-y-[calc(14*var(--u))]">
+            {/* Kartu Anggaran Bulanan */}
+            <section className="relative overflow-hidden bg-[#730217] text-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(16*var(--u))]">
+              {/* Baris 1: Judul & Tombol Edit Pensil */}
+              <div className="relative z-10 flex items-center justify-between gap-[calc(8*var(--u))]">
+                <div className="flex items-center gap-[calc(7.5*var(--u))] min-w-0">
+                  <Target
+                    className="w-[calc(19*var(--u))] h-[calc(19*var(--u))] text-white shrink-0"
+                    strokeWidth={2.2}
+                  />
+                  <h2 className="text-[calc(15.5*var(--u))] font-bold tracking-[-0.015em] text-white truncate">
+                    {isID ? 'Anggaran Bulanan' : 'Monthly Budget'}
+                  </h2>
+                </div>
+
+                {onSaveBudgetLimit && (
+                  <button
+                    type="button"
+                    onClick={openBudgetSheet}
+                    aria-label={isID ? 'Atur Anggaran' : 'Edit Budget'}
+                    className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] -mr-[calc(4*var(--u))] rounded-[calc(8*var(--u))] active:bg-white/15 text-white flex items-center justify-center shrink-0 transition-transform duration-200 active:scale-90"
+                  >
+                    <Edit3
+                      className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))]"
+                      strokeWidth={2}
+                    />
+                  </button>
+                )}
+              </div>
+
+              {/* Baris 2: Sisa Anggaran + Progress Bar (Kiri) & Ilustrasi Dompet (Kanan) */}
+              <div className="relative z-10 mt-[calc(14*var(--u))] flex items-center justify-between gap-[calc(8*var(--u))]">
+                <div className="min-w-0 flex-1 space-y-[calc(10*var(--u))]">
+                  <div>
+                    <p className="text-[calc(11.5*var(--u))] font-semibold text-white/90 leading-none">
+                      {isTotalBudgetOver
+                        ? isID
+                          ? 'Melebihi Batas'
+                          : 'Over Budget'
+                        : isID
+                          ? 'Sisa Anggaran'
+                          : 'Remaining Budget'}
+                    </p>
+                    <p className="text-[calc(23*var(--u))] font-bold tracking-[-0.03em] text-white leading-tight mt-[calc(4*var(--u))] tabular-nums truncate">
+                      {isTotalBudgetOver
+                        ? `-${formatIDR(budgetSpent - totalBudget)}`
+                        : formatIDR(remainingBudget)}
+                    </p>
+                  </div>
+
+                  {/* Progress Bar & Kapsul Persentase */}
+                  <div className="relative h-[calc(19*var(--u))] rounded-full bg-white/20 flex items-center pr-[calc(4*var(--u))] overflow-hidden">
+                    <div
+                      style={{ transform: `scaleX(${budgetVisualRatio})` }}
+                      className={`absolute inset-y-0 left-0 w-full rounded-full origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
+                        isTotalBudgetOver ? 'bg-[#FCA5A5]' : 'bg-white'
+                      }`}
+                    />
+                    <span className="relative z-10 ml-auto px-[calc(7.5*var(--u))] py-[calc(2*var(--u))] rounded-full bg-[#5A0212]/65 text-white text-[calc(10.5*var(--u))] font-bold tabular-nums leading-none">
+                      {budgetUsagePct}%
+                    </span>
+                  </div>
+                </div>
+
+                {!budgetIllustrationError && (
+                  <img
+                    src={BUDGET_ILLUSTRATION_SRC}
+                    alt=""
+                    aria-hidden="true"
+                    draggable={false}
+                    decoding="sync"
+                    onError={() => setBudgetIllustrationError(true)}
+                    className="w-[calc(114*var(--u))] h-[calc(110*var(--u))] -my-[calc(15*var(--u))] -mr-[calc(6*var(--u))] object-contain scale-x-[1.036] shrink-0 block pointer-events-none select-none"
+                  />
+                )}
+              </div>
+
+              {/* Baris 3: Terpakai | Garis Vertikal | Total Anggaran */}
+              <div className="relative z-10 mt-[calc(16*var(--u))] pt-[calc(2*var(--u))] flex items-center gap-[calc(12*var(--u))]">
+                <div className="flex-1 min-w-0 flex items-center gap-[calc(9*var(--u))]">
+                  <ExternalLink
+                    className="w-[calc(19*var(--u))] h-[calc(19*var(--u))] text-white/95 shrink-0"
+                    strokeWidth={2}
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[calc(10.5*var(--u))] font-medium text-white/80 leading-none">
+                      {isID ? 'Terpakai' : 'Spent'}
+                    </p>
+                    <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.02em] text-white leading-tight mt-[calc(3*var(--u))] tabular-nums truncate">
+                      {formatIDR(budgetSpent)}
+                    </p>
+                  </div>
+                </div>
+
+                <span
+                  aria-hidden="true"
+                  className="w-[1px] h-[calc(28*var(--u))] bg-white/25 shrink-0"
+                />
+
+                <div className="flex-1 min-w-0 flex items-center gap-[calc(9*var(--u))]">
+                  <Layers
+                    className="w-[calc(19*var(--u))] h-[calc(19*var(--u))] text-white/95 shrink-0"
+                    strokeWidth={2}
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[calc(10.5*var(--u))] font-medium text-white/80 leading-none">
+                      {isID ? 'Total Anggaran' : 'Total Budget'}
+                    </p>
+                    <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.02em] text-white leading-tight mt-[calc(3*var(--u))] tabular-nums truncate">
+                      {formatIDR(totalBudget)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* Kartu Anggaran Pos Rutin (Carousel Horizontal + Indikator Titik) */}
+            {routineBudgetRows.length > 0 && (
+              <section className={`${CARD_CLS} space-y-[calc(12*var(--u))]`}>
+                <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
+                  <h3 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
+                    {isID ? 'Anggaran Pos Rutin' : 'Routine Budget'}
+                  </h3>
+                  <span className="text-[calc(11.5*var(--u))] font-semibold text-[#64748B] tabular-nums shrink-0">
+                    {routineBudgetRows.length}{' '}
+                    {isID
+                      ? 'Kategori'
+                      : routineBudgetRows.length === 1
+                        ? 'Category'
+                        : 'Categories'}
+                  </span>
+                </div>
+
+                <div
+                  ref={routineBudgetScrollRef}
+                  onScroll={handleRoutineBudgetScroll}
+                  className="-mx-[calc(15*var(--u))] px-[calc(15*var(--u))] py-[calc(4*var(--u))] -my-[calc(4*var(--u))] flex gap-[calc(9*var(--u))] overflow-x-auto no-scrollbar snap-x snap-mandatory"
+                >
+                  {routineBudgetRows.map((cat) => {
+                    const ratioPct = Math.min(
+                      100,
+                      Math.round((cat.spent / cat.limit) * 100)
+                    );
+                    const barScale =
+                      cat.spent > 0 ? Math.max(ratioPct / 100, 0.06) : 0;
+                    const isOverLimit = cat.spent > cat.limit;
+                    const accentBarCls = isOverLimit
+                      ? 'bg-[#BF0B2C]'
+                      : 'bg-[#730217]';
+
+                    return (
+                      <button
+                        key={cat.key}
+                        type="button"
+                        onClick={() => openEditCategoryBudgetSheet(cat)}
+                        className="snap-start w-[calc(154*var(--u))] shrink-0 bg-white rounded-[calc(10*var(--u))] shadow-[0_2px_8px_rgba(15,23,42,0.06)] px-[calc(10*var(--u))] py-[calc(10*var(--u))] text-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+                      >
+                        <div className="flex items-center gap-[calc(8*var(--u))] min-w-0">
+                          {renderCategoryIcon(
+                            cat.baseCategoryKey,
+                            'expense',
+                            cat.label[language],
+                            'w-[calc(32*var(--u))] h-[calc(32*var(--u))]',
+                            'w-[calc(16*var(--u))] h-[calc(16*var(--u))]',
+                            'rounded-[calc(8*var(--u))]',
+                            'bg-transparent'
+                          )}
+
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[calc(12*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate leading-tight">
+                              {cat.label[language]}
+                            </p>
+                            <p className="text-[calc(9.5*var(--u))] tabular-nums truncate leading-tight mt-[calc(2.5*var(--u))]">
+                              <span
+                                className={`font-bold ${
+                                  isOverLimit
+                                    ? 'text-[#BF0B2C]'
+                                    : 'text-[#0F172A]'
+                                }`}
+                              >
+                                {formatIDR(cat.spent)}
+                              </span>
+                              <span className="font-medium text-[#64748B]">
+                                {' '}
+                                / {formatIDR(cat.limit)}
+                              </span>
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="mt-[calc(10*var(--u))] flex items-center gap-[calc(8*var(--u))]">
+                          <div className="relative flex-1 h-[calc(5.5*var(--u))] rounded-full bg-[#F1F5F9] overflow-hidden">
+                            <div
+                              style={{ transform: `scaleX(${barScale})` }}
+                              className={`absolute inset-y-0 left-0 w-full rounded-full origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${accentBarCls}`}
+                            />
+                            <span
+                              aria-hidden="true"
+                              className={`absolute left-0 inset-y-0 w-[calc(5.5*var(--u))] rounded-full ${accentBarCls}`}
+                            />
                           </div>
 
-                          <div className="text-right shrink-0">
-                            <p className="text-[calc(10.5*var(--u))] font-bold text-[#0F172A] tabular-nums leading-tight whitespace-nowrap">
-                              {formatIDR(seg.amount)}
-                            </p>
-                            <p className="text-[calc(9.5*var(--u))] font-medium text-[#64748B] tabular-nums leading-tight mt-[calc(2*var(--u))]">
-                              {seg.pct}%
-                            </p>
-                          </div>
-                        </button>
+                          <span
+                            className={`min-w-[calc(36*var(--u))] h-[calc(20*var(--u))] px-[calc(7*var(--u))] rounded-full text-[calc(10*var(--u))] font-bold tabular-nums flex items-center justify-center shrink-0 ${
+                              isOverLimit
+                                ? 'bg-[#BF0B2C]/15 text-[#BF0B2C]'
+                                : 'bg-[#FCECEF] text-[#730217]'
+                            }`}
+                          >
+                            {ratioPct}%
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {routineBudgetRows.length > 1 && (
+                  <div className="flex items-center justify-center gap-[calc(6*var(--u))] pt-[calc(2*var(--u))]">
+                    {routineBudgetRows.map((item, idx) => {
+                      const active =
+                        Math.min(
+                          routineBudgetRows.length - 1,
+                          activeRoutineBudgetDot
+                        ) === idx;
+                      return (
+                        <span
+                          key={item.key}
+                          className={`w-[calc(5.5*var(--u))] h-[calc(5.5*var(--u))] rounded-full transition-colors duration-[260ms] ${
+                            active ? 'bg-[#730217]' : 'bg-[#CBD5E1]'
+                          }`}
+                        />
                       );
                     })}
                   </div>
-                </div>
-              )}
-            </section>
-          </SkeletonSection>
+                )}
+              </section>
+            )}
 
-          {/* Kartu 3: Tren Keuangan 6 Bulan Terakhir */}
-          <section className={`${CARD_CLS} space-y-[calc(12*var(--u))]`}>
-            <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
-              <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
-                {isID ? 'Tren Keuangan' : 'Financial Trend'}
-              </h2>
-
-              {renderFlowToggle(trendType, setTrendType)}
-            </div>
-
-            {renderTrendChart()}
-          </section>
-        </div>
-      )}
-
-      {/* ==================== TAB 2: BUDGET ==================== */}
-      {activeSubTab === 'budget' && (
-        <div className="space-y-[calc(14*var(--u))]">
-          {/* Kartu Anggaran Bulanan */}
-          <section className="relative overflow-hidden bg-[#730217] text-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(16*var(--u))]">
-            {/* Baris 1: Judul & Tombol Edit Pensil */}
-            <div className="relative z-10 flex items-center justify-between gap-[calc(8*var(--u))]">
-              <div className="flex items-center gap-[calc(7.5*var(--u))] min-w-0">
-                <Target
-                  className="w-[calc(19*var(--u))] h-[calc(19*var(--u))] text-white shrink-0"
-                  strokeWidth={2.2}
-                />
-                <h2 className="text-[calc(15.5*var(--u))] font-bold tracking-[-0.015em] text-white truncate">
-                  {isID ? 'Anggaran Bulanan' : 'Monthly Budget'}
-                </h2>
-              </div>
-
-              {onSaveBudgetLimit && (
-                <button
-                  type="button"
-                  onClick={openBudgetSheet}
-                  aria-label={isID ? 'Atur Anggaran' : 'Edit Budget'}
-                  className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] -mr-[calc(4*var(--u))] rounded-[calc(8*var(--u))] active:bg-white/15 text-white flex items-center justify-center shrink-0 transition-transform duration-200 active:scale-90"
-                >
-                  <Edit3
-                    className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))]"
-                    strokeWidth={2}
-                  />
-                </button>
-              )}
-            </div>
-
-            {/* Baris 2: Sisa Anggaran + Progress Bar (Kiri) & Ilustrasi Dompet (Kanan) */}
-            <div className="relative z-10 mt-[calc(14*var(--u))] flex items-center justify-between gap-[calc(8*var(--u))]">
-              <div className="min-w-0 flex-1 space-y-[calc(10*var(--u))]">
-                <div>
-                  <p className="text-[calc(11.5*var(--u))] font-semibold text-white/90 leading-none">
-                    {isTotalBudgetOver
-                      ? isID
-                        ? 'Melebihi Batas'
-                        : 'Over Budget'
-                      : isID
-                        ? 'Sisa Anggaran'
-                        : 'Remaining Budget'}
-                  </p>
-                  <p className="text-[calc(23*var(--u))] font-bold tracking-[-0.03em] text-white leading-tight mt-[calc(4*var(--u))] tabular-nums truncate">
-                    {isTotalBudgetOver
-                      ? `-${formatIDR(budgetSpent - totalBudget)}`
-                      : formatIDR(remainingBudget)}
-                  </p>
-                </div>
-
-                {/* Progress Bar & Kapsul Persentase */}
-                <div className="relative h-[calc(19*var(--u))] rounded-full bg-white/20 flex items-center pr-[calc(4*var(--u))] overflow-hidden">
-                  <div
-                    style={{ transform: `scaleX(${budgetVisualRatio})` }}
-                    className={`absolute inset-y-0 left-0 w-full rounded-full origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
-                      isTotalBudgetOver ? 'bg-[#FCA5A5]' : 'bg-white'
-                    }`}
-                  />
-                  <span className="relative z-10 ml-auto px-[calc(7.5*var(--u))] py-[calc(2*var(--u))] rounded-full bg-[#5A0212]/65 text-white text-[calc(10.5*var(--u))] font-bold tabular-nums leading-none">
-                    {budgetUsagePct}%
-                  </span>
-                </div>
-              </div>
-
-              {!budgetIllustrationError && (
-                <img
-                  src={BUDGET_ILLUSTRATION_SRC}
-                  alt=""
-                  aria-hidden="true"
-                  draggable={false}
-                  decoding="sync"
-                  onError={() => setBudgetIllustrationError(true)}
-                  className="w-[calc(114*var(--u))] h-[calc(110*var(--u))] -my-[calc(15*var(--u))] -mr-[calc(6*var(--u))] object-contain scale-x-[1.036] shrink-0 block pointer-events-none select-none"
-                />
-              )}
-            </div>
-
-            {/* Baris 3: Terpakai | Garis Vertikal | Total Anggaran */}
-            <div className="relative z-10 mt-[calc(16*var(--u))] pt-[calc(2*var(--u))] flex items-center gap-[calc(12*var(--u))]">
-              <div className="flex-1 min-w-0 flex items-center gap-[calc(9*var(--u))]">
-                <ExternalLink
-                  className="w-[calc(19*var(--u))] h-[calc(19*var(--u))] text-white/95 shrink-0"
-                  strokeWidth={2}
-                />
-                <div className="min-w-0">
-                  <p className="text-[calc(10.5*var(--u))] font-medium text-white/80 leading-none">
-                    {isID ? 'Terpakai' : 'Spent'}
-                  </p>
-                  <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.02em] text-white leading-tight mt-[calc(3*var(--u))] tabular-nums truncate">
-                    {formatIDR(budgetSpent)}
-                  </p>
-                </div>
-              </div>
-
-              <span
-                aria-hidden="true"
-                className="w-[1px] h-[calc(28*var(--u))] bg-white/25 shrink-0"
-              />
-
-              <div className="flex-1 min-w-0 flex items-center gap-[calc(9*var(--u))]">
-                <Layers
-                  className="w-[calc(19*var(--u))] h-[calc(19*var(--u))] text-white/95 shrink-0"
-                  strokeWidth={2}
-                />
-                <div className="min-w-0">
-                  <p className="text-[calc(10.5*var(--u))] font-medium text-white/80 leading-none">
-                    {isID ? 'Total Anggaran' : 'Total Budget'}
-                  </p>
-                  <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.02em] text-white leading-tight mt-[calc(3*var(--u))] tabular-nums truncate">
-                    {formatIDR(totalBudget)}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* Kartu Anggaran Pos Rutin (Carousel Horizontal + Indikator Titik) */}
-          {routineBudgetRows.length > 0 && (
-            <section className={`${CARD_CLS} space-y-[calc(12*var(--u))]`}>
+            {/* Kartu Anggaran per Kategori (Khusus Kategori Budget Kustom) */}
+            <section className={`${CARD_CLS} space-y-[calc(14*var(--u))]`}>
               <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
                 <h3 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
-                  {isID ? 'Anggaran Pos Rutin' : 'Routine Budget'}
+                  {isID ? 'Anggaran per Kategori' : 'Budget by Category'}
                 </h3>
-                <span className="text-[calc(11.5*var(--u))] font-semibold text-[#64748B] tabular-nums shrink-0">
-                  {routineBudgetRows.length}{' '}
-                  {isID
-                    ? 'Kategori'
-                    : routineBudgetRows.length === 1
-                      ? 'Category'
-                      : 'Categories'}
-                </span>
+
+                {manualCategoryBudgetRows.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={openAddCategoryBudgetSheet}
+                    aria-label={
+                      isID ? 'Tambah Kategori Budget' : 'Add Category Budget'
+                    }
+                    className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] -mr-[calc(4*var(--u))] rounded-[calc(8*var(--u))] active:bg-[#730217]/[0.08] text-[#730217] flex items-center justify-center shrink-0 transition-transform duration-200 active:scale-90"
+                  >
+                    <Plus
+                      className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
+                      strokeWidth={2.3}
+                    />
+                  </button>
+                )}
               </div>
 
-              <div
-                ref={routineBudgetScrollRef}
-                onScroll={handleRoutineBudgetScroll}
-                className="-mx-[calc(15*var(--u))] px-[calc(15*var(--u))] py-[calc(4*var(--u))] -my-[calc(4*var(--u))] flex gap-[calc(9*var(--u))] overflow-x-auto no-scrollbar snap-x snap-mandatory"
-              >
-                {routineBudgetRows.map((cat) => {
-                  const ratioPct = Math.min(
-                    100,
-                    Math.round((cat.spent / cat.limit) * 100)
-                  );
-                  const barScale =
-                    cat.spent > 0 ? Math.max(ratioPct / 100, 0.06) : 0;
-                  const isOverLimit = cat.spent > cat.limit;
-                  const accentBarCls = isOverLimit
-                    ? 'bg-[#BF0B2C]'
-                    : 'bg-[#730217]';
+              {manualCategoryBudgetRows.length === 0 ? (
+                <div className="py-[calc(18*var(--u))] text-center space-y-[calc(7*var(--u))]">
+                  <span className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center mx-auto">
+                    <Target
+                      className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
+                      strokeWidth={2}
+                    />
+                  </span>
+                  <p className="text-[calc(13*var(--u))] font-semibold text-[#0F172A]">
+                    {routineBudgetRows.length > 0
+                      ? isID
+                        ? 'Belum Ada Kategori Tambahan'
+                        : 'No Extra Category Budgets'
+                      : isID
+                        ? 'Belum Ada Alokasi Kategori'
+                        : 'No Category Budgets Yet'}
+                  </p>
+                  <p className="text-[calc(11*var(--u))] text-[#64748B] max-w-[calc(240*var(--u))] mx-auto leading-snug">
+                    {routineBudgetRows.length > 0
+                      ? isID
+                        ? 'Tambahkan batas anggaran kategori lain di luar Pos Rutin.'
+                        : 'Add custom category budget limits outside Routine items.'
+                      : isID
+                        ? 'Buat Pos Rutin untuk sinkronisasi otomatis, atau tambah kategori budget kustommu sendiri.'
+                        : 'Create Routine Items for auto-sync, or add your own custom category budgets.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={openAddCategoryBudgetSheet}
+                    className="mt-[calc(4*var(--u))] h-[calc(36*var(--u))] px-[calc(15*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12*var(--u))] font-semibold transition-transform active:scale-95"
+                  >
+                    {isID ? '+ Tambah Kategori Budget' : '+ Add Category Budget'}
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-[calc(14*var(--u))]">
+                  {manualCategoryBudgetRows.map((cat) => {
+                    const ratioPct = Math.min(
+                      100,
+                      Math.round((cat.spent / cat.limit) * 100)
+                    );
+                    const barScale =
+                      cat.spent > 0 ? Math.max(ratioPct / 100, 0.045) : 0;
+                    const isOverLimit = cat.spent > cat.limit;
 
-                  return (
-                    <button
-                      key={cat.key}
-                      type="button"
-                      onClick={() => openEditCategoryBudgetSheet(cat)}
-                      className="snap-start w-[calc(154*var(--u))] shrink-0 bg-white rounded-[calc(10*var(--u))] shadow-[0_2px_8px_rgba(15,23,42,0.06)] px-[calc(10*var(--u))] py-[calc(10*var(--u))] text-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
-                    >
-                      <div className="flex items-center gap-[calc(8*var(--u))] min-w-0">
+                    return (
+                      <button
+                        key={cat.key}
+                        type="button"
+                        onClick={() => openEditCategoryBudgetSheet(cat)}
+                        className="w-full flex items-center gap-[calc(10*var(--u))] text-left transition-opacity duration-200 active:opacity-75"
+                      >
                         {renderCategoryIcon(
                           cat.baseCategoryKey,
                           'expense',
                           cat.label[language],
-                          'w-[calc(32*var(--u))] h-[calc(32*var(--u))]',
-                          'w-[calc(16*var(--u))] h-[calc(16*var(--u))]',
-                          'rounded-[calc(8*var(--u))]',
-                          'bg-transparent'
+                          'w-[calc(36*var(--u))] h-[calc(36*var(--u))]',
+                          'w-[calc(17*var(--u))] h-[calc(17*var(--u))]'
                         )}
 
-                        <div className="min-w-0 flex-1">
-                          <p className="text-[calc(12*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate leading-tight">
-                            {cat.label[language]}
-                          </p>
-                          <p className="text-[calc(9.5*var(--u))] tabular-nums truncate leading-tight mt-[calc(2.5*var(--u))]">
-                            <span
-                              className={`font-bold ${
-                                isOverLimit
-                                  ? 'text-[#BF0B2C]'
-                                  : 'text-[#0F172A]'
-                              }`}
-                            >
-                              {formatIDR(cat.spent)}
-                            </span>
-                            <span className="font-medium text-[#64748B]">
-                              {' '}
-                              / {formatIDR(cat.limit)}
-                            </span>
-                          </p>
-                        </div>
-                      </div>
+                        <div className="min-w-0 flex-1 space-y-[calc(6*var(--u))]">
+                          <div className="flex items-baseline justify-between gap-[calc(6*var(--u))] min-w-0">
+                            <p className="text-[calc(13*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate leading-tight">
+                              {cat.label[language]}
+                            </p>
 
-                      <div className="mt-[calc(10*var(--u))] flex items-center gap-[calc(8*var(--u))]">
-                        <div className="relative flex-1 h-[calc(5.5*var(--u))] rounded-full bg-[#F1F5F9] overflow-hidden">
-                          <div
-                            style={{ transform: `scaleX(${barScale})` }}
-                            className={`absolute inset-y-0 left-0 w-full rounded-full origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${accentBarCls}`}
-                          />
-                          <span
-                            aria-hidden="true"
-                            className={`absolute left-0 inset-y-0 w-[calc(5.5*var(--u))] rounded-full ${accentBarCls}`}
-                          />
+                            <p className="text-[calc(11*var(--u))] tabular-nums whitespace-nowrap shrink-0 leading-tight">
+                              <span
+                                className={`font-bold ${
+                                  isOverLimit
+                                    ? 'text-[#BF0B2C]'
+                                    : 'text-[#0F172A]'
+                                }`}
+                              >
+                                {formatIDR(cat.spent)}
+                              </span>
+                              <span className="font-medium text-[#64748B]">
+                                {' '}
+                                / {formatIDR(cat.limit)}
+                              </span>
+                            </p>
+                          </div>
+
+                          <div className="relative h-[calc(6.5*var(--u))] rounded-full bg-[#F1F5F9] overflow-hidden">
+                            <div
+                              style={{ transform: `scaleX(${barScale})` }}
+                              className={`absolute inset-y-0 left-0 w-full rounded-full origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
+                                isOverLimit ? 'bg-[#BF0B2C]' : 'bg-[#730217]'
+                              }`}
+                            />
+                          </div>
                         </div>
 
                         <span
-                          className={`min-w-[calc(36*var(--u))] h-[calc(20*var(--u))] px-[calc(7*var(--u))] rounded-full text-[calc(10*var(--u))] font-bold tabular-nums flex items-center justify-center shrink-0 ${
+                          className={`min-w-[calc(42*var(--u))] h-[calc(24*var(--u))] px-[calc(8*var(--u))] rounded-full text-[calc(11*var(--u))] font-bold tabular-nums flex items-center justify-center shrink-0 ${
                             isOverLimit
-                              ? 'bg-[#BF0B2C]/15 text-[#BF0B2C]'
-                              : 'bg-[#FCECEF] text-[#730217]'
+                              ? 'bg-[#BF0B2C]/12 text-[#BF0B2C]'
+                              : 'bg-[#F1F5F9] text-[#730217]'
                           }`}
                         >
                           {ratioPct}%
                         </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {routineBudgetRows.length > 1 && (
-                <div className="flex items-center justify-center gap-[calc(6*var(--u))] pt-[calc(2*var(--u))]">
-                  {routineBudgetRows.map((item, idx) => {
-                    const active =
-                      Math.min(
-                        routineBudgetRows.length - 1,
-                        activeRoutineBudgetDot
-                      ) === idx;
-                    return (
-                      <span
-                        key={item.key}
-                        className={`w-[calc(5.5*var(--u))] h-[calc(5.5*var(--u))] rounded-full transition-colors duration-[260ms] ${
-                          active ? 'bg-[#730217]' : 'bg-[#CBD5E1]'
-                        }`}
-                      />
+                      </button>
                     );
                   })}
                 </div>
               )}
             </section>
-          )}
+          </div>
+        )}
 
-          {/* Kartu Anggaran per Kategori (Khusus Kategori Budget Kustom) */}
-          <section className={`${CARD_CLS} space-y-[calc(14*var(--u))]`}>
-            <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
-              <h3 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
-                {isID ? 'Anggaran per Kategori' : 'Budget by Category'}
-              </h3>
+        {/* ==================== TAB 3: TUJUAN ==================== */}
+        {activeSubTab === 'tujuan' && (
+          <div className="space-y-[calc(14*var(--u))]">
+            <div className="flex items-center justify-between gap-[calc(10*var(--u))]">
+              <div>
+                <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A]">
+                  {isID ? 'Tujuan Finansial' : 'Financial Goals'}
+                </h2>
+                <p className="text-[calc(11.5*var(--u))] text-[#64748B] mt-[calc(1.5*var(--u))]">
+                  {isID
+                    ? 'Pantau progres tabungan dan targetmu.'
+                    : 'Track your savings progress and targets.'}
+                </p>
+              </div>
 
-              {manualCategoryBudgetRows.length > 0 && (
-                <button
-                  type="button"
-                  onClick={openAddCategoryBudgetSheet}
-                  aria-label={
-                    isID ? 'Tambah Kategori Budget' : 'Add Category Budget'
-                  }
-                  className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] -mr-[calc(4*var(--u))] rounded-[calc(8*var(--u))] active:bg-[#730217]/[0.08] text-[#730217] flex items-center justify-center shrink-0 transition-transform duration-200 active:scale-90"
-                >
-                  <Plus
-                    className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
-                    strokeWidth={2.3}
-                  />
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={openCreateGoalSheet}
+                className="h-[calc(36*var(--u))] px-[calc(12*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12*var(--u))] font-semibold flex items-center gap-[calc(5*var(--u))] shrink-0 transition-transform active:scale-95"
+              >
+                <Plus
+                  className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
+                  strokeWidth={2.2}
+                />
+                <span>{isID ? 'Tambah' : 'Add'}</span>
+              </button>
             </div>
 
-            {manualCategoryBudgetRows.length === 0 ? (
-              <div className="py-[calc(18*var(--u))] text-center space-y-[calc(7*var(--u))]">
-                <span className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center mx-auto">
-                  <Target
-                    className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
+            {activeGoals.length === 0 ? (
+              <div
+                className={`${CARD_CLS} py-[calc(28*var(--u))] text-center space-y-[calc(8*var(--u))]`}
+              >
+                <span className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center mx-auto">
+                  <PiggyBank
+                    className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
                     strokeWidth={2}
                   />
                 </span>
-                <p className="text-[calc(13*var(--u))] font-semibold text-[#0F172A]">
-                  {routineBudgetRows.length > 0
-                    ? isID
-                      ? 'Belum Ada Kategori Tambahan'
-                      : 'No Extra Category Budgets'
-                    : isID
-                      ? 'Belum Ada Alokasi Kategori'
-                      : 'No Category Budgets Yet'}
+                <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
+                  {isID ? 'Belum Ada Tujuan Finansial' : 'No Financial Goals Yet'}
                 </p>
-                <p className="text-[calc(11*var(--u))] text-[#64748B] max-w-[calc(240*var(--u))] mx-auto leading-snug">
-                  {routineBudgetRows.length > 0
-                    ? isID
-                      ? 'Tambahkan batas anggaran kategori lain di luar Pos Rutin.'
-                      : 'Add custom category budget limits outside Routine items.'
-                    : isID
-                      ? 'Buat Pos Rutin untuk sinkronisasi otomatis, atau tambah kategori budget kustommu sendiri.'
-                      : 'Create Routine Items for auto-sync, or add your own custom category budgets.'}
+                <p className="text-[calc(11.5*var(--u))] text-[#64748B] max-w-[calc(240*var(--u))] mx-auto">
+                  {isID
+                    ? 'Buat target tabungan seperti Dana Darurat atau liburan impian.'
+                    : 'Create savings targets like Emergency Fund or dream vacation.'}
                 </p>
-                <button
-                  type="button"
-                  onClick={openAddCategoryBudgetSheet}
-                  className="mt-[calc(4*var(--u))] h-[calc(36*var(--u))] px-[calc(15*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12*var(--u))] font-semibold transition-transform active:scale-95"
-                >
-                  {isID ? '+ Tambah Kategori Budget' : '+ Add Category Budget'}
-                </button>
               </div>
             ) : (
-              <div className="space-y-[calc(14*var(--u))]">
-                {manualCategoryBudgetRows.map((cat) => {
-                  const ratioPct = Math.min(
-                    100,
-                    Math.round((cat.spent / cat.limit) * 100)
+              <div className="space-y-[calc(12*var(--u))]">
+                {activeGoals.map((goal) => {
+                  const pct =
+                    goal.targetAmount > 0
+                      ? Math.min(
+                          100,
+                          Math.round((goal.savedAmount / goal.targetAmount) * 100)
+                        )
+                      : 0;
+                  const remainingGoal = Math.max(
+                    0,
+                    goal.targetAmount - goal.savedAmount
                   );
-                  const barScale =
-                    cat.spent > 0 ? Math.max(ratioPct / 100, 0.045) : 0;
-                  const isOverLimit = cat.spent > cat.limit;
+                  const estMonths =
+                    remainingGoal > 0 && netCashflow > 0
+                      ? Math.ceil(remainingGoal / netCashflow)
+                      : null;
 
                   return (
-                    <button
-                      key={cat.key}
-                      type="button"
-                      onClick={() => openEditCategoryBudgetSheet(cat)}
-                      className="w-full flex items-center gap-[calc(10*var(--u))] text-left transition-opacity duration-200 active:opacity-75"
+                    <div
+                      key={goal.id}
+                      className={`${CARD_CLS} space-y-[calc(11*var(--u))]`}
                     >
-                      {renderCategoryIcon(
-                        cat.baseCategoryKey,
-                        'expense',
-                        cat.label[language],
-                        'w-[calc(36*var(--u))] h-[calc(36*var(--u))]',
-                        'w-[calc(17*var(--u))] h-[calc(17*var(--u))]'
-                      )}
-
-                      <div className="min-w-0 flex-1 space-y-[calc(6*var(--u))]">
-                        <div className="flex items-baseline justify-between gap-[calc(6*var(--u))] min-w-0">
-                          <p className="text-[calc(13*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate leading-tight">
-                            {cat.label[language]}
-                          </p>
-
-                          <p className="text-[calc(11*var(--u))] tabular-nums whitespace-nowrap shrink-0 leading-tight">
-                            <span
-                              className={`font-bold ${
-                                isOverLimit
-                                  ? 'text-[#BF0B2C]'
-                                  : 'text-[#0F172A]'
-                              }`}
-                            >
-                              {formatIDR(cat.spent)}
-                            </span>
-                            <span className="font-medium text-[#64748B]">
-                              {' '}
-                              / {formatIDR(cat.limit)}
-                            </span>
-                          </p>
+                      <div className="flex items-start justify-between gap-[calc(10*var(--u))]">
+                        <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+                          <span className="w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center shrink-0">
+                            <PiggyBank
+                              className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
+                              strokeWidth={2}
+                            />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-[calc(14*var(--u))] font-bold text-[#0F172A] truncate">
+                              {goal.title}
+                            </p>
+                            <p className="text-[calc(11*var(--u))] text-[#64748B] tabular-nums mt-[calc(1.5*var(--u))]">
+                              {formatIDR(goal.savedAmount)} /{' '}
+                              {formatIDR(goal.targetAmount)}
+                            </p>
+                          </div>
                         </div>
 
-                        <div className="relative h-[calc(6.5*var(--u))] rounded-full bg-[#F1F5F9] overflow-hidden">
-                          <div
-                            style={{ transform: `scaleX(${barScale})` }}
-                            className={`absolute inset-y-0 left-0 w-full rounded-full origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
-                              isOverLimit ? 'bg-[#BF0B2C]' : 'bg-[#730217]'
-                            }`}
+                        <button
+                          type="button"
+                          onClick={() => openEditGoalSheet(goal)}
+                          aria-label={isID ? 'Ubah Tujuan' : 'Edit Goal'}
+                          className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#64748B] flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                        >
+                          <Edit3
+                            className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]"
+                            strokeWidth={2}
                           />
-                        </div>
+                        </button>
                       </div>
 
-                      <span
-                        className={`min-w-[calc(42*var(--u))] h-[calc(24*var(--u))] px-[calc(8*var(--u))] rounded-full text-[calc(11*var(--u))] font-bold tabular-nums flex items-center justify-center shrink-0 ${
-                          isOverLimit
-                            ? 'bg-[#BF0B2C]/12 text-[#BF0B2C]'
-                            : 'bg-[#F1F5F9] text-[#730217]'
-                        }`}
-                      >
-                        {ratioPct}%
-                      </span>
-                    </button>
+                      <div className="relative h-[calc(9*var(--u))] rounded-full bg-[#F1F5F9] overflow-hidden">
+                        <div
+                          style={{ transform: `scaleX(${pct / 100})` }}
+                          className="absolute inset-y-0 left-0 w-full rounded-full bg-[#730217] origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between gap-[calc(8*var(--u))] pt-[calc(2*var(--u))]">
+                        <span className="text-[calc(11*var(--u))] font-medium text-[#64748B] tabular-nums">
+                          {pct >= 100
+                            ? isID
+                              ? 'Target tercapai!'
+                              : 'Goal reached!'
+                            : estMonths
+                              ? isID
+                                ? `Estimasi ~${estMonths} bulan lagi`
+                                : `Est. ~${estMonths} months left`
+                              : isID
+                                ? `Kurang ${formatIDR(remainingGoal)}`
+                                : `${formatIDR(remainingGoal)} remaining`}
+                        </span>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic(8);
+                            setDepositGoalTarget(goal);
+                            setDepositAmountInput(0);
+                            setDepositWalletId(sortedWallets[0]?.id || '');
+                          }}
+                          className="h-[calc(32*var(--u))] px-[calc(12*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217]/[0.08] active:bg-[#730217]/[0.15] text-[#730217] text-[calc(11.5*var(--u))] font-semibold transition-transform active:scale-95"
+                        >
+                          {isID ? '+ Setor' : '+ Deposit'}
+                        </button>
+                      </div>
+                    </div>
                   );
                 })}
               </div>
             )}
-          </section>
-        </div>
-      )}
-
-      {/* ==================== TAB 3: TUJUAN ==================== */}
-      {activeSubTab === 'tujuan' && (
-        <div className="space-y-[calc(14*var(--u))]">
-          <div className="flex items-center justify-between gap-[calc(10*var(--u))]">
-            <div>
-              <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A]">
-                {isID ? 'Tujuan Finansial' : 'Financial Goals'}
-              </h2>
-              <p className="text-[calc(11.5*var(--u))] text-[#64748B] mt-[calc(1.5*var(--u))]">
-                {isID
-                  ? 'Pantau progres tabungan dan targetmu.'
-                  : 'Track your savings progress and targets.'}
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={openCreateGoalSheet}
-              className="h-[calc(36*var(--u))] px-[calc(12*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12*var(--u))] font-semibold flex items-center gap-[calc(5*var(--u))] shrink-0 transition-transform active:scale-95"
-            >
-              <Plus
-                className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
-                strokeWidth={2.2}
-              />
-              <span>{isID ? 'Tambah' : 'Add'}</span>
-            </button>
           </div>
-
-          {activeGoals.length === 0 ? (
-            <div
-              className={`${CARD_CLS} py-[calc(28*var(--u))] text-center space-y-[calc(8*var(--u))]`}
-            >
-              <span className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center mx-auto">
-                <PiggyBank
-                  className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
-                  strokeWidth={2}
-                />
-              </span>
-              <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
-                {isID ? 'Belum Ada Tujuan Finansial' : 'No Financial Goals Yet'}
-              </p>
-              <p className="text-[calc(11.5*var(--u))] text-[#64748B] max-w-[calc(240*var(--u))] mx-auto">
-                {isID
-                  ? 'Buat target tabungan seperti Dana Darurat atau liburan impian.'
-                  : 'Create savings targets like Emergency Fund or dream vacation.'}
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-[calc(12*var(--u))]">
-              {activeGoals.map((goal) => {
-                const pct =
-                  goal.targetAmount > 0
-                    ? Math.min(
-                        100,
-                        Math.round((goal.savedAmount / goal.targetAmount) * 100)
-                      )
-                    : 0;
-                const remainingGoal = Math.max(
-                  0,
-                  goal.targetAmount - goal.savedAmount
-                );
-                const estMonths =
-                  remainingGoal > 0 && netCashflow > 0
-                    ? Math.ceil(remainingGoal / netCashflow)
-                    : null;
-
-                return (
-                  <div
-                    key={goal.id}
-                    className={`${CARD_CLS} space-y-[calc(11*var(--u))]`}
-                  >
-                    <div className="flex items-start justify-between gap-[calc(10*var(--u))]">
-                      <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
-                        <span className="w-[calc(38*var(--u))] h-[calc(38*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center shrink-0">
-                          <PiggyBank
-                            className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
-                            strokeWidth={2}
-                          />
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-[calc(14*var(--u))] font-bold text-[#0F172A] truncate">
-                            {goal.title}
-                          </p>
-                          <p className="text-[calc(11*var(--u))] text-[#64748B] tabular-nums mt-[calc(1.5*var(--u))]">
-                            {formatIDR(goal.savedAmount)} /{' '}
-                            {formatIDR(goal.targetAmount)}
-                          </p>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => openEditGoalSheet(goal)}
-                        aria-label={isID ? 'Ubah Tujuan' : 'Edit Goal'}
-                        className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#64748B] flex items-center justify-center shrink-0 active:scale-90 transition-transform"
-                      >
-                        <Edit3
-                          className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]"
-                          strokeWidth={2}
-                        />
-                      </button>
-                    </div>
-
-                    <div className="relative h-[calc(9*var(--u))] rounded-full bg-[#F1F5F9] overflow-hidden">
-                      <div
-                        style={{ transform: `scaleX(${pct / 100})` }}
-                        className="absolute inset-y-0 left-0 w-full rounded-full bg-[#730217] origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
-                      />
-                    </div>
-
-                    <div className="flex items-center justify-between gap-[calc(8*var(--u))] pt-[calc(2*var(--u))]">
-                      <span className="text-[calc(11*var(--u))] font-medium text-[#64748B] tabular-nums">
-                        {pct >= 100
-                          ? isID
-                            ? 'Target tercapai!'
-                            : 'Goal reached!'
-                          : estMonths
-                            ? isID
-                              ? `Estimasi ~${estMonths} bulan lagi`
-                              : `Est. ~${estMonths} months left`
-                            : isID
-                              ? `Kurang ${formatIDR(remainingGoal)}`
-                              : `${formatIDR(remainingGoal)} remaining`}
-                      </span>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic(8);
-                          setDepositGoalTarget(goal);
-                          setDepositAmountInput(0);
-                          setDepositWalletId(sortedWallets[0]?.id || '');
-                        }}
-                        className="h-[calc(32*var(--u))] px-[calc(12*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217]/[0.08] active:bg-[#730217]/[0.15] text-[#730217] text-[calc(11.5*var(--u))] font-semibold transition-transform active:scale-95"
-                      >
-                        {isID ? '+ Setor' : '+ Deposit'}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
+        )}
+      </div>
 
       {/* ==================== BOTTOM SHEETS ==================== */}
 
