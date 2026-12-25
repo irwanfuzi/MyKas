@@ -5,6 +5,7 @@ import {
   ArrowUp,
   Briefcase,
   Calendar,
+  ChevronDown,
   Edit3,
   Film,
   Fuel,
@@ -143,6 +144,15 @@ const formatIDR = (val: number): string =>
 const formatNumberID = (num: number): string =>
   num ? new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(num) : '';
 
+function formatNoteTitleCase(note?: string): string {
+  const trimmed = (note || '').trim();
+  if (!trimmed) return '';
+  return trimmed.replace(
+    /(^|\s)(\S)/g,
+    (_, space: string, ch: string) => `${space}${ch.toUpperCase()}`
+  );
+}
+
 function toLocalDateISO(dt: Date): string {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 }
@@ -162,22 +172,6 @@ function formatPeriodFullLabel(periodKey: string, lang: AppLanguage): string {
     month: 'long',
     year: 'numeric'
   });
-}
-
-function formatPeriodChipLabel(periodKey: string, lang: AppLanguage): string {
-  if (periodKey === ALL_PERIODS_KEY) {
-    return lang === 'id' ? 'Semua' : 'All';
-  }
-  const [y, m] = periodKey.split('-').map(Number);
-  const dt = new Date(y || new Date().getFullYear(), (m || 1) - 1, 1);
-  const rawMonth = dt
-    .toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', { month: 'short' })
-    .replace('.', '')
-    .slice(0, 3);
-  const month3 = rawMonth
-    ? `${rawMonth.charAt(0).toUpperCase()}${rawMonth.slice(1).toLowerCase()}`
-    : '';
-  return `${month3} ${dt.getFullYear()}`.trim();
 }
 
 function formatGroupDateLabel(dateISO: string, isID: boolean): string {
@@ -283,17 +277,42 @@ const SwipeableTxRow: React.FC<SwipeableTxRowProps> = ({
   canDelete
 }) => {
   const [dragOffset, setDragOffset] = useState<number | null>(null);
+  const [actionsMounted, setActionsMounted] = useState<boolean>(isOpen);
   const startXRef = useRef<number | null>(null);
   const startYRef = useRef<number | null>(null);
   const baseOffsetRef = useRef<number>(0);
   const lockAxisRef = useRef<'x' | 'y' | null>(null);
   const didSwipeRef = useRef<boolean>(false);
+  const closeTimerRef = useRef<number | null>(null);
 
   const actionCount = (canEdit ? 1 : 0) + (canDelete ? 1 : 0);
   const maxReveal = actionCount > 0 ? (actionCount === 2 ? SWIPE_ACTIONS_WIDTH : 70) : 0;
 
   const currentOffset =
     dragOffset !== null ? dragOffset : isOpen ? maxReveal : 0;
+
+  // Mount lapisan aksi hanya saat swipe aktif/terbuka agar tidak ada warna bocor saat diam
+  useEffect(() => {
+    if (currentOffset > 0) {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+      setActionsMounted(true);
+    } else if (actionsMounted) {
+      closeTimerRef.current = window.setTimeout(() => {
+        setActionsMounted(false);
+        closeTimerRef.current = null;
+      }, 280);
+    }
+
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+    };
+  }, [currentOffset, actionsMounted]);
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (maxReveal <= 0 || e.touches.length !== 1) return;
@@ -376,14 +395,15 @@ const SwipeableTxRow: React.FC<SwipeableTxRowProps> = ({
     isTransfer && tx.toWalletName
       ? `${tx.walletName} → ${tx.toWalletName}`
       : tx.walletName;
+  const formattedNote = formatNoteTitleCase(tx.note);
 
   return (
     <div className="relative overflow-hidden bg-white">
-      {/* Aksi Swipe di Belakang Kanan (Ubah & Hapus) */}
-      {maxReveal > 0 && (
+      {/* Aksi Swipe di Belakang Kanan (Ubah & Hapus — hanya tampil saat digeser/terbuka) */}
+      {maxReveal > 0 && actionsMounted && (
         <div
           style={{ width: `${maxReveal}px` }}
-          className="absolute inset-y-0 right-0 flex items-stretch select-none"
+          className="absolute top-[1px] bottom-[1px] right-0 flex items-stretch select-none"
         >
           {canEdit && (
             <button
@@ -479,13 +499,15 @@ const SwipeableTxRow: React.FC<SwipeableTxRowProps> = ({
             <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-tight truncate">
               {tx.categoryLabel[language]}
             </p>
-            <p className="text-[calc(11*var(--u))] font-normal text-[#64748B] leading-tight truncate mt-[calc(2.5*var(--u))]">
-              {tx.note ? `${walletLabel} · ${tx.note}` : walletLabel}
-            </p>
+            {formattedNote && (
+              <p className="text-[calc(11*var(--u))] font-normal text-[#64748B] leading-tight truncate mt-[calc(2.5*var(--u))]">
+                {formattedNote}
+              </p>
+            )}
           </div>
         </div>
 
-        <div className="text-right shrink-0 max-w-[42%]">
+        <div className="text-right shrink-0 max-w-[44%]">
           <p
             className={`text-[calc(13.5*var(--u))] font-bold tracking-[-0.02em] leading-tight tabular-nums truncate ${
               isIncome
@@ -496,6 +518,9 @@ const SwipeableTxRow: React.FC<SwipeableTxRowProps> = ({
             }`}
           >
             {`${isIncome ? '+' : isTransfer ? '' : '-'}${formatIDR(tx.amount)}`}
+          </p>
+          <p className="text-[calc(11*var(--u))] font-normal text-[#64748B] leading-tight truncate mt-[calc(2.5*var(--u))]">
+            {walletLabel}
           </p>
         </div>
       </div>
@@ -862,7 +887,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
             })}
           </div>
 
-          {/* 2. Baris Pencarian Kapsul & Tombol Filter Periode */}
+          {/* 2. Baris Pencarian Kapsul & Tombol Filter Periode (Ikon Kalender + Chevron) */}
           <div className="flex items-center gap-[calc(8*var(--u))]">
             <div className="flex-1 min-w-0 h-[calc(40*var(--u))] px-[calc(14*var(--u))] rounded-full bg-[#F1F5F9] flex items-center gap-[calc(8*var(--u))] focus-within:ring-1 focus-within:ring-[#730217]/35 transition-shadow">
               <Search
@@ -901,16 +926,18 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
             <button
               type="button"
               onClick={openPeriodSheet}
-              aria-label={isID ? 'Pilih Periode' : 'Select Period'}
-              className="h-[calc(40*var(--u))] px-[calc(11*var(--u))] rounded-[calc(12*var(--u))] bg-[#FCECEF] active:bg-[#F9D8E0] text-[#730217] text-[calc(12*var(--u))] font-semibold flex items-center gap-[calc(6*var(--u))] shrink-0 transition-[transform,background-color] duration-200 active:scale-95"
+              title={formatPeriodFullLabel(selectedPeriodKey, language)}
+              aria-label={`${isID ? 'Pilih Periode' : 'Select Period'}: ${formatPeriodFullLabel(selectedPeriodKey, language)}`}
+              className="h-[calc(40*var(--u))] px-[calc(11*var(--u))] rounded-[calc(12*var(--u))] bg-[#FCECEF] active:bg-[#F9D8E0] text-[#730217] flex items-center justify-center gap-[calc(4*var(--u))] shrink-0 transition-[transform,background-color] duration-200 active:scale-95"
             >
               <Calendar
-                className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] shrink-0"
+                className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] shrink-0"
                 strokeWidth={2.1}
               />
-              <span className="whitespace-nowrap">
-                {formatPeriodChipLabel(selectedPeriodKey, language)}
-              </span>
+              <ChevronDown
+                className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))] shrink-0"
+                strokeWidth={2.3}
+              />
             </button>
           </div>
         </div>
