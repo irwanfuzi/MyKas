@@ -1823,12 +1823,16 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       onContextMenu={(e) => e.preventDefault()}
       className="bg-[#FAFAFA] min-h-[calc(100dvh-110px)] flex flex-col select-none"
     >
-      {/* Bahu Lengkungan Kanvas Menyatu Mulus (Borderless) & Sticky Persis di Bawah Header Maroon */}
+      {/* Bahu Lengkungan Kanvas Menyatu Utuh & Sticky di Bawah Header Maroon (Anti Garis Bocor) */}
       <div
-        style={{ top: 'calc(58 * var(--u) + var(--sat))' }}
-        className="sticky z-20 bg-[#730217] -mt-[1px]"
+        style={{ top: 'calc(58 * var(--u) + var(--sat) - 1px)' }}
+        className="sticky z-20 -mt-[2px] pt-[1px] bg-[#FAFAFA]"
       >
-        <div className="bg-[#FAFAFA] rounded-t-[calc(24*var(--u))] overflow-hidden px-[calc(16*var(--u))] pt-[calc(18*var(--u))] pb-[calc(10*var(--u))]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[calc(28*var(--u))] bg-[#730217]"
+        />
+        <div className="relative bg-[#FAFAFA] rounded-t-[calc(24*var(--u))] px-[calc(16*var(--u))] pt-[calc(18*var(--u))] pb-[calc(10*var(--u))]">
           {/* 1. Segmented Control 3 Tab Borderless: Ringkasan / Budget / Tujuan */}
           <div
             role="tablist"
