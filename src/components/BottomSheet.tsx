@@ -39,16 +39,16 @@ const DISMISS_VELOCITY_PX_MS = 0.55;
 
 const BACKDROP_RGB: readonly [number, number, number] = [15, 23, 42]; // #0F172A
 const BACKDROP_ALPHA = 0.45;
+const STATUS_BAR_IPC_THROTTLE_MS = 40;
 
 let activeSheetThemeCount = 0;
 let currentDimFactor = 0;
 let themeAnimRafId = 0;
 let lastAppliedThemeHex: string | null = null;
+let lastIpcEmitAt = 0;
 let savedThemeState: {
   metaContent: string | null;
   baseRgb: [number, number, number] | null;
-  htmlBg: string;
-  bodyBg: string;
 } | null = null;
 
 function clamp01(val: number): number {
@@ -135,18 +135,23 @@ function cancelStatusBarAnimation(): void {
   }
 }
 
-function applyStatusBarDimFactor(factor: number): void {
+function applyStatusBarDimFactor(factor: number, force = false): void {
   if (typeof document === 'undefined' || !savedThemeState?.baseRgb) return;
   const nextFactor = clamp01(factor);
   currentDimFactor = nextFactor;
+
+  const now = performance.now();
+  if (!force && now - lastIpcEmitAt < STATUS_BAR_IPC_THROTTLE_MS) {
+    return;
+  }
+
   const hex = blendRgbWithBackdrop(savedThemeState.baseRgb, nextFactor);
-  if (hex === lastAppliedThemeHex) return;
+  if (!force && hex === lastAppliedThemeHex) return;
   lastAppliedThemeHex = hex;
+  lastIpcEmitAt = now;
 
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   metaTheme?.setAttribute('content', hex);
-  document.documentElement.style.backgroundColor = hex;
-  document.body.style.backgroundColor = hex;
   setNativeStatusBarColor(hex);
 }
 
@@ -157,9 +162,8 @@ function restoreSavedStatusBarTheme(): void {
     metaTheme?.setAttribute('content', savedThemeState.metaContent);
     setNativeStatusBarColor(savedThemeState.metaContent);
   }
-  document.documentElement.style.backgroundColor = savedThemeState.htmlBg;
-  document.body.style.backgroundColor = savedThemeState.bodyBg;
   lastAppliedThemeHex = savedThemeState.metaContent;
+  lastIpcEmitAt = 0;
   currentDimFactor = 0;
   savedThemeState = null;
 }
@@ -174,14 +178,14 @@ function animateStatusBarTo(
   const clampedTarget = clamp01(targetFactor);
 
   if (durationMs <= 0 || typeof window === 'undefined') {
-    applyStatusBarDimFactor(clampedTarget);
+    applyStatusBarDimFactor(clampedTarget, true);
     onDone?.();
     return;
   }
 
   const startFactor = currentDimFactor;
   if (Math.abs(clampedTarget - startFactor) < 0.001) {
-    applyStatusBarDimFactor(clampedTarget);
+    applyStatusBarDimFactor(clampedTarget, true);
     onDone?.();
     return;
   }
@@ -190,13 +194,14 @@ function animateStatusBarTo(
   const step = (now: number) => {
     const rawProgress = clamp01((now - startTime) / durationMs);
     const eased = evalCubicBezier(rawProgress, bezier);
-    applyStatusBarDimFactor(startFactor + (clampedTarget - startFactor) * eased);
+    const nextVal = startFactor + (clampedTarget - startFactor) * eased;
 
     if (rawProgress < 1) {
+      applyStatusBarDimFactor(nextVal, false);
       themeAnimRafId = requestAnimationFrame(step);
     } else {
       themeAnimRafId = 0;
-      applyStatusBarDimFactor(clampedTarget);
+      applyStatusBarDimFactor(clampedTarget, true);
       onDone?.();
     }
   };
@@ -211,12 +216,11 @@ function acquireStatusBarSlot(): void {
     const currentMeta = metaTheme?.getAttribute('content') ?? null;
     savedThemeState = {
       metaContent: currentMeta,
-      baseRgb: currentMeta ? parseHexToRgb(currentMeta) : null,
-      htmlBg: document.documentElement.style.backgroundColor,
-      bodyBg: document.body.style.backgroundColor
+      baseRgb: currentMeta ? parseHexToRgb(currentMeta) : null
     };
     currentDimFactor = 0;
     lastAppliedThemeHex = currentMeta;
+    lastIpcEmitAt = 0;
   }
   activeSheetThemeCount += 1;
 }
@@ -292,19 +296,6 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   // Daftarkan ke Global Back Handler (Prioritas 1: tutup Bottom Sheet dulu sebelum pindah layar)
   useBackAction(open, onClose);
 
-  // Sinkronisasi slot warna status bar saat buka/tutup (animasi menyatu dengan backdrop)
-  useEffect(() => {
-    if (open) {
-      if (!hasThemeSlotRef.current) {
-        hasThemeSlotRef.current = true;
-        acquireStatusBarSlot();
-      }
-    } else if (hasThemeSlotRef.current) {
-      hasThemeSlotRef.current = false;
-      releaseStatusBarSlot(prefersReducedMotion ? 0 : SHEET_EXIT_DURATION_MS);
-    }
-  }, [open, prefersReducedMotion]);
-
   // Pulihkan segera jika komponen di-unmount mendadak saat masih terbuka
   useEffect(() => {
     return () => {
@@ -315,23 +306,17 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     };
   }, []);
 
-  // Mulai animasi gelap status bar tepat di frame yang sama dengan animasi masuk backdrop
-  useEffect(() => {
-    if (!visible || !hasThemeSlotRef.current) return;
-    animateStatusBarTo(
-      1,
-      prefersReducedMotion ? 0 : SHEET_ENTER_DURATION_MS,
-      SHEET_ENTER_BEZIER
-    );
-  }, [visible, prefersReducedMotion]);
-
-  // Sinkronisasi mount, animasi masuk (RAF ganda), dan unmount +40ms
+  // Sinkronisasi mount, animasi masuk (RAF ganda), warna status bar, dan unmount +40ms
   useEffect(() => {
     let raf1 = 0;
     let raf2 = 0;
     let unmountTimer: ReturnType<typeof setTimeout> | null = null;
 
     if (open) {
+      if (!hasThemeSlotRef.current) {
+        hasThemeSlotRef.current = true;
+        acquireStatusBarSlot();
+      }
       setRendered(true);
       dragYRef.current = 0;
       setDragY(0);
@@ -339,15 +324,21 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 
       if (prefersReducedMotion) {
         setVisible(true);
+        animateStatusBarTo(1, 0, SHEET_ENTER_BEZIER);
       } else {
         raf1 = requestAnimationFrame(() => {
           raf2 = requestAnimationFrame(() => {
             setVisible(true);
+            animateStatusBarTo(1, SHEET_ENTER_DURATION_MS, SHEET_ENTER_BEZIER);
           });
         });
       }
     } else {
       setVisible(false);
+      if (hasThemeSlotRef.current) {
+        hasThemeSlotRef.current = false;
+        releaseStatusBarSlot(prefersReducedMotion ? 0 : SHEET_EXIT_DURATION_MS);
+      }
 
       if (prefersReducedMotion) {
         setRendered(false);
@@ -435,7 +426,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 
     if (hasThemeSlotRef.current) {
       cancelStatusBarAnimation();
-      applyStatusBarDimFactor(Math.max(0, 1 - nextY / 380));
+      applyStatusBarDimFactor(Math.max(0, 1 - nextY / 380), false);
     }
   };
 
