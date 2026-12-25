@@ -24,9 +24,13 @@ export interface BottomSheetProps {
   children: React.ReactNode;
 }
 
+type CubicBezierTuple = readonly [number, number, number, number];
+
 const SHEET_ENTER_DURATION_MS = 420;
 const SHEET_EXIT_DURATION_MS = 400;
 const SHEET_UNMOUNT_DELAY_MS = 440;
+const SHEET_ENTER_BEZIER: CubicBezierTuple = [0.22, 1, 0.36, 1];
+const SHEET_EXIT_BEZIER: CubicBezierTuple = [0.32, 0.72, 0, 1];
 const SHEET_ENTER_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const SHEET_EXIT_EASING = 'cubic-bezier(0.32, 0.72, 0, 1)';
 
@@ -37,11 +41,38 @@ const BACKDROP_RGB: readonly [number, number, number] = [15, 23, 42]; // #0F172A
 const BACKDROP_ALPHA = 0.45;
 
 let activeSheetThemeCount = 0;
+let currentDimFactor = 0;
+let themeAnimRafId = 0;
+let lastAppliedThemeHex: string | null = null;
 let savedThemeState: {
   metaContent: string | null;
+  baseRgb: [number, number, number] | null;
   htmlBg: string;
   bodyBg: string;
 } | null = null;
+
+function clamp01(val: number): number {
+  return Math.max(0, Math.min(1, val));
+}
+
+function evalCubicBezier(t: number, bezier: CubicBezierTuple): number {
+  const x = clamp01(t);
+  if (x === 0 || x === 1) return x;
+  const [x1, y1, x2, y2] = bezier;
+  const calc = (u: number, p1: number, p2: number) =>
+    ((1 - 3 * p2 + 3 * p1) * u + (3 * p2 - 6 * p1)) * u * u + 3 * p1 * u;
+  const slope = (u: number, p1: number, p2: number) =>
+    3 * (1 - 3 * p2 + 3 * p1) * u * u + 2 * (3 * p2 - 6 * p1) * u + 3 * p1;
+
+  let u = x;
+  for (let i = 0; i < 5; i++) {
+    const err = calc(u, x1, x2) - x;
+    const d = slope(u, x1, x2);
+    if (Math.abs(d) < 1e-6) break;
+    u = clamp01(u - err / d);
+  }
+  return clamp01(calc(u, y1, y2));
+}
 
 function parseHexToRgb(hex: string): [number, number, number] | null {
   const clean = hex.trim().replace(/^#/, '');
@@ -64,16 +95,18 @@ function parseHexToRgb(hex: string): [number, number, number] | null {
   return null;
 }
 
-function blendWithBackdropHex(baseHex: string): string | null {
-  const baseRgb = parseHexToRgb(baseHex);
-  if (!baseRgb) return null;
+function blendRgbWithBackdrop(
+  baseRgb: [number, number, number],
+  factor: number
+): string {
+  const alpha = BACKDROP_ALPHA * clamp01(factor);
   const toHex = (n: number) =>
     Math.max(0, Math.min(255, Math.round(n)))
       .toString(16)
       .padStart(2, '0');
-  const r = baseRgb[0] * (1 - BACKDROP_ALPHA) + BACKDROP_RGB[0] * BACKDROP_ALPHA;
-  const g = baseRgb[1] * (1 - BACKDROP_ALPHA) + BACKDROP_RGB[1] * BACKDROP_ALPHA;
-  const b = baseRgb[2] * (1 - BACKDROP_ALPHA) + BACKDROP_RGB[2] * BACKDROP_ALPHA;
+  const r = baseRgb[0] * (1 - alpha) + BACKDROP_RGB[0] * alpha;
+  const g = baseRgb[1] * (1 - alpha) + BACKDROP_RGB[1] * alpha;
+  const b = baseRgb[2] * (1 - alpha) + BACKDROP_RGB[2] * alpha;
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
 
@@ -95,40 +128,108 @@ function setNativeStatusBarColor(color: string): void {
   );
 }
 
-function acquireDimmedStatusBar(): void {
+function cancelStatusBarAnimation(): void {
+  if (themeAnimRafId) {
+    cancelAnimationFrame(themeAnimRafId);
+    themeAnimRafId = 0;
+  }
+}
+
+function applyStatusBarDimFactor(factor: number): void {
+  if (typeof document === 'undefined' || !savedThemeState?.baseRgb) return;
+  const nextFactor = clamp01(factor);
+  currentDimFactor = nextFactor;
+  const hex = blendRgbWithBackdrop(savedThemeState.baseRgb, nextFactor);
+  if (hex === lastAppliedThemeHex) return;
+  lastAppliedThemeHex = hex;
+
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  metaTheme?.setAttribute('content', hex);
+  document.documentElement.style.backgroundColor = hex;
+  document.body.style.backgroundColor = hex;
+  setNativeStatusBarColor(hex);
+}
+
+function restoreSavedStatusBarTheme(): void {
+  if (typeof document === 'undefined' || !savedThemeState) return;
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (savedThemeState.metaContent !== null) {
+    metaTheme?.setAttribute('content', savedThemeState.metaContent);
+    setNativeStatusBarColor(savedThemeState.metaContent);
+  }
+  document.documentElement.style.backgroundColor = savedThemeState.htmlBg;
+  document.body.style.backgroundColor = savedThemeState.bodyBg;
+  lastAppliedThemeHex = savedThemeState.metaContent;
+  currentDimFactor = 0;
+  savedThemeState = null;
+}
+
+function animateStatusBarTo(
+  targetFactor: number,
+  durationMs: number,
+  bezier: CubicBezierTuple,
+  onDone?: () => void
+): void {
+  cancelStatusBarAnimation();
+  const clampedTarget = clamp01(targetFactor);
+
+  if (durationMs <= 0 || typeof window === 'undefined') {
+    applyStatusBarDimFactor(clampedTarget);
+    onDone?.();
+    return;
+  }
+
+  const startFactor = currentDimFactor;
+  if (Math.abs(clampedTarget - startFactor) < 0.001) {
+    applyStatusBarDimFactor(clampedTarget);
+    onDone?.();
+    return;
+  }
+
+  const startTime = performance.now();
+  const step = (now: number) => {
+    const rawProgress = clamp01((now - startTime) / durationMs);
+    const eased = evalCubicBezier(rawProgress, bezier);
+    applyStatusBarDimFactor(startFactor + (clampedTarget - startFactor) * eased);
+
+    if (rawProgress < 1) {
+      themeAnimRafId = requestAnimationFrame(step);
+    } else {
+      themeAnimRafId = 0;
+      applyStatusBarDimFactor(clampedTarget);
+      onDone?.();
+    }
+  };
+
+  themeAnimRafId = requestAnimationFrame(step);
+}
+
+function acquireStatusBarSlot(): void {
   if (typeof document === 'undefined') return;
-  if (activeSheetThemeCount === 0) {
+  if (activeSheetThemeCount === 0 && !savedThemeState) {
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     const currentMeta = metaTheme?.getAttribute('content') ?? null;
     savedThemeState = {
       metaContent: currentMeta,
+      baseRgb: currentMeta ? parseHexToRgb(currentMeta) : null,
       htmlBg: document.documentElement.style.backgroundColor,
       bodyBg: document.body.style.backgroundColor
     };
-
-    const dimmed = currentMeta ? blendWithBackdropHex(currentMeta) : null;
-    if (dimmed) {
-      metaTheme?.setAttribute('content', dimmed);
-      document.documentElement.style.backgroundColor = dimmed;
-      document.body.style.backgroundColor = dimmed;
-      setNativeStatusBarColor(dimmed);
-    }
+    currentDimFactor = 0;
+    lastAppliedThemeHex = currentMeta;
   }
   activeSheetThemeCount += 1;
 }
 
-function releaseDimmedStatusBar(): void {
+function releaseStatusBarSlot(exitDurationMs: number): void {
   if (typeof document === 'undefined') return;
   activeSheetThemeCount = Math.max(0, activeSheetThemeCount - 1);
-  if (activeSheetThemeCount === 0 && savedThemeState) {
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (savedThemeState.metaContent !== null) {
-      metaTheme?.setAttribute('content', savedThemeState.metaContent);
-      setNativeStatusBarColor(savedThemeState.metaContent);
-    }
-    document.documentElement.style.backgroundColor = savedThemeState.htmlBg;
-    document.body.style.backgroundColor = savedThemeState.bodyBg;
-    savedThemeState = null;
+  if (activeSheetThemeCount === 0) {
+    animateStatusBarTo(0, exitDurationMs, SHEET_EXIT_BEZIER, () => {
+      if (activeSheetThemeCount === 0) {
+        restoreSavedStatusBarTheme();
+      }
+    });
   }
 }
 
@@ -169,6 +270,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   const touchStartTimeRef = useRef<number>(0);
   const canDragRef = useRef<boolean>(false);
   const dragYRef = useRef<number>(0);
+  const hasThemeSlotRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (
@@ -190,14 +292,38 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   // Daftarkan ke Global Back Handler (Prioritas 1: tutup Bottom Sheet dulu sebelum pindah layar)
   useBackAction(open, onClose);
 
-  // Sinkronisasi warna status bar (PWA & Capacitor) dengan backdrop gelap saat sheet terbuka
+  // Sinkronisasi slot warna status bar saat buka/tutup (animasi menyatu dengan backdrop)
   useEffect(() => {
-    if (!open) return;
-    acquireDimmedStatusBar();
+    if (open) {
+      if (!hasThemeSlotRef.current) {
+        hasThemeSlotRef.current = true;
+        acquireStatusBarSlot();
+      }
+    } else if (hasThemeSlotRef.current) {
+      hasThemeSlotRef.current = false;
+      releaseStatusBarSlot(prefersReducedMotion ? 0 : SHEET_EXIT_DURATION_MS);
+    }
+  }, [open, prefersReducedMotion]);
+
+  // Pulihkan segera jika komponen di-unmount mendadak saat masih terbuka
+  useEffect(() => {
     return () => {
-      releaseDimmedStatusBar();
+      if (hasThemeSlotRef.current) {
+        hasThemeSlotRef.current = false;
+        releaseStatusBarSlot(0);
+      }
     };
-  }, [open]);
+  }, []);
+
+  // Mulai animasi gelap status bar tepat di frame yang sama dengan animasi masuk backdrop
+  useEffect(() => {
+    if (!visible || !hasThemeSlotRef.current) return;
+    animateStatusBarTo(
+      1,
+      prefersReducedMotion ? 0 : SHEET_ENTER_DURATION_MS,
+      SHEET_ENTER_BEZIER
+    );
+  }, [visible, prefersReducedMotion]);
 
   // Sinkronisasi mount, animasi masuk (RAF ganda), dan unmount +40ms
   useEffect(() => {
@@ -306,6 +432,11 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     const nextY = delta > 0 ? delta : 0;
     dragYRef.current = nextY;
     setDragY(nextY);
+
+    if (hasThemeSlotRef.current) {
+      cancelStatusBarAnimation();
+      applyStatusBarDimFactor(Math.max(0, 1 - nextY / 380));
+    }
   };
 
   const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
@@ -325,6 +456,13 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       requestDismiss();
     } else {
       setDragY(0);
+      if (hasThemeSlotRef.current) {
+        animateStatusBarTo(
+          1,
+          prefersReducedMotion ? 0 : SHEET_ENTER_DURATION_MS,
+          SHEET_ENTER_BEZIER
+        );
+      }
     }
   };
 
@@ -335,6 +473,13 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     dragYRef.current = 0;
     setIsDragging(false);
     setDragY(0);
+    if (hasThemeSlotRef.current && open) {
+      animateStatusBarTo(
+        1,
+        prefersReducedMotion ? 0 : SHEET_ENTER_DURATION_MS,
+        SHEET_ENTER_BEZIER
+      );
+    }
   };
 
   if (!rendered || typeof document === 'undefined') return null;
