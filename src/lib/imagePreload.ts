@@ -1,34 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 export const MYKAS_CORE_IMAGE_ASSETS: ReadonlyArray<string> = [
-  // Maskot & Brand Logo (diprioritaskan paling awal)
+  // Prioritas 1: Splash, Header & Ilustrasi yang langsung terlihat di Beranda
   '/images/mykas/mascot/mascot-full.png',
-  '/images/mykas/mascot/mascot-head.png',
   '/images/mykas/logo/logo-putih-tulisan.svg',
-  '/images/mykas/logo/logo_mykas.png',
-
-  // Pemilih Bahasa
-  '/images/mykas/bahasa/bahasa-indonesia.png',
-  '/images/mykas/bahasa/bahasa-inggris.png',
-
-  // Aset Beranda (Aksi Cepat, Anggaran & Empty State)
+  '/images/mykas/beranda/kalender-anggaran.png',
   '/images/mykas/beranda/aksicepat-scan-struk.png',
   '/images/mykas/beranda/aksicepat-transaksi-berulang.png',
   '/images/mykas/beranda/aksicepat-kelola-kategori.png',
   '/images/mykas/beranda/aksicepat-laporan-keuangan.png',
+  '/images/mykas/beranda/transaksi-terbaru.png',
+  '/images/mykas/mascot/mascot-head.png',
+  '/images/mykas/logo/logo_mykas.png',
+
+  // Prioritas 2: Aset Beranda lanjutan & Logo Wallet Utama
   '/images/mykas/beranda/kelola-wallet.png',
   '/images/mykas/beranda/kelola-budget.png',
   '/images/mykas/beranda/catat-transaksi.png',
-  '/images/mykas/beranda/kalender-anggaran.png',
   '/images/mykas/beranda/budget-clipboard.png',
-  '/images/mykas/beranda/transaksi-terbaru.png',
-
-  // Aset Pemindai Struk (Scan)
-  '/images/mykas/Scan/tips-scan.png',
-
-  // Banner & Logo Wallet Utama
-  '/images/mykas/wallets/banner-wallet.png',
-  '/images/mykas/wallets/banner-transfer-dana.png',
   '/images/mykas/wallets/wallet-tunai.png',
   '/images/mykas/wallets/bank-bca.svg',
   '/images/mykas/wallets/bank-mandiri.svg',
@@ -38,7 +27,14 @@ export const MYKAS_CORE_IMAGE_ASSETS: ReadonlyArray<string> = [
   '/images/mykas/wallets/gopay.svg',
   '/images/mykas/wallets/ovo.svg',
   '/images/mykas/wallets/dana.svg',
-  '/images/mykas/wallets/shopee-pay.svg'
+  '/images/mykas/wallets/shopee-pay.svg',
+
+  // Prioritas 3: Pemilih Bahasa, Scan & Banner Subpage
+  '/images/mykas/bahasa/bahasa-indonesia.png',
+  '/images/mykas/bahasa/bahasa-inggris.png',
+  '/images/mykas/Scan/tips-scan.png',
+  '/images/mykas/wallets/banner-wallet.png',
+  '/images/mykas/wallets/banner-transfer-dana.png'
 ];
 
 export const MYKAS_SECONDARY_WALLET_LOGOS: ReadonlyArray<string> = [
@@ -175,16 +171,59 @@ export const MYKAS_ANALISIS_ASSETS: ReadonlyArray<string> = [
 
 const EMPTY_EXTRA_URLS: ReadonlyArray<string> = [];
 const WARMED_ASSETS_STORAGE_KEY = 'mykas_warmed_assets_v1';
-const MAX_CONCURRENT_DECODES = 3;
-const SINGLE_IMAGE_TIMEOUT_MS = 2500;
+const STATIC_IMAGES_CACHE_NAME = 'mykas-static-images-v1';
+const MAX_HIGH_PRIORITY_CONCURRENT = 4;
+const MAX_LOW_PRIORITY_CONCURRENT = 2;
+const SINGLE_IMAGE_TIMEOUT_MS = 4500;
+const SECONDARY_WARM_DELAY_MS = 1600;
 
 const decodedImageSet = new Set<string>();
 const failedImageSet = new Set<string>();
 const inFlightImageMap = new Map<string, Promise<void>>();
 // Simpan referensi kuat HTMLImageElement agar bitmap tetap hangat di memori (anti GC & anti render ulang)
 const retainedImageMap = new Map<string, HTMLImageElement>();
+const cachePersistedSet = new Set<string>();
 
 let secondaryWarmStarted = false;
+let staticImageCachePromise: Promise<Cache | null> | null = null;
+
+function getStaticImageCache(): Promise<Cache | null> {
+  if (typeof caches === 'undefined') return Promise.resolve(null);
+  if (!staticImageCachePromise) {
+    staticImageCachePromise = caches
+      .open(STATIC_IMAGES_CACHE_NAME)
+      .catch(() => null);
+  }
+  return staticImageCachePromise;
+}
+
+// Pastikan setiap gambar yang sukses dimuat tersimpan di mykas-static-images-v1
+// memakai force-cache (tanpa unduh ulang dari jaringan) agar 100% siap saat offline.
+function persistImageToOfflineCache(url: string): void {
+  if (
+    typeof window === 'undefined' ||
+    typeof caches === 'undefined' ||
+    !url.startsWith('/images/mykas/') ||
+    cachePersistedSet.has(url)
+  ) {
+    return;
+  }
+  cachePersistedSet.add(url);
+
+  void getStaticImageCache().then(async (cache) => {
+    if (!cache) return;
+    try {
+      const existing = await cache.match(url);
+      if (existing) return;
+      const res = await fetch(url, { cache: 'force-cache' });
+      if (res.ok || res.type === 'opaque') {
+        await cache.put(url, res.clone());
+      }
+    } catch {
+      cachePersistedSet.delete(url);
+    }
+  });
+}
 
 function readPersistedWarmedSet(): Set<string> {
   if (typeof window === 'undefined') return new Set();
@@ -218,6 +257,13 @@ function schedulePersistWarmedSet(): void {
   }, 600);
 }
 
+// Reset daftar gagal sementara saat koneksi kembali online agar gambar bisa dimuat ulang
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => {
+    failedImageSet.clear();
+  });
+}
+
 interface DecodeQueueTask {
   url: string;
   priority: boolean;
@@ -231,7 +277,11 @@ let idlePumpScheduled = false;
 
 function runLowPriorityPump(): void {
   idlePumpScheduled = false;
-  if (activeDecodeCount >= MAX_CONCURRENT_DECODES) return;
+  if (highPriorityQueue.length > 0) {
+    pumpDecodeQueue();
+    return;
+  }
+  if (activeDecodeCount >= MAX_LOW_PRIORITY_CONCURRENT) return;
   const nextTask = lowPriorityQueue.shift();
   if (!nextTask) return;
   activeDecodeCount += 1;
@@ -239,16 +289,20 @@ function runLowPriorityPump(): void {
 }
 
 function pumpDecodeQueue(): void {
-  while (activeDecodeCount < MAX_CONCURRENT_DECODES && highPriorityQueue.length > 0) {
+  while (
+    activeDecodeCount < MAX_HIGH_PRIORITY_CONCURRENT &&
+    highPriorityQueue.length > 0
+  ) {
     const nextHigh = highPriorityQueue.shift();
     if (!nextHigh) break;
     activeDecodeCount += 1;
     nextHigh.run();
   }
 
-  // Tugas prioritas rendah dijadwalkan jeda singkat agar scroll & input tetap 60fps
+  // Jalankan tugas prioritas rendah hanya setelah antrean prioritas tinggi kosong
   if (
-    activeDecodeCount < MAX_CONCURRENT_DECODES &&
+    highPriorityQueue.length === 0 &&
+    activeDecodeCount < MAX_LOW_PRIORITY_CONCURRENT &&
     lowPriorityQueue.length > 0 &&
     !idlePumpScheduled
   ) {
@@ -257,9 +311,9 @@ function pumpDecodeQueue(): void {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
     };
     if (typeof win.requestIdleCallback === 'function') {
-      win.requestIdleCallback(runLowPriorityPump, { timeout: 250 });
+      win.requestIdleCallback(runLowPriorityPump, { timeout: 350 });
     } else {
-      window.setTimeout(runLowPriorityPump, 32);
+      window.setTimeout(runLowPriorityPump, 48);
     }
   }
 }
@@ -272,7 +326,11 @@ function enqueueImageDecode(
     return Promise.resolve();
   }
 
-  if (decodedImageSet.has(url) || failedImageSet.has(url)) {
+  if (decodedImageSet.has(url)) {
+    return Promise.resolve();
+  }
+
+  if (failedImageSet.has(url) && !priority) {
     return Promise.resolve();
   }
 
@@ -311,17 +369,22 @@ function enqueueImageDecode(
       const finishSuccess = () => {
         retainedImageMap.set(url, img);
         decodedImageSet.add(url);
+        failedImageSet.delete(url);
         if (!persistedReadySet.has(url)) {
           persistedReadySet.add(url);
           schedulePersistWarmedSet();
         }
+        persistImageToOfflineCache(url);
         done();
       };
 
       const finishError = () => {
-        failedImageSet.add(url);
-        if (persistedReadySet.delete(url)) {
-          schedulePersistWarmedSet();
+        // Hanya tandai gagal jika sedang online; saat offline biarkan tetap bisa dicoba ulang nanti
+        if (typeof navigator === 'undefined' || navigator.onLine) {
+          failedImageSet.add(url);
+          if (persistedReadySet.delete(url)) {
+            schedulePersistWarmedSet();
+          }
         }
         done();
       };
@@ -375,21 +438,21 @@ export function warmSecondaryMyKasAssets(): void {
   const secondaryGroups: ReadonlyArray<ReadonlyArray<string>> = [
     MYKAS_ANALISIS_ASSETS,
     MYKAS_TRANSACTION_CATEGORY_ASSETS,
-    MYKAS_CUSTOM_CATEGORY_ASSETS,
     MYKAS_WALLET_CATEGORY_ASSETS,
     MYKAS_ROUTINE_ASSETS,
+    MYKAS_CUSTOM_CATEGORY_ASSETS,
     MYKAS_SECONDARY_WALLET_LOGOS,
     MYKAS_NOTIFICATION_ASSETS
   ];
 
-  // Tunda pemanasan aset sekunder sedikit agar interaksi awal di Beranda 100% bebas jank
+  // Tunda pemanasan aset sekunder agar aset utama Beranda selesai dulu tanpa rebutan bandwidth
   window.setTimeout(() => {
     secondaryGroups.forEach((group) => {
       group.forEach((url) => {
         void enqueueImageDecode(url, false);
       });
     });
-  }, 450);
+  }, SECONDARY_WARM_DELAY_MS);
 }
 
 export interface UseMyKasAssetsReadyOptions {
@@ -447,9 +510,9 @@ export function useMyKasAssetsReady(
     if (targetUrls.every((url) => isImagePredecoded(url))) {
       setAssetsReady(true);
       setLoadedCount(targetUrls.length);
-      // Hangatkan ulang bitmap ke retainedImageMap secara non-blocking
-      targetUrls.forEach((url) => {
-        void enqueueImageDecode(url, false);
+      // Hangatkan ulang bitmap ke retainedImageMap & pastikan tersimpan di Cache Storage offline
+      targetUrls.forEach((url, idx) => {
+        void enqueueImageDecode(url, idx < 8);
       });
       warmSecondaryMyKasAssets();
       return;
