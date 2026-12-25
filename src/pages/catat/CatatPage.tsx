@@ -223,6 +223,27 @@ const QUICK_NOMINALS: ReadonlyArray<{ label: string; val: number }> = [
   { label: '+500rb', val: 500000 }
 ];
 
+const UPPERCASE_ACRONYMS = new Set([
+  'BCA', 'BNI', 'BRI', 'BSI', 'BTN', 'BJB', 'BNC', 'CIMB', 'OCBC', 'UOB', 'DKI',
+  'OVO', 'QRIS', 'ATM', 'VA', 'PLN', 'PDAM', 'BPJS', 'KAI', 'KRL', 'MRT', 'LRT',
+  'SPBU', 'BBM', 'STNK', 'SIM', 'PBB', 'PPN', 'PPH', 'NPWP', 'THR', 'DP', 'COD',
+  'KPR', 'CC', 'KTA', 'TV', 'AC', 'HP', 'PC', 'USB', 'VIP', 'UMKM', 'RT', 'RW',
+  'RS', 'RSUD', 'IGD', 'UGD', 'MCU', 'KTP', 'KK', 'SPP', 'UKT', 'PT', 'CV', 'IPO',
+  'RDN', 'SBN', 'ORI', 'SBR', 'USD', 'IDR', 'SGD', 'JNE', 'JNT', 'TIKI', 'KFC',
+  'PHD', 'XXI', 'CGV', 'DIY', 'BSD', 'PIK', 'SCBD', 'GBK', 'WA', 'IG', 'FB', 'YT',
+  'AHASS', 'BUMN', 'CPNS', 'PNS', 'ASN', 'PPPK', 'BPS'
+]);
+
+function formatNoteSmartCase(raw: string): string {
+  if (!raw) return '';
+  return raw.replace(/[A-Za-zÀ-ÖØ-öø-ÿ0-9]+/g, (word) => {
+    const upper = word.toUpperCase();
+    if (UPPERCASE_ACRONYMS.has(upper)) return upper;
+    if (word.length >= 2 && word === upper && /[A-Z]/.test(word)) return word;
+    return `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
+  });
+}
+
 const formatNumberID = (num: number): string =>
   num ? new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(num) : '';
 const formatIDR = (num: number): string =>
@@ -378,7 +399,9 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   );
   const [note, setNote] = useState<string>(() =>
     prefillReceipt
-      ? (prefillReceipt.merchantName || prefillReceipt.note || '').trim()
+      ? formatNoteSmartCase(
+          (prefillReceipt.merchantName || prefillReceipt.note || '').trim()
+        )
       : ''
   );
 
@@ -587,7 +610,11 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     setSelectedRoutineChoice(null);
     setExcludeFromBudget(false);
     setDateISO(prefillReceipt.dateISO || getRelativeDateISO(0));
-    setNote((prefillReceipt.merchantName || prefillReceipt.note || '').trim());
+    setNote(
+      formatNoteSmartCase(
+        (prefillReceipt.merchantName || prefillReceipt.note || '').trim()
+      )
+    );
   }, [prefillReceipt]);
 
   const blurActiveField = useCallback(() => {
@@ -763,7 +790,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
       routineId: selectedRoutineItem?.id,
       excludeFromBudget: shouldExcludeFromBudget ? true : undefined,
       dateISO,
-      note: note.trim()
+      note: formatNoteSmartCase(note).trim()
     };
 
     try {
@@ -1392,8 +1419,9 @@ export const CatatPage: React.FC<CatatPageProps> = ({
           <input
             id="mk-note-input"
             type="text"
+            autoCapitalize="words"
             value={note}
-            onChange={(e) => setNote(e.target.value)}
+            onChange={(e) => setNote(formatNoteSmartCase(e.target.value))}
             placeholder={t.catat.notePlaceholder}
             className="w-full bg-transparent outline-none focus:outline-none text-[calc(13*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] select-text"
           />
