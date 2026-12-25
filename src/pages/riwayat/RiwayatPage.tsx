@@ -809,12 +809,16 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
       onContextMenu={(e) => e.preventDefault()}
       className="bg-white min-h-[calc(100dvh-110px)] flex flex-col select-none"
     >
-      {/* Bahu Lengkungan Canvas Putih & Kontrol Filter Menyatu Sticky di Bawah App Header Maroon */}
+      {/* Bahu Lengkungan Canvas Putih Menyatu Utuh & Sticky di Bawah App Header Maroon (Anti Garis Bocor) */}
       <div
-        style={{ top: 'calc(58 * var(--u) + var(--sat))' }}
-        className="sticky z-20 bg-[#730217] -mt-[1px]"
+        style={{ top: 'calc(58 * var(--u) + var(--sat) - 1px)' }}
+        className="sticky z-20 -mt-[2px] pt-[1px] bg-white"
       >
-        <div className="bg-white rounded-t-[calc(24*var(--u))] overflow-hidden px-[calc(16*var(--u))] pt-[calc(18*var(--u))] pb-[calc(12*var(--u))] space-y-[calc(12*var(--u))] border-b border-[#F1F5F9]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[calc(28*var(--u))] bg-[#730217]"
+        />
+        <div className="relative bg-white rounded-t-[calc(24*var(--u))] px-[calc(16*var(--u))] pt-[calc(18*var(--u))] pb-[calc(12*var(--u))] space-y-[calc(12*var(--u))]">
           {/* 1. Segmented Control 3 Tab Borderless: Semua / Pemasukan / Pengeluaran */}
           <div
             role="tablist"
@@ -913,7 +917,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
       </div>
 
       {/* 3. Daftar Transaksi Dikelompokkan per Tanggal */}
-      <div className="flex-1 bg-white pt-[calc(14*var(--u))] pb-[calc(24*var(--u))]">
+      <div className="flex-1 bg-white pt-[calc(10*var(--u))] pb-[calc(24*var(--u))]">
         <SkeletonSection
           isLoading={showSkeleton}
           hasData={!showSkeleton}
