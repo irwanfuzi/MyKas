@@ -1823,12 +1823,12 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       onContextMenu={(e) => e.preventDefault()}
       className="bg-[#FAFAFA] min-h-[calc(100dvh-110px)] flex flex-col select-none"
     >
-      {/* Bahu Lengkungan Canvas Putih & Segmented Control Menyatu Sticky di Bawah App Header Maroon */}
+      {/* Bahu Lengkungan Kanvas Menyatu Mulus (Borderless) & Sticky di Bawah Header Maroon */}
       <div
         style={{ top: 'calc(54 * var(--u) + var(--sat))' }}
         className="sticky z-20 bg-[#730217] -mt-[1px]"
       >
-        <div className="bg-white rounded-t-[calc(24*var(--u))] overflow-hidden px-[calc(16*var(--u))] pt-[calc(18*var(--u))] pb-[calc(12*var(--u))] border-b border-[#F1F5F9]">
+        <div className="bg-[#FAFAFA] rounded-t-[calc(24*var(--u))] overflow-hidden px-[calc(16*var(--u))] pt-[calc(16*var(--u))] pb-[calc(10*var(--u))]">
           {/* 1. Segmented Control 3 Tab Borderless: Ringkasan / Budget / Tujuan */}
           <div
             role="tablist"
@@ -1876,7 +1876,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       </div>
 
       {/* Konten Utama Analisis */}
-      <div className="flex-1 bg-[#FAFAFA] px-[calc(16*var(--u))] pt-[calc(14*var(--u))] pb-[calc(20*var(--u))] space-y-[calc(14*var(--u))]">
+      <div className="flex-1 bg-[#FAFAFA] px-[calc(16*var(--u))] pt-[calc(4*var(--u))] pb-[calc(20*var(--u))] space-y-[calc(14*var(--u))]">
         {/* ==================== TAB 1: RINGKASAN ==================== */}
         {activeSubTab === 'ringkasan' && (
           <div className="space-y-[calc(14*var(--u))]">
