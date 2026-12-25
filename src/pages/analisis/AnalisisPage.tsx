@@ -1825,7 +1825,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     >
       {/* Bahu Lengkungan Kanvas Menyatu Mulus (Borderless) & Sticky Persis di Bawah Header Maroon */}
       <div
-        style={{ top: 'calc(50 * var(--u) + var(--sat))' }}
+        style={{ top: 'calc(58 * var(--u) + var(--sat))' }}
         className="sticky z-20 bg-[#730217] -mt-[1px]"
       >
         <div className="bg-[#FAFAFA] rounded-t-[calc(24*var(--u))] overflow-hidden px-[calc(16*var(--u))] pt-[calc(18*var(--u))] pb-[calc(10*var(--u))]">
