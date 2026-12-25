@@ -17,6 +17,7 @@ import {
   MoreHorizontal,
   Plane,
   Receipt,
+  RotateCcw,
   Search,
   ShoppingBag,
   ShoppingCart,
@@ -69,6 +70,7 @@ type IconCompType = React.ComponentType<{
   strokeWidth?: number;
 }>;
 
+const HISTORY_TABS: readonly HistoryFilterTab[] = ['all', 'income', 'expense'];
 const CUSTOM_CATEGORIES_PREF_KEY = 'mykas_custom_categories_v1';
 const HIDDEN_CATEGORIES_PREF_KEY = 'mykas_hidden_category_keys_v1';
 const ALL_PERIODS_KEY = '__all__';
@@ -76,6 +78,8 @@ const EXPENSE_ICON_DIR = '/images/mykas/transaksi/pengeluaran/';
 const INCOME_ICON_DIR = '/images/mykas/transaksi/pemasukan/';
 const SWIPE_ACTIONS_WIDTH = 132;
 const SWIPE_OPEN_THRESHOLD = 46;
+const PAGER_SNAP_MS = 300;
+const UNDO_TIMEOUT_MS = 5000;
 
 const OUTLINE_BTN_CLS =
   'h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]';
@@ -211,6 +215,25 @@ function formatGroupDateLabel(dateISO: string, isID: boolean): string {
   return `${d} ${month3} ${y}`.trim();
 }
 
+function groupTransactionsByDate(
+  items: MyKasTransaction[]
+): Array<{ dateISO: string; items: MyKasTransaction[] }> {
+  const groups: Array<{ dateISO: string; items: MyKasTransaction[] }> = [];
+  const map = new Map<string, MyKasTransaction[]>();
+  items.forEach((tx) => {
+    const key = tx.dateISO || 'unknown';
+    const list = map.get(key);
+    if (list) {
+      list.push(tx);
+    } else {
+      const next = [tx];
+      map.set(key, next);
+      groups.push({ dateISO: key, items: next });
+    }
+  });
+  return groups;
+}
+
 function getCategoryVisual(
   categoryKey: string,
   type: MyKasTransaction['type'],
@@ -260,6 +283,7 @@ interface SwipeableTxRowProps {
   language: AppLanguage;
   isID: boolean;
   isOpen: boolean;
+  isLastTab: boolean;
   customCategory?: CustomCategoryItem;
   failedImages: Record<string, boolean>;
   onImageError: (src: string) => void;
@@ -277,6 +301,7 @@ const SwipeableTxRow: React.FC<SwipeableTxRowProps> = ({
   language,
   isID,
   isOpen,
+  isLastTab,
   customCategory,
   failedImages,
   onImageError,
@@ -295,6 +320,7 @@ const SwipeableTxRow: React.FC<SwipeableTxRowProps> = ({
   const baseOffsetRef = useRef<number>(0);
   const lockAxisRef = useRef<'x' | 'y' | null>(null);
   const didSwipeRef = useRef<boolean>(false);
+  const rowOwnsGestureRef = useRef<boolean>(false);
   const closeTimerRef = useRef<number | null>(null);
 
   const actionCount = (canEdit ? 1 : 0) + (canDelete ? 1 : 0);
@@ -328,7 +354,16 @@ const SwipeableTxRow: React.FC<SwipeableTxRowProps> = ({
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (maxReveal <= 0 || e.touches.length !== 1) return;
-    startXRef.current = e.touches[0].clientX;
+    const touchX = e.touches[0].clientX;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const isNearRightEdge = touchX >= rect.left + rect.width * 0.68;
+
+    // Baris hanya mengambil alih gestur jika sudah terbuka, di tab terakhir (Pengeluaran), atau mulai dari sisi kanan (area nominal)
+    const canCaptureRowSwipe = isOpen || isLastTab || isNearRightEdge;
+    rowOwnsGestureRef.current = canCaptureRowSwipe;
+    if (!canCaptureRowSwipe) return;
+
+    startXRef.current = touchX;
     startYRef.current = e.touches[0].clientY;
     baseOffsetRef.current = isOpen ? maxReveal : 0;
     lockAxisRef.current = null;
@@ -337,6 +372,7 @@ const SwipeableTxRow: React.FC<SwipeableTxRowProps> = ({
 
   const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
     if (
+      !rowOwnsGestureRef.current ||
       maxReveal <= 0 ||
       startXRef.current === null ||
       startYRef.current === null
@@ -349,19 +385,26 @@ const SwipeableTxRow: React.FC<SwipeableTxRowProps> = ({
 
     if (lockAxisRef.current === null) {
       if (Math.abs(dx) < 8 && dy < 8) return;
+      // Jika baris tertutup dan user menggeser ke kanan, serahkan ke ViewPager untuk pindah tab sebelumnya
+      if (!isOpen && dx < 0) {
+        rowOwnsGestureRef.current = false;
+        return;
+      }
       lockAxisRef.current = Math.abs(dx) > dy ? 'x' : 'y';
     }
 
     if (lockAxisRef.current !== 'x') return;
 
+    e.stopPropagation();
     didSwipeRef.current = true;
     const raw = baseOffsetRef.current + dx;
     const clamped = Math.max(0, Math.min(maxReveal + 14, raw));
     setDragOffset(clamped);
   };
 
-  const handleTouchEnd = () => {
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
     if (lockAxisRef.current === 'x' && dragOffset !== null) {
+      e.stopPropagation();
       const shouldOpen =
         baseOffsetRef.current > 0
           ? dragOffset > maxReveal - SWIPE_OPEN_THRESHOLD
@@ -375,6 +418,7 @@ const SwipeableTxRow: React.FC<SwipeableTxRowProps> = ({
       }
     }
 
+    rowOwnsGestureRef.current = false;
     startXRef.current = null;
     startYRef.current = null;
     lockAxisRef.current = null;
@@ -564,6 +608,23 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
     getCurrentPeriodKey()
   );
 
+  // ViewPager horizontal slide & Segmented pill drag state
+  const [pagerDragX, setPagerDragX] = useState(0);
+  const [isPagerDragging, setIsPagerDragging] = useState(false);
+  const [isPagerSnapping, setIsPagerSnapping] = useState(false);
+  const [segDragIndex, setSegDragIndex] = useState<number | null>(null);
+
+  const pagerViewportRef = useRef<HTMLDivElement | null>(null);
+  const pagerStartXRef = useRef<number | null>(null);
+  const pagerStartYRef = useRef<number | null>(null);
+  const pagerStartTimeRef = useRef<number>(0);
+  const pagerLockAxisRef = useRef<'x' | 'y' | null>(null);
+  const pagerSnapTimerRef = useRef<number | null>(null);
+
+  const segBarRef = useRef<HTMLDivElement | null>(null);
+  const segStartXRef = useRef<number | null>(null);
+  const segDidDragRef = useRef<boolean>(false);
+
   // Swipe state
   const [openSwipeTxId, setOpenSwipeTxId] = useState<string | null>(null);
 
@@ -578,15 +639,80 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
   const [editExcludeFromBudget, setEditExcludeFromBudget] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
 
-  // Delete confirmation BottomSheet state
+  // Delete confirmation & Undo Snackbar (deferred commit) state
   const [deletingTx, setDeletingTx] = useState<MyKasTransaction | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
+  const [pendingDeleteTx, setPendingDeleteTx] = useState<MyKasTransaction | null>(
+    null
+  );
+  const [committingDeleteIds, setCommittingDeleteIds] = useState<string[]>([]);
+
+  const undoTimerRef = useRef<number | null>(null);
+  const pendingDeleteRef = useRef<MyKasTransaction | null>(null);
+  const onDeleteRef = useRef(onDeleteTransaction);
+  onDeleteRef.current = onDeleteTransaction;
+  pendingDeleteRef.current = pendingDeleteTx;
 
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   useBackAction(
     Boolean(openSwipeTxId) && !periodSheetOpen && !editingTx && !deletingTx,
     useCallback(() => setOpenSwipeTxId(null), [])
+  );
+
+  const commitDeferredDelete = useCallback((txId: string) => {
+    setCommittingDeleteIds((prev) =>
+      prev.includes(txId) ? prev : [...prev, txId]
+    );
+    void Promise.resolve(onDeleteRef.current?.(txId)).finally(() => {
+      setCommittingDeleteIds((prev) => prev.filter((id) => id !== txId));
+    });
+  }, []);
+
+  const clearUndoTimer = useCallback(() => {
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+  }, []);
+
+  // Eksekusi penghapusan tertunda jika user meninggalkan halaman sebelum 5 detik berakhir
+  useEffect(() => {
+    return () => {
+      if (pagerSnapTimerRef.current !== null) {
+        window.clearTimeout(pagerSnapTimerRef.current);
+      }
+      if (undoTimerRef.current !== null) {
+        window.clearTimeout(undoTimerRef.current);
+      }
+      if (pendingDeleteRef.current) {
+        void Promise.resolve(
+          onDeleteRef.current?.(pendingDeleteRef.current.id)
+        );
+        pendingDeleteRef.current = null;
+      }
+    };
+  }, []);
+
+  const triggerPagerSnapWindow = useCallback(() => {
+    setIsPagerSnapping(true);
+    if (pagerSnapTimerRef.current !== null) {
+      window.clearTimeout(pagerSnapTimerRef.current);
+    }
+    pagerSnapTimerRef.current = window.setTimeout(() => {
+      setIsPagerSnapping(false);
+      pagerSnapTimerRef.current = null;
+    }, PAGER_SNAP_MS + 20);
+  }, []);
+
+  const switchFilterTab = useCallback(
+    (nextTab: HistoryFilterTab) => {
+      if (nextTab === filterTab) return;
+      triggerHaptic(8);
+      setOpenSwipeTxId(null);
+      triggerPagerSnapWindow();
+      setFilterTab(nextTab);
+    },
+    [filterTab, triggerPagerSnapWindow]
   );
 
   const activeCustomCategories = useMemo(
@@ -652,18 +778,24 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
     ];
   }, [language, transactions]);
 
-  const filteredTransactions = useMemo(() => {
+  const hiddenDeletedIds = useMemo(() => {
+    const set = new Set<string>(committingDeleteIds);
+    if (pendingDeleteTx) set.add(pendingDeleteTx.id);
+    return set;
+  }, [committingDeleteIds, pendingDeleteTx]);
+
+  // Pre-filter untuk semua 3 tab agar transisi ViewPager 1:1 selalu menampilkan data nyata
+  const groupedByTab = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return transactions
+    const base = transactions
       .filter((tx) => {
+        if (hiddenDeletedIds.has(tx.id)) return false;
         if (
           selectedPeriodKey !== ALL_PERIODS_KEY &&
           tx.periodKey !== selectedPeriodKey
         ) {
           return false;
         }
-        if (filterTab === 'income' && tx.type !== 'income') return false;
-        if (filterTab === 'expense' && tx.type !== 'expense') return false;
         if (!q) return true;
 
         const haystack = [
@@ -682,24 +814,13 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
         if (dateDiff !== 0) return dateDiff;
         return (b.createdAt || '').localeCompare(a.createdAt || '');
       });
-  }, [filterTab, searchQuery, selectedPeriodKey, transactions]);
 
-  const groupedByDate = useMemo(() => {
-    const groups: Array<{ dateISO: string; items: MyKasTransaction[] }> = [];
-    const map = new Map<string, MyKasTransaction[]>();
-    filteredTransactions.forEach((tx) => {
-      const key = tx.dateISO || 'unknown';
-      const list = map.get(key);
-      if (list) {
-        list.push(tx);
-      } else {
-        const next = [tx];
-        map.set(key, next);
-        groups.push({ dateISO: key, items: next });
-      }
-    });
-    return groups;
-  }, [filteredTransactions]);
+    return {
+      all: groupTransactionsByDate(base),
+      income: groupTransactionsByDate(base.filter((tx) => tx.type === 'income')),
+      expense: groupTransactionsByDate(base.filter((tx) => tx.type === 'expense'))
+    };
+  }, [hiddenDeletedIds, searchQuery, selectedPeriodKey, transactions]);
 
   const editableCategories = useMemo(() => {
     if (!editingTx || editingTx.type === 'transfer') return [];
@@ -821,25 +942,160 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
     }
   };
 
-  const handleConfirmDelete = async () => {
-    if (!deletingTx || isDeleting) return;
-    triggerHaptic(14);
-    setIsDeleting(true);
-    try {
-      await Promise.resolve(onDeleteTransaction?.(deletingTx.id));
-      setDeletingTx(null);
-    } finally {
-      setIsDeleting(false);
+  const handleConfirmDelete = () => {
+    if (!deletingTx) return;
+    const target = deletingTx;
+    triggerHaptic(12);
+
+    // Jika masih ada penghapusan tertunda sebelumnya, eksekusi dulu agar tidak hilang
+    if (pendingDeleteRef.current && pendingDeleteRef.current.id !== target.id) {
+      clearUndoTimer();
+      commitDeferredDelete(pendingDeleteRef.current.id);
     }
+
+    setDeletingTx(null);
+    setPendingDeleteTx(target);
+    clearUndoTimer();
+    undoTimerRef.current = window.setTimeout(() => {
+      const toCommit = pendingDeleteRef.current;
+      undoTimerRef.current = null;
+      if (toCommit) {
+        setPendingDeleteTx(null);
+        commitDeferredDelete(toCommit.id);
+      }
+    }, UNDO_TIMEOUT_MS);
+  };
+
+  const handleUndoDelete = () => {
+    if (!pendingDeleteTx) return;
+    triggerHaptic(10);
+    clearUndoTimer();
+    setPendingDeleteTx(null);
   };
 
   const handleImageError = useCallback((src: string) => {
     setFailedImages((prev) => ({ ...prev, [src]: true }));
   }, []);
 
-  const activeTabIndex =
-    filterTab === 'all' ? 0 : filterTab === 'income' ? 1 : 2;
+  const activeTabIndex = HISTORY_TABS.indexOf(filterTab);
   const showSkeleton = isLoading || isRefreshing;
+
+  // Gestur drag langsung di bar Segmented Control
+  const handleSegTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    segStartXRef.current = e.touches[0].clientX;
+    segDidDragRef.current = false;
+  };
+
+  const handleSegTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (segStartXRef.current === null || !segBarRef.current) return;
+    const touchX = e.touches[0].clientX;
+    if (!segDidDragRef.current && Math.abs(touchX - segStartXRef.current) < 10) {
+      return;
+    }
+    segDidDragRef.current = true;
+    const rect = segBarRef.current.getBoundingClientRect();
+    const segWidth = rect.width / 3;
+    const rawPos = (touchX - rect.left - segWidth / 2) / segWidth;
+    setSegDragIndex(Math.max(0, Math.min(2, rawPos)));
+  };
+
+  const handleSegTouchEnd = () => {
+    if (segDidDragRef.current && segDragIndex !== null) {
+      const targetIdx = Math.round(segDragIndex);
+      switchFilterTab(HISTORY_TABS[targetIdx]);
+    }
+    segStartXRef.current = null;
+    setSegDragIndex(null);
+  };
+
+  // Gestur ViewPager slide layar penuh pada area daftar transaksi
+  const handlePagerTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1 || openSwipeTxId !== null) return;
+    pagerStartXRef.current = e.touches[0].clientX;
+    pagerStartYRef.current = e.touches[0].clientY;
+    pagerStartTimeRef.current = Date.now();
+    pagerLockAxisRef.current = null;
+  };
+
+  const handlePagerTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (
+      pagerStartXRef.current === null ||
+      pagerStartYRef.current === null ||
+      openSwipeTxId !== null
+    ) {
+      return;
+    }
+
+    const dx = e.touches[0].clientX - pagerStartXRef.current;
+    const dy = e.touches[0].clientY - pagerStartYRef.current;
+
+    if (pagerLockAxisRef.current === null) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      pagerLockAxisRef.current =
+        Math.abs(dx) > Math.abs(dy) * 1.15 ? 'x' : 'y';
+      if (pagerLockAxisRef.current === 'x') {
+        setIsPagerDragging(true);
+      }
+    }
+
+    if (pagerLockAxisRef.current !== 'x') return;
+
+    const isPullingPastLeftEdge = activeTabIndex === 0 && dx > 0;
+    const isPullingPastRightEdge =
+      activeTabIndex === HISTORY_TABS.length - 1 && dx < 0;
+    const dampedDx =
+      isPullingPastLeftEdge || isPullingPastRightEdge ? dx * 0.24 : dx;
+
+    setPagerDragX(dampedDx);
+  };
+
+  const handlePagerTouchEnd = () => {
+    if (pagerLockAxisRef.current === 'x') {
+      const viewportW = pagerViewportRef.current?.clientWidth || 360;
+      const elapsed = Math.max(1, Date.now() - pagerStartTimeRef.current);
+      const velocity = Math.abs(pagerDragX) / elapsed;
+      const shouldSwitch =
+        Math.abs(pagerDragX) > viewportW * 0.22 ||
+        (Math.abs(pagerDragX) > 28 && velocity > 0.32);
+
+      let nextIdx = activeTabIndex;
+      if (shouldSwitch) {
+        if (pagerDragX < 0 && activeTabIndex < HISTORY_TABS.length - 1) {
+          nextIdx = activeTabIndex + 1;
+        } else if (pagerDragX > 0 && activeTabIndex > 0) {
+          nextIdx = activeTabIndex - 1;
+        }
+      }
+
+      triggerPagerSnapWindow();
+      setIsPagerDragging(false);
+      setPagerDragX(0);
+
+      if (nextIdx !== activeTabIndex) {
+        triggerHaptic(8);
+        setOpenSwipeTxId(null);
+        setFilterTab(HISTORY_TABS[nextIdx]);
+      }
+    } else {
+      setIsPagerDragging(false);
+      setPagerDragX(0);
+    }
+
+    pagerStartXRef.current = null;
+    pagerStartYRef.current = null;
+    pagerLockAxisRef.current = null;
+  };
+
+  const pagerWidth = pagerViewportRef.current?.clientWidth || 360;
+  const pagerProgress = isPagerDragging ? -pagerDragX / pagerWidth : 0;
+  const visualTabPos =
+    segDragIndex !== null
+      ? segDragIndex
+      : Math.max(0, Math.min(2, activeTabIndex + pagerProgress));
+  const visualActiveIdx = Math.round(visualTabPos);
+  const keepAllPanesExpanded =
+    isPagerDragging || isPagerSnapping || segDragIndex !== null;
 
   return (
     <div
@@ -856,18 +1112,27 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
           className="pointer-events-none absolute inset-x-0 top-0 h-[calc(28*var(--u))] bg-[#730217]"
         />
         <div className="relative bg-white rounded-t-[calc(24*var(--u))] px-[calc(16*var(--u))] pt-[calc(18*var(--u))] pb-[calc(12*var(--u))] space-y-[calc(12*var(--u))]">
-          {/* 1. Segmented Control 3 Tab Borderless: Semua / Pemasukan / Pengeluaran */}
+          {/* 1. Segmented Control 3 Tab Borderless (Bisa Tap & Slide) */}
           <div
+            ref={segBarRef}
             role="tablist"
             aria-label={isID ? 'Filter jenis transaksi' : 'Transaction filter'}
-            className="relative grid grid-cols-3 h-[calc(40*var(--u))] p-[calc(3*var(--u))] rounded-full bg-white shadow-[0_1px_4px_rgba(15,23,42,0.05)]"
+            onTouchStart={handleSegTouchStart}
+            onTouchMove={handleSegTouchMove}
+            onTouchEnd={handleSegTouchEnd}
+            onTouchCancel={handleSegTouchEnd}
+            className="relative grid grid-cols-3 h-[calc(40*var(--u))] p-[calc(3*var(--u))] rounded-full bg-white shadow-[0_1px_4px_rgba(15,23,42,0.05)] touch-pan-y"
           >
             <span
               aria-hidden="true"
               style={{
-                transform: `translate3d(${activeTabIndex * 100}%, 0, 0)`
+                transform: `translate3d(${visualTabPos * 100}%, 0, 0)`,
+                transition:
+                  isPagerDragging || segDragIndex !== null
+                    ? 'none'
+                    : `transform ${PAGER_SNAP_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`
               }}
-              className="pointer-events-none absolute top-[calc(3*var(--u))] bottom-[calc(3*var(--u))] left-[calc(3*var(--u))] w-[calc((100%-6*var(--u))/3)] rounded-full bg-[#730217] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
+              className="pointer-events-none absolute top-[calc(3*var(--u))] bottom-[calc(3*var(--u))] left-[calc(3*var(--u))] w-[calc((100%-6*var(--u))/3)] rounded-full bg-[#730217] will-change-transform"
             />
             {(
               [
@@ -875,21 +1140,22 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                 { key: 'income', label: t.common.income },
                 { key: 'expense', label: t.common.expense }
               ] as const
-            ).map((tab) => {
-              const active = filterTab === tab.key;
+            ).map((tab, idx) => {
+              const active = visualActiveIdx === idx;
               return (
                 <button
                   key={tab.key}
                   type="button"
                   role="tab"
-                  aria-selected={active}
+                  aria-selected={filterTab === tab.key}
                   onClick={() => {
-                    if (active) return;
-                    triggerHaptic(8);
-                    setOpenSwipeTxId(null);
-                    setFilterTab(tab.key);
+                    if (segDidDragRef.current) {
+                      segDidDragRef.current = false;
+                      return;
+                    }
+                    switchFilterTab(tab.key);
                   }}
-                  className={`relative z-10 text-[calc(12.5*var(--u))] font-semibold transition-colors duration-[220ms] ${
+                  className={`relative z-10 text-[calc(12.5*var(--u))] font-semibold transition-colors duration-[200ms] ${
                     active ? 'text-white' : 'text-[#0F172A]'
                   }`}
                 >
@@ -955,8 +1221,15 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
         </div>
       </div>
 
-      {/* 3. Daftar Transaksi Dikelompokkan per Tanggal */}
-      <div className="flex-1 bg-white pt-[calc(10*var(--u))] pb-[calc(24*var(--u))]">
+      {/* 3. Daftar Transaksi 3-Pane Horizontal ViewPager (Bisa Slide Kiri/Kanan) */}
+      <div
+        ref={pagerViewportRef}
+        onTouchStart={handlePagerTouchStart}
+        onTouchMove={handlePagerTouchMove}
+        onTouchEnd={handlePagerTouchEnd}
+        onTouchCancel={handlePagerTouchEnd}
+        className="flex-1 bg-white pt-[calc(10*var(--u))] pb-[calc(24*var(--u))] overflow-x-hidden"
+      >
         <SkeletonSection
           isLoading={showSkeleton}
           hasData={!showSkeleton}
@@ -966,72 +1239,137 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
             </div>
           }
         >
-          {groupedByDate.length === 0 ? (
-            <div className="px-[calc(24*var(--u))] py-[calc(44*var(--u))] text-center space-y-[calc(8*var(--u))]">
-              <span className="w-[calc(48*var(--u))] h-[calc(48*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center mx-auto">
-                <Receipt
-                  className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
-                  strokeWidth={2}
-                />
-              </span>
-              <p className="text-[calc(14*var(--u))] font-semibold text-[#0F172A]">
-                {isID ? 'Belum Ada Transaksi' : 'No Transactions Found'}
-              </p>
-              <p className="text-[calc(12*var(--u))] text-[#64748B] max-w-[calc(240*var(--u))] mx-auto leading-snug">
-                {searchQuery.trim()
-                  ? isID
-                    ? 'Coba ubah kata kunci pencarian atau pilih periode lain.'
-                    : 'Try another keyword or switch the period filter.'
-                  : isID
-                    ? `Belum ada catatan transaksi pada ${formatPeriodFullLabel(selectedPeriodKey, language)}.`
-                    : `No transactions recorded in ${formatPeriodFullLabel(selectedPeriodKey, language)}.`}
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-[calc(16*var(--u))]">
-              {groupedByDate.map((group) => (
-                <section key={group.dateISO}>
-                  <div className="px-[calc(16*var(--u))] pb-[calc(8*var(--u))] flex items-baseline justify-between gap-[calc(8*var(--u))]">
-                    <h2 className="text-[calc(14*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A]">
-                      {formatGroupDateLabel(group.dateISO, isID)}
-                    </h2>
-                    <span className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] tabular-nums shrink-0">
-                      {group.items.length}{' '}
-                      {isID
-                        ? 'transaksi'
-                        : group.items.length === 1
-                          ? 'transaction'
-                          : 'transactions'}
-                    </span>
-                  </div>
+          <div
+            style={{
+              transform: `translate3d(calc(${-activeTabIndex * 100}% + ${pagerDragX}px), 0, 0)`,
+              transition: isPagerDragging
+                ? 'none'
+                : `transform ${PAGER_SNAP_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`
+            }}
+            className="flex items-start w-full will-change-transform"
+          >
+            {HISTORY_TABS.map((tabKey, tabIdx) => {
+              const groups = groupedByTab[tabKey];
+              const isCurrentPane = tabKey === filterTab;
+              const collapsePane = !isCurrentPane && !keepAllPanesExpanded;
 
-                  <div className="border-t border-b border-[#F1F5F9] divide-y divide-[#F1F5F9]">
-                    {group.items.map((tx) => (
-                      <SwipeableTxRow
-                        key={tx.id}
-                        tx={tx}
-                        language={language}
-                        isID={isID}
-                        isOpen={openSwipeTxId === tx.id}
-                        customCategory={customCategoryByKey.get(tx.categoryKey)}
-                        failedImages={failedImages}
-                        onImageError={handleImageError}
-                        onOpenSwipe={(id) => setOpenSwipeTxId(id)}
-                        onCloseSwipe={() => setOpenSwipeTxId(null)}
-                        onSelect={(id) => onSelectTransaction?.(id)}
-                        onEdit={handleOpenEditSheet}
-                        onDelete={(target) => setDeletingTx(target)}
-                        canEdit={Boolean(onUpdateTransaction)}
-                        canDelete={Boolean(onDeleteTransaction)}
-                      />
-                    ))}
-                  </div>
-                </section>
-              ))}
-            </div>
-          )}
+              return (
+                <div
+                  key={tabKey}
+                  aria-hidden={!isCurrentPane}
+                  className={`w-full shrink-0 ${
+                    collapsePane ? 'h-0 overflow-hidden' : ''
+                  }`}
+                >
+                  {groups.length === 0 ? (
+                    <div className="px-[calc(24*var(--u))] py-[calc(44*var(--u))] text-center space-y-[calc(8*var(--u))]">
+                      <span className="w-[calc(48*var(--u))] h-[calc(48*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center mx-auto">
+                        <Receipt
+                          className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
+                          strokeWidth={2}
+                        />
+                      </span>
+                      <p className="text-[calc(14*var(--u))] font-semibold text-[#0F172A]">
+                        {isID ? 'Belum Ada Transaksi' : 'No Transactions Found'}
+                      </p>
+                      <p className="text-[calc(12*var(--u))] text-[#64748B] max-w-[calc(240*var(--u))] mx-auto leading-snug">
+                        {searchQuery.trim()
+                          ? isID
+                            ? 'Coba ubah kata kunci pencarian atau pilih periode lain.'
+                            : 'Try another keyword or switch the period filter.'
+                          : isID
+                            ? `Belum ada catatan transaksi pada ${formatPeriodFullLabel(selectedPeriodKey, language)}.`
+                            : `No transactions recorded in ${formatPeriodFullLabel(selectedPeriodKey, language)}.`}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-[calc(16*var(--u))]">
+                      {groups.map((group) => (
+                        <section key={`${tabKey}-${group.dateISO}`}>
+                          <div className="px-[calc(16*var(--u))] pb-[calc(8*var(--u))] flex items-baseline justify-between gap-[calc(8*var(--u))]">
+                            <h2 className="text-[calc(14*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A]">
+                              {formatGroupDateLabel(group.dateISO, isID)}
+                            </h2>
+                            <span className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] tabular-nums shrink-0">
+                              {group.items.length}{' '}
+                              {isID
+                                ? 'transaksi'
+                                : group.items.length === 1
+                                  ? 'transaction'
+                                  : 'transactions'}
+                            </span>
+                          </div>
+
+                          <div className="border-t border-b border-[#F1F5F9] divide-y divide-[#F1F5F9]">
+                            {group.items.map((tx) => (
+                              <SwipeableTxRow
+                                key={`${tabKey}-${tx.id}`}
+                                tx={tx}
+                                language={language}
+                                isID={isID}
+                                isOpen={
+                                  isCurrentPane && openSwipeTxId === tx.id
+                                }
+                                isLastTab={tabIdx === HISTORY_TABS.length - 1}
+                                customCategory={customCategoryByKey.get(
+                                  tx.categoryKey
+                                )}
+                                failedImages={failedImages}
+                                onImageError={handleImageError}
+                                onOpenSwipe={(id) => setOpenSwipeTxId(id)}
+                                onCloseSwipe={() => setOpenSwipeTxId(null)}
+                                onSelect={(id) => onSelectTransaction?.(id)}
+                                onEdit={handleOpenEditSheet}
+                                onDelete={(target) => setDeletingTx(target)}
+                                canEdit={Boolean(onUpdateTransaction)}
+                                canDelete={Boolean(onDeleteTransaction)}
+                              />
+                            ))}
+                          </div>
+                        </section>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </SkeletonSection>
       </div>
+
+      {/* ==================== SNACKBAR URUNGKAN HAPUS (MOBILE + PWA) ==================== */}
+      {pendingDeleteTx && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{ bottom: 'calc(96 * var(--u) + var(--sab))' }}
+          className="fixed inset-x-0 z-40 px-[calc(16*var(--u))] pointer-events-none flex justify-center"
+        >
+          <div className="w-full max-w-[648px] bg-[#0F172A] text-white rounded-[calc(10*var(--u))] shadow-[0_8px_24px_rgba(15,23,42,0.22)] px-[calc(14*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] pointer-events-auto animate-mk-enter">
+            <div className="min-w-0 flex-1">
+              <p className="text-[calc(12.5*var(--u))] font-semibold text-white leading-tight truncate">
+                {isID ? 'Transaksi dihapus' : 'Transaction deleted'}
+              </p>
+              <p className="text-[calc(11*var(--u))] text-white/75 leading-tight truncate mt-[calc(2*var(--u))] tabular-nums">
+                {pendingDeleteTx.categoryLabel[language]} ·{' '}
+                {formatIDR(pendingDeleteTx.amount)}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleUndoDelete}
+              className="h-[calc(32*var(--u))] px-[calc(11*var(--u))] rounded-[calc(7*var(--u))] bg-white/12 active:bg-white/20 text-[#F28C0F] text-[calc(12*var(--u))] font-bold flex items-center gap-[calc(5*var(--u))] shrink-0 transition-[transform,background-color] duration-200 active:scale-95"
+            >
+              <RotateCcw
+                className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] shrink-0"
+                strokeWidth={2.3}
+              />
+              <span>{isID ? 'Urungkan' : 'Undo'}</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ==================== BOTTOM SHEET: PILIH PERIODE ==================== */}
       <BottomSheet
@@ -1377,7 +1715,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
       {/* ==================== BOTTOM SHEET: KONFIRMASI HAPUS ==================== */}
       <BottomSheet
         open={deletingTx !== null}
-        onClose={() => !isDeleting && setDeletingTx(null)}
+        onClose={() => setDeletingTx(null)}
         title={isID ? 'Hapus Transaksi?' : 'Delete Transaction?'}
       >
         {deletingTx && (
@@ -1406,7 +1744,6 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
             <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
               <button
                 type="button"
-                disabled={isDeleting}
                 onClick={() => setDeletingTx(null)}
                 className={OUTLINE_BTN_CLS}
               >
@@ -1414,11 +1751,10 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
               </button>
               <button
                 type="button"
-                disabled={isDeleting}
-                onClick={() => void handleConfirmDelete()}
-                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] active:bg-[#991B1B] text-white text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] disabled:bg-[#CBD5E1]"
+                onClick={handleConfirmDelete}
+                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] active:bg-[#991B1B] text-white text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
               >
-                {isDeleting ? t.common.loading : isID ? 'Hapus' : 'Delete'}
+                {isID ? 'Hapus' : 'Delete'}
               </button>
             </div>
           </div>
