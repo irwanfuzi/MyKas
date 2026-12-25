@@ -182,7 +182,7 @@ const LOCAL_DEFAULT_PROFILE: UserProfileData = {
 };
 
 const HEADER_TITLE_BASE_CLS =
-  'text-[calc(20*var(--u))] font-bold tracking-[-0.02em] leading-[calc(24*var(--u))] truncate';
+  'text-[calc(19*var(--u))] font-bold tracking-[-0.02em] leading-none truncate';
 
 function formatPeriodChipLabel(periodKey: string, lang: 'id' | 'en'): string {
   const [y, m] = periodKey.split('-').map(Number);
@@ -2060,45 +2060,49 @@ export default function App() {
         >
           {isAnalisisRoot && (
             <header
-              style={{ paddingTop: 'calc(12 * var(--u) + var(--sat))' }}
-              className="sticky top-0 z-30 shrink-0 bg-[#730217] text-white px-[calc(16*var(--u))] pb-[calc(14*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]"
+              style={{ paddingTop: 'calc(14 * var(--u) + var(--sat))' }}
+              className="sticky top-0 z-30 shrink-0 bg-[#730217] text-white px-[calc(16*var(--u))] pb-[calc(12*var(--u))]"
             >
-              <h1 className={`${HEADER_TITLE_BASE_CLS} text-white`}>
-                {getHeaderTitle()}
-              </h1>
+              <div className="flex items-center justify-between gap-[calc(12*var(--u))] h-[calc(32*var(--u))]">
+                <h1 className={`${HEADER_TITLE_BASE_CLS} pl-[2px] text-white`}>
+                  {getHeaderTitle()}
+                </h1>
 
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic(8);
-                  setAnalisisPeriodSignal((n) => n + 1);
-                }}
-                aria-label={t.analisis.period}
-                className="h-[calc(30*var(--u))] -my-[calc(3*var(--u))] px-[calc(11*var(--u))] rounded-full bg-white/[0.15] active:bg-white/[0.25] text-white text-[calc(12*var(--u))] font-semibold flex items-center gap-[calc(5.5*var(--u))] shrink-0 transition-[transform,background-color] duration-200 active:scale-95"
-              >
-                <Calendar
-                  className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] shrink-0"
-                  strokeWidth={2.2}
-                />
-                <span className="whitespace-nowrap">
-                  {analisisPeriodChipLabel}
-                </span>
-                <ChevronDown
-                  className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] text-white/85 shrink-0"
-                  strokeWidth={2.2}
-                />
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    setAnalisisPeriodSignal((n) => n + 1);
+                  }}
+                  aria-label={t.analisis.period}
+                  className="h-[calc(32*var(--u))] px-[calc(11*var(--u))] rounded-full bg-white/[0.15] active:bg-white/[0.25] text-white text-[calc(12*var(--u))] font-semibold flex items-center gap-[calc(5.5*var(--u))] shrink-0 transition-[transform,background-color] duration-200 active:scale-95"
+                >
+                  <Calendar
+                    className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] shrink-0"
+                    strokeWidth={2.2}
+                  />
+                  <span className="whitespace-nowrap">
+                    {analisisPeriodChipLabel}
+                  </span>
+                  <ChevronDown
+                    className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] text-white/85 shrink-0"
+                    strokeWidth={2.2}
+                  />
+                </button>
+              </div>
             </header>
           )}
 
           {isRiwayatRoot && (
             <header
-              style={{ paddingTop: 'calc(12 * var(--u) + var(--sat))' }}
-              className="sticky top-0 z-30 shrink-0 bg-[#730217] text-white px-[calc(16*var(--u))] pb-[calc(14*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]"
+              style={{ paddingTop: 'calc(14 * var(--u) + var(--sat))' }}
+              className="sticky top-0 z-30 shrink-0 bg-[#730217] text-white px-[calc(16*var(--u))] pb-[calc(12*var(--u))]"
             >
-              <h1 className={`${HEADER_TITLE_BASE_CLS} text-white`}>
-                {getHeaderTitle()}
-              </h1>
+              <div className="flex items-center justify-between gap-[calc(12*var(--u))] h-[calc(32*var(--u))]">
+                <h1 className={`${HEADER_TITLE_BASE_CLS} pl-[2px] text-white`}>
+                  {getHeaderTitle()}
+                </h1>
+              </div>
             </header>
           )}
 
