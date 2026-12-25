@@ -1184,9 +1184,9 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
             })}
           </div>
 
-          {/* 2. Baris Pencarian Kapsul & Tombol Filter Periode (Ikon Kalender + Chevron) */}
+          {/* 2. Baris Pencarian & Tombol Filter Periode (Sudut Lengkung Seragam 12u) */}
           <div className="flex items-center gap-[calc(8*var(--u))]">
-            <div className="flex-1 min-w-0 h-[calc(40*var(--u))] px-[calc(14*var(--u))] rounded-full bg-[#F1F5F9] flex items-center gap-[calc(8*var(--u))] focus-within:ring-1 focus-within:ring-[#730217]/35 transition-shadow">
+            <div className="flex-1 min-w-0 h-[calc(40*var(--u))] px-[calc(12*var(--u))] rounded-[calc(12*var(--u))] bg-[#F1F5F9] flex items-center gap-[calc(8*var(--u))] focus-within:ring-1 focus-within:ring-[#730217]/35 transition-shadow">
               <Search
                 className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#64748B] shrink-0"
                 strokeWidth={2.1}
