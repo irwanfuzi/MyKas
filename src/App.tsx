@@ -2060,8 +2060,8 @@ export default function App() {
         >
           {isAnalisisRoot && (
             <header
-              style={{ paddingTop: 'calc(11 * var(--u) + var(--sat) + 2px)' }}
-              className="sticky top-0 z-30 shrink-0 bg-[#730217] text-white -mt-[2px] px-[calc(16*var(--u))] pb-[calc(12*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]"
+              style={{ paddingTop: 'calc(12 * var(--u) + var(--sat))' }}
+              className="sticky top-0 z-30 shrink-0 bg-[#730217] text-white px-[calc(16*var(--u))] pb-[calc(14*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]"
             >
               <h1 className={`${HEADER_TITLE_BASE_CLS} text-white`}>
                 {getHeaderTitle()}
@@ -2074,7 +2074,7 @@ export default function App() {
                   setAnalisisPeriodSignal((n) => n + 1);
                 }}
                 aria-label={t.analisis.period}
-                className="h-[calc(31*var(--u))] px-[calc(11*var(--u))] rounded-full bg-white/[0.15] active:bg-white/[0.25] text-white text-[calc(12*var(--u))] font-semibold flex items-center gap-[calc(5.5*var(--u))] shrink-0 transition-[transform,background-color] duration-200 active:scale-95"
+                className="h-[calc(30*var(--u))] -my-[calc(3*var(--u))] px-[calc(11*var(--u))] rounded-full bg-white/[0.15] active:bg-white/[0.25] text-white text-[calc(12*var(--u))] font-semibold flex items-center gap-[calc(5.5*var(--u))] shrink-0 transition-[transform,background-color] duration-200 active:scale-95"
               >
                 <Calendar
                   className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] shrink-0"
