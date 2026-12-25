@@ -137,6 +137,12 @@ export interface AnalisisPageProps {
   ) => void;
 }
 
+const ANALISIS_TABS: readonly AnalisisSubTabKey[] = [
+  'ringkasan',
+  'budget',
+  'tujuan'
+];
+const PAGER_SNAP_MS = 300;
 const CUSTOM_CATEGORIES_PREF_KEY = 'mykas_custom_categories_v1';
 const HIDDEN_CATEGORIES_PREF_KEY = 'mykas_hidden_category_keys_v1';
 const GOALS_PREF_KEY = 'mykas_financial_goals_v1';
@@ -420,6 +426,52 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   );
   const selectedPeriodKey = controlledPeriodKey ?? localPeriodKey;
   const [periodSheetOpen, setPeriodSheetOpen] = useState(false);
+
+  // ViewPager horizontal slide & Segmented pill drag state
+  const [pagerDragX, setPagerDragX] = useState(0);
+  const [isPagerDragging, setIsPagerDragging] = useState(false);
+  const [isPagerSnapping, setIsPagerSnapping] = useState(false);
+  const [segDragIndex, setSegDragIndex] = useState<number | null>(null);
+
+  const pagerViewportRef = useRef<HTMLDivElement | null>(null);
+  const pagerStartXRef = useRef<number | null>(null);
+  const pagerStartYRef = useRef<number | null>(null);
+  const pagerStartTimeRef = useRef<number>(0);
+  const pagerLockAxisRef = useRef<'x' | 'y' | null>(null);
+  const pagerSnapTimerRef = useRef<number | null>(null);
+
+  const segBarRef = useRef<HTMLDivElement | null>(null);
+  const segStartXRef = useRef<number | null>(null);
+  const segDidDragRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    return () => {
+      if (pagerSnapTimerRef.current !== null) {
+        window.clearTimeout(pagerSnapTimerRef.current);
+      }
+    };
+  }, []);
+
+  const triggerPagerSnapWindow = useCallback(() => {
+    setIsPagerSnapping(true);
+    if (pagerSnapTimerRef.current !== null) {
+      window.clearTimeout(pagerSnapTimerRef.current);
+    }
+    pagerSnapTimerRef.current = window.setTimeout(() => {
+      setIsPagerSnapping(false);
+      pagerSnapTimerRef.current = null;
+    }, PAGER_SNAP_MS + 20);
+  }, []);
+
+  const switchSubTab = useCallback(
+    (nextTab: AnalisisSubTabKey) => {
+      if (nextTab === activeSubTab) return;
+      triggerHaptic(8);
+      triggerPagerSnapWindow();
+      setActiveSubTab(nextTab);
+    },
+    [activeSubTab, triggerPagerSnapWindow]
+  );
 
   const handleSelectPeriod = useCallback(
     (nextKey: string) => {
@@ -1815,8 +1867,131 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const isCategoryBudgetSaveDisabled =
     categoryBudgetInput <= 0 ||
     (isManualCategorySheet && !categoryBudgetNameInput.trim());
-  const activeSubTabIndex =
-    activeSubTab === 'ringkasan' ? 0 : activeSubTab === 'budget' ? 1 : 2;
+  const activeSubTabIndex = ANALISIS_TABS.indexOf(activeSubTab);
+
+  // Gestur drag langsung di bar Segmented Control
+  const handleSegTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    segStartXRef.current = e.touches[0].clientX;
+    segDidDragRef.current = false;
+  };
+
+  const handleSegTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (segStartXRef.current === null || !segBarRef.current) return;
+    const touchX = e.touches[0].clientX;
+    if (!segDidDragRef.current && Math.abs(touchX - segStartXRef.current) < 10) {
+      return;
+    }
+    segDidDragRef.current = true;
+    const rect = segBarRef.current.getBoundingClientRect();
+    const segWidth = rect.width / 3;
+    const rawPos = (touchX - rect.left - segWidth / 2) / segWidth;
+    setSegDragIndex(Math.max(0, Math.min(2, rawPos)));
+  };
+
+  const handleSegTouchEnd = () => {
+    if (segDidDragRef.current && segDragIndex !== null) {
+      const targetIdx = Math.round(segDragIndex);
+      switchSubTab(ANALISIS_TABS[targetIdx]);
+    }
+    segStartXRef.current = null;
+    setSegDragIndex(null);
+  };
+
+  // Gestur ViewPager slide layar penuh pada konten Analisis
+  const handlePagerTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    const targetEl = e.target as HTMLElement | null;
+    const horizontalScroller = targetEl?.closest<HTMLElement>(
+      '[data-no-pager-swipe="true"]'
+    );
+    if (
+      horizontalScroller &&
+      horizontalScroller.scrollWidth > horizontalScroller.clientWidth + 2
+    ) {
+      pagerStartXRef.current = null;
+      return;
+    }
+
+    pagerStartXRef.current = e.touches[0].clientX;
+    pagerStartYRef.current = e.touches[0].clientY;
+    pagerStartTimeRef.current = Date.now();
+    pagerLockAxisRef.current = null;
+  };
+
+  const handlePagerTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (pagerStartXRef.current === null || pagerStartYRef.current === null) {
+      return;
+    }
+
+    const dx = e.touches[0].clientX - pagerStartXRef.current;
+    const dy = e.touches[0].clientY - pagerStartYRef.current;
+
+    if (pagerLockAxisRef.current === null) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      pagerLockAxisRef.current =
+        Math.abs(dx) > Math.abs(dy) * 1.15 ? 'x' : 'y';
+      if (pagerLockAxisRef.current === 'x') {
+        setIsPagerDragging(true);
+      }
+    }
+
+    if (pagerLockAxisRef.current !== 'x') return;
+
+    const isPullingPastLeftEdge = activeSubTabIndex === 0 && dx > 0;
+    const isPullingPastRightEdge =
+      activeSubTabIndex === ANALISIS_TABS.length - 1 && dx < 0;
+    const dampedDx =
+      isPullingPastLeftEdge || isPullingPastRightEdge ? dx * 0.24 : dx;
+
+    setPagerDragX(dampedDx);
+  };
+
+  const handlePagerTouchEnd = () => {
+    if (pagerLockAxisRef.current === 'x') {
+      const viewportW = pagerViewportRef.current?.clientWidth || 360;
+      const elapsed = Math.max(1, Date.now() - pagerStartTimeRef.current);
+      const velocity = Math.abs(pagerDragX) / elapsed;
+      const shouldSwitch =
+        Math.abs(pagerDragX) > viewportW * 0.22 ||
+        (Math.abs(pagerDragX) > 28 && velocity > 0.32);
+
+      let nextIdx = activeSubTabIndex;
+      if (shouldSwitch) {
+        if (pagerDragX < 0 && activeSubTabIndex < ANALISIS_TABS.length - 1) {
+          nextIdx = activeSubTabIndex + 1;
+        } else if (pagerDragX > 0 && activeSubTabIndex > 0) {
+          nextIdx = activeSubTabIndex - 1;
+        }
+      }
+
+      triggerPagerSnapWindow();
+      setIsPagerDragging(false);
+      setPagerDragX(0);
+
+      if (nextIdx !== activeSubTabIndex) {
+        triggerHaptic(8);
+        setActiveSubTab(ANALISIS_TABS[nextIdx]);
+      }
+    } else {
+      setIsPagerDragging(false);
+      setPagerDragX(0);
+    }
+
+    pagerStartXRef.current = null;
+    pagerStartYRef.current = null;
+    pagerLockAxisRef.current = null;
+  };
+
+  const pagerWidth = pagerViewportRef.current?.clientWidth || 360;
+  const pagerProgress = isPagerDragging ? -pagerDragX / pagerWidth : 0;
+  const visualTabPos =
+    segDragIndex !== null
+      ? segDragIndex
+      : Math.max(0, Math.min(2, activeSubTabIndex + pagerProgress));
+  const visualActiveIdx = Math.round(visualTabPos);
+  const keepAllPanesExpanded =
+    isPagerDragging || isPagerSnapping || segDragIndex !== null;
 
   return (
     <div
@@ -1833,20 +2008,29 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
           className="pointer-events-none absolute inset-x-0 top-0 h-[calc(28*var(--u))] bg-[#730217]"
         />
         <div className="relative bg-[#FAFAFA] rounded-t-[calc(24*var(--u))] px-[calc(16*var(--u))] pt-[calc(18*var(--u))] pb-[calc(10*var(--u))]">
-          {/* 1. Segmented Control 3 Tab Borderless: Ringkasan / Budget / Tujuan */}
+          {/* 1. Segmented Control 3 Tab Borderless: Ringkasan / Budget / Tujuan (Bisa Tap & Slide) */}
           <div
+            ref={segBarRef}
             role="tablist"
             aria-label={
               isID ? 'Menu analisis keuangan' : 'Financial analytics tabs'
             }
-            className="relative grid grid-cols-3 h-[calc(40*var(--u))] p-[calc(3*var(--u))] rounded-full bg-white shadow-[0_1px_4px_rgba(15,23,42,0.05)]"
+            onTouchStart={handleSegTouchStart}
+            onTouchMove={handleSegTouchMove}
+            onTouchEnd={handleSegTouchEnd}
+            onTouchCancel={handleSegTouchEnd}
+            className="relative grid grid-cols-3 h-[calc(40*var(--u))] p-[calc(3*var(--u))] rounded-full bg-white shadow-[0_1px_4px_rgba(15,23,42,0.05)] touch-pan-y"
           >
             <span
               aria-hidden="true"
               style={{
-                transform: `translate3d(${activeSubTabIndex * 100}%, 0, 0)`
+                transform: `translate3d(${visualTabPos * 100}%, 0, 0)`,
+                transition:
+                  isPagerDragging || segDragIndex !== null
+                    ? 'none'
+                    : `transform ${PAGER_SNAP_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`
               }}
-              className="pointer-events-none absolute top-[calc(3*var(--u))] bottom-[calc(3*var(--u))] left-[calc(3*var(--u))] w-[calc((100%-6*var(--u))/3)] rounded-full bg-[#730217] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
+              className="pointer-events-none absolute top-[calc(3*var(--u))] bottom-[calc(3*var(--u))] left-[calc(3*var(--u))] w-[calc((100%-6*var(--u))/3)] rounded-full bg-[#730217] will-change-transform"
             />
             {(
               [
@@ -1854,20 +2038,22 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                 { key: 'budget', label: 'Budget' },
                 { key: 'tujuan', label: isID ? 'Tujuan' : 'Goals' }
               ] as const
-            ).map((tab) => {
-              const active = activeSubTab === tab.key;
+            ).map((tab, idx) => {
+              const active = visualActiveIdx === idx;
               return (
                 <button
                   key={tab.key}
                   type="button"
                   role="tab"
-                  aria-selected={active}
+                  aria-selected={activeSubTab === tab.key}
                   onClick={() => {
-                    if (active) return;
-                    triggerHaptic(8);
-                    setActiveSubTab(tab.key);
+                    if (segDidDragRef.current) {
+                      segDidDragRef.current = false;
+                      return;
+                    }
+                    switchSubTab(tab.key);
                   }}
-                  className={`relative z-10 text-[calc(12.5*var(--u))] font-semibold transition-colors duration-[220ms] ${
+                  className={`relative z-10 text-[calc(12.5*var(--u))] font-semibold transition-colors duration-[200ms] ${
                     active ? 'text-white' : 'text-[#0F172A]'
                   }`}
                 >
@@ -1879,11 +2065,33 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         </div>
       </div>
 
-      {/* Konten Utama Analisis */}
-      <div className="flex-1 bg-[#FAFAFA] px-[calc(16*var(--u))] pt-[calc(4*var(--u))] pb-[calc(20*var(--u))] space-y-[calc(14*var(--u))]">
-        {/* ==================== TAB 1: RINGKASAN ==================== */}
-        {activeSubTab === 'ringkasan' && (
-          <div className="space-y-[calc(14*var(--u))]">
+      {/* Konten Utama Analisis: 3-Pane Horizontal ViewPager (Bisa Slide Kiri/Kanan) */}
+      <div
+        ref={pagerViewportRef}
+        onTouchStart={handlePagerTouchStart}
+        onTouchMove={handlePagerTouchMove}
+        onTouchEnd={handlePagerTouchEnd}
+        onTouchCancel={handlePagerTouchEnd}
+        className="flex-1 bg-[#FAFAFA] pt-[calc(4*var(--u))] pb-[calc(20*var(--u))] overflow-x-hidden"
+      >
+        <div
+          style={{
+            transform: `translate3d(calc(${-activeSubTabIndex * 100}% + ${pagerDragX}px), 0, 0)`,
+            transition: isPagerDragging
+              ? 'none'
+              : `transform ${PAGER_SNAP_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`
+          }}
+          className="flex items-start w-full will-change-transform"
+        >
+          {/* ==================== PANE 1: RINGKASAN ==================== */}
+          <div
+            aria-hidden={activeSubTab !== 'ringkasan'}
+            className={`w-full shrink-0 px-[calc(16*var(--u))] space-y-[calc(14*var(--u))] ${
+              activeSubTab !== 'ringkasan' && !keepAllPanesExpanded
+                ? 'h-0 overflow-hidden'
+                : ''
+            }`}
+          >
             {/* Kartu 1: Arus Kas */}
             <SkeletonSection
               isLoading={showSkeleton}
@@ -2111,11 +2319,16 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               {renderTrendChart()}
             </section>
           </div>
-        )}
 
-        {/* ==================== TAB 2: BUDGET ==================== */}
-        {activeSubTab === 'budget' && (
-          <div className="space-y-[calc(14*var(--u))]">
+          {/* ==================== PANE 2: BUDGET ==================== */}
+          <div
+            aria-hidden={activeSubTab !== 'budget'}
+            className={`w-full shrink-0 px-[calc(16*var(--u))] space-y-[calc(14*var(--u))] ${
+              activeSubTab !== 'budget' && !keepAllPanesExpanded
+                ? 'h-0 overflow-hidden'
+                : ''
+            }`}
+          >
             {/* Kartu Anggaran Bulanan */}
             <section className="relative overflow-hidden bg-[#730217] text-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(16*var(--u))]">
               {/* Baris 1: Judul & Tombol Edit Pensil */}
@@ -2250,6 +2463,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
                 <div
                   ref={routineBudgetScrollRef}
+                  data-no-pager-swipe="true"
                   onScroll={handleRoutineBudgetScroll}
                   className="-mx-[calc(15*var(--u))] px-[calc(15*var(--u))] py-[calc(4*var(--u))] -my-[calc(4*var(--u))] flex gap-[calc(9*var(--u))] overflow-x-auto no-scrollbar snap-x snap-mandatory"
                 >
@@ -2487,11 +2701,16 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               )}
             </section>
           </div>
-        )}
 
-        {/* ==================== TAB 3: TUJUAN ==================== */}
-        {activeSubTab === 'tujuan' && (
-          <div className="space-y-[calc(14*var(--u))]">
+          {/* ==================== PANE 3: TUJUAN ==================== */}
+          <div
+            aria-hidden={activeSubTab !== 'tujuan'}
+            className={`w-full shrink-0 px-[calc(16*var(--u))] space-y-[calc(14*var(--u))] ${
+              activeSubTab !== 'tujuan' && !keepAllPanesExpanded
+                ? 'h-0 overflow-hidden'
+                : ''
+            }`}
+          >
             <div className="flex items-center justify-between gap-[calc(10*var(--u))]">
               <div>
                 <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A]">
@@ -2633,7 +2852,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               </div>
             )}
           </div>
-        )}
+        </div>
       </div>
 
       {/* ==================== BOTTOM SHEETS ==================== */}
