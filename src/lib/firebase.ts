@@ -250,14 +250,27 @@ export async function updateUserProfileData(
 ): Promise<void> {
   const firestore = requireFirestore();
   const ref = doc(firestore, 'users', uid);
-  await updateDoc(ref, {
-    ...updates,
+
+  const cleanPayload: Record<string, unknown> = {
     updatedAt: new Date().toISOString()
-  });
+  };
+
+  (Object.keys(updates) as Array<keyof UpdateUserProfileInput>).forEach(
+    (key) => {
+      const val = updates[key];
+      if (val !== undefined) {
+        cleanPayload[key] = val;
+      }
+    }
+  );
+
+  await setDoc(ref, cleanPayload, { merge: true });
 
   if (updates.fullName && authInstance?.currentUser) {
     await updateProfile(authInstance.currentUser, {
       displayName: updates.fullName
+    }).catch(() => {
+      // Abaikan jika gagal update displayName Auth saat koneksi terbatas
     });
   }
 }
