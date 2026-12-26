@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
@@ -7,11 +7,14 @@ import {
   Camera,
   Check,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Database,
+  Edit3,
   Fingerprint,
   Globe,
   HelpCircle,
+  Image as ImageIcon,
   Info,
   KeyRound,
   Lock,
@@ -160,14 +163,62 @@ const GENDER_OPTIONS: ReadonlyArray<{
   { value: 'other', label: { id: 'Lainnya', en: 'Other' } }
 ];
 
+const WEEKDAY_LABELS: Record<'id' | 'en', ReadonlyArray<string>> = {
+  id: ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'],
+  en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+};
+
+const MONTH_NAMES: Record<'id' | 'en', ReadonlyArray<string>> = {
+  id: [
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember'
+  ],
+  en: [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December'
+  ]
+};
+
+function toDateISO(year: number, monthIndex: number, day: number): string {
+  return `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function parseDateISO(
+  dateISO: string
+): { year: number; month: number; day: number } | null {
+  if (!dateISO) return null;
+  const [y, m, d] = dateISO.split('-').map(Number);
+  if (!y || !m || !d) return null;
+  return { year: y, month: m - 1, day: d };
+}
+
 function formatBirthDateDisplay(
   dateISO: string,
   lang: 'id' | 'en'
 ): string {
-  if (!dateISO) return '';
-  const [y, m, d] = dateISO.split('-').map(Number);
-  if (!y || !m || !d) return dateISO;
-  const dt = new Date(y, m - 1, d);
+  const parsed = parseDateISO(dateISO);
+  if (!parsed) return '';
+  const dt = new Date(parsed.year, parsed.month, parsed.day);
   if (Number.isNaN(dt.getTime())) return dateISO;
   const monthShort = dt
     .toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', { month: 'short' })
@@ -176,7 +227,7 @@ function formatBirthDateDisplay(
   const cleanMonth = monthShort
     ? `${monthShort.charAt(0).toUpperCase()}${monthShort.slice(1).toLowerCase()}`
     : '';
-  return `${d} ${cleanMonth} ${y}`;
+  return `${parsed.day} ${cleanMonth} ${parsed.year}`;
 }
 
 function readInitialNotifPrefs(): Record<NotifPrefKey, boolean> {
@@ -395,7 +446,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
     readInitialNotifPrefs
   );
 
-  // Full-screen Edit Profil states
+  // Full-screen Edit Profil & WhatsApp-style Photo Viewer states
   const [editProfilOpen, setEditProfilOpen] = useState(false);
   const [draftName, setDraftName] = useState(profileData.fullName);
   const [draftPhone, setDraftPhone] = useState(profileData.phoneNumber || '');
@@ -405,11 +456,17 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
   const [draftGender, setDraftGender] = useState<UserGender | ''>(
     profileData.gender || ''
   );
+  const [avatarViewerOpen, setAvatarViewerOpen] = useState(false);
+  const [avatarSheetOpen, setAvatarSheetOpen] = useState(false);
+  const [confirmDeleteAvatarOpen, setConfirmDeleteAvatarOpen] = useState(false);
+  const [birthDateSheetOpen, setBirthDateSheetOpen] = useState(false);
+  const [calYear, setCalYear] = useState<number>(() => new Date().getFullYear());
+  const [calMonth, setCalMonth] = useState<number>(() => new Date().getMonth());
+  const [calYearPickerOpen, setCalYearPickerOpen] = useState(false);
   const [genderSheetOpen, setGenderSheetOpen] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const [isEditInputFocused, setIsEditInputFocused] = useState(false);
   const [avatarRotation, setAvatarRotation] = useState<number>(0);
-  const [confirmDeleteAvatarOpen, setConfirmDeleteAvatarOpen] = useState(false);
 
   const [pinSheetOpen, setPinSheetOpen] = useState(false);
   const [newPinInput, setNewPinInput] = useState('');
@@ -448,6 +505,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
   const [, setFlagDecodeTick] = useState(0);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const editFormRef = useRef<HTMLFormElement | null>(null);
   const pinFormRef = useRef<HTMLFormElement | null>(null);
   const feedbackFormRef = useRef<HTMLFormElement | null>(null);
@@ -502,7 +560,10 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
 
   const closeEditProfil = useCallback(() => {
     setIsEditInputFocused(false);
+    setAvatarViewerOpen(false);
+    setAvatarSheetOpen(false);
     setConfirmDeleteAvatarOpen(false);
+    setBirthDateSheetOpen(false);
     setGenderSheetOpen(false);
     setEditProfilOpen(false);
   }, []);
@@ -515,10 +576,14 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
     blurActiveInput
   );
 
-  // Prioritas 2: Batalkan konfirmasi inline sebelum menutup halaman/sheet
+  // Prioritas 2: Batalkan konfirmasi inline atau tutup Full-Screen Photo Viewer
   useBackAction(
-    editProfilOpen && confirmDeleteAvatarOpen,
+    avatarSheetOpen && confirmDeleteAvatarOpen,
     useCallback(() => setConfirmDeleteAvatarOpen(false), [])
+  );
+  useBackAction(
+    avatarViewerOpen && !avatarSheetOpen,
+    useCallback(() => setAvatarViewerOpen(false), [])
   );
   useBackAction(
     storageSheetOpen && confirmResetOpen,
@@ -546,10 +611,28 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
     setDraftPhone(profileData.phoneNumber || '');
     setDraftBirthDate(profileData.birthDate || '');
     setDraftGender(profileData.gender || '');
+    setAvatarViewerOpen(false);
+    setAvatarSheetOpen(false);
     setConfirmDeleteAvatarOpen(false);
     setIsEditInputFocused(false);
     pushBackGuardNow();
     setEditProfilOpen(true);
+  };
+
+  const handleOpenBirthDatePicker = () => {
+    triggerHaptic(8);
+    if (isEditInputFocused) blurActiveInput();
+    const parsed = parseDateISO(draftBirthDate);
+    if (parsed) {
+      setCalYear(parsed.year);
+      setCalMonth(parsed.month);
+    } else {
+      const now = new Date();
+      setCalYear(now.getFullYear() - 25);
+      setCalMonth(now.getMonth());
+    }
+    setCalYearPickerOpen(false);
+    setBirthDateSheetOpen(true);
   };
 
   const handleAvatarFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -560,6 +643,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
       if (typeof reader.result === 'string') {
         triggerHaptic([10, 25, 10]);
         setAvatarRotation(0);
+        setAvatarSheetOpen(false);
         await onSaveProfile({
           fullName: profileData.fullName,
           username: profileData.username,
@@ -764,6 +848,38 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
     }
   };
 
+  // Kalender kustom MyKas (Tanggal Lahir)
+  const todayISO = useMemo(() => {
+    const now = new Date();
+    return toDateISO(now.getFullYear(), now.getMonth(), now.getDate());
+  }, []);
+
+  const currentYearNow = useMemo(() => new Date().getFullYear(), []);
+  const yearOptions = useMemo(() => {
+    const years: number[] = [];
+    for (let y = currentYearNow; y >= 1945; y--) years.push(y);
+    return years;
+  }, [currentYearNow]);
+
+  const calendarCells = useMemo(() => {
+    const firstWeekday = new Date(calYear, calMonth, 1).getDay();
+    const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+    const cells: Array<{ day: number; iso: string } | null> = [];
+    for (let i = 0; i < firstWeekday; i++) cells.push(null);
+    for (let d = 1; d <= daysInMonth; d++) {
+      cells.push({ day: d, iso: toDateISO(calYear, calMonth, d) });
+    }
+    return cells;
+  }, [calYear, calMonth]);
+
+  const stepCalendarMonth = (delta: number) => {
+    triggerHaptic(6);
+    const dt = new Date(calYear, calMonth + delta, 1);
+    if (dt.getFullYear() > currentYearNow) return;
+    setCalYear(dt.getFullYear());
+    setCalMonth(dt.getMonth());
+  };
+
   const activeLangOption =
     LANGUAGE_OPTIONS.find((opt) => opt.code === language) || LANGUAGE_OPTIONS[0];
   const activeLanguageDisplay =
@@ -799,11 +915,19 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
         isDark ? 'bg-[#0B1120]' : 'bg-white'
       }`}
     >
-      {/* Hidden input foto profil */}
+      {/* Hidden inputs foto profil (Galeri & Kamera Langsung) */}
       <input
         ref={fileInputRef}
         type="file"
         accept="image/*"
+        onChange={handleAvatarFileChange}
+        className="hidden"
+      />
+      <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="user"
         onChange={handleAvatarFileChange}
         className="hidden"
       />
@@ -1127,11 +1251,33 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                 >
                   {/* Area Form Scrollable */}
                   <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-[calc(18*var(--u))] pt-[calc(20*var(--u))] pb-[calc(16*var(--u))] space-y-[calc(18*var(--u))]">
-                    {/* Avatar di Tengah + Tombol Kamera Maroon */}
-                    <div className="flex flex-col items-center gap-[calc(10*var(--u))]">
+                    {/* Avatar Bergaya Native WhatsApp:
+                        - Ketuk foto: buka Full-Screen Viewer (jika ada foto) atau BottomSheet (jika kosong)
+                        - Ketuk tombol kamera: buka BottomSheet Foto Profil langsung */}
+                    <div className="flex justify-center">
                       <div className="relative">
-                        <div
-                          className={`w-[calc(104*var(--u))] h-[calc(104*var(--u))] rounded-full overflow-hidden flex items-center justify-center ${
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic(10);
+                            if (isEditInputFocused) blurActiveInput();
+                            if (profileData.avatarDataUrl) {
+                              setAvatarViewerOpen(true);
+                            } else {
+                              setConfirmDeleteAvatarOpen(false);
+                              setAvatarSheetOpen(true);
+                            }
+                          }}
+                          aria-label={
+                            profileData.avatarDataUrl
+                              ? isId
+                                ? 'Lihat foto profil'
+                                : 'View profile photo'
+                              : isId
+                                ? 'Tambah foto profil'
+                                : 'Add profile photo'
+                          }
+                          className={`w-[calc(104*var(--u))] h-[calc(104*var(--u))] rounded-full overflow-hidden flex items-center justify-center transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
                             isDark
                               ? 'bg-[#730217]/25 text-[#F87171]'
                               : 'bg-[#FDF2F5] text-[#730217]'
@@ -1151,16 +1297,18 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                               strokeWidth={1.7}
                             />
                           )}
-                        </div>
+                        </button>
 
                         <button
                           type="button"
                           onClick={() => {
                             triggerHaptic(10);
-                            fileInputRef.current?.click();
+                            if (isEditInputFocused) blurActiveInput();
+                            setConfirmDeleteAvatarOpen(false);
+                            setAvatarSheetOpen(true);
                           }}
                           aria-label={
-                            isId ? 'Ganti foto profil' : 'Change profile photo'
+                            isId ? 'Ubah foto profil' : 'Change profile photo'
                           }
                           className={`absolute bottom-[calc(2*var(--u))] right-[calc(2*var(--u))] w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white border-[2.5px] flex items-center justify-center transition-transform duration-[220ms] active:scale-90 ${
                             isDark ? 'border-[#0B1120]' : 'border-white'
@@ -1172,71 +1320,6 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                           />
                         </button>
                       </div>
-
-                      {profileData.avatarDataUrl && !confirmDeleteAvatarOpen && (
-                        <div className="flex items-center gap-[calc(8*var(--u))]">
-                          <button
-                            type="button"
-                            onClick={handleRotateAvatar}
-                            className={`px-[calc(10*var(--u))] py-[calc(5*var(--u))] rounded-[calc(8*var(--u))] text-[calc(11.5*var(--u))] font-semibold flex items-center gap-[calc(5*var(--u))] active:scale-95 transition-transform ${sheetCardClass} ${sheetTitleClass}`}
-                          >
-                            <RotateCw
-                              className={`w-[calc(13*var(--u))] h-[calc(13*var(--u))] ${
-                                isDark ? 'text-[#F87171]' : 'text-[#730217]'
-                              }`}
-                            />
-                            <span>{isId ? 'Putar 90°' : 'Rotate 90°'}</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              triggerHaptic(10);
-                              setConfirmDeleteAvatarOpen(true);
-                            }}
-                            className="px-[calc(10*var(--u))] py-[calc(5*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C]/10 text-[#BF0B2C] text-[calc(11.5*var(--u))] font-semibold flex items-center gap-[calc(5*var(--u))] active:scale-95 transition-transform"
-                          >
-                            <Trash2 className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]" />
-                            <span>{isId ? 'Hapus Foto' : 'Remove'}</span>
-                          </button>
-                        </div>
-                      )}
-
-                      {confirmDeleteAvatarOpen && (
-                        <div className="w-full p-[calc(11*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C]/10 space-y-[calc(8*var(--u))]">
-                          <p className="text-[calc(12*var(--u))] font-semibold text-[#BF0B2C] text-center">
-                            {isId
-                              ? 'Yakin ingin menghapus foto profil?'
-                              : 'Remove your profile photo?'}
-                          </p>
-                          <div className="grid grid-cols-2 gap-[calc(8*var(--u))]">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                triggerHaptic(8);
-                                setConfirmDeleteAvatarOpen(false);
-                              }}
-                              className={`h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] border text-[calc(12*var(--u))] font-semibold active:scale-95 transition-transform ${outlineCancelClass}`}
-                            >
-                              {t.common.cancel}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                triggerHaptic([15, 25, 15]);
-                                await onSaveProfile({
-                                  fullName: profileData.fullName,
-                                  username: profileData.username,
-                                  avatarUrl: null
-                                });
-                                setConfirmDeleteAvatarOpen(false);
-                              }}
-                              className="h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] text-white text-[calc(12*var(--u))] font-semibold active:scale-95 transition-transform"
-                            >
-                              {t.common.delete}
-                            </button>
-                          </div>
-                        </div>
-                      )}
                     </div>
 
                     {/* Bagian 1: Informasi Akun */}
@@ -1403,7 +1486,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                         </div>
                       </div>
 
-                      {/* Tanggal Lahir */}
+                      {/* Tanggal Lahir (Kalender Kustom MyKas) */}
                       <div className="flex items-start gap-[calc(12*var(--u))]">
                         <Calendar
                           className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] mt-[calc(1*var(--u))] shrink-0 ${
@@ -1412,14 +1495,15 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                           strokeWidth={2}
                         />
                         <div className="flex-1 min-w-0 space-y-[calc(6*var(--u))]">
-                          <label
-                            htmlFor="mk-edit-birthdate"
+                          <span
                             className={`block text-[calc(13.5*var(--u))] font-semibold leading-none ${sheetTitleClass}`}
                           >
                             {isId ? 'Tanggal Lahir' : 'Date of Birth'}
-                          </label>
-                          <div
-                            className={`relative h-[calc(44*var(--u))] px-[calc(13*var(--u))] rounded-[calc(10*var(--u))] border transition-colors duration-[220ms] flex items-center justify-between gap-[calc(8*var(--u))] ${editFieldBoxClass}`}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleOpenBirthDatePicker}
+                            className={`w-full h-[calc(44*var(--u))] px-[calc(13*var(--u))] rounded-[calc(10*var(--u))] border transition-colors duration-[220ms] flex items-center justify-between gap-[calc(8*var(--u))] text-left ${editFieldBoxClass}`}
                           >
                             <span
                               className={`text-[calc(14*var(--u))] font-medium truncate ${
@@ -1437,18 +1521,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                               className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#64748B] shrink-0"
                               strokeWidth={2}
                             />
-                            <input
-                              id="mk-edit-birthdate"
-                              type="date"
-                              max={new Date().toISOString().slice(0, 10)}
-                              value={draftBirthDate}
-                              onChange={(e) => setDraftBirthDate(e.target.value)}
-                              aria-label={
-                                isId ? 'Tanggal Lahir' : 'Date of Birth'
-                              }
-                              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                            />
-                          </div>
+                          </button>
                         </div>
                       </div>
 
@@ -1537,7 +1610,406 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
           document.body
         )}
 
+      {/* ================= FULL-SCREEN PHOTO VIEWER (WHATSAPP-STYLE) ================= */}
+      {avatarViewerOpen &&
+        profileData.avatarDataUrl &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            onContextMenu={(e) => e.preventDefault()}
+            className="fixed inset-0 z-[85] bg-black flex flex-col select-none"
+          >
+            {/* Top Bar Viewer */}
+            <header
+              style={{ paddingTop: 'calc(14 * var(--u) + var(--sat))' }}
+              className="shrink-0 px-[calc(16*var(--u))] pb-[calc(14*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-white"
+            >
+              <div className="flex items-center gap-[calc(12*var(--u))] min-w-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    setAvatarViewerOpen(false);
+                  }}
+                  aria-label={isId ? 'Kembali' : 'Back'}
+                  className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] -ml-[calc(4*var(--u))] rounded-full active:bg-white/15 flex items-center justify-center shrink-0 transition-transform active:scale-90"
+                >
+                  <ArrowLeft
+                    className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
+                    strokeWidth={2.2}
+                  />
+                </button>
+                <span className="text-[calc(17*var(--u))] font-semibold tracking-[-0.015em] truncate">
+                  {isId ? 'Foto Profil' : 'Profile Photo'}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-[calc(4*var(--u))] shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    setConfirmDeleteAvatarOpen(false);
+                    setAvatarSheetOpen(true);
+                  }}
+                  aria-label={isId ? 'Ubah foto profil' : 'Edit profile photo'}
+                  className="w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-full active:bg-white/15 flex items-center justify-center transition-transform active:scale-90"
+                >
+                  <Edit3
+                    className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
+                    strokeWidth={2}
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(10);
+                    setConfirmDeleteAvatarOpen(true);
+                    setAvatarSheetOpen(true);
+                  }}
+                  aria-label={isId ? 'Hapus foto profil' : 'Delete profile photo'}
+                  className="w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-full active:bg-white/15 flex items-center justify-center transition-transform active:scale-90"
+                >
+                  <Trash2
+                    className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
+                    strokeWidth={2}
+                  />
+                </button>
+              </div>
+            </header>
+
+            {/* Foto Besar di Tengah */}
+            <div
+              onClick={() => setAvatarViewerOpen(false)}
+              className="flex-1 min-h-0 flex items-center justify-center p-[calc(12*var(--u))]"
+            >
+              <img
+                src={profileData.avatarDataUrl}
+                alt={profileData.fullName}
+                decoding="sync"
+                draggable={false}
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-[440px] aspect-square object-contain pointer-events-auto"
+              />
+            </div>
+          </div>,
+          document.body
+        )}
+
       {/* ================= BOTTOM SHEETS ================= */}
+
+      {/* Sheet Aksi Foto Profil (Bergaya Native WhatsApp — Ikon Bulat Horizontal) */}
+      <BottomSheet
+        open={avatarSheetOpen}
+        onClose={() => {
+          setConfirmDeleteAvatarOpen(false);
+          setAvatarSheetOpen(false);
+        }}
+        title={isId ? 'Foto Profil' : 'Profile Photo'}
+      >
+        <div className="pb-[calc(6*var(--u))]">
+          {confirmDeleteAvatarOpen ? (
+            <div className="p-[calc(12*var(--u))] rounded-[calc(10*var(--u))] bg-[#BF0B2C]/10 space-y-[calc(10*var(--u))]">
+              <p className="text-[calc(13*var(--u))] font-semibold text-[#BF0B2C] text-center">
+                {isId
+                  ? 'Yakin ingin menghapus foto profil?'
+                  : 'Remove your profile photo?'}
+              </p>
+              <div className="grid grid-cols-2 gap-[calc(8*var(--u))]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    setConfirmDeleteAvatarOpen(false);
+                  }}
+                  className={`h-[calc(40*var(--u))] rounded-[calc(8*var(--u))] border text-[calc(13*var(--u))] font-semibold active:scale-95 transition-transform ${outlineCancelClass}`}
+                >
+                  {t.common.cancel}
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    triggerHaptic([15, 25, 15]);
+                    await onSaveProfile({
+                      fullName: profileData.fullName,
+                      username: profileData.username,
+                      avatarUrl: null
+                    });
+                    setConfirmDeleteAvatarOpen(false);
+                    setAvatarSheetOpen(false);
+                    setAvatarViewerOpen(false);
+                  }}
+                  className="h-[calc(40*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold active:scale-95 transition-transform"
+                >
+                  {t.common.delete}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div
+              className={`grid gap-[calc(12*var(--u))] pt-[calc(4*var(--u))] ${
+                profileData.avatarDataUrl ? 'grid-cols-4' : 'grid-cols-2'
+              }`}
+            >
+              {/* Kamera */}
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(10);
+                  cameraInputRef.current?.click();
+                }}
+                className="flex flex-col items-center gap-[calc(8*var(--u))] active:scale-95 transition-transform"
+              >
+                <span
+                  className={`w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full border flex items-center justify-center ${
+                    isDark
+                      ? 'border-[#334155] bg-[#1E293B] text-[#F87171]'
+                      : 'border-[#E2E8F0] bg-[#FAFAFA] text-[#730217]'
+                  }`}
+                >
+                  <Camera
+                    className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
+                    strokeWidth={1.9}
+                  />
+                </span>
+                <span
+                  className={`text-[calc(12*var(--u))] font-medium leading-tight text-center ${sheetTitleClass}`}
+                >
+                  {isId ? 'Kamera' : 'Camera'}
+                </span>
+              </button>
+
+              {/* Galeri */}
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(10);
+                  fileInputRef.current?.click();
+                }}
+                className="flex flex-col items-center gap-[calc(8*var(--u))] active:scale-95 transition-transform"
+              >
+                <span
+                  className={`w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full border flex items-center justify-center ${
+                    isDark
+                      ? 'border-[#334155] bg-[#1E293B] text-[#F87171]'
+                      : 'border-[#E2E8F0] bg-[#FAFAFA] text-[#730217]'
+                  }`}
+                >
+                  <ImageIcon
+                    className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
+                    strokeWidth={1.9}
+                  />
+                </span>
+                <span
+                  className={`text-[calc(12*var(--u))] font-medium leading-tight text-center ${sheetTitleClass}`}
+                >
+                  {isId ? 'Galeri' : 'Gallery'}
+                </span>
+              </button>
+
+              {profileData.avatarDataUrl && (
+                <>
+                  {/* Putar 90° */}
+                  <button
+                    type="button"
+                    onClick={handleRotateAvatar}
+                    className="flex flex-col items-center gap-[calc(8*var(--u))] active:scale-95 transition-transform"
+                  >
+                    <span
+                      className={`w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full border flex items-center justify-center ${
+                        isDark
+                          ? 'border-[#334155] bg-[#1E293B] text-[#E2E8F0]'
+                          : 'border-[#E2E8F0] bg-[#FAFAFA] text-[#0F172A]'
+                      }`}
+                    >
+                      <RotateCw
+                        className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]"
+                        strokeWidth={1.9}
+                      />
+                    </span>
+                    <span
+                      className={`text-[calc(12*var(--u))] font-medium leading-tight text-center ${sheetTitleClass}`}
+                    >
+                      {isId ? 'Putar' : 'Rotate'}
+                    </span>
+                  </button>
+
+                  {/* Hapus */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(10);
+                      setConfirmDeleteAvatarOpen(true);
+                    }}
+                    className="flex flex-col items-center gap-[calc(8*var(--u))] active:scale-95 transition-transform"
+                  >
+                    <span className="w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full border border-[#BF0B2C]/25 bg-[#BF0B2C]/10 text-[#BF0B2C] flex items-center justify-center">
+                      <Trash2
+                        className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]"
+                        strokeWidth={1.9}
+                      />
+                    </span>
+                    <span className="text-[calc(12*var(--u))] font-medium leading-tight text-center text-[#BF0B2C]">
+                      {isId ? 'Hapus' : 'Delete'}
+                    </span>
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      </BottomSheet>
+
+      {/* Sheet Kalender Kustom MyKas (Tanggal Lahir) */}
+      <BottomSheet
+        open={birthDateSheetOpen}
+        onClose={() => {
+          setCalYearPickerOpen(false);
+          setBirthDateSheetOpen(false);
+        }}
+        title={isId ? 'Pilih Tanggal Lahir' : 'Select Date of Birth'}
+      >
+        <div className="space-y-[calc(12*var(--u))] pb-[calc(4*var(--u))]">
+          {/* Header Bulan & Pemilih Tahun Cepat */}
+          <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                setCalYearPickerOpen((prev) => !prev);
+              }}
+              className={`h-[calc(34*var(--u))] px-[calc(11*var(--u))] rounded-[calc(8*var(--u))] flex items-center gap-[calc(6*var(--u))] text-[calc(13.5*var(--u))] font-bold transition-colors active:scale-95 ${
+                calYearPickerOpen
+                  ? 'bg-[#730217] text-white'
+                  : isDark
+                    ? 'bg-[#1E293B] text-[#F8FAFC]'
+                    : 'bg-[#FDF2F5] text-[#730217]'
+              }`}
+            >
+              <span>
+                {MONTH_NAMES[language][calMonth]} {calYear}
+              </span>
+              <ChevronDown
+                className={`w-[calc(15*var(--u))] h-[calc(15*var(--u))] transition-transform duration-200 ${
+                  calYearPickerOpen ? 'rotate-180' : ''
+                }`}
+                strokeWidth={2.3}
+              />
+            </button>
+
+            {!calYearPickerOpen && (
+              <div className="flex items-center gap-[calc(6*var(--u))]">
+                <button
+                  type="button"
+                  onClick={() => stepCalendarMonth(-1)}
+                  aria-label={isId ? 'Bulan sebelumnya' : 'Previous month'}
+                  className={`w-[calc(32*var(--u))] h-[calc(32*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-center active:scale-90 transition-transform ${sheetCardClass} ${sheetTitleClass}`}
+                >
+                  <ChevronLeft className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepCalendarMonth(1)}
+                  aria-label={isId ? 'Bulan berikutnya' : 'Next month'}
+                  className={`w-[calc(32*var(--u))] h-[calc(32*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-center active:scale-90 transition-transform ${sheetCardClass} ${sheetTitleClass}`}
+                >
+                  <ChevronRight className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          {calYearPickerOpen ? (
+            <div className="grid grid-cols-4 gap-[calc(6*var(--u))] max-h-[calc(232*var(--u))] overflow-y-auto pr-[calc(2*var(--u))]">
+              {yearOptions.map((yr) => {
+                const isSelectedYear = yr === calYear;
+                return (
+                  <button
+                    key={yr}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      setCalYear(yr);
+                      setCalYearPickerOpen(false);
+                    }}
+                    className={`h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] text-[calc(13*var(--u))] font-semibold tabular-nums transition-colors active:scale-95 ${
+                      isSelectedYear
+                        ? 'bg-[#730217] text-white'
+                        : isDark
+                          ? 'bg-[#1E293B] text-[#E2E8F0]'
+                          : 'bg-[#FAFAFA] text-[#0F172A]'
+                    }`}
+                  >
+                    {yr}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="space-y-[calc(6*var(--u))]">
+              <div className="grid grid-cols-7 text-center">
+                {WEEKDAY_LABELS[language].map((wd) => (
+                  <span
+                    key={wd}
+                    className={`py-[calc(4*var(--u))] text-[calc(11*var(--u))] font-semibold ${sheetSubClass}`}
+                  >
+                    {wd}
+                  </span>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-7 gap-y-[calc(4*var(--u))] text-center">
+                {calendarCells.map((cell, idx) => {
+                  if (!cell) {
+                    return <span key={`empty-${idx}`} />;
+                  }
+                  const isFuture = cell.iso > todayISO;
+                  const isSelected = cell.iso === draftBirthDate;
+                  const isToday = cell.iso === todayISO;
+
+                  return (
+                    <button
+                      key={cell.iso}
+                      type="button"
+                      disabled={isFuture}
+                      onClick={() => {
+                        triggerHaptic(10);
+                        setDraftBirthDate(cell.iso);
+                        setBirthDateSheetOpen(false);
+                      }}
+                      className={`mx-auto w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full text-[calc(13*var(--u))] tabular-nums flex items-center justify-center transition-[transform,background-color] duration-150 ${
+                        isFuture
+                          ? 'text-[#CBD5E1] cursor-not-allowed'
+                          : isSelected
+                            ? 'bg-[#730217] text-white font-bold'
+                            : isToday
+                              ? 'bg-[#FCECEF] text-[#730217] font-bold active:scale-90'
+                              : `${sheetTitleClass} font-medium active:bg-[#F1F5F9] active:scale-90`
+                      }`}
+                    >
+                      {cell.day}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {draftBirthDate && (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                setDraftBirthDate('');
+                setBirthDateSheetOpen(false);
+              }}
+              className={`w-full h-[calc(40*var(--u))] rounded-[calc(8*var(--u))] text-[calc(12.5*var(--u))] font-semibold active:scale-[0.98] transition-transform ${sheetCardClass} text-[#BF0B2C]`}
+            >
+              {isId ? 'Hapus Tanggal Lahir' : 'Clear Date of Birth'}
+            </button>
+          )}
+        </div>
+      </BottomSheet>
 
       {/* Sheet Pilih Jenis Kelamin */}
       <BottomSheet
