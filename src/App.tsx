@@ -151,6 +151,13 @@ export type SubpageRoute =
   | { id: 'notifications' }
   | null;
 
+interface MyKasNativeWindow extends Window {
+  MyKasNative?: {
+    syncSystemBars?: (statusHex: string, darkTheme: boolean) => void;
+  };
+  __mykasSyncBars?: () => void;
+}
+
 const SPLASH_MASCOT_URL = '/images/mykas/mascot/mascot-full.png';
 const AUTH_READY_TIMEOUT_MS = 2500;
 const NOTIF_EVAL_DEBOUNCE_MS = 450;
@@ -199,6 +206,35 @@ function getCurrentScrollY(): number {
     document.body.scrollTop ||
     0
   );
+}
+
+function applyAppStatusBarColor(topColor: string, darkTheme: boolean): void {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return;
+
+  let metaTheme = document.querySelector<HTMLMetaElement>(
+    'meta[name="theme-color"]'
+  );
+  if (!metaTheme) {
+    metaTheme = document.createElement('meta');
+    metaTheme.setAttribute('name', 'theme-color');
+    document.head.appendChild(metaTheme);
+  }
+  if (metaTheme.getAttribute('content') !== topColor) {
+    metaTheme.setAttribute('content', topColor);
+  }
+  document.documentElement.style.backgroundColor = topColor;
+  document.body.style.backgroundColor = topColor;
+
+  try {
+    const nativeWin = window as MyKasNativeWindow;
+    if (typeof nativeWin.MyKasNative?.syncSystemBars === 'function') {
+      nativeWin.MyKasNative.syncSystemBars(topColor, darkTheme);
+    } else if (typeof nativeWin.__mykasSyncBars === 'function') {
+      nativeWin.__mykasSyncBars();
+    }
+  } catch {
+    // Abaikan jika tidak berjalan di dalam wrapper native Android
+  }
 }
 
 function formatPeriodChipLabel(periodKey: string, lang: 'id' | 'en'): string {
@@ -620,6 +656,12 @@ export default function App() {
   const isMaroonTopShell =
     isBerandaRoot || isAnalisisRoot || isRiwayatRoot || isFullScreenSubpage;
 
+  const expectedTopColor = isMaroonTopShell
+    ? '#730217'
+    : darkModeEnabled
+      ? '#0B1120'
+      : '#FAFAFA';
+
   // Pulihkan posisi scroll per tab atau mulai dari puncak saat masuk subpage (tanpa kedip)
   useLayoutEffect(() => {
     if (!isAppShellReady || typeof window === 'undefined') return;
@@ -630,6 +672,49 @@ export default function App() {
     const savedY = tabScrollPositionsRef.current[activeTab] ?? 0;
     window.scrollTo({ top: savedY, left: 0, behavior: 'auto' });
   }, [activeTab, subpage?.id, isAppShellReady]);
+
+  // Kunci sinkronisasi warna status bar (termasuk direct bridge Android + pengaman transisi BottomSheet)
+  useLayoutEffect(() => {
+    applyAppStatusBarColor(expectedTopColor, darkModeEnabled);
+
+    if (typeof window === 'undefined') return;
+    const rafId = window.requestAnimationFrame(() => {
+      applyAppStatusBarColor(expectedTopColor, darkModeEnabled);
+    });
+    const settleTimer = window.setTimeout(() => {
+      applyAppStatusBarColor(expectedTopColor, darkModeEnabled);
+    }, 420);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(settleTimer);
+    };
+  }, [
+    expectedTopColor,
+    darkModeEnabled,
+    activeTab,
+    subpage?.id,
+    isAppShellReady
+  ]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') {
+      return;
+    }
+    const resyncStatusBar = () => {
+      if (document.visibilityState === 'visible' && !hasActiveBackAction()) {
+        applyAppStatusBarColor(expectedTopColor, darkModeEnabled);
+      }
+    };
+    document.addEventListener('visibilitychange', resyncStatusBar);
+    window.addEventListener('focus', resyncStatusBar);
+    window.addEventListener('pageshow', resyncStatusBar);
+    return () => {
+      document.removeEventListener('visibilitychange', resyncStatusBar);
+      window.removeEventListener('focus', resyncStatusBar);
+      window.removeEventListener('pageshow', resyncStatusBar);
+    };
+  }, [expectedTopColor, darkModeEnabled]);
 
   const ingestDeliveredPushItems = useCallback(
     (items: CreateNotificationInput[]) => {
@@ -808,19 +893,6 @@ export default function App() {
       }).catch(() => {});
     }
   }, [isAppShellReady, firebaseUser, fcmToken, language, notifEvalTick, isOnline]);
-
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const topColor = isMaroonTopShell
-      ? '#730217'
-      : darkModeEnabled
-        ? '#0B1120'
-        : '#FAFAFA';
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) metaTheme.setAttribute('content', topColor);
-    document.documentElement.style.backgroundColor = topColor;
-    document.body.style.backgroundColor = topColor;
-  }, [isMaroonTopShell, darkModeEnabled]);
 
   useEffect(() => {
     if (!isAppShellReady) return;
