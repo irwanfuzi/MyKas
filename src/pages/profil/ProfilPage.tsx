@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Database,
+  Delete,
   Edit3,
   Fingerprint,
   Globe,
@@ -26,6 +27,7 @@ import {
   Palette,
   Phone,
   RefreshCw,
+  ShieldOff,
   Trash2,
   UserRound,
   Users,
@@ -50,6 +52,7 @@ import {
 } from '../../lib/context';
 
 export type UserGender = 'male' | 'female' | 'other';
+type PinFlowStep = 'verify' | 'create' | 'confirm';
 
 export interface UserProfileData {
   fullName: string;
@@ -85,6 +88,8 @@ export interface ProfilPageProps {
 }
 
 const APP_FALLBACK_VERSION = '1.0.0';
+const PIN_LENGTH = 6;
+const KEYPAD_DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 
 type NotifPrefKey =
   | 'notif_daily_reminder'
@@ -504,11 +509,14 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
   const [profileSaveError, setProfileSaveError] = useState('');
   const [isEditInputFocused, setIsEditInputFocused] = useState(false);
 
-  const [pinSheetOpen, setPinSheetOpen] = useState(false);
-  const [newPinInput, setNewPinInput] = useState('');
-  const [confirmPinInput, setConfirmPinInput] = useState('');
-  const [pinSheetError, setPinSheetError] = useState('');
-  const [isPinInputFocused, setIsPinInputFocused] = useState(false);
+  // Full-screen PIN Keamanan states (Verify -> Manage / Create -> Confirm)
+  const [pinScreenOpen, setPinScreenOpen] = useState(false);
+  const [pinStep, setPinStep] = useState<PinFlowStep>('create');
+  const [pinIsChanging, setPinIsChanging] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+  const [firstPinDraft, setFirstPinDraft] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [pinManageSheetOpen, setPinManageSheetOpen] = useState(false);
 
   const [passwordSheetOpen, setPasswordSheetOpen] = useState(false);
   const [passwordResetSent, setPasswordResetSent] = useState(false);
@@ -543,7 +551,6 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const editFormRef = useRef<HTMLFormElement | null>(null);
-  const pinFormRef = useRef<HTMLFormElement | null>(null);
   const feedbackFormRef = useRef<HTMLFormElement | null>(null);
 
   // Pre-decode bendera bahasa agar bebas artefak
@@ -571,15 +578,17 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
     }
   }, [darkModeEnabled]);
 
-  // Kunci scroll halaman belakang saat subpage penuh Edit Profil terbuka
+  // Kunci scroll halaman belakang saat subpage penuh terbuka
   useEffect(() => {
-    if (!editProfilOpen || typeof document === 'undefined') return;
+    if ((!editProfilOpen && !pinScreenOpen) || typeof document === 'undefined') {
+      return;
+    }
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
       document.body.style.overflow = prevOverflow;
     };
-  }, [editProfilOpen]);
+  }, [editProfilOpen, pinScreenOpen]);
 
   const blurActiveInput = useCallback(() => {
     triggerHaptic(8);
@@ -590,7 +599,6 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
       document.activeElement.blur();
     }
     setIsEditInputFocused(false);
-    setIsPinInputFocused(false);
     setIsFeedbackFocused(false);
   }, []);
 
@@ -605,10 +613,30 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
     setEditProfilOpen(false);
   }, []);
 
+  const closePinScreen = useCallback(() => {
+    setPinManageSheetOpen(false);
+    setPinInput('');
+    setFirstPinDraft('');
+    setPinError('');
+    setPinIsChanging(false);
+    setPinScreenOpen(false);
+  }, []);
+
+  const handlePinScreenBack = useCallback(() => {
+    if (pinStep === 'confirm') {
+      triggerHaptic(8);
+      setPinStep('create');
+      setPinInput('');
+      setFirstPinDraft('');
+      setPinError('');
+      return;
+    }
+    closePinScreen();
+  }, [pinStep, closePinScreen]);
+
   // Prioritas 1: Tutup keyboard / lepas fokus input dulu
   useBackAction(
     (editProfilOpen && isEditInputFocused) ||
-      (pinSheetOpen && isPinInputFocused) ||
       (feedbackSheetOpen && isFeedbackFocused),
     blurActiveInput
   );
@@ -627,8 +655,9 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
     useCallback(() => setConfirmResetOpen(false), [])
   );
 
-  // Prioritas 3 (Screen): Kembali dari halaman penuh Edit Profil ke tab Profil
+  // Prioritas 3 (Screen): Kembali dari layar penuh Edit Profil / PIN Keamanan
   useScreenBack(editProfilOpen, closeEditProfil);
+  useScreenBack(pinScreenOpen && !pinManageSheetOpen, handlePinScreenBack);
 
   useEffect(() => {
     setDraftName(formatNameTitleCase(profileData.fullName));
@@ -655,6 +684,81 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
     setIsEditInputFocused(false);
     pushBackGuardNow();
     setEditProfilOpen(true);
+  };
+
+  const handleOpenPinScreen = () => {
+    triggerHaptic(10);
+    setPinInput('');
+    setFirstPinDraft('');
+    setPinError('');
+    setPinManageSheetOpen(false);
+    setPinIsChanging(false);
+    setPinStep(pinEnabled ? 'verify' : 'create');
+    pushBackGuardNow();
+    setPinScreenOpen(true);
+  };
+
+  const handlePinDigitPress = (digit: string) => {
+    if (pinInput.length >= PIN_LENGTH || pinManageSheetOpen) return;
+    triggerHaptic(8);
+    setPinError('');
+    const nextVal = `${pinInput}${digit}`;
+    setPinInput(nextVal);
+
+    if (nextVal.length < PIN_LENGTH) return;
+
+    window.setTimeout(() => {
+      if (pinStep === 'verify') {
+        const savedPin =
+          readContextPreference<string>('app_pin_code', '') || '123456';
+        if (nextVal === savedPin) {
+          triggerHaptic([10, 22, 10]);
+          setPinInput('');
+          setPinManageSheetOpen(true);
+        } else {
+          triggerHaptic([25, 35, 25]);
+          setPinError(
+            isId
+              ? 'PIN tidak sesuai. Silakan coba lagi.'
+              : 'Incorrect PIN. Please try again.'
+          );
+          setPinInput('');
+        }
+        return;
+      }
+
+      if (pinStep === 'create') {
+        setFirstPinDraft(nextVal);
+        setPinInput('');
+        setPinStep('confirm');
+        return;
+      }
+
+      if (pinStep === 'confirm') {
+        if (nextVal === firstPinDraft) {
+          triggerHaptic([12, 28, 14]);
+          writeContextPreference('app_pin_code', nextVal);
+          writeContextPreference('pin_lock_enabled', true);
+          setPinEnabled(true);
+          closePinScreen();
+        } else {
+          triggerHaptic([25, 35, 25]);
+          setPinError(
+            isId
+              ? 'Konfirmasi PIN tidak cocok. Ulangi lagi.'
+              : 'PIN confirmation does not match. Try again.'
+          );
+          setPinInput('');
+        }
+      }
+    }, 110);
+  };
+
+  const handlePinBackspace = () => {
+    if (pinInput.length === 0 || pinManageSheetOpen) return;
+    triggerHaptic(6);
+    setPinError('');
+    setPinInput((prev) => prev.slice(0, -1));
   };
 
   const handleOpenBirthDatePicker = () => {
@@ -760,44 +864,6 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
     } finally {
       setSavingProfile(false);
     }
-  };
-
-  const handleTogglePinLock = () => {
-    const next = !pinEnabled;
-    triggerHaptic(12);
-    setPinEnabled(next);
-    writeContextPreference('pin_lock_enabled', next);
-    if (next && !readContextPreference<string>('app_pin_code', '')) {
-      writeContextPreference('app_pin_code', '123456');
-    }
-  };
-
-  const handleSaveNewPin = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!/^\d{6}$/.test(newPinInput)) {
-      triggerHaptic([25, 35, 25]);
-      setPinSheetError(
-        isId ? 'PIN wajib terdiri dari 6 angka' : 'PIN must be 6 digits'
-      );
-      return;
-    }
-    if (newPinInput !== confirmPinInput) {
-      triggerHaptic([25, 35, 25]);
-      setPinSheetError(
-        isId ? 'Konfirmasi PIN tidak cocok' : 'PIN confirmation does not match'
-      );
-      return;
-    }
-
-    if (isPinInputFocused) blurActiveInput();
-    triggerHaptic([12, 30, 15]);
-    writeContextPreference('app_pin_code', newPinInput);
-    writeContextPreference('pin_lock_enabled', true);
-    setPinEnabled(true);
-    setNewPinInput('');
-    setConfirmPinInput('');
-    setPinSheetError('');
-    setPinSheetOpen(false);
   };
 
   const handleToggleBiometric = () => {
@@ -945,6 +1011,36 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
     GENDER_OPTIONS.find((g) => g.value === draftGender)?.label[language] || '';
   const formattedBirthDate = formatBirthDateDisplay(draftBirthDate, language);
 
+  const pinHeading =
+    pinStep === 'verify'
+      ? isId
+        ? 'Masukkan PIN Keamanan'
+        : 'Enter Security PIN'
+      : pinStep === 'confirm'
+        ? isId
+          ? 'Konfirmasi PIN Keamanan'
+          : 'Confirm Security PIN'
+        : pinIsChanging
+          ? isId
+            ? 'Buat PIN Baru'
+            : 'Create New PIN'
+          : isId
+            ? 'Buat PIN Keamanan'
+            : 'Create Security PIN';
+
+  const pinSubheading =
+    pinStep === 'verify'
+      ? isId
+        ? 'Verifikasi PIN 6 digit Anda untuk mengubah atau menonaktifkan PIN.'
+        : 'Verify your 6-digit PIN to change or disable PIN lock.'
+      : pinStep === 'confirm'
+        ? isId
+          ? 'Masukkan kembali PIN 6 digit yang sama untuk memastikan.'
+          : 'Re-enter the same 6-digit PIN to confirm.'
+        : isId
+          ? 'Gunakan PIN 6 digit untuk melindungi akses ke aplikasi MyKas.'
+          : 'Use a 6-digit PIN to protect access to the MyKas app.';
+
   const isDark = darkModeEnabled;
   const iconClass = 'w-[calc(19*var(--u))] h-[calc(19*var(--u))]';
   const sheetCardClass = isDark ? 'bg-[#1E293B]' : 'bg-[#FAFAFA]';
@@ -1057,14 +1153,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                     ? 'Nonaktif'
                     : 'Off'
               }
-              onClick={() => {
-                triggerHaptic(10);
-                setNewPinInput('');
-                setConfirmPinInput('');
-                setPinSheetError('');
-                setIsPinInputFocused(false);
-                setPinSheetOpen(true);
-              }}
+              onClick={handleOpenPinScreen}
             />
 
             <MenuRow
@@ -1243,6 +1332,192 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
         </div>
       </div>
 
+      {/* ================= FULL-SCREEN PIN KEAMANAN (PORTAL) ================= */}
+      {pinScreenOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            onContextMenu={(e) => e.preventDefault()}
+            className={`fixed inset-0 z-[80] flex justify-center overflow-x-clip select-none ${
+              isDark ? 'bg-[#0B1120]' : 'bg-white'
+            }`}
+          >
+            <div className="w-full max-w-[680px] h-dvh flex flex-col overflow-hidden">
+              {/* Header Maroon Seragam */}
+              <header
+                style={{ paddingTop: 'calc(14 * var(--u) + var(--sat))' }}
+                className="shrink-0 bg-[#730217] text-white px-[calc(16*var(--u))] pb-[calc(14*var(--u))]"
+              >
+                <div className="flex items-center gap-[calc(12*var(--u))] h-[calc(32*var(--u))]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(10);
+                      handlePinScreenBack();
+                    }}
+                    aria-label={isId ? 'Kembali' : 'Back'}
+                    className="w-[calc(32*var(--u))] h-[calc(32*var(--u))] -ml-[calc(4*var(--u))] rounded-full active:bg-white/15 flex items-center justify-center text-white shrink-0 transition-transform duration-200 active:scale-90"
+                  >
+                    <ArrowLeft
+                      className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
+                      strokeWidth={2.2}
+                    />
+                  </button>
+                  <h1 className="text-[calc(19*var(--u))] font-bold tracking-[-0.02em] leading-none truncate text-white">
+                    {isId ? 'PIN Keamanan' : 'Security PIN'}
+                  </h1>
+                </div>
+              </header>
+
+              {/* Konten Utama PIN & Keypad Numerik */}
+              <div
+                style={{ paddingBottom: 'calc(22 * var(--u) + var(--sab))' }}
+                className={`flex-1 min-h-0 flex flex-col items-center justify-between px-[calc(24*var(--u))] pt-[calc(28*var(--u))] ${
+                  isDark ? 'bg-[#0B1120]' : 'bg-white'
+                }`}
+              >
+                {/* Bagian Atas: Perisai Gembok + Judul + 6 Kotak PIN */}
+                <div className="w-full flex flex-col items-center">
+                  {/* Ikon Perisai + Gembok Maroon */}
+                  <div className="relative w-[calc(92*var(--u))] h-[calc(92*var(--u))] flex items-center justify-center">
+                    <svg
+                      viewBox="0 0 80 86"
+                      fill="none"
+                      aria-hidden="true"
+                      className="w-full h-full"
+                    >
+                      <path
+                        d="M40 4L10 16V40C10 59.5 23 75.5 40 82C57 75.5 70 59.5 70 40V16L40 4Z"
+                        fill={isDark ? 'rgba(115,2,23,0.28)' : '#FBE9ED'}
+                        stroke={isDark ? 'rgba(248,113,113,0.22)' : '#F5D4DC'}
+                        strokeWidth="1.5"
+                      />
+                    </svg>
+                    <Lock
+                      className={`absolute w-[calc(38*var(--u))] h-[calc(38*var(--u))] ${
+                        isDark ? 'text-[#F87171]' : 'text-[#730217]'
+                      }`}
+                      strokeWidth={2.2}
+                    />
+                  </div>
+
+                  <h2
+                    className={`mt-[calc(12*var(--u))] text-[calc(20*var(--u))] font-bold tracking-[-0.02em] text-center ${sheetTitleClass}`}
+                  >
+                    {pinHeading}
+                  </h2>
+                  <p
+                    className={`mt-[calc(6*var(--u))] text-[calc(13*var(--u))] text-center leading-relaxed max-w-[calc(280*var(--u))] ${sheetSubClass}`}
+                  >
+                    {pinSubheading}
+                  </p>
+
+                  {/* 6 Kotak Input PIN */}
+                  <div className="mt-[calc(26*var(--u))] w-full max-w-[calc(336*var(--u))] grid grid-cols-6 gap-[calc(8*var(--u))]">
+                    {Array.from({ length: PIN_LENGTH }).map((_, idx) => {
+                      const isFilled = idx < pinInput.length;
+                      const isActive = idx === pinInput.length;
+                      const hasError = Boolean(pinError);
+
+                      return (
+                        <div
+                          key={idx}
+                          className={`aspect-square rounded-[calc(12*var(--u))] border-[1.75px] flex items-center justify-center transition-colors duration-200 ${
+                            hasError
+                              ? 'border-[#BF0B2C]'
+                              : isActive
+                                ? isDark
+                                  ? 'border-[#F87171]'
+                                  : 'border-[#730217]'
+                                : isDark
+                                  ? 'border-[#334155] bg-[#161E2E]'
+                                  : 'border-[#CBD5E1] bg-white'
+                          }`}
+                        >
+                          {isFilled ? (
+                            <span
+                              className={`w-[calc(12*var(--u))] h-[calc(12*var(--u))] rounded-full ${
+                                isDark ? 'bg-[#F8FAFC]' : 'bg-[#730217]'
+                              }`}
+                            />
+                          ) : isActive ? (
+                            <span
+                              className={`w-[2px] h-[calc(22*var(--u))] rounded-full animate-pulse ${
+                                isDark ? 'bg-[#F87171]' : 'bg-[#730217]'
+                              }`}
+                            />
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Pesan Error */}
+                  <div className="min-h-[calc(22*var(--u))] mt-[calc(10*var(--u))] flex items-center justify-center">
+                    {pinError && (
+                      <p className="text-[calc(12.5*var(--u))] font-medium text-[#BF0B2C] text-center">
+                        {pinError}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Keypad Numerik Bulat 3x4 */}
+                <div className="w-full max-w-[calc(284*var(--u))] grid grid-cols-3 gap-x-[calc(26*var(--u))] gap-y-[calc(14*var(--u))] place-items-center">
+                  {KEYPAD_DIGITS.map((digit) => (
+                    <button
+                      key={digit}
+                      type="button"
+                      onClick={() => handlePinDigitPress(digit)}
+                      className={`w-[calc(66*var(--u))] h-[calc(66*var(--u))] rounded-full border text-[calc(24*var(--u))] font-medium tabular-nums flex items-center justify-center transition-[transform,background-color] duration-150 active:scale-92 ${
+                        isDark
+                          ? 'border-[#334155] bg-[#161E2E] active:bg-[#1E293B] text-[#F8FAFC]'
+                          : 'border-[#CBD5E1] bg-white active:bg-[#F1F5F9] text-[#0F172A]'
+                      }`}
+                    >
+                      {digit}
+                    </button>
+                  ))}
+
+                  {/* Kosong Kiri Bawah */}
+                  <span aria-hidden="true" />
+
+                  {/* Angka 0 */}
+                  <button
+                    type="button"
+                    onClick={() => handlePinDigitPress('0')}
+                    className={`w-[calc(66*var(--u))] h-[calc(66*var(--u))] rounded-full border text-[calc(24*var(--u))] font-medium tabular-nums flex items-center justify-center transition-[transform,background-color] duration-150 active:scale-92 ${
+                      isDark
+                        ? 'border-[#334155] bg-[#161E2E] active:bg-[#1E293B] text-[#F8FAFC]'
+                        : 'border-[#CBD5E1] bg-white active:bg-[#F1F5F9] text-[#0F172A]'
+                    }`}
+                  >
+                    0
+                  </button>
+
+                  {/* Tombol Hapus (Backspace) */}
+                  <button
+                    type="button"
+                    onClick={handlePinBackspace}
+                    aria-label={isId ? 'Hapus angka' : 'Delete digit'}
+                    className={`w-[calc(66*var(--u))] h-[calc(66*var(--u))] rounded-full flex items-center justify-center transition-[transform,background-color] duration-150 active:scale-92 ${
+                      isDark
+                        ? 'bg-[#1E293B] active:bg-[#334155] text-[#F8FAFC]'
+                        : 'bg-[#F1F5F9] active:bg-[#E2E8F0] text-[#0F172A]'
+                    }`}
+                  >
+                    <Delete
+                      className="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
+                      strokeWidth={1.9}
+                    />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
       {/* ================= FULL-SCREEN EDIT PROFIL (PORTAL) ================= */}
       {editProfilOpen &&
         typeof document !== 'undefined' &&
@@ -1306,9 +1581,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                 >
                   {/* Area Form Scrollable */}
                   <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-[calc(18*var(--u))] pt-[calc(20*var(--u))] pb-[calc(16*var(--u))] space-y-[calc(18*var(--u))]">
-                    {/* Avatar Bergaya Native WhatsApp:
-                        - Ketuk foto: buka Full-Screen Viewer (jika ada foto) atau BottomSheet (jika kosong)
-                        - Ketuk tombol kamera: buka BottomSheet Foto Profil langsung */}
+                    {/* Avatar Bergaya Native WhatsApp */}
                     <div className="flex justify-center">
                       <div className="relative">
                         <button
@@ -1765,6 +2038,95 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
 
       {/* ================= BOTTOM SHEETS ================= */}
 
+      {/* Sheet Kelola PIN Keamanan (Muncul Setelah Verifikasi PIN Berhasil) */}
+      <BottomSheet
+        open={pinManageSheetOpen}
+        onClose={() => {
+          setPinManageSheetOpen(false);
+          closePinScreen();
+        }}
+        title={isId ? 'Kelola PIN Keamanan' : 'Manage Security PIN'}
+      >
+        <div className="space-y-[calc(8*var(--u))] pb-[calc(4*var(--u))]">
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(10);
+              setPinManageSheetOpen(false);
+              setPinIsChanging(true);
+              setPinStep('create');
+              setPinInput('');
+              setFirstPinDraft('');
+              setPinError('');
+            }}
+            className={`w-full px-[calc(14*var(--u))] py-[calc(12.5*var(--u))] rounded-[calc(10*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left active:scale-[0.985] transition-transform ${sheetCardClass}`}
+          >
+            <div className="flex items-center gap-[calc(12*var(--u))] min-w-0">
+              <KeyRound
+                className={`w-[calc(18*var(--u))] h-[calc(18*var(--u))] shrink-0 ${
+                  isDark ? 'text-[#F87171]' : 'text-[#730217]'
+                }`}
+                strokeWidth={2}
+              />
+              <span
+                className={`text-[calc(13.5*var(--u))] font-semibold ${sheetTitleClass}`}
+              >
+                {isId ? 'Ubah PIN Keamanan' : 'Change Security PIN'}
+              </span>
+            </div>
+            <ChevronRight className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(14);
+              setPinManageSheetOpen(false);
+              closePinScreen();
+              onLockNow();
+            }}
+            className={`w-full px-[calc(14*var(--u))] py-[calc(12.5*var(--u))] rounded-[calc(10*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left active:scale-[0.985] transition-transform ${sheetCardClass}`}
+          >
+            <div className="flex items-center gap-[calc(12*var(--u))] min-w-0">
+              <Lock
+                className={`w-[calc(18*var(--u))] h-[calc(18*var(--u))] shrink-0 ${
+                  isDark ? 'text-[#F87171]' : 'text-[#730217]'
+                }`}
+                strokeWidth={2}
+              />
+              <span
+                className={`text-[calc(13.5*var(--u))] font-semibold ${sheetTitleClass}`}
+              >
+                {t.profil.lockApp}
+              </span>
+            </div>
+            <ChevronRight className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic([12, 24, 12]);
+              writeContextPreference('pin_lock_enabled', false);
+              setPinEnabled(false);
+              setPinManageSheetOpen(false);
+              closePinScreen();
+            }}
+            className="w-full px-[calc(14*var(--u))] py-[calc(12.5*var(--u))] rounded-[calc(10*var(--u))] bg-[#BF0B2C]/10 flex items-center justify-between gap-[calc(10*var(--u))] text-left active:scale-[0.985] transition-transform"
+          >
+            <div className="flex items-center gap-[calc(12*var(--u))] min-w-0">
+              <ShieldOff
+                className="w-[calc(18*var(--u))] h-[calc(18*var(--u))] text-[#BF0B2C] shrink-0"
+                strokeWidth={2}
+              />
+              <span className="text-[calc(13.5*var(--u))] font-semibold text-[#BF0B2C]">
+                {isId ? 'Nonaktifkan PIN Keamanan' : 'Disable Security PIN'}
+              </span>
+            </div>
+          </button>
+        </div>
+      </BottomSheet>
+
       {/* Sheet Aksi Foto Profil (Bergaya Native WhatsApp — Kamera, Galeri, Hapus) */}
       <BottomSheet
         open={avatarSheetOpen}
@@ -2103,166 +2465,6 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
               );
             })}
           </div>
-        </div>
-      </BottomSheet>
-
-      {/* Sheet PIN Keamanan */}
-      <BottomSheet
-        open={pinSheetOpen}
-        onClose={() => {
-          setIsPinInputFocused(false);
-          setPinSheetOpen(false);
-        }}
-        title={isId ? 'PIN Keamanan' : 'Security PIN'}
-      >
-        <div className="space-y-[calc(14*var(--u))]">
-          <div
-            className={`p-[calc(12*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] ${sheetCardClass}`}
-          >
-            <div>
-              <p
-                className={`text-[calc(13.5*var(--u))] font-semibold ${sheetTitleClass}`}
-              >
-                {isId ? 'Kunci PIN Aplikasi' : 'App PIN Lock'}
-              </p>
-              <p className={`text-[calc(11.5*var(--u))] ${sheetSubClass}`}>
-                {isId
-                  ? 'Minta 6 digit PIN saat membuka MyKas'
-                  : 'Require 6-digit PIN when opening MyKas'}
-              </p>
-            </div>
-            <ToggleSwitch
-              isDark={isDark}
-              checked={pinEnabled}
-              onToggle={handleTogglePinLock}
-              ariaLabel={isId ? 'Kunci PIN Aplikasi' : 'App PIN Lock'}
-            />
-          </div>
-
-          <form
-            ref={pinFormRef}
-            onFocusCapture={() => setIsPinInputFocused(true)}
-            onBlurCapture={(e) => {
-              const nextTarget = e.relatedTarget as Node | null;
-              if (!nextTarget || !pinFormRef.current?.contains(nextTarget)) {
-                setIsPinInputFocused(false);
-              }
-            }}
-            onSubmit={handleSaveNewPin}
-            className="space-y-[calc(10*var(--u))]"
-          >
-            <div className="space-y-[calc(4*var(--u))]">
-              <label
-                className={`block text-[calc(11.5*var(--u))] font-medium ${sheetSubClass}`}
-              >
-                {isId ? 'PIN Baru (6 Angka)' : 'New PIN (6 Digits)'}
-              </label>
-              <div
-                className={`px-[calc(12*var(--u))] h-[calc(42*var(--u))] rounded-[calc(8*var(--u))] border border-transparent focus-within:border-[#730217] transition-colors duration-[240ms] flex items-center gap-[calc(8*var(--u))] ${inputBoxClass}`}
-              >
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={6}
-                  value={newPinInput}
-                  onChange={(e) => {
-                    setPinSheetError('');
-                    setNewPinInput(
-                      e.target.value.replace(/\D/g, '').slice(0, 6)
-                    );
-                  }}
-                  placeholder="••••••"
-                  className={`w-full bg-transparent text-[calc(16*var(--u))] font-bold tracking-[0.3em] tabular-nums outline-none select-text ${sheetTitleClass}`}
-                />
-                {newPinInput.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(8);
-                      setPinSheetError('');
-                      setNewPinInput('');
-                    }}
-                    aria-label={isId ? 'Hapus PIN' : 'Clear PIN'}
-                    className={`w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] flex items-center justify-center shrink-0 active:scale-90 transition-transform ${clearBtnClass}`}
-                  >
-                    <X className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]" />
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="space-y-[calc(4*var(--u))]">
-              <label
-                className={`block text-[calc(11.5*var(--u))] font-medium ${sheetSubClass}`}
-              >
-                {isId ? 'Ulangi PIN Baru' : 'Confirm New PIN'}
-              </label>
-              <div
-                className={`px-[calc(12*var(--u))] h-[calc(42*var(--u))] rounded-[calc(8*var(--u))] border border-transparent focus-within:border-[#730217] transition-colors duration-[240ms] flex items-center gap-[calc(8*var(--u))] ${inputBoxClass}`}
-              >
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={6}
-                  value={confirmPinInput}
-                  onChange={(e) => {
-                    setPinSheetError('');
-                    setConfirmPinInput(
-                      e.target.value.replace(/\D/g, '').slice(0, 6)
-                    );
-                  }}
-                  placeholder="••••••"
-                  className={`w-full bg-transparent text-[calc(16*var(--u))] font-bold tracking-[0.3em] tabular-nums outline-none select-text ${sheetTitleClass}`}
-                />
-                {confirmPinInput.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(8);
-                      setPinSheetError('');
-                      setConfirmPinInput('');
-                    }}
-                    aria-label={
-                      isId ? 'Hapus konfirmasi PIN' : 'Clear PIN confirmation'
-                    }
-                    className={`w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] flex items-center justify-center shrink-0 active:scale-90 transition-transform ${clearBtnClass}`}
-                  >
-                    <X className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]" />
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {pinSheetError && (
-              <p className="text-[calc(12*var(--u))] font-medium text-[#BF0B2C]">
-                {pinSheetError}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              className="w-full h-[calc(42*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold active:scale-[0.98] transition-transform"
-            >
-              {isId ? 'Simpan PIN Baru' : 'Save New PIN'}
-            </button>
-          </form>
-
-          {pinEnabled && (
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic(14);
-                setPinSheetOpen(false);
-                onLockNow();
-              }}
-              className={`w-full h-[calc(40*var(--u))] rounded-[calc(8*var(--u))] text-[calc(12.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] active:scale-[0.98] transition-transform ${sheetCardClass} ${
-                isDark ? 'text-[#F87171]' : 'text-[#730217]'
-              }`}
-            >
-              <Lock className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]" />
-              <span>{t.profil.lockApp}</span>
-            </button>
-          )}
         </div>
       </BottomSheet>
 
