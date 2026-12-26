@@ -673,11 +673,12 @@ export default function App() {
     subpage && FULL_SCREEN_SUBPAGE_IDS.has(subpage.id)
   );
   const isSubpageOpen = subpage !== null;
-  const isAppShellReady =
+  const isAuthenticatedReady =
     authReady &&
     assetsReady &&
-    !(isFirebaseConfigured && !firebaseUser && !offlineDemoMode) &&
-    !isLocked;
+    !(isFirebaseConfigured && !firebaseUser && !offlineDemoMode);
+  const isLockedScreenActive = isAuthenticatedReady && isLocked;
+  const isAppShellReady = isAuthenticatedReady && !isLocked;
   const isBerandaRoot =
     isAppShellReady && !isSubpageOpen && activeTab === 'beranda';
   const isAnalisisRoot =
@@ -687,6 +688,7 @@ export default function App() {
   const isProfilRoot =
     isAppShellReady && !isSubpageOpen && activeTab === 'profil';
   const isMaroonTopShell =
+    isLockedScreenActive ||
     isBerandaRoot ||
     isAnalisisRoot ||
     isRiwayatRoot ||
@@ -731,7 +733,8 @@ export default function App() {
     darkModeEnabled,
     activeTab,
     subpage?.id,
-    isAppShellReady
+    isAppShellReady,
+    isLockedScreenActive
   ]);
 
   useEffect(() => {
