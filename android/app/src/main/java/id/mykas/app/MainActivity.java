@@ -13,6 +13,8 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
@@ -20,8 +22,13 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Method;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 public class MainActivity extends BridgeActivity {
 
@@ -131,6 +138,18 @@ public class MainActivity extends BridgeActivity {
                 webView.addJavascriptInterface(new MyKasSystemBarBridge(), "MyKasNative");
                 this.bridge.setWebViewClient(new BridgeWebViewClient(this.bridge) {
                     @Override
+                    public WebResourceResponse shouldInterceptRequest(
+                        WebView view,
+                        WebResourceRequest request
+                    ) {
+                        WebResourceResponse localAsset = tryServeBundledAsset(request);
+                        if (localAsset != null) {
+                            return localAsset;
+                        }
+                        return super.shouldInterceptRequest(view, request);
+                    }
+
+                    @Override
                     public void onPageFinished(WebView view, String url) {
                         super.onPageFinished(view, url);
                         view.evaluateJavascript(SYSTEM_BAR_OBSERVER_JS, null);
@@ -138,6 +157,59 @@ public class MainActivity extends BridgeActivity {
                 });
             }
         } catch (Throwable ignored) {}
+    }
+
+    private WebResourceResponse tryServeBundledAsset(WebResourceRequest request) {
+        if (request == null) return null;
+        String method = request.getMethod();
+        if (method != null && !"GET".equalsIgnoreCase(method)) return null;
+
+        Uri uri = request.getUrl();
+        if (uri == null) return null;
+
+        String host = uri.getHost();
+        if (host == null || !(
+            "mykas.pages.dev".equalsIgnoreCase(host) ||
+            host.toLowerCase(Locale.ROOT).endsWith(".mykas.pages.dev") ||
+            "localhost".equalsIgnoreCase(host)
+        )) {
+            return null;
+        }
+
+        String path = uri.getPath();
+        if (path == null || path.contains("..")) return null;
+        if (!path.startsWith("/images/mykas/") && !path.startsWith("/sounds/")) {
+            return null;
+        }
+
+        String assetPath = "public" + path;
+        try {
+            InputStream stream = getAssets().open(assetPath);
+            String mimeType = resolveAssetMimeType(path);
+            String encoding = "image/svg+xml".equals(mimeType) ? "UTF-8" : null;
+
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Cache-Control", "public, max-age=31536000, immutable");
+            headers.put("Access-Control-Allow-Origin", "*");
+
+            return new WebResourceResponse(mimeType, encoding, 200, "OK", headers, stream);
+        } catch (IOException ignored) {
+            // Aset baru belum ada di dalam APK lama -> lanjutkan ke jaringan / Service Worker
+            return null;
+        }
+    }
+
+    private String resolveAssetMimeType(String path) {
+        String lower = path.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".svg")) return "image/svg+xml";
+        if (lower.endsWith(".webp")) return "image/webp";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".gif")) return "image/gif";
+        if (lower.endsWith(".ico")) return "image/x-icon";
+        if (lower.endsWith(".wav")) return "audio/wav";
+        if (lower.endsWith(".mp3")) return "audio/mpeg";
+        return "application/octet-stream";
     }
 
     private void applySystemBars(String statusHex, boolean darkTheme) {
