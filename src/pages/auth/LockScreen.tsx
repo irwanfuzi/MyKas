@@ -34,7 +34,7 @@ const KEYPAD_KEYS = [
   '7',
   '8',
   '9',
-  '',
+  'BIO',
   '0',
   'DEL'
 ] as const;
@@ -266,32 +266,31 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
       <div className="relative w-full max-w-[680px] min-h-dvh flex flex-col">
         {/* Bagian Atas Maroon Bersih Tanpa Aksen */}
         <div
-          style={{ paddingTop: 'calc(24 * var(--u) + var(--sat))' }}
-          className="flex-1 flex flex-col items-center justify-between px-[calc(24*var(--u))] pb-[calc(14*var(--u))]"
+          style={{ paddingTop: 'calc(16 * var(--u) + var(--sat))' }}
+          className="flex-1 flex flex-col items-center justify-between px-[calc(24*var(--u))] pb-[calc(16*var(--u))]"
         >
-          {/* Konten Tengah Area Maroon */}
-          <div className="w-full flex flex-col items-center text-center my-auto pt-[calc(6*var(--u))]">
-            {/* Brand MyKas Lebih Ringkas */}
-            <div className="flex items-center gap-[calc(7*var(--u))] mb-[calc(22*var(--u))]">
-              {showBrandLogo && (
-                <img
-                  src={MYKAS_ICON_URL}
-                  alt="MyKas"
-                  draggable={false}
-                  decoding="sync"
-                  onError={() => setLogoError(true)}
-                  className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] object-contain pointer-events-none brightness-0 invert"
-                />
-              )}
-              <span className="text-[calc(17*var(--u))] font-bold text-white tracking-[-0.02em]">
-                {t.appName}
-              </span>
-            </div>
+          {/* Brand MyKas di Paling Atas */}
+          <div className="flex items-center justify-center gap-[calc(7*var(--u))] pt-[calc(2*var(--u))]">
+            {showBrandLogo && (
+              <img
+                src={MYKAS_ICON_URL}
+                alt="MyKas"
+                draggable={false}
+                decoding="sync"
+                onError={() => setLogoError(true)}
+                className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] object-contain pointer-events-none brightness-0 invert"
+              />
+            )}
+            <span className="text-[calc(17*var(--u))] font-bold text-white tracking-[-0.02em]">
+              {t.appName}
+            </span>
+          </div>
 
-            {/* Ikon Gembok dalam Wadah Lingkaran Ringkas */}
-            <div className="w-[calc(48*var(--u))] h-[calc(48*var(--u))] rounded-full bg-white/[0.15] text-white flex items-center justify-center mb-[calc(14*var(--u))]">
+          {/* Konten Tengah Area Maroon: Gembok + Judul + Dots PIN dengan Spacing Native */}
+          <div className="w-full flex flex-col items-center text-center my-auto py-[calc(16*var(--u))]">
+            <div className="w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full bg-white/[0.15] text-white flex items-center justify-center mb-[calc(20*var(--u))]">
               <Lock
-                className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]"
+                className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
                 strokeWidth={2.2}
               />
             </div>
@@ -300,9 +299,9 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
               {isId ? 'Masukkan PIN' : 'Enter PIN'}
             </h1>
 
-            {/* 6 Dots Indikator PIN Lebih Dekat dengan Judul + Animasi Shake & Spring Pop */}
+            {/* 6 Dots Indikator PIN + Animasi Shake & Spring Pop */}
             <div
-              className={`flex items-center justify-center gap-[calc(13*var(--u))] mt-[calc(14*var(--u))] mb-[calc(10*var(--u))] will-change-transform ${
+              className={`flex items-center justify-center gap-[calc(16*var(--u))] mt-[calc(22*var(--u))] mb-[calc(14*var(--u))] will-change-transform ${
                 isShaking ? 'mk-pin-shake' : ''
               }`}
             >
@@ -362,15 +361,29 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
           </button>
         </div>
 
-        {/* Bagian Bawah: Kanvas Putih Melengkung + Keypad Numerik Bulat + Biometrik */}
+        {/* Bagian Bawah: Kanvas Putih Melengkung + Keypad Numerik Bulat (Biometrik di Kiri Angka 0) */}
         <div
-          style={{ paddingBottom: 'calc(22 * var(--u) + var(--sab))' }}
-          className="mk-sheet-rise bg-white text-[#0F172A] rounded-t-[calc(28*var(--u))] px-[calc(28*var(--u))] pt-[calc(26*var(--u))] flex flex-col items-center will-change-transform"
+          style={{ paddingBottom: 'calc(28 * var(--u) + var(--sab))' }}
+          className="mk-sheet-rise bg-white text-[#0F172A] rounded-t-[calc(28*var(--u))] px-[calc(28*var(--u))] pt-[calc(28*var(--u))] flex flex-col items-center will-change-transform"
         >
-          <div className="w-full max-w-[calc(292*var(--u))] grid grid-cols-3 gap-x-[calc(26*var(--u))] gap-y-[calc(14*var(--u))] place-items-center">
-            {KEYPAD_KEYS.map((key, idx) => {
-              if (key === '') {
-                return <div key={`empty-${idx}`} />;
+          <div className="w-full max-w-[calc(292*var(--u))] grid grid-cols-3 gap-x-[calc(26*var(--u))] gap-y-[calc(16*var(--u))] place-items-center">
+            {KEYPAD_KEYS.map((key) => {
+              if (key === 'BIO') {
+                return (
+                  <button
+                    key="BIO"
+                    type="button"
+                    disabled={cooldownLeft > 0}
+                    onClick={handleBiometricUnlock}
+                    aria-label={isId ? 'Gunakan Biometrik' : 'Use Biometric'}
+                    className="w-[calc(66*var(--u))] h-[calc(66*var(--u))] rounded-full text-[#730217] flex items-center justify-center disabled:opacity-35 transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.88] active:bg-[#730217]/[0.08] will-change-transform"
+                  >
+                    <Fingerprint
+                      className="w-[calc(27*var(--u))] h-[calc(27*var(--u))]"
+                      strokeWidth={1.9}
+                    />
+                  </button>
+                );
               }
 
               if (key === 'DEL') {
@@ -404,20 +417,6 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
               );
             })}
           </div>
-
-          {/* Tombol Gunakan Biometrik */}
-          <button
-            type="button"
-            disabled={cooldownLeft > 0}
-            onClick={handleBiometricUnlock}
-            className="mt-[calc(22*var(--u))] inline-flex items-center justify-center gap-[calc(10*var(--u))] py-[calc(8*var(--u))] px-[calc(16*var(--u))] rounded-full text-[#730217] text-[calc(13.5*var(--u))] font-semibold disabled:opacity-40 transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 active:opacity-75"
-          >
-            <Fingerprint
-              className="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
-              strokeWidth={2}
-            />
-            <span>{isId ? 'Gunakan Biometrik' : 'Use Biometric'}</span>
-          </button>
         </div>
       </div>
 
