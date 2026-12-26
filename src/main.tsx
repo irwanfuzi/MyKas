@@ -34,6 +34,34 @@ function cleanUpdateQueryParam(): void {
   }
 }
 
+/**
+ * Pastikan Service Worker langsung terdaftar sejak boot (tanpa menunggu window.load)
+ * agar runtimeCaching CacheFirst (mykas-static-images-v1) langsung aktif.
+ * Jika SW sudah terdaftar, tidak memanggil reg.update() agar update tetap 100% manual.
+ */
+async function ensureServiceWorkerRegistered(): Promise<void> {
+  if (
+    typeof window === 'undefined' ||
+    typeof navigator === 'undefined' ||
+    !('serviceWorker' in navigator) ||
+    !import.meta.env.PROD
+  ) {
+    return;
+  }
+
+  try {
+    const existing = await navigator.serviceWorker.getRegistration('/');
+    if (!existing) {
+      await navigator.serviceWorker.register('/sw.js', {
+        scope: '/',
+        updateViaCache: 'none'
+      });
+    }
+  } catch {
+    // Abaikan jika WebView membatasi registrasi SW
+  }
+}
+
 async function syncBuildCacheMetadata(): Promise<void> {
   if (typeof window === 'undefined') return;
 
@@ -171,6 +199,7 @@ class MyKasErrorBoundary extends Component<
   }
 }
 
+void ensureServiceWorkerRegistered();
 void syncBuildCacheMetadata();
 
 preloadMyKasImages([
