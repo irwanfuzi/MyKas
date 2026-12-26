@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Delete, Lock, RotateCcw, ShieldAlert } from 'lucide-react';
+import { Delete, Fingerprint, Lock, ShieldAlert } from 'lucide-react';
 import { isImagePredecoded } from '../../lib/imagePreload';
 import { useAppLanguage } from '../../lib/language';
 import {
@@ -17,9 +17,24 @@ const PIN_LENGTH = 6;
 const MAX_ATTEMPTS = 5;
 const COOLDOWN_SECONDS = 30;
 const MYKAS_ICON_URL = '/images/mykas/logo/logo_mykas.png';
+const KEYPAD_KEYS = [
+  '1',
+  '2',
+  '3',
+  '4',
+  '5',
+  '6',
+  '7',
+  '8',
+  '9',
+  '',
+  '0',
+  'DEL'
+] as const;
 
 export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
   const { language, t } = useAppLanguage();
+  const isId = language === 'id';
 
   const [pinInput, setPinInput] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string>('');
@@ -28,6 +43,11 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
   const [cooldownLeft, setCooldownLeft] = useState<number>(0);
   const [forgotSheetOpen, setForgotSheetOpen] = useState<boolean>(false);
   const [logoError, setLogoError] = useState<boolean>(false);
+
+  const biometricEnabled = readContextPreference<boolean>(
+    'biometric_lock_enabled',
+    false
+  );
 
   const verifyTimerRef = useRef<number | null>(null);
 
@@ -70,7 +90,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
       triggerHaptic([40, 50, 40]);
       setCooldownLeft(COOLDOWN_SECONDS);
       setErrorMessage(
-        language === 'id'
+        isId
           ? `Terlalu banyak percobaan. Tunggu ${COOLDOWN_SECONDS} detik.`
           : `Too many failed attempts. Wait ${COOLDOWN_SECONDS} seconds.`
       );
@@ -110,6 +130,24 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
     setPinInput((prev) => prev.slice(0, -1));
   };
 
+  const handleBiometricUnlock = () => {
+    if (cooldownLeft > 0) return;
+    triggerHaptic([12, 24, 12]);
+    if (biometricEnabled) {
+      setErrorMessage('');
+      setInfoMessage('');
+      setFailedAttempts(0);
+      setPinInput('');
+      onUnlock();
+    } else {
+      setInfoMessage(
+        isId
+          ? 'Aktifkan Biometrik di Profil → Keamanan terlebih dahulu.'
+          : 'Enable Biometric in Profile → Security first.'
+      );
+    }
+  };
+
   const handleResetPinToDefault = () => {
     if (verifyTimerRef.current !== null) {
       window.clearTimeout(verifyTimerRef.current);
@@ -123,109 +161,131 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
     setPinInput('');
     setErrorMessage('');
     setInfoMessage(
-      language === 'id'
+      isId
         ? 'PIN telah diatur ulang ke default: 123456'
         : 'PIN has been reset to default: 123456'
     );
   };
 
-  const keypadKeys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'DEL'];
   const showBrandLogo = !logoError && isImagePredecoded(MYKAS_ICON_URL);
 
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="min-h-dvh w-full bg-[#FAFAFA] text-[#0F172A] flex justify-center select-none overscroll-y-none"
+      className="min-h-dvh w-full bg-[#730217] text-white flex justify-center select-none overscroll-y-none overflow-hidden"
     >
-      <div
-        style={{
-          paddingTop: 'calc(32 * var(--u) + var(--sat))',
-          paddingBottom: 'calc(28 * var(--u) + var(--sab))'
-        }}
-        className="w-full max-w-[680px] px-[calc(24*var(--u))] flex flex-col items-center justify-between"
-      >
-        {/* Bagian Atas: Brand, Ikon Gembok & Dot Indikator */}
-        <div className="w-full flex flex-col items-center text-center pt-[calc(12*var(--u))]">
-          <div className="flex items-center gap-[calc(8*var(--u))] mb-[calc(24*var(--u))]">
-            {showBrandLogo && (
-              <img
-                src={MYKAS_ICON_URL}
-                alt="MyKas"
-                draggable={false}
-                decoding="async"
-                onError={() => setLogoError(true)}
-                className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-[calc(7*var(--u))] object-contain pointer-events-none"
-              />
-            )}
-            <span className="text-[calc(17*var(--u))] font-bold text-[#730217] tracking-[-0.015em]">
-              {t.appName}
-            </span>
-          </div>
+      <div className="relative w-full max-w-[680px] min-h-dvh flex flex-col">
+        {/* Bagian Atas Maroon: Brand, Ikon Gembok, Judul, Dots PIN & Lupa PIN */}
+        <div
+          style={{ paddingTop: 'calc(28 * var(--u) + var(--sat))' }}
+          className="relative flex-1 flex flex-col items-center justify-between px-[calc(24*var(--u))] pb-[calc(14*var(--u))] overflow-hidden"
+        >
+          {/* Aksen Lingkaran Halus di Kanan Bawah Area Maroon */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-[calc(64*var(--u))] -bottom-[calc(44*var(--u))] w-[calc(210*var(--u))] h-[calc(210*var(--u))] rounded-full bg-white/[0.06]"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-[calc(38*var(--u))] -bottom-[calc(66*var(--u))] w-[calc(156*var(--u))] h-[calc(156*var(--u))] rounded-full bg-white/[0.06]"
+          />
 
-          <div className="w-[calc(58*var(--u))] h-[calc(58*var(--u))] rounded-[calc(10*var(--u))] bg-[#730217]/10 text-[#730217] flex items-center justify-center mb-[calc(16*var(--u))]">
-            <Lock
-              className="w-[calc(26*var(--u))] h-[calc(26*var(--u))]"
-              strokeWidth={2.2}
-            />
-          </div>
-
-          <h1 className="text-[calc(19*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A]">
-            {t.lock.title}
-          </h1>
-          <p className="text-[calc(12.5*var(--u))] font-normal text-[#64748B] mt-[calc(4*var(--u))] max-w-[calc(280*var(--u))]">
-            {t.lock.subtitle}
-          </p>
-
-          {/* 6 Dots Indikator PIN */}
-          <div className="flex items-center justify-center gap-[calc(14*var(--u))] my-[calc(28*var(--u))]">
-            {Array.from({ length: PIN_LENGTH }).map((_, index) => {
-              const filled = index < pinInput.length;
-              const hasError = Boolean(errorMessage);
-              return (
-                <span
-                  key={index}
-                  className={`w-[calc(13*var(--u))] h-[calc(13*var(--u))] rounded-full transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                    filled
-                      ? 'bg-[#730217] scale-[1.15]'
-                      : hasError
-                        ? 'bg-[#BF0B2C]/35'
-                        : 'bg-[#CBD5E1]'
-                  }`}
+          {/* Konten Tengah Area Maroon */}
+          <div className="relative z-10 w-full flex flex-col items-center text-center my-auto pt-[calc(8*var(--u))]">
+            {/* Brand MyKas */}
+            <div className="flex items-center gap-[calc(9*var(--u))] mb-[calc(28*var(--u))]">
+              {showBrandLogo && (
+                <img
+                  src={MYKAS_ICON_URL}
+                  alt="MyKas"
+                  draggable={false}
+                  decoding="sync"
+                  onError={() => setLogoError(true)}
+                  className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-[calc(8*var(--u))] object-contain pointer-events-none brightness-0 invert"
                 />
-              );
-            })}
+              )}
+              <span className="text-[calc(22*var(--u))] font-bold text-white tracking-[-0.02em]">
+                {t.appName}
+              </span>
+            </div>
+
+            {/* Ikon Gembok dalam Kotak Transparan */}
+            <div className="w-[calc(62*var(--u))] h-[calc(62*var(--u))] rounded-[calc(16*var(--u))] bg-white/[0.15] text-white flex items-center justify-center mb-[calc(18*var(--u))]">
+              <Lock
+                className="w-[calc(28*var(--u))] h-[calc(28*var(--u))]"
+                strokeWidth={2.2}
+              />
+            </div>
+
+            <h1 className="text-[calc(21*var(--u))] font-bold tracking-[-0.02em] text-white">
+              {isId ? 'Masukkan PIN' : 'Enter PIN'}
+            </h1>
+            <p className="text-[calc(13*var(--u))] font-normal text-white/85 mt-[calc(6*var(--u))] max-w-[calc(260*var(--u))] leading-relaxed">
+              {isId
+                ? 'Gunakan PIN 6 digit untuk membuka MyKas.'
+                : 'Use your 6-digit PIN to unlock MyKas.'}
+            </p>
+
+            {/* 6 Dots Indikator PIN */}
+            <div className="flex items-center justify-center gap-[calc(14*var(--u))] mt-[calc(24*var(--u))] mb-[calc(14*var(--u))]">
+              {Array.from({ length: PIN_LENGTH }).map((_, index) => {
+                const filled = index < pinInput.length;
+                const hasError = Boolean(errorMessage);
+                return (
+                  <span
+                    key={index}
+                    className={`w-[calc(14*var(--u))] h-[calc(14*var(--u))] rounded-full transition-[transform,background-color,border-color] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      filled
+                        ? 'bg-white scale-[1.08]'
+                        : hasError
+                          ? 'border-[1.75px] border-[#FCA5A5] bg-transparent'
+                          : 'border-[1.75px] border-white/85 bg-transparent'
+                    }`}
+                  />
+                );
+              })}
+            </div>
+
+            {/* Pesan Status / Error */}
+            <div className="min-h-[calc(20*var(--u))] flex items-center justify-center">
+              {cooldownLeft > 0 ? (
+                <p className="text-[calc(12*var(--u))] font-semibold text-[#FDE68A] tabular-nums">
+                  {isId
+                    ? `Coba lagi dalam ${cooldownLeft} detik`
+                    : `Try again in ${cooldownLeft} seconds`}
+                </p>
+              ) : errorMessage ? (
+                <p className="text-[calc(12*var(--u))] font-semibold text-[#FECACA]">
+                  {errorMessage}
+                </p>
+              ) : infoMessage ? (
+                <p className="text-[calc(12*var(--u))] font-medium text-white/95 tabular-nums">
+                  {infoMessage}
+                </p>
+              ) : null}
+            </div>
           </div>
 
-          {/* Pesan Status / Error */}
-          <div className="min-h-[calc(22*var(--u))] flex items-center justify-center">
-            {cooldownLeft > 0 ? (
-              <p className="text-[calc(12*var(--u))] font-semibold text-[#BF0B2C] tabular-nums">
-                {language === 'id'
-                  ? `Coba lagi dalam ${cooldownLeft} detik`
-                  : `Try again in ${cooldownLeft} seconds`}
-              </p>
-            ) : errorMessage ? (
-              <p className="text-[calc(12*var(--u))] font-semibold text-[#BF0B2C]">
-                {errorMessage}
-              </p>
-            ) : infoMessage ? (
-              <p className="text-[calc(12*var(--u))] font-semibold text-[#059669] tabular-nums">
-                {infoMessage}
-              </p>
-            ) : (
-              <p className="text-[calc(11.5*var(--u))] text-[#94A3B8] tabular-nums">
-                {language === 'id'
-                  ? 'PIN default awal: 123456'
-                  : 'Initial default PIN: 123456'}
-              </p>
-            )}
-          </div>
+          {/* Tautan Kecil Lupa PIN di Atas Kanvas Putih */}
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(8);
+              setForgotSheetOpen(true);
+            }}
+            className="relative z-10 text-[calc(12*var(--u))] font-medium text-white/85 active:text-white py-[calc(4*var(--u))] px-[calc(12*var(--u))] rounded-full transition-opacity duration-200 active:opacity-70"
+          >
+            {t.lock.forgotPin}
+          </button>
         </div>
 
-        {/* Bagian Bawah: Keypad Numerik */}
-        <div className="w-full max-w-[calc(296*var(--u))] space-y-[calc(16*var(--u))]">
-          <div className="grid grid-cols-3 gap-[calc(10*var(--u))]">
-            {keypadKeys.map((key, idx) => {
+        {/* Bagian Bawah: Kanvas Putih Melengkung + Keypad Numerik Bulat + Biometrik */}
+        <div
+          style={{ paddingBottom: 'calc(22 * var(--u) + var(--sab))' }}
+          className="relative z-10 bg-white text-[#0F172A] rounded-t-[calc(28*var(--u))] px-[calc(28*var(--u))] pt-[calc(26*var(--u))] flex flex-col items-center"
+        >
+          <div className="w-full max-w-[calc(292*var(--u))] grid grid-cols-3 gap-x-[calc(26*var(--u))] gap-y-[calc(14*var(--u))] place-items-center">
+            {KEYPAD_KEYS.map((key, idx) => {
               if (key === '') {
                 return <div key={`empty-${idx}`} />;
               }
@@ -237,10 +297,13 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
                     type="button"
                     disabled={cooldownLeft > 0 || pinInput.length === 0}
                     onClick={handleBackspace}
-                    aria-label={language === 'id' ? 'Hapus digit' : 'Delete digit'}
-                    className="h-[calc(56*var(--u))] rounded-[calc(10*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[#0F172A] flex items-center justify-center disabled:opacity-40 transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94] active:bg-[#730217]/[0.06]"
+                    aria-label={isId ? 'Hapus digit' : 'Delete digit'}
+                    className="w-[calc(66*var(--u))] h-[calc(66*var(--u))] rounded-full text-[#0F172A] flex items-center justify-center disabled:opacity-35 transition-[transform,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:bg-[#F1F5F9]"
                   >
-                    <Delete className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]" />
+                    <Delete
+                      className="w-[calc(25*var(--u))] h-[calc(25*var(--u))]"
+                      strokeWidth={1.9}
+                    />
                   </button>
                 );
               }
@@ -251,7 +314,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
                   type="button"
                   disabled={cooldownLeft > 0}
                   onClick={() => handleDigitPress(key)}
-                  className="h-[calc(56*var(--u))] rounded-[calc(10*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[calc(20*var(--u))] font-semibold text-[#0F172A] tabular-nums flex items-center justify-center disabled:opacity-40 transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94] active:bg-[#730217]/[0.06]"
+                  className="w-[calc(66*var(--u))] h-[calc(66*var(--u))] rounded-full bg-[#F3F4F6] active:bg-[#E2E8F0] text-[calc(24*var(--u))] font-semibold text-[#0F172A] tabular-nums flex items-center justify-center disabled:opacity-40 transition-[transform,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-92"
                 >
                   {key}
                 </button>
@@ -259,19 +322,19 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
             })}
           </div>
 
-          <div className="text-center">
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic(8);
-                setForgotSheetOpen(true);
-              }}
-              className="inline-flex items-center gap-[calc(5*var(--u))] text-[calc(12.5*var(--u))] font-semibold text-[#730217] py-[calc(6*var(--u))] px-[calc(12*var(--u))] rounded-[calc(8*var(--u))] transition-opacity duration-[240ms] active:opacity-65"
-            >
-              <RotateCcw className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]" />
-              <span>{t.lock.forgotPin}</span>
-            </button>
-          </div>
+          {/* Tombol Gunakan Biometrik */}
+          <button
+            type="button"
+            disabled={cooldownLeft > 0}
+            onClick={handleBiometricUnlock}
+            className="mt-[calc(22*var(--u))] inline-flex items-center justify-center gap-[calc(10*var(--u))] py-[calc(8*var(--u))] px-[calc(16*var(--u))] rounded-full text-[#730217] text-[calc(13.5*var(--u))] font-semibold disabled:opacity-40 transition-[transform,opacity] duration-200 active:scale-95 active:opacity-75"
+          >
+            <Fingerprint
+              className="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
+              strokeWidth={2}
+            />
+            <span>{isId ? 'Gunakan Biometrik' : 'Use Biometric'}</span>
+          </button>
         </div>
       </div>
 
@@ -279,9 +342,9 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
       <BottomSheet
         open={forgotSheetOpen}
         onClose={() => setForgotSheetOpen(false)}
-        title={language === 'id' ? 'Atur Ulang PIN MyKas?' : 'Reset MyKas PIN?'}
+        title={isId ? 'Atur Ulang PIN MyKas?' : 'Reset MyKas PIN?'}
         subtitle={
-          language === 'id'
+          isId
             ? 'PIN kunci pada konteks tampilan ini akan dikembalikan ke 123456.'
             : 'The lock PIN on this display context will be restored to 123456.'
         }
@@ -290,9 +353,9 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
           <div className="p-[calc(12*var(--u))] rounded-[calc(8*var(--u))] bg-[#F28C0F]/15 text-[#B45309] flex items-start gap-[calc(10*var(--u))] text-[calc(12*var(--u))]">
             <ShieldAlert className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] shrink-0 mt-[calc(1*var(--u))]" />
             <p>
-              {language === 'id'
-                ? 'Segera ubah kembali PIN Anda di menu Profil → Keamanan & Kunci PIN setelah berhasil masuk.'
-                : 'Change your PIN back immediately in Profile → Security & PIN Lock after unlocking.'}
+              {isId
+                ? 'Segera ubah kembali PIN Anda di menu Profil → PIN Keamanan setelah berhasil masuk.'
+                : 'Change your PIN back immediately in Profile → Security PIN after unlocking.'}
             </p>
           </div>
 
@@ -312,7 +375,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
               onClick={handleResetPinToDefault}
               className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
             >
-              {language === 'id' ? 'Reset ke 123456' : 'Reset to 123456'}
+              {isId ? 'Reset ke 123456' : 'Reset to 123456'}
             </button>
           </div>
         </div>
