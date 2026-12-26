@@ -1,4 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react';
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { PushNotifications } from '@capacitor/push-notifications';
@@ -183,6 +190,16 @@ const LOCAL_DEFAULT_PROFILE: UserProfileData = {
 
 const HEADER_TITLE_BASE_CLS =
   'text-[calc(19*var(--u))] font-bold tracking-[-0.02em] leading-none truncate';
+
+function getCurrentScrollY(): number {
+  if (typeof window === 'undefined') return 0;
+  return (
+    window.scrollY ||
+    document.documentElement.scrollTop ||
+    document.body.scrollTop ||
+    0
+  );
+}
 
 function formatPeriodChipLabel(periodKey: string, lang: 'id' | 'en'): string {
   const [y, m] = periodKey.split('-').map(Number);
@@ -440,6 +457,7 @@ export default function App() {
   );
   const localNotifSetupDoneRef = useRef(false);
   const lastAuthUidRef = useRef<string | null>(auth?.currentUser?.uid ?? null);
+  const tabScrollPositionsRef = useRef<Partial<Record<MainTabKey, number>>>({});
 
   const currentPeriodKey = useMemo(() => {
     const now = new Date();
@@ -469,14 +487,21 @@ export default function App() {
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
   );
 
+  const saveActiveTabScroll = useCallback(() => {
+    if (subpage === null) {
+      tabScrollPositionsRef.current[activeTab] = getCurrentScrollY();
+    }
+  }, [activeTab, subpage]);
+
   const resetNavigationToBeranda = useCallback(() => {
+    tabScrollPositionsRef.current = {};
     setActiveTab('beranda');
     setTabHistory(['beranda']);
     setSubpage(null);
     setScannedReceiptPrefill(null);
     setScanSelectedWalletId(null);
     if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, behavior: 'auto' });
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     }
   }, []);
 
@@ -595,6 +620,17 @@ export default function App() {
   const isMaroonTopShell =
     isBerandaRoot || isAnalisisRoot || isRiwayatRoot || isFullScreenSubpage;
 
+  // Pulihkan posisi scroll per tab atau mulai dari puncak saat masuk subpage (tanpa kedip)
+  useLayoutEffect(() => {
+    if (!isAppShellReady || typeof window === 'undefined') return;
+    if (subpage !== null) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      return;
+    }
+    const savedY = tabScrollPositionsRef.current[activeTab] ?? 0;
+    window.scrollTo({ top: savedY, left: 0, behavior: 'auto' });
+  }, [activeTab, subpage?.id, isAppShellReady]);
+
   const ingestDeliveredPushItems = useCallback(
     (items: CreateNotificationInput[]) => {
       const nonUpdateItems = items.filter(
@@ -709,10 +745,11 @@ export default function App() {
   useEffect(() => {
     if (!isAppShellReady) return;
     return registerLocalNotificationTapListener(() => {
+      saveActiveTabScroll();
       pushBackGuardNow();
       setSubpage({ id: 'notifications' });
     });
-  }, [isAppShellReady]);
+  }, [isAppShellReady, saveActiveTabScroll]);
 
   useEffect(() => {
     if (!isAppShellReady) return;
@@ -746,11 +783,12 @@ export default function App() {
         if (payload.incoming) {
           ingestDeliveredPushItems([payload.incoming]);
         }
+        saveActiveTabScroll();
         pushBackGuardNow();
         setSubpage({ id: 'notifications' });
       }
     });
-  }, [isAppShellReady, ingestDeliveredPushItems]);
+  }, [isAppShellReady, ingestDeliveredPushItems, saveActiveTabScroll]);
 
   useEffect(() => {
     if (!isAppShellReady || !firebaseUser || !isOnline) return;
@@ -1803,6 +1841,7 @@ export default function App() {
     activeTab !== 'beranda';
 
   const stepBackTab = useCallback(() => {
+    saveActiveTabScroll();
     setTabHistory((prev) => {
       if (prev.length <= 1) return prev;
       const nextHistory = prev.slice(0, -1);
@@ -1810,7 +1849,7 @@ export default function App() {
       setActiveTab(prevTab);
       return nextHistory;
     });
-  }, []);
+  }, [saveActiveTabScroll]);
 
   useScreenBack(canStepBackTab, stepBackTab);
 
@@ -1845,26 +1884,39 @@ export default function App() {
         return;
       }
 
-      if (nextTab === activeTab) return;
+      if (nextTab === activeTab) {
+        tabScrollPositionsRef.current[activeTab] = 0;
+        if (typeof window !== 'undefined' && getCurrentScrollY() > 0) {
+          window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+        }
+        return;
+      }
+
+      saveActiveTabScroll();
       setActiveTab(nextTab);
       setTabHistory((prev) => [...prev, nextTab]);
     },
-    [activeTab, subpage]
+    [activeTab, subpage, saveActiveTabScroll]
   );
 
-  const openSubpage = useCallback((route: Exclude<SubpageRoute, null>) => {
-    triggerHaptic(10);
-    pushBackGuardNow();
-    setSubpage(route);
-  }, []);
+  const openSubpage = useCallback(
+    (route: Exclude<SubpageRoute, null>) => {
+      saveActiveTabScroll();
+      triggerHaptic(10);
+      pushBackGuardNow();
+      setSubpage(route);
+    },
+    [saveActiveTabScroll]
+  );
 
   const handleOpenScanReceiptFlow = useCallback(
     (returnTo: 'beranda' | 'catat') => {
+      saveActiveTabScroll();
       triggerHaptic(12);
       pushBackGuardNow();
       setSubpage({ id: 'scan-receipt', returnTo });
     },
-    []
+    [saveActiveTabScroll]
   );
 
   if (!authReady || !assetsReady) {
@@ -1952,6 +2004,7 @@ export default function App() {
           onDoneNavigate={() => handleSelectTab('beranda')}
           onSubmitTransaction={handleCreateTransaction}
           onApplyReceipt={(result, selectedWalletId) => {
+            tabScrollPositionsRef.current.catat = 0;
             setScanSelectedWalletId(selectedWalletId ?? null);
             setScannedReceiptPrefill(result);
             setCatatInitialType('expense');
