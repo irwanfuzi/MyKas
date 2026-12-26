@@ -95,6 +95,12 @@ function parseHexToRgb(hex: string): [number, number, number] | null {
   return null;
 }
 
+function normalizeHex(hex: string | null): string | null {
+  if (!hex) return null;
+  const trimmed = hex.trim();
+  return trimmed ? trimmed.toLowerCase() : null;
+}
+
 function blendRgbWithBackdrop(
   baseRgb: [number, number, number],
   factor: number
@@ -111,19 +117,31 @@ function blendRgbWithBackdrop(
 }
 
 function setNativeStatusBarColor(color: string): void {
-  if (typeof window === 'undefined') return;
-  const cap = (
-    window as unknown as {
-      Capacitor?: {
-        Plugins?: {
-          StatusBar?: {
-            setBackgroundColor?: (opts: { color: string }) => Promise<void>;
-          };
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const win = window as unknown as {
+    MyKasNative?: {
+      syncSystemBars?: (statusHex: string, darkTheme: boolean) => void;
+    };
+    Capacitor?: {
+      Plugins?: {
+        StatusBar?: {
+          setBackgroundColor?: (opts: { color: string }) => Promise<void>;
         };
       };
-    }
-  ).Capacitor;
-  void cap?.Plugins?.StatusBar?.setBackgroundColor?.({ color })?.catch?.(
+    };
+  };
+
+  const isDark =
+    document.documentElement.classList.contains('dark') ||
+    document.documentElement.dataset.theme === 'dark';
+
+  try {
+    win.MyKasNative?.syncSystemBars?.(color, isDark);
+  } catch {
+    // Abaikan jika bridge native tidak tersedia
+  }
+
+  void win.Capacitor?.Plugins?.StatusBar?.setBackgroundColor?.({ color })?.catch?.(
     () => {}
   );
 }
@@ -135,8 +153,44 @@ function cancelStatusBarAnimation(): void {
   }
 }
 
+/**
+ * Deteksi jika App.tsx / halaman mengubah meta theme-color saat sheet terbuka atau sedang menutup.
+ * Mengembalikan true jika route/warna berubah saat sheet sudah tidak aktif (harus batalkan restore lama).
+ */
+function syncExternalBaseThemeIfChanged(): boolean {
+  if (typeof document === 'undefined') return false;
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  const currentMeta = metaTheme?.getAttribute('content') ?? null;
+
+  if (
+    currentMeta &&
+    lastAppliedThemeHex &&
+    normalizeHex(currentMeta) !== normalizeHex(lastAppliedThemeHex)
+  ) {
+    if (activeSheetThemeCount === 0) {
+      cancelStatusBarAnimation();
+      savedThemeState = null;
+      currentDimFactor = 0;
+      lastAppliedThemeHex = currentMeta;
+      lastIpcEmitAt = 0;
+      return true;
+    }
+
+    savedThemeState = {
+      metaContent: currentMeta,
+      baseRgb: parseHexToRgb(currentMeta)
+    };
+    lastAppliedThemeHex = currentMeta;
+  }
+
+  return false;
+}
+
 function applyStatusBarDimFactor(factor: number, force = false): void {
-  if (typeof document === 'undefined' || !savedThemeState?.baseRgb) return;
+  if (typeof document === 'undefined') return;
+  if (syncExternalBaseThemeIfChanged()) return;
+  if (!savedThemeState?.baseRgb) return;
+
   const nextFactor = clamp01(factor);
   currentDimFactor = nextFactor;
 
@@ -146,7 +200,7 @@ function applyStatusBarDimFactor(factor: number, force = false): void {
   }
 
   const hex = blendRgbWithBackdrop(savedThemeState.baseRgb, nextFactor);
-  if (!force && hex === lastAppliedThemeHex) return;
+  if (!force && normalizeHex(hex) === normalizeHex(lastAppliedThemeHex)) return;
   lastAppliedThemeHex = hex;
   lastIpcEmitAt = now;
 
@@ -157,6 +211,8 @@ function applyStatusBarDimFactor(factor: number, force = false): void {
 
 function restoreSavedStatusBarTheme(): void {
   if (typeof document === 'undefined' || !savedThemeState) return;
+  if (syncExternalBaseThemeIfChanged()) return;
+
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (savedThemeState.metaContent !== null) {
     metaTheme?.setAttribute('content', savedThemeState.metaContent);
@@ -175,6 +231,8 @@ function animateStatusBarTo(
   onDone?: () => void
 ): void {
   cancelStatusBarAnimation();
+  if (syncExternalBaseThemeIfChanged()) return;
+
   const clampedTarget = clamp01(targetFactor);
 
   if (durationMs <= 0 || typeof window === 'undefined') {
@@ -192,6 +250,11 @@ function animateStatusBarTo(
 
   const startTime = performance.now();
   const step = (now: number) => {
+    if (syncExternalBaseThemeIfChanged()) {
+      themeAnimRafId = 0;
+      return;
+    }
+
     const rawProgress = clamp01((now - startTime) / durationMs);
     const eased = evalCubicBezier(rawProgress, bezier);
     const nextVal = startFactor + (clampedTarget - startFactor) * eased;
@@ -211,6 +274,9 @@ function animateStatusBarTo(
 
 function acquireStatusBarSlot(): void {
   if (typeof document === 'undefined') return;
+  cancelStatusBarAnimation();
+  syncExternalBaseThemeIfChanged();
+
   if (activeSheetThemeCount === 0 && !savedThemeState) {
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     const currentMeta = metaTheme?.getAttribute('content') ?? null;
@@ -229,6 +295,8 @@ function releaseStatusBarSlot(exitDurationMs: number): void {
   if (typeof document === 'undefined') return;
   activeSheetThemeCount = Math.max(0, activeSheetThemeCount - 1);
   if (activeSheetThemeCount === 0) {
+    if (syncExternalBaseThemeIfChanged()) return;
+
     animateStatusBarTo(0, exitDurationMs, SHEET_EXIT_BEZIER, () => {
       if (activeSheetThemeCount === 0) {
         restoreSavedStatusBarTheme();
