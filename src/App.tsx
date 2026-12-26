@@ -654,7 +654,11 @@ export default function App() {
   const isProfilRoot =
     isAppShellReady && !isSubpageOpen && activeTab === 'profil';
   const isMaroonTopShell =
-    isBerandaRoot || isAnalisisRoot || isRiwayatRoot || isFullScreenSubpage;
+    isBerandaRoot ||
+    isAnalisisRoot ||
+    isRiwayatRoot ||
+    isProfilRoot ||
+    isFullScreenSubpage;
 
   const expectedTopColor = isMaroonTopShell
     ? '#730217'
@@ -2060,7 +2064,14 @@ export default function App() {
   };
 
   const isEdgeToEdgeMaroonTab =
-    isBerandaRoot || isAnalisisRoot || isRiwayatRoot;
+    isBerandaRoot || isAnalisisRoot || isRiwayatRoot || isProfilRoot;
+  const shellBgClass = isProfilRoot
+    ? darkModeEnabled
+      ? 'bg-[#0B1120]'
+      : 'bg-white'
+    : isRiwayatRoot
+      ? 'bg-white'
+      : 'bg-[#FAFAFA]';
 
   return (
     <>
@@ -2159,9 +2170,9 @@ export default function App() {
       <div
         onContextMenu={(e) => e.preventDefault()}
         aria-hidden={isFullScreenSubpage}
-        className={`relative min-h-dvh w-full text-[#0F172A] justify-center overscroll-y-none overflow-x-clip ${
-          isRiwayatRoot ? 'bg-white' : 'bg-[#FAFAFA]'
-        } ${isFullScreenSubpage ? 'hidden' : 'flex'}`}
+        className={`relative min-h-dvh w-full text-[#0F172A] justify-center overscroll-y-none overflow-x-clip ${shellBgClass} ${
+          isFullScreenSubpage ? 'hidden' : 'flex'
+        }`}
       >
         {isEdgeToEdgeMaroonTab && (
           <div
@@ -2218,7 +2229,7 @@ export default function App() {
             </header>
           )}
 
-          {isRiwayatRoot && (
+          {(isRiwayatRoot || isProfilRoot) && (
             <header
               style={{ paddingTop: 'calc(14 * var(--u) + var(--sat))' }}
               className="sticky top-0 z-30 shrink-0 bg-[#730217] text-white px-[calc(16*var(--u))] pb-[calc(12*var(--u))]"
@@ -2231,15 +2242,7 @@ export default function App() {
             </header>
           )}
 
-          {isProfilRoot && (
-            <header className="pb-[calc(14*var(--u))]">
-              <h1 className={`${HEADER_TITLE_BASE_CLS} text-[#0F172A]`}>
-                {getHeaderTitle()}
-              </h1>
-            </header>
-          )}
-
-          {!isEdgeToEdgeMaroonTab && !isProfilRoot && (
+          {!isEdgeToEdgeMaroonTab && (
             <header className="flex items-center justify-between gap-[calc(12*var(--u))] pb-[calc(14*var(--u))]">
               <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
                 {isSubpageOpen ? (
