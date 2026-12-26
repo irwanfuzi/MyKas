@@ -346,16 +346,16 @@ const MenuRow: React.FC<MenuRowProps> = ({
       ? 'text-[#F87171]'
       : 'text-[#BF0B2C]'
     : isDark
-      ? 'text-[#E2E8F0]'
-      : 'text-[#0F172A]';
+      ? 'text-[#CBD5E1]'
+      : 'text-[#334155]';
 
   const labelColor = danger
     ? isDark
       ? 'text-[#F87171] font-semibold'
       : 'text-[#BF0B2C] font-semibold'
     : isDark
-      ? 'text-[#F8FAFC] font-semibold'
-      : 'text-[#0F172A] font-semibold';
+      ? 'text-[#F8FAFC] font-medium'
+      : 'text-[#0F172A] font-medium';
 
   const content = (
     <>
@@ -366,7 +366,7 @@ const MenuRow: React.FC<MenuRowProps> = ({
           {icon}
         </span>
         <span
-          className={`text-[calc(14*var(--u))] tracking-[-0.015em] truncate ${labelColor}`}
+          className={`text-[calc(14*var(--u))] tracking-[-0.012em] truncate ${labelColor}`}
         >
           {label}
         </span>
@@ -375,7 +375,7 @@ const MenuRow: React.FC<MenuRowProps> = ({
       <div className="flex items-center gap-[calc(6*var(--u))] shrink-0">
         {rightText && (
           <span
-            className={`text-[calc(13*var(--u))] font-medium ${
+            className={`text-[calc(13*var(--u))] font-normal ${
               isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'
             }`}
           >
@@ -385,8 +385,10 @@ const MenuRow: React.FC<MenuRowProps> = ({
         {rightNode}
         {showChevron && !rightNode && (
           <ChevronRight
-            className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] text-[#64748B]"
-            strokeWidth={2}
+            className={`w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] ${
+              isDark ? 'text-[#64748B]' : 'text-[#94A3B8]'
+            }`}
+            strokeWidth={1.9}
           />
         )}
       </div>
@@ -1570,7 +1572,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                                   : 'Select date of birth')}
                             </span>
                             <ChevronRight
-                              className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#64748B] shrink-0"
+                              className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#94A3B8] shrink-0"
                               strokeWidth={2}
                             />
                           </button>
@@ -1613,7 +1615,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                                   : 'Select gender')}
                             </span>
                             <ChevronDown
-                              className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#64748B] shrink-0"
+                              className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#94A3B8] shrink-0"
                               strokeWidth={2}
                             />
                           </button>
