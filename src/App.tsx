@@ -1,5 +1,5 @@
 import React, {
-  useCallback,   
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -162,7 +162,9 @@ interface MyKasNativeWindow extends Window {
 }
 
 const SPLASH_MASCOT_URL = '/images/mykas/mascot/mascot-full.png';
+const LAST_AUTH_UID_STORAGE_KEY = 'mykas_last_auth_uid_v1';
 const AUTH_READY_TIMEOUT_MS = 2500;
+const AUTH_READY_WITH_SESSION_TIMEOUT_MS = 8000;
 const NOTIF_EVAL_DEBOUNCE_MS = 450;
 const SMART_SCHEDULE_DEBOUNCE_MS = 800;
 const MAX_TRAY_DISPATCH_PER_BATCH = 3;
@@ -203,6 +205,29 @@ const LOCAL_DEFAULT_PROFILE: UserProfileData = {
 
 const HEADER_TITLE_BASE_CLS =
   'text-[calc(19*var(--u))] font-bold tracking-[-0.02em] leading-none truncate';
+
+function readLastAuthUid(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const val = window.localStorage.getItem(LAST_AUTH_UID_STORAGE_KEY);
+    return val && val.trim() ? val.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLastAuthUid(uid: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (uid && uid.trim()) {
+      window.localStorage.setItem(LAST_AUTH_UID_STORAGE_KEY, uid.trim());
+    } else {
+      window.localStorage.removeItem(LAST_AUTH_UID_STORAGE_KEY);
+    }
+  } catch {
+    // Abaikan jika penyimpanan lokal dibatasi
+  }
+}
 
 function getCurrentScrollY(): number {
   if (typeof window === 'undefined') return 0;
@@ -498,7 +523,9 @@ export default function App() {
     new Set(notifications.map((item) => item.dedupeKey))
   );
   const localNotifSetupDoneRef = useRef(false);
-  const lastAuthUidRef = useRef<string | null>(auth?.currentUser?.uid ?? null);
+  const lastAuthUidRef = useRef<string | null>(
+    auth?.currentUser?.uid ?? readLastAuthUid()
+  );
   const tabScrollPositionsRef = useRef<Partial<Record<MainTabKey, number>>>({});
 
   const currentPeriodKey = useMemo(() => {
@@ -1057,13 +1084,20 @@ export default function App() {
       return;
     }
 
-    const authGuardTimer = window.setTimeout(() => {
-      setAuthReady(true);
-    }, AUTH_READY_TIMEOUT_MS);
+    const hasExpectedSession = Boolean(readLastAuthUid());
+    const authGuardTimer = window.setTimeout(
+      () => {
+        setAuthReady(true);
+      },
+      hasExpectedSession
+        ? AUTH_READY_WITH_SESSION_TIMEOUT_MS
+        : AUTH_READY_TIMEOUT_MS
+    );
 
     const unsub = subscribeAuthUser((user) => {
       window.clearTimeout(authGuardTimer);
       const nextUid = user?.uid ?? null;
+      writeLastAuthUid(nextUid);
       if (nextUid !== lastAuthUidRef.current) {
         lastAuthUidRef.current = nextUid;
         resetNavigationToBeranda();
@@ -2453,6 +2487,7 @@ export default function App() {
                       () => {}
                     );
                   }
+                  writeLastAuthUid(null);
                   await logoutMyKas();
                   resetNavigationToBeranda();
                   setAnalisisPeriodKey(currentPeriodKey);
