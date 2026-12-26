@@ -47,6 +47,7 @@ interface PendingUpdateRecord {
 
 const PENDING_UPDATE_STORAGE_KEY = 'mykas_pending_update_v1';
 const CONFIRMED_BUILD_ID_STORAGE_KEY = 'mykas_confirmed_build_id_v1';
+const DISPATCHED_UPDATE_KEY_STORAGE_KEY = 'mykas_dispatched_update_key_v1';
 
 // Aset gambar, font, dan workbox-precache wajib dipertahankan agar SW aktif tidak crash (net::ERR_FAILED).
 // Pembersihan workbox-precache lama ditangani aman oleh cleanupOutdatedCaches: true di vite.config.ts.
@@ -81,11 +82,47 @@ function getCurrentBuildId(): string | null {
 
 function extractBuildIdFromKey(versionKey?: string | null): string | null {
   if (!versionKey) return null;
-  if (versionKey.startsWith('build:')) {
-    const clean = versionKey.slice(6).trim();
-    return clean || null;
+  const trimmed = versionKey.trim();
+  for (const prefix of ['build:', 'mykas_update:', 'update:']) {
+    if (trimmed.startsWith(prefix)) {
+      const clean = trimmed.slice(prefix.length).trim();
+      return clean || null;
+    }
   }
   return null;
+}
+
+function normalizeUpdateVersionKey(versionKey: string): string {
+  const trimmed = versionKey.trim();
+  const buildId = extractBuildIdFromKey(trimmed);
+  if (buildId) return `update:${buildId}`;
+  return trimmed;
+}
+
+function readDispatchedUpdateKey(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(DISPATCHED_UPDATE_KEY_STORAGE_KEY);
+    return raw && raw.trim() ? normalizeUpdateVersionKey(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeDispatchedUpdateKey(versionKey: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (versionKey && versionKey.trim()) {
+      window.localStorage.setItem(
+        DISPATCHED_UPDATE_KEY_STORAGE_KEY,
+        normalizeUpdateVersionKey(versionKey)
+      );
+    } else {
+      window.localStorage.removeItem(DISPATCHED_UPDATE_KEY_STORAGE_KEY);
+    }
+  } catch {
+    // Abaikan jika penyimpanan penuh
+  }
 }
 
 function readConfirmedBuildId(): string | null {
@@ -445,6 +482,7 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
   const detectedVersionRef = useRef<string | null>(
     initialPendingRef.current?.versionKey ?? null
   );
+  const lastDispatchedKeyRef = useRef<string | null>(readDispatchedUpdateKey());
   const dismissedVersionRef = useRef<string | null>(null);
   const lastSuccessCheckAtRef = useRef<number>(0);
   const retryTimerRef = useRef<number | null>(null);
@@ -493,6 +531,7 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
         latestBuildIdRef.current = resolvedBuildId;
       }
 
+      const normalizedKey = normalizeUpdateVersionKey(versionKey);
       detectedVersionRef.current = versionKey;
       setUpdateAvailable(true);
 
@@ -515,8 +554,20 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
         setDismissed(false);
       }
 
-      if (!options?.skipLocalNotif) {
-        void dispatchAppUpdateNotification(versionKey, languageRef.current);
+      if (options?.skipLocalNotif) {
+        lastDispatchedKeyRef.current = normalizedKey;
+        writeDispatchedUpdateKey(normalizedKey);
+        return;
+      }
+
+      const alreadyDispatched =
+        lastDispatchedKeyRef.current === normalizedKey ||
+        readDispatchedUpdateKey() === normalizedKey;
+
+      if (!alreadyDispatched) {
+        lastDispatchedKeyRef.current = normalizedKey;
+        writeDispatchedUpdateKey(normalizedKey);
+        void dispatchAppUpdateNotification(normalizedKey, languageRef.current);
       }
     },
     []
@@ -1021,7 +1072,14 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
       await waitMs(200);
 
       // Proses 4: Selesai — kunci versi terkonfirmasi & bersihkan status pembaruan tertunda
-      writeConfirmedBuildId(latestBuildIdRef.current || getCurrentBuildId());
+      const appliedBuildId = latestBuildIdRef.current || getCurrentBuildId();
+      writeConfirmedBuildId(appliedBuildId);
+      if (appliedBuildId) {
+        lastDispatchedKeyRef.current = normalizeUpdateVersionKey(
+          `build:${appliedBuildId}`
+        );
+        writeDispatchedUpdateKey(lastDispatchedKeyRef.current);
+      }
       clearPendingUpdate();
       clearPendingUpdatePushSignal();
       triggerHaptic([12, 26, 14]);
@@ -1037,7 +1095,14 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
 
   const handleStartUsing = () => {
     triggerHaptic(10);
-    writeConfirmedBuildId(latestBuildIdRef.current || getCurrentBuildId());
+    const appliedBuildId = latestBuildIdRef.current || getCurrentBuildId();
+    writeConfirmedBuildId(appliedBuildId);
+    if (appliedBuildId) {
+      lastDispatchedKeyRef.current = normalizeUpdateVersionKey(
+        `build:${appliedBuildId}`
+      );
+      writeDispatchedUpdateKey(lastDispatchedKeyRef.current);
+    }
     clearPendingUpdate();
     clearPendingUpdatePushSignal();
 
