@@ -536,6 +536,10 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (isRefreshing || e.touches.length !== 1) return;
     if (typeof window !== 'undefined' && window.scrollY > 2) return;
+    const target = e.target as HTMLElement | null;
+    const innerScroller = target?.closest<HTMLElement>('[data-inner-scroll="true"]');
+    if (innerScroller && innerScroller.scrollTop > 0) return;
+
     touchStartYRef.current = e.touches[0].clientY;
     touchStartXRef.current = e.touches[0].clientX;
     thresholdReachedRef.current = false;
@@ -738,17 +742,22 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
       : 0;
   const isBudgetExceeded = totalBudget > 0 && monthlyBudgetSpent > totalBudget;
 
-  const recentTransactions = useMemo(
-    () =>
-      [...transactions]
-        .sort((a, b) => {
-          const dateDiff = (b.dateISO || '').localeCompare(a.dateISO || '');
-          if (dateDiff !== 0) return dateDiff;
-          return (b.createdAt || '').localeCompare(a.createdAt || '');
-        })
-        .slice(0, 3),
-    [transactions]
-  );
+  // Tampilkan semua transaksi hari ini (bisa di-scroll, maks 4 baris terlihat);
+  // jika hari ini belum ada transaksi, tampilkan transaksi terbaru dari hari sebelumnya.
+  const recentTransactions = useMemo(() => {
+    const sorted = [...transactions].sort((a, b) => {
+      const dateDiff = (b.dateISO || '').localeCompare(a.dateISO || '');
+      if (dateDiff !== 0) return dateDiff;
+      return (b.createdAt || '').localeCompare(a.createdAt || '');
+    });
+    if (sorted.length === 0) return [];
+
+    const todayISO = toLocalDateISO(new Date());
+    const todayTxs = sorted.filter((tx) => tx.dateISO === todayISO);
+    if (todayTxs.length > 0) return todayTxs;
+
+    return sorted.slice(0, 4);
+  }, [transactions]);
 
   const showSkeleton = isLoading || isRefreshing;
 
@@ -1294,9 +1303,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 </h2>
               </div>
 
-              {/* Baris 2: Sisa (Fokus Utama Kiri, Lebar Minimum Terkunci) | Garis Vertikal | Terpakai & Total */}
+              {/* Baris 2: Sisa (Fokus Utama Kiri, Label Rapat ke Nominal) | Garis Vertikal | Terpakai & Total */}
               <div className="relative z-10 mt-[calc(12*var(--u))] pr-[calc(76*var(--u))] flex items-stretch">
-                <div className="min-w-[calc(142*var(--u))] pr-[calc(14*var(--u))] flex flex-col justify-between py-[calc(1*var(--u))]">
+                <div className="min-w-[calc(142*var(--u))] pr-[calc(14*var(--u))] flex flex-col justify-center">
                   <p className="text-[calc(11.5*var(--u))] font-semibold text-white/95 leading-none">
                     {isBudgetExceeded
                       ? isID
@@ -1306,7 +1315,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                         ? 'Sisa'
                         : 'Remaining'}
                   </p>
-                  <p className="text-[calc(21*var(--u))] font-bold tracking-[-0.03em] text-white leading-none mt-[calc(6*var(--u))] tabular-nums whitespace-nowrap">
+                  <p className="text-[calc(21*var(--u))] font-bold tracking-[-0.03em] text-white leading-none mt-[calc(3*var(--u))] tabular-nums whitespace-nowrap">
                     <span className={amountMotionClass}>
                       {isBudgetExceeded
                         ? hideAmounts
@@ -1401,7 +1410,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             <SkeletonSection
               isLoading={showSkeleton}
               hasData={!showSkeleton}
-              fallback={<SkeletonList count={3} variant="transaction" />}
+              fallback={<SkeletonList count={4} variant="transaction" />}
             >
               {recentTransactions.length === 0 ? (
                 <div className="pt-[calc(6*var(--u))] pb-[calc(12*var(--u))] px-[calc(16*var(--u))] flex flex-col items-center justify-center text-center select-none opacity-80">
@@ -1426,7 +1435,10 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   </p>
                 </div>
               ) : (
-                <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(14*var(--u))] py-[calc(4*var(--u))] divide-y divide-[#F1F5F9]">
+                <div
+                  data-inner-scroll="true"
+                  className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(14*var(--u))] py-[calc(4*var(--u))] divide-y divide-[#F1F5F9] max-h-[calc(244*var(--u)+3px)] overflow-y-auto no-scrollbar overscroll-y-contain"
+                >
                   {recentTransactions.map((tx) => {
                     const customCategory = customCategoryByKey.get(tx.categoryKey);
                     const { imageSrc, iconBg, iconText, Icon: IconComp } =
