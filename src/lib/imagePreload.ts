@@ -166,7 +166,8 @@ export const MYKAS_ROUTINE_ASSETS: ReadonlyArray<string> = [
 ];
 
 export const MYKAS_ANALISIS_ASSETS: ReadonlyArray<string> = [
-  '/images/mykas/analisis/analisis-budget.png'
+  '/images/mykas/analisis/analisis-budget.png',
+  '/images/mykas/tujuan finansial/insight-tujuan.png'
 ];
 
 const EMPTY_EXTRA_URLS: ReadonlyArray<string> = [];
