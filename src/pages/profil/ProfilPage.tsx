@@ -26,7 +26,6 @@ import {
   Palette,
   Phone,
   RefreshCw,
-  RotateCw,
   Trash2,
   UserRound,
   Users,
@@ -228,6 +227,30 @@ function formatBirthDateDisplay(
     ? `${monthShort.charAt(0).toUpperCase()}${monthShort.slice(1).toLowerCase()}`
     : '';
   return `${parsed.day} ${cleanMonth} ${parsed.year}`;
+}
+
+function compressAvatarDataUrl(rawDataUrl: string): Promise<string> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const size = 360;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(rawDataUrl);
+        return;
+      }
+      const minSide = Math.min(img.width, img.height);
+      const sx = (img.width - minSide) / 2;
+      const sy = (img.height - minSide) / 2;
+      ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+      resolve(canvas.toDataURL('image/jpeg', 0.82));
+    };
+    img.onerror = () => resolve(rawDataUrl);
+    img.src = rawDataUrl;
+  });
 }
 
 function readInitialNotifPrefs(): Record<NotifPrefKey, boolean> {
@@ -459,14 +482,15 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
   const [avatarViewerOpen, setAvatarViewerOpen] = useState(false);
   const [avatarSheetOpen, setAvatarSheetOpen] = useState(false);
   const [confirmDeleteAvatarOpen, setConfirmDeleteAvatarOpen] = useState(false);
+  const [deletingAvatar, setDeletingAvatar] = useState(false);
   const [birthDateSheetOpen, setBirthDateSheetOpen] = useState(false);
   const [calYear, setCalYear] = useState<number>(() => new Date().getFullYear());
   const [calMonth, setCalMonth] = useState<number>(() => new Date().getMonth());
   const [calYearPickerOpen, setCalYearPickerOpen] = useState(false);
   const [genderSheetOpen, setGenderSheetOpen] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [profileSaveError, setProfileSaveError] = useState('');
   const [isEditInputFocused, setIsEditInputFocused] = useState(false);
-  const [avatarRotation, setAvatarRotation] = useState<number>(0);
 
   const [pinSheetOpen, setPinSheetOpen] = useState(false);
   const [newPinInput, setNewPinInput] = useState('');
@@ -565,6 +589,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
     setConfirmDeleteAvatarOpen(false);
     setBirthDateSheetOpen(false);
     setGenderSheetOpen(false);
+    setProfileSaveError('');
     setEditProfilOpen(false);
   }, []);
 
@@ -611,6 +636,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
     setDraftPhone(profileData.phoneNumber || '');
     setDraftBirthDate(profileData.birthDate || '');
     setDraftGender(profileData.gender || '');
+    setProfileSaveError('');
     setAvatarViewerOpen(false);
     setAvatarSheetOpen(false);
     setConfirmDeleteAvatarOpen(false);
@@ -641,46 +667,54 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
     const reader = new FileReader();
     reader.onload = async () => {
       if (typeof reader.result === 'string') {
-        triggerHaptic([10, 25, 10]);
-        setAvatarRotation(0);
-        setAvatarSheetOpen(false);
-        await onSaveProfile({
-          fullName: profileData.fullName,
-          username: profileData.username,
-          avatarUrl: reader.result
-        });
+        try {
+          const compressed = await compressAvatarDataUrl(reader.result);
+          triggerHaptic([10, 25, 10]);
+          setAvatarSheetOpen(false);
+          setProfileSaveError('');
+          await onSaveProfile({
+            fullName: profileData.fullName,
+            username: profileData.username,
+            avatarUrl: compressed
+          });
+        } catch {
+          setProfileSaveError(
+            isId
+              ? 'Gagal memperbarui foto profil. Coba lagi.'
+              : 'Failed to update profile photo. Please try again.'
+          );
+        }
       }
     };
     reader.readAsDataURL(file);
     e.target.value = '';
   };
 
-  const handleRotateAvatar = () => {
-    if (!profileData.avatarDataUrl) return;
-    triggerHaptic(10);
-    const nextDeg = (avatarRotation + 90) % 360;
-    setAvatarRotation(nextDeg);
-
-    const img = new Image();
-    img.onload = async () => {
-      const canvas = document.createElement('canvas');
-      const size = 280;
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      ctx.translate(size / 2, size / 2);
-      ctx.rotate((90 * Math.PI) / 180);
-      ctx.drawImage(img, -size / 2, -size / 2, size, size);
-      const rotatedUrl = canvas.toDataURL('image/jpeg', 0.85);
+  const handleDeleteAvatar = async () => {
+    if (deletingAvatar) return;
+    setDeletingAvatar(true);
+    setProfileSaveError('');
+    try {
+      triggerHaptic([15, 25, 15]);
       await onSaveProfile({
         fullName: profileData.fullName,
         username: profileData.username,
-        avatarUrl: rotatedUrl
+        avatarUrl: null
       });
-    };
-    img.src = profileData.avatarDataUrl;
+      setConfirmDeleteAvatarOpen(false);
+      setAvatarSheetOpen(false);
+      setAvatarViewerOpen(false);
+    } catch {
+      setProfileSaveError(
+        isId
+          ? 'Gagal menghapus foto profil. Periksa koneksi lalu coba lagi.'
+          : 'Failed to remove profile photo. Check connection and try again.'
+      );
+      setConfirmDeleteAvatarOpen(false);
+      setAvatarSheetOpen(false);
+    } finally {
+      setDeletingAvatar(false);
+    }
   };
 
   const handleSaveProfileForm = async (e: React.FormEvent) => {
@@ -693,6 +727,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
 
     if (isEditInputFocused) blurActiveInput();
     setSavingProfile(true);
+    setProfileSaveError('');
     try {
       await onSaveProfile({
         fullName: cleanName,
@@ -703,6 +738,13 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
       });
       triggerHaptic([12, 25, 12]);
       setEditProfilOpen(false);
+    } catch {
+      triggerHaptic([25, 35, 25]);
+      setProfileSaveError(
+        isId
+          ? 'Gagal menyimpan perubahan. Periksa koneksi lalu coba lagi.'
+          : 'Failed to save changes. Check connection and try again.'
+      );
     } finally {
       setSavingProfile(false);
     }
@@ -1322,6 +1364,12 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                       </div>
                     </div>
 
+                    {profileSaveError && (
+                      <div className="p-[calc(11*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C]/10 text-[#BF0B2C] text-[calc(12.5*var(--u))] font-medium">
+                        {profileSaveError}
+                      </div>
+                    )}
+
                     {/* Bagian 1: Informasi Akun */}
                     <section className="space-y-[calc(13*var(--u))]">
                       <h2
@@ -1354,7 +1402,10 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                               type="text"
                               autoCapitalize="words"
                               value={draftName}
-                              onChange={(e) => setDraftName(e.target.value)}
+                              onChange={(e) => {
+                                setProfileSaveError('');
+                                setDraftName(e.target.value);
+                              }}
                               placeholder={
                                 isId ? 'Masukkan nama lengkap' : 'Enter full name'
                               }
@@ -1459,11 +1510,12 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                               inputMode="tel"
                               maxLength={20}
                               value={draftPhone}
-                              onChange={(e) =>
+                              onChange={(e) => {
+                                setProfileSaveError('');
                                 setDraftPhone(
                                   e.target.value.replace(/[^0-9+\-\s]/g, '')
-                                )
-                              }
+                                );
+                              }}
                               placeholder="+62 812 3456 7890"
                               className={`w-full bg-transparent text-[calc(14*var(--u))] font-medium tabular-nums outline-none select-text ${sheetTitleClass}`}
                             />
@@ -1698,7 +1750,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
 
       {/* ================= BOTTOM SHEETS ================= */}
 
-      {/* Sheet Aksi Foto Profil (Bergaya Native WhatsApp — Ikon Bulat Horizontal) */}
+      {/* Sheet Aksi Foto Profil (Bergaya Native WhatsApp — Kamera, Galeri, Hapus) */}
       <BottomSheet
         open={avatarSheetOpen}
         onClose={() => {
@@ -1718,37 +1770,29 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
               <div className="grid grid-cols-2 gap-[calc(8*var(--u))]">
                 <button
                   type="button"
+                  disabled={deletingAvatar}
                   onClick={() => {
                     triggerHaptic(8);
                     setConfirmDeleteAvatarOpen(false);
                   }}
-                  className={`h-[calc(40*var(--u))] rounded-[calc(8*var(--u))] border text-[calc(13*var(--u))] font-semibold active:scale-95 transition-transform ${outlineCancelClass}`}
+                  className={`h-[calc(40*var(--u))] rounded-[calc(8*var(--u))] border text-[calc(13*var(--u))] font-semibold active:scale-95 transition-transform disabled:opacity-50 ${outlineCancelClass}`}
                 >
                   {t.common.cancel}
                 </button>
                 <button
                   type="button"
-                  onClick={async () => {
-                    triggerHaptic([15, 25, 15]);
-                    await onSaveProfile({
-                      fullName: profileData.fullName,
-                      username: profileData.username,
-                      avatarUrl: null
-                    });
-                    setConfirmDeleteAvatarOpen(false);
-                    setAvatarSheetOpen(false);
-                    setAvatarViewerOpen(false);
-                  }}
-                  className="h-[calc(40*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold active:scale-95 transition-transform"
+                  disabled={deletingAvatar}
+                  onClick={() => void handleDeleteAvatar()}
+                  className="h-[calc(40*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] text-white text-[calc(13*var(--u))] font-semibold active:scale-95 transition-transform disabled:opacity-60"
                 >
-                  {t.common.delete}
+                  {deletingAvatar ? t.common.loading : t.common.delete}
                 </button>
               </div>
             </div>
           ) : (
             <div
               className={`grid gap-[calc(12*var(--u))] pt-[calc(4*var(--u))] ${
-                profileData.avatarDataUrl ? 'grid-cols-4' : 'grid-cols-2'
+                profileData.avatarDataUrl ? 'grid-cols-3' : 'grid-cols-2'
               }`}
             >
               {/* Kamera */}
@@ -1807,53 +1851,26 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                 </span>
               </button>
 
+              {/* Hapus */}
               {profileData.avatarDataUrl && (
-                <>
-                  {/* Putar 90° */}
-                  <button
-                    type="button"
-                    onClick={handleRotateAvatar}
-                    className="flex flex-col items-center gap-[calc(8*var(--u))] active:scale-95 transition-transform"
-                  >
-                    <span
-                      className={`w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full border flex items-center justify-center ${
-                        isDark
-                          ? 'border-[#334155] bg-[#1E293B] text-[#E2E8F0]'
-                          : 'border-[#E2E8F0] bg-[#FAFAFA] text-[#0F172A]'
-                      }`}
-                    >
-                      <RotateCw
-                        className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]"
-                        strokeWidth={1.9}
-                      />
-                    </span>
-                    <span
-                      className={`text-[calc(12*var(--u))] font-medium leading-tight text-center ${sheetTitleClass}`}
-                    >
-                      {isId ? 'Putar' : 'Rotate'}
-                    </span>
-                  </button>
-
-                  {/* Hapus */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(10);
-                      setConfirmDeleteAvatarOpen(true);
-                    }}
-                    className="flex flex-col items-center gap-[calc(8*var(--u))] active:scale-95 transition-transform"
-                  >
-                    <span className="w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full border border-[#BF0B2C]/25 bg-[#BF0B2C]/10 text-[#BF0B2C] flex items-center justify-center">
-                      <Trash2
-                        className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]"
-                        strokeWidth={1.9}
-                      />
-                    </span>
-                    <span className="text-[calc(12*var(--u))] font-medium leading-tight text-center text-[#BF0B2C]">
-                      {isId ? 'Hapus' : 'Delete'}
-                    </span>
-                  </button>
-                </>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(10);
+                    setConfirmDeleteAvatarOpen(true);
+                  }}
+                  className="flex flex-col items-center gap-[calc(8*var(--u))] active:scale-95 transition-transform"
+                >
+                  <span className="w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full border border-[#BF0B2C]/25 bg-[#BF0B2C]/10 text-[#BF0B2C] flex items-center justify-center">
+                    <Trash2
+                      className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]"
+                      strokeWidth={1.9}
+                    />
+                  </span>
+                  <span className="text-[calc(12*var(--u))] font-medium leading-tight text-center text-[#BF0B2C]">
+                    {isId ? 'Hapus' : 'Delete'}
+                  </span>
+                </button>
               )}
             </div>
           )}
@@ -1974,6 +1991,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                       disabled={isFuture}
                       onClick={() => {
                         triggerHaptic(10);
+                        setProfileSaveError('');
                         setDraftBirthDate(cell.iso);
                         setBirthDateSheetOpen(false);
                       }}
@@ -2033,6 +2051,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                   type="button"
                   onClick={() => {
                     triggerHaptic(10);
+                    setProfileSaveError('');
                     setDraftGender(opt.value);
                     setGenderSheetOpen(false);
                   }}
