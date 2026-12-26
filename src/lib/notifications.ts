@@ -165,9 +165,70 @@ export function isAppUpdateDedupeKey(dedupeKey: string): boolean {
   );
 }
 
+function isEmptyNotificationContent(
+  title?: { id?: string; en?: string },
+  body?: { id?: string; en?: string }
+): boolean {
+  const tId = (title?.id || '').trim();
+  const tEn = (title?.en || '').trim();
+  const bId = (body?.id || '').trim();
+  const bEn = (body?.en || '').trim();
+  return (!tId && !tEn) || (!bId && !bEn);
+}
+
+function isDailyReminderCopy(titleId: string, bodyId: string): boolean {
+  const combined = `${titleId} ${bodyId}`.toLowerCase();
+  return (
+    combined.includes('pengeluaran hari ini') ||
+    combined.includes('rapikan hari ini') ||
+    combined.includes('ritme sehat keuangan') ||
+    combined.includes('struk belanja hari ini') ||
+    combined.includes('belum ada transaksi hari ini') ||
+    combined.includes('simpan catatan hari ini') ||
+    combined.includes('ada transaksi hari ini')
+  );
+}
+
+function normalizeStoredNotification(item: MyKasNotification): MyKasNotification {
+  const titleId = (item.title?.id || '').trim();
+  const bodyId = (item.body?.id || '').trim();
+
+  if (
+    isDailyReminderCopy(titleId, bodyId) &&
+    (item.category !== 'reminder' || item.kind !== 'daily_expense_reminder')
+  ) {
+    return {
+      ...item,
+      dedupeKey: `daily_expense_reminder:${item.dateISO || getLocalDateISO(0)}`,
+      category: 'reminder',
+      kind: 'daily_expense_reminder'
+    };
+  }
+
+  return item;
+}
+
+function getNotificationContentSignature(item: {
+  dateISO?: string;
+  kind: MyKasNotificationKind;
+  title: { id: string; en: string };
+  body: { id: string; en: string };
+}): string {
+  const datePart = item.dateISO || getLocalDateISO(0);
+  if (item.kind === 'daily_expense_reminder') {
+    return `daily_reminder:${datePart}`;
+  }
+  const titlePart = (item.title?.id || item.title?.en || '')
+    .trim()
+    .toLowerCase();
+  const bodyPart = (item.body?.id || item.body?.en || '').trim().toLowerCase();
+  return `${datePart}|${titlePart}|${bodyPart}`;
+}
+
 function isLegacyOrUpdateNotification(item: MyKasNotification): boolean {
   if (item.id.startsWith('notif-seed-')) return true;
   if (isAppUpdateDedupeKey(item.dedupeKey)) return true;
+  if (isEmptyNotificationContent(item.title, item.body)) return true;
   const titleIdLower = (item.title?.id || '').toLowerCase();
   const titleEnLower = (item.title?.en || '').toLowerCase();
   return (
@@ -176,6 +237,48 @@ function isLegacyOrUpdateNotification(item: MyKasNotification): boolean {
     titleEnLower.includes('mykas update') ||
     titleEnLower.includes('something new in mykas')
   );
+}
+
+function sanitizeAndDeduplicateNotifications(
+  items: MyKasNotification[],
+  dismissed: Set<string>
+): MyKasNotification[] {
+  const seenKeys = new Set<string>();
+  const seenSignatures = new Set<string>();
+  const result: MyKasNotification[] = [];
+  let changed = false;
+
+  for (let i = 0; i < items.length; i++) {
+    const raw = items[i];
+    if (
+      isLegacyOrUpdateNotification(raw) ||
+      dismissed.has(raw.dedupeKey.trim())
+    ) {
+      changed = true;
+      continue;
+    }
+
+    const normalized = normalizeStoredNotification(raw);
+    if (normalized !== raw) changed = true;
+
+    const cleanKey = normalized.dedupeKey.trim();
+    if (dismissed.has(cleanKey)) {
+      changed = true;
+      continue;
+    }
+
+    const sig = getNotificationContentSignature(normalized);
+    if (seenKeys.has(cleanKey) || seenSignatures.has(sig)) {
+      changed = true;
+      continue;
+    }
+
+    seenKeys.add(cleanKey);
+    seenSignatures.add(sig);
+    result.push(normalized);
+  }
+
+  return changed ? result : items;
 }
 
 function parseTimestampMs(raw?: number | string): number | null {
@@ -379,24 +482,7 @@ export function unmarkNotificationKeysDismissed(
 export function filterOutDismissedNotifications(
   items: MyKasNotification[]
 ): MyKasNotification[] {
-  const dismissed = readDismissedKeys();
-  let needsFilter = false;
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i];
-    if (
-      isLegacyOrUpdateNotification(item) ||
-      dismissed.has(item.dedupeKey.trim())
-    ) {
-      needsFilter = true;
-      break;
-    }
-  }
-  if (!needsFilter) return items;
-  return items.filter(
-    (item) =>
-      !isLegacyOrUpdateNotification(item) &&
-      !dismissed.has(item.dedupeKey.trim())
-  );
+  return sanitizeAndDeduplicateNotifications(items, readDismissedKeys());
 }
 
 export function createNotificationItem(
@@ -423,7 +509,7 @@ export function createNotificationItem(
 
 /**
  * Menambahkan notifikasi baru secara aman dengan aturan anti-duplikasi & anti-hidup kembali.
- * Secara otomatis menolak notifikasi pembaruan aplikasi serta dedupeKey yang pernah dihapus.
+ * Secara otomatis menolak notifikasi kosong, pembaruan aplikasi, serta dedupeKey yang pernah dihapus.
  */
 export function appendUniqueNotification(
   existing: MyKasNotification[],
@@ -431,15 +517,31 @@ export function appendUniqueNotification(
   dismissedKeys?: Set<string>
 ): MyKasNotification[] {
   const normalizedKey = incoming.dedupeKey.trim();
-  if (!normalizedKey || isAppUpdateDedupeKey(normalizedKey)) return existing;
+  if (
+    !normalizedKey ||
+    isAppUpdateDedupeKey(normalizedKey) ||
+    isEmptyNotificationContent(incoming.title, incoming.body)
+  ) {
+    return existing;
+  }
 
   const activeDismissed = dismissedKeys ?? readDismissedKeys();
   if (activeDismissed.has(normalizedKey)) {
     return existing;
   }
 
+  const incomingDateISO = incoming.dateISO ?? getLocalDateISO(0);
+  const incomingSig = getNotificationContentSignature({
+    dateISO: incomingDateISO,
+    kind: incoming.kind,
+    title: incoming.title,
+    body: incoming.body
+  });
+
   const existingIndex = existing.findIndex(
-    (item) => item.dedupeKey === normalizedKey
+    (item) =>
+      item.dedupeKey === normalizedKey ||
+      getNotificationContentSignature(item) === incomingSig
   );
   if (existingIndex >= 0) {
     const current = existing[existingIndex];
@@ -468,7 +570,8 @@ export function appendUniqueNotification(
 
   const nextItem = createNotificationItem({
     ...incoming,
-    dedupeKey: normalizedKey
+    dedupeKey: normalizedKey,
+    dateISO: incomingDateISO
   });
 
   const sorted = [nextItem, ...existing].sort((a, b) =>
@@ -563,26 +666,7 @@ export function evaluateSystemNotifications(
   params: EvaluateNotificationsParams
 ): MyKasNotification[] {
   const dismissedKeys = readDismissedKeys();
-
-  let needsClean = false;
-  for (let i = 0; i < params.existing.length; i++) {
-    const item = params.existing[i];
-    if (
-      isLegacyOrUpdateNotification(item) ||
-      dismissedKeys.has(item.dedupeKey.trim())
-    ) {
-      needsClean = true;
-      break;
-    }
-  }
-
-  let next = needsClean
-    ? params.existing.filter(
-        (item) =>
-          !isLegacyOrUpdateNotification(item) &&
-          !dismissedKeys.has(item.dedupeKey.trim())
-      )
-    : params.existing;
+  let next = sanitizeAndDeduplicateNotifications(params.existing, dismissedKeys);
 
   const now = new Date();
   const nowMs = now.getTime();
