@@ -39,6 +39,9 @@ const KEYPAD_KEYS = [
   'DEL'
 ] as const;
 
+const KEYPAD_BASE_BTN_CLS =
+  'w-[min(calc(72*var(--u)),21vw)] h-[min(calc(72*var(--u)),21vw)] rounded-full flex items-center justify-center touch-manipulation [-webkit-tap-highlight-color:transparent] transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform';
+
 function syncLockStatusBarMaroon(): void {
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
   let metaTheme = document.querySelector<HTMLMetaElement>(
@@ -174,7 +177,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
       verifyTimerRef.current = window.setTimeout(() => {
         verifyTimerRef.current = null;
         verifyPin(next);
-      }, 120);
+      }, 110);
     }
   };
 
@@ -267,7 +270,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
         {/* Bagian Atas Maroon Bersih Tanpa Aksen */}
         <div
           style={{ paddingTop: 'calc(16 * var(--u) + var(--sat))' }}
-          className="flex-1 flex flex-col items-center justify-between px-[calc(24*var(--u))] pb-[calc(16*var(--u))]"
+          className="flex-1 flex flex-col items-center justify-between px-[calc(24*var(--u))] pb-[calc(14*var(--u))]"
         >
           {/* Brand MyKas di Paling Atas */}
           <div className="flex items-center justify-center gap-[calc(7*var(--u))] pt-[calc(2*var(--u))]">
@@ -287,7 +290,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
           </div>
 
           {/* Konten Tengah Area Maroon: Gembok + Judul + Dots PIN dengan Spacing Native */}
-          <div className="w-full flex flex-col items-center text-center my-auto py-[calc(16*var(--u))]">
+          <div className="w-full flex flex-col items-center text-center my-auto py-[calc(12*var(--u))]">
             <div className="w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full bg-white/[0.15] text-white flex items-center justify-center mb-[calc(20*var(--u))]">
               <Lock
                 className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
@@ -355,18 +358,18 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
               triggerHaptic(8);
               setForgotSheetOpen(true);
             }}
-            className="text-[calc(12*var(--u))] font-medium text-white/85 active:text-white py-[calc(4*var(--u))] px-[calc(12*var(--u))] rounded-full transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 active:opacity-75"
+            className="text-[calc(12*var(--u))] font-medium text-white/85 active:text-white py-[calc(4*var(--u))] px-[calc(12*var(--u))] rounded-full touch-manipulation [-webkit-tap-highlight-color:transparent] transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 active:opacity-75"
           >
             {t.lock.forgotPin}
           </button>
         </div>
 
-        {/* Bagian Bawah: Kanvas Putih Melengkung + Keypad Numerik Bulat (Biometrik di Kiri Angka 0) */}
+        {/* Bagian Bawah: Kanvas Putih Melengkung + Keypad Numerik Responsif di Zona Jempol */}
         <div
-          style={{ paddingBottom: 'calc(28 * var(--u) + var(--sab))' }}
-          className="mk-sheet-rise bg-white text-[#0F172A] rounded-t-[calc(28*var(--u))] px-[calc(28*var(--u))] pt-[calc(28*var(--u))] flex flex-col items-center will-change-transform"
+          style={{ paddingBottom: 'calc(24 * var(--u) + var(--sab))' }}
+          className="mk-sheet-rise bg-white text-[#0F172A] rounded-t-[calc(28*var(--u))] px-[calc(20*var(--u))] pt-[calc(22*var(--u))] flex flex-col items-center will-change-transform"
         >
-          <div className="w-full max-w-[calc(292*var(--u))] grid grid-cols-3 gap-x-[calc(26*var(--u))] gap-y-[calc(16*var(--u))] place-items-center">
+          <div className="w-full max-w-[calc(300*var(--u))] grid grid-cols-3 gap-x-[calc(18*var(--u))] gap-y-[calc(12*var(--u))] place-items-center">
             {KEYPAD_KEYS.map((key) => {
               if (key === 'BIO') {
                 return (
@@ -374,12 +377,15 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
                     key="BIO"
                     type="button"
                     disabled={cooldownLeft > 0}
-                    onClick={handleBiometricUnlock}
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      handleBiometricUnlock();
+                    }}
                     aria-label={isId ? 'Gunakan Biometrik' : 'Use Biometric'}
-                    className="w-[calc(66*var(--u))] h-[calc(66*var(--u))] rounded-full text-[#730217] flex items-center justify-center disabled:opacity-35 transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.88] active:bg-[#730217]/[0.08] will-change-transform"
+                    className={`${KEYPAD_BASE_BTN_CLS} text-[#730217] disabled:opacity-35 active:scale-[0.88] active:bg-[#730217]/[0.08]`}
                   >
                     <Fingerprint
-                      className="w-[calc(27*var(--u))] h-[calc(27*var(--u))]"
+                      className="w-[calc(28*var(--u))] h-[calc(28*var(--u))]"
                       strokeWidth={1.9}
                     />
                   </button>
@@ -392,12 +398,15 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
                     key="DEL"
                     type="button"
                     disabled={cooldownLeft > 0 || pinInput.length === 0}
-                    onClick={handleBackspace}
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      handleBackspace();
+                    }}
                     aria-label={isId ? 'Hapus digit' : 'Delete digit'}
-                    className="w-[calc(66*var(--u))] h-[calc(66*var(--u))] rounded-full text-[#0F172A] flex items-center justify-center disabled:opacity-35 transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.88] active:bg-[#F1F5F9] will-change-transform"
+                    className={`${KEYPAD_BASE_BTN_CLS} text-[#0F172A] disabled:opacity-35 active:scale-[0.88] active:bg-[#F1F5F9]`}
                   >
                     <Delete
-                      className="w-[calc(25*var(--u))] h-[calc(25*var(--u))]"
+                      className="w-[calc(26*var(--u))] h-[calc(26*var(--u))]"
                       strokeWidth={1.9}
                     />
                   </button>
@@ -409,8 +418,11 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
                   key={key}
                   type="button"
                   disabled={cooldownLeft > 0}
-                  onClick={() => handleDigitPress(key)}
-                  className="w-[calc(66*var(--u))] h-[calc(66*var(--u))] rounded-full bg-[#F3F4F6] active:bg-[#E2E8F0] text-[calc(24*var(--u))] font-semibold text-[#0F172A] tabular-nums flex items-center justify-center disabled:opacity-40 transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.91] will-change-transform"
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    handleDigitPress(key);
+                  }}
+                  className={`${KEYPAD_BASE_BTN_CLS} bg-[#F3F4F6] active:bg-[#E2E8F0] text-[calc(25*var(--u))] font-semibold text-[#0F172A] tabular-nums disabled:opacity-40 active:scale-[0.91]`}
                 >
                   {key}
                 </button>
