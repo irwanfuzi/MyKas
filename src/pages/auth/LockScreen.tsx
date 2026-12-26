@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Delete, Fingerprint, Lock, ShieldAlert } from 'lucide-react';
 import { isImagePredecoded } from '../../lib/imagePreload';
 import { useAppLanguage } from '../../lib/language';
@@ -11,6 +11,13 @@ import BottomSheet from '../../components/BottomSheet';
 
 export interface LockScreenProps {
   onUnlock: () => void;
+}
+
+interface MyKasNativeWindow extends Window {
+  MyKasNative?: {
+    syncSystemBars?: (statusHex: string, darkTheme: boolean) => void;
+  };
+  __mykasSyncBars?: () => void;
 }
 
 const PIN_LENGTH = 6;
@@ -32,6 +39,32 @@ const KEYPAD_KEYS = [
   'DEL'
 ] as const;
 
+function syncLockStatusBarMaroon(): void {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return;
+  let metaTheme = document.querySelector<HTMLMetaElement>(
+    'meta[name="theme-color"]'
+  );
+  if (!metaTheme) {
+    metaTheme = document.createElement('meta');
+    metaTheme.setAttribute('name', 'theme-color');
+    document.head.appendChild(metaTheme);
+  }
+  metaTheme.setAttribute('content', '#730217');
+  document.documentElement.style.backgroundColor = '#730217';
+  document.body.style.backgroundColor = '#730217';
+
+  try {
+    const nativeWin = window as MyKasNativeWindow;
+    if (typeof nativeWin.MyKasNative?.syncSystemBars === 'function') {
+      nativeWin.MyKasNative.syncSystemBars('#730217', false);
+    } else if (typeof nativeWin.__mykasSyncBars === 'function') {
+      nativeWin.__mykasSyncBars();
+    }
+  } catch {
+    // Abaikan jika bukan di wrapper native
+  }
+}
+
 export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
   const { language, t } = useAppLanguage();
   const isId = language === 'id';
@@ -43,6 +76,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
   const [cooldownLeft, setCooldownLeft] = useState<number>(0);
   const [forgotSheetOpen, setForgotSheetOpen] = useState<boolean>(false);
   const [logoError, setLogoError] = useState<boolean>(false);
+  const [isShaking, setIsShaking] = useState<boolean>(false);
 
   const biometricEnabled = readContextPreference<boolean>(
     'biometric_lock_enabled',
@@ -50,11 +84,21 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
   );
 
   const verifyTimerRef = useRef<number | null>(null);
+  const shakeTimerRef = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    syncLockStatusBarMaroon();
+    const rafId = window.requestAnimationFrame(syncLockStatusBarMaroon);
+    return () => window.cancelAnimationFrame(rafId);
+  }, []);
 
   useEffect(() => {
     return () => {
       if (verifyTimerRef.current !== null) {
         window.clearTimeout(verifyTimerRef.current);
+      }
+      if (shakeTimerRef.current !== null) {
+        window.clearTimeout(shakeTimerRef.current);
       }
     };
   }, []);
@@ -67,6 +111,20 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [cooldownLeft]);
+
+  const triggerErrorShake = () => {
+    if (shakeTimerRef.current !== null) {
+      window.clearTimeout(shakeTimerRef.current);
+    }
+    setIsShaking(false);
+    window.requestAnimationFrame(() => {
+      setIsShaking(true);
+      shakeTimerRef.current = window.setTimeout(() => {
+        setIsShaking(false);
+        shakeTimerRef.current = null;
+      }, 420);
+    });
+  };
 
   const verifyPin = (candidate: string) => {
     const savedPin = readContextPreference<string>('app_pin_code', '123456');
@@ -85,6 +143,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
     setFailedAttempts(nextAttempts);
     setPinInput('');
     setInfoMessage('');
+    triggerErrorShake();
 
     if (nextAttempts >= MAX_ATTEMPTS) {
       triggerHaptic([40, 50, 40]);
@@ -172,28 +231,48 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="min-h-dvh w-full bg-[#730217] text-white flex justify-center select-none overscroll-y-none overflow-hidden"
+      className="relative min-h-dvh w-full bg-[#730217] text-white flex justify-center select-none overscroll-y-none overflow-hidden"
     >
-      <div className="relative w-full max-w-[680px] min-h-dvh flex flex-col">
-        {/* Bagian Atas Maroon: Brand, Ikon Gembok, Judul, Dots PIN & Lupa PIN */}
-        <div
-          style={{ paddingTop: 'calc(28 * var(--u) + var(--sat))' }}
-          className="relative flex-1 flex flex-col items-center justify-between px-[calc(24*var(--u))] pb-[calc(14*var(--u))] overflow-hidden"
-        >
-          {/* Aksen Lingkaran Halus di Kanan Bawah Area Maroon */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-[calc(64*var(--u))] -bottom-[calc(44*var(--u))] w-[calc(210*var(--u))] h-[calc(210*var(--u))] rounded-full bg-white/[0.06]"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-[calc(38*var(--u))] -bottom-[calc(66*var(--u))] w-[calc(156*var(--u))] h-[calc(156*var(--u))] rounded-full bg-white/[0.06]"
-          />
+      <style>{`
+        @keyframes mkPinShake {
+          0%, 100% { transform: translate3d(0, 0, 0); }
+          18% { transform: translate3d(-9px, 0, 0); }
+          36% { transform: translate3d(8px, 0, 0); }
+          54% { transform: translate3d(-6px, 0, 0); }
+          72% { transform: translate3d(4px, 0, 0); }
+          88% { transform: translate3d(-2px, 0, 0); }
+        }
+        @keyframes mkSheetRise {
+          from { transform: translate3d(0, 22px, 0); opacity: 0.92; }
+          to { transform: translate3d(0, 0, 0); opacity: 1; }
+        }
+        .mk-pin-shake {
+          animation: mkPinShake 400ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+        }
+        .mk-sheet-rise {
+          animation: mkSheetRise 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .mk-pin-shake, .mk-sheet-rise { animation: none; }
+        }
+      `}</style>
 
+      {/* Top Bleed Maroon Anti Garis Putih Status Bar */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 -top-[120px] h-[122px] bg-[#730217]"
+      />
+
+      <div className="relative w-full max-w-[680px] min-h-dvh flex flex-col">
+        {/* Bagian Atas Maroon Bersih Tanpa Aksen */}
+        <div
+          style={{ paddingTop: 'calc(24 * var(--u) + var(--sat))' }}
+          className="flex-1 flex flex-col items-center justify-between px-[calc(24*var(--u))] pb-[calc(14*var(--u))]"
+        >
           {/* Konten Tengah Area Maroon */}
-          <div className="relative z-10 w-full flex flex-col items-center text-center my-auto pt-[calc(8*var(--u))]">
-            {/* Brand MyKas */}
-            <div className="flex items-center gap-[calc(9*var(--u))] mb-[calc(28*var(--u))]">
+          <div className="w-full flex flex-col items-center text-center my-auto pt-[calc(6*var(--u))]">
+            {/* Brand MyKas Lebih Ringkas */}
+            <div className="flex items-center gap-[calc(7*var(--u))] mb-[calc(22*var(--u))]">
               {showBrandLogo && (
                 <img
                   src={MYKAS_ICON_URL}
@@ -201,42 +280,46 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
                   draggable={false}
                   decoding="sync"
                   onError={() => setLogoError(true)}
-                  className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-[calc(8*var(--u))] object-contain pointer-events-none brightness-0 invert"
+                  className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] object-contain pointer-events-none brightness-0 invert"
                 />
               )}
-              <span className="text-[calc(22*var(--u))] font-bold text-white tracking-[-0.02em]">
+              <span className="text-[calc(17*var(--u))] font-bold text-white tracking-[-0.02em]">
                 {t.appName}
               </span>
             </div>
 
-            {/* Ikon Gembok dalam Kotak Transparan */}
-            <div className="w-[calc(62*var(--u))] h-[calc(62*var(--u))] rounded-[calc(16*var(--u))] bg-white/[0.15] text-white flex items-center justify-center mb-[calc(18*var(--u))]">
+            {/* Ikon Gembok dalam Wadah Lingkaran Ringkas */}
+            <div className="w-[calc(48*var(--u))] h-[calc(48*var(--u))] rounded-full bg-white/[0.15] text-white flex items-center justify-center mb-[calc(14*var(--u))]">
               <Lock
-                className="w-[calc(28*var(--u))] h-[calc(28*var(--u))]"
+                className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]"
                 strokeWidth={2.2}
               />
             </div>
 
-            <h1 className="text-[calc(21*var(--u))] font-bold tracking-[-0.02em] text-white">
+            <h1 className="text-[calc(20*var(--u))] font-bold tracking-[-0.02em] text-white leading-tight">
               {isId ? 'Masukkan PIN' : 'Enter PIN'}
             </h1>
-            <p className="text-[calc(13*var(--u))] font-normal text-white/85 mt-[calc(6*var(--u))] max-w-[calc(260*var(--u))] leading-relaxed">
-              {isId
-                ? 'Gunakan PIN 6 digit untuk membuka MyKas.'
-                : 'Use your 6-digit PIN to unlock MyKas.'}
-            </p>
 
-            {/* 6 Dots Indikator PIN */}
-            <div className="flex items-center justify-center gap-[calc(14*var(--u))] mt-[calc(24*var(--u))] mb-[calc(14*var(--u))]">
+            {/* 6 Dots Indikator PIN Lebih Dekat dengan Judul + Animasi Shake & Spring Pop */}
+            <div
+              className={`flex items-center justify-center gap-[calc(13*var(--u))] mt-[calc(14*var(--u))] mb-[calc(10*var(--u))] will-change-transform ${
+                isShaking ? 'mk-pin-shake' : ''
+              }`}
+            >
               {Array.from({ length: PIN_LENGTH }).map((_, index) => {
                 const filled = index < pinInput.length;
                 const hasError = Boolean(errorMessage);
                 return (
                   <span
                     key={index}
-                    className={`w-[calc(14*var(--u))] h-[calc(14*var(--u))] rounded-full transition-[transform,background-color,border-color] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    style={{
+                      transform: filled ? 'scale(1.16)' : 'scale(1)',
+                      transition:
+                        'transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 180ms ease-out, border-color 180ms ease-out'
+                    }}
+                    className={`w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))] rounded-full will-change-transform ${
                       filled
-                        ? 'bg-white scale-[1.08]'
+                        ? 'bg-white'
                         : hasError
                           ? 'border-[1.75px] border-[#FCA5A5] bg-transparent'
                           : 'border-[1.75px] border-white/85 bg-transparent'
@@ -273,7 +356,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
               triggerHaptic(8);
               setForgotSheetOpen(true);
             }}
-            className="relative z-10 text-[calc(12*var(--u))] font-medium text-white/85 active:text-white py-[calc(4*var(--u))] px-[calc(12*var(--u))] rounded-full transition-opacity duration-200 active:opacity-70"
+            className="text-[calc(12*var(--u))] font-medium text-white/85 active:text-white py-[calc(4*var(--u))] px-[calc(12*var(--u))] rounded-full transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 active:opacity-75"
           >
             {t.lock.forgotPin}
           </button>
@@ -282,7 +365,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
         {/* Bagian Bawah: Kanvas Putih Melengkung + Keypad Numerik Bulat + Biometrik */}
         <div
           style={{ paddingBottom: 'calc(22 * var(--u) + var(--sab))' }}
-          className="relative z-10 bg-white text-[#0F172A] rounded-t-[calc(28*var(--u))] px-[calc(28*var(--u))] pt-[calc(26*var(--u))] flex flex-col items-center"
+          className="mk-sheet-rise bg-white text-[#0F172A] rounded-t-[calc(28*var(--u))] px-[calc(28*var(--u))] pt-[calc(26*var(--u))] flex flex-col items-center will-change-transform"
         >
           <div className="w-full max-w-[calc(292*var(--u))] grid grid-cols-3 gap-x-[calc(26*var(--u))] gap-y-[calc(14*var(--u))] place-items-center">
             {KEYPAD_KEYS.map((key, idx) => {
@@ -298,7 +381,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
                     disabled={cooldownLeft > 0 || pinInput.length === 0}
                     onClick={handleBackspace}
                     aria-label={isId ? 'Hapus digit' : 'Delete digit'}
-                    className="w-[calc(66*var(--u))] h-[calc(66*var(--u))] rounded-full text-[#0F172A] flex items-center justify-center disabled:opacity-35 transition-[transform,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:bg-[#F1F5F9]"
+                    className="w-[calc(66*var(--u))] h-[calc(66*var(--u))] rounded-full text-[#0F172A] flex items-center justify-center disabled:opacity-35 transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.88] active:bg-[#F1F5F9] will-change-transform"
                   >
                     <Delete
                       className="w-[calc(25*var(--u))] h-[calc(25*var(--u))]"
@@ -314,7 +397,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
                   type="button"
                   disabled={cooldownLeft > 0}
                   onClick={() => handleDigitPress(key)}
-                  className="w-[calc(66*var(--u))] h-[calc(66*var(--u))] rounded-full bg-[#F3F4F6] active:bg-[#E2E8F0] text-[calc(24*var(--u))] font-semibold text-[#0F172A] tabular-nums flex items-center justify-center disabled:opacity-40 transition-[transform,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-92"
+                  className="w-[calc(66*var(--u))] h-[calc(66*var(--u))] rounded-full bg-[#F3F4F6] active:bg-[#E2E8F0] text-[calc(24*var(--u))] font-semibold text-[#0F172A] tabular-nums flex items-center justify-center disabled:opacity-40 transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.91] will-change-transform"
                 >
                   {key}
                 </button>
@@ -327,7 +410,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
             type="button"
             disabled={cooldownLeft > 0}
             onClick={handleBiometricUnlock}
-            className="mt-[calc(22*var(--u))] inline-flex items-center justify-center gap-[calc(10*var(--u))] py-[calc(8*var(--u))] px-[calc(16*var(--u))] rounded-full text-[#730217] text-[calc(13.5*var(--u))] font-semibold disabled:opacity-40 transition-[transform,opacity] duration-200 active:scale-95 active:opacity-75"
+            className="mt-[calc(22*var(--u))] inline-flex items-center justify-center gap-[calc(10*var(--u))] py-[calc(8*var(--u))] px-[calc(16*var(--u))] rounded-full text-[#730217] text-[calc(13.5*var(--u))] font-semibold disabled:opacity-40 transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 active:opacity-75"
           >
             <Fingerprint
               className="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
