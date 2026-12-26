@@ -6,11 +6,10 @@ import {
   Briefcase,
   Car,
   Check,
-  ChevronRight,
   Copy,
   Edit3,
   ExternalLink,
-  FileSpreadsheet,  
+  FileSpreadsheet,
   Film,
   Flag,
   Fuel,
@@ -148,6 +147,8 @@ const ANALISIS_TABS: readonly AnalisisSubTabKey[] = [
   'tujuan'
 ];
 const PAGER_SNAP_MS = 300;
+const GOAL_SWIPE_ACTIONS_WIDTH = 128;
+const GOAL_SWIPE_OPEN_THRESHOLD = 44;
 const CUSTOM_CATEGORIES_PREF_KEY = 'mykas_custom_categories_v1';
 const HIDDEN_CATEGORIES_PREF_KEY = 'mykas_hidden_category_keys_v1';
 const GOALS_PREF_KEY = 'mykas_financial_goals_v1';
@@ -472,6 +473,257 @@ function buildSmoothSvgPath(
   return d;
 }
 
+interface SwipeableGoalCardProps {
+  goal: FinancialGoal;
+  isID: boolean;
+  isOpen: boolean;
+  onOpenSwipe: (goalId: string) => void;
+  onCloseSwipe: () => void;
+  onDeposit: (goal: FinancialGoal) => void;
+  onEdit: (goal: FinancialGoal) => void;
+  onDelete: (goal: FinancialGoal) => void;
+}
+
+const SwipeableGoalCard: React.FC<SwipeableGoalCardProps> = ({
+  goal,
+  isID,
+  isOpen,
+  onOpenSwipe,
+  onCloseSwipe,
+  onDeposit,
+  onEdit,
+  onDelete
+}) => {
+  const [dragOffset, setDragOffset] = useState<number | null>(null);
+  const [actionsMounted, setActionsMounted] = useState<boolean>(isOpen);
+  const startXRef = useRef<number | null>(null);
+  const startYRef = useRef<number | null>(null);
+  const baseOffsetRef = useRef<number>(0);
+  const lockAxisRef = useRef<'x' | 'y' | null>(null);
+  const didSwipeRef = useRef<boolean>(false);
+  const rowOwnsGestureRef = useRef<boolean>(false);
+  const closeTimerRef = useRef<number | null>(null);
+
+  const currentOffset =
+    dragOffset !== null ? dragOffset : isOpen ? GOAL_SWIPE_ACTIONS_WIDTH : 0;
+
+  // Mount lapisan aksi hanya saat swipe aktif/terbuka agar tidak ada warna bocor saat diam
+  useEffect(() => {
+    if (currentOffset > 0) {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+      setActionsMounted(true);
+    } else if (actionsMounted) {
+      closeTimerRef.current = window.setTimeout(() => {
+        setActionsMounted(false);
+        closeTimerRef.current = null;
+      }, 280);
+    }
+
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+    };
+  }, [currentOffset, actionsMounted]);
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    rowOwnsGestureRef.current = true;
+    startXRef.current = e.touches[0].clientX;
+    startYRef.current = e.touches[0].clientY;
+    baseOffsetRef.current = isOpen ? GOAL_SWIPE_ACTIONS_WIDTH : 0;
+    lockAxisRef.current = null;
+    didSwipeRef.current = false;
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (
+      !rowOwnsGestureRef.current ||
+      startXRef.current === null ||
+      startYRef.current === null
+    ) {
+      return;
+    }
+
+    const dx = startXRef.current - e.touches[0].clientX;
+    const dy = Math.abs(e.touches[0].clientY - startYRef.current);
+
+    if (lockAxisRef.current === null) {
+      if (Math.abs(dx) < 8 && dy < 8) return;
+      // Jika kartu tertutup dan user menggeser ke kanan, serahkan ke ViewPager untuk pindah ke tab Budget
+      if (!isOpen && dx < 0) {
+        rowOwnsGestureRef.current = false;
+        return;
+      }
+      lockAxisRef.current = Math.abs(dx) > dy ? 'x' : 'y';
+    }
+
+    if (lockAxisRef.current !== 'x') return;
+
+    e.stopPropagation();
+    didSwipeRef.current = true;
+    const raw = baseOffsetRef.current + dx;
+    const clamped = Math.max(0, Math.min(GOAL_SWIPE_ACTIONS_WIDTH + 14, raw));
+    setDragOffset(clamped);
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (lockAxisRef.current === 'x' && dragOffset !== null) {
+      e.stopPropagation();
+      const shouldOpen =
+        baseOffsetRef.current > 0
+          ? dragOffset > GOAL_SWIPE_ACTIONS_WIDTH - GOAL_SWIPE_OPEN_THRESHOLD
+          : dragOffset >= GOAL_SWIPE_OPEN_THRESHOLD;
+
+      if (shouldOpen) {
+        if (!isOpen) triggerHaptic(8);
+        onOpenSwipe(goal.id);
+      } else {
+        onCloseSwipe();
+      }
+    }
+
+    rowOwnsGestureRef.current = false;
+    startXRef.current = null;
+    startYRef.current = null;
+    lockAxisRef.current = null;
+    setDragOffset(null);
+  };
+
+  const handleCardClick = () => {
+    if (didSwipeRef.current) {
+      didSwipeRef.current = false;
+      return;
+    }
+    if (isOpen) {
+      triggerHaptic(6);
+      onCloseSwipe();
+      return;
+    }
+    onDeposit(goal);
+  };
+
+  const pct =
+    goal.targetAmount > 0
+      ? Math.min(100, Math.round((goal.savedAmount / goal.targetAmount) * 100))
+      : 0;
+  const barScale = goal.savedAmount > 0 ? Math.max(pct / 100, 0.06) : 0;
+  const { Icon: GoalIcon, bgClass, textClass } = getGoalIconMeta(goal.title);
+
+  return (
+    <div className="relative overflow-hidden rounded-[calc(10*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+      {/* Aksi Swipe di Belakang Kanan (Ubah & Hapus — hanya mount saat digeser/terbuka) */}
+      {actionsMounted && (
+        <div
+          style={{ width: `${GOAL_SWIPE_ACTIONS_WIDTH}px` }}
+          className="absolute top-[1px] bottom-[1px] right-0 flex items-stretch select-none"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(10);
+              onCloseSwipe();
+              onEdit(goal);
+            }}
+            aria-label={isID ? 'Ubah Tujuan' : 'Edit Goal'}
+            className="flex-1 bg-[#F28C0F] active:bg-[#D97706] text-white flex flex-col items-center justify-center gap-[calc(3*var(--u))] transition-colors"
+          >
+            <Edit3
+              className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
+              strokeWidth={2.2}
+            />
+            <span className="text-[calc(10*var(--u))] font-semibold leading-none">
+              {isID ? 'Ubah' : 'Edit'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(12);
+              onCloseSwipe();
+              onDelete(goal);
+            }}
+            aria-label={isID ? 'Hapus Tujuan' : 'Delete Goal'}
+            className="flex-1 bg-[#BF0B2C] active:bg-[#991B1B] text-white flex flex-col items-center justify-center gap-[calc(3*var(--u))] transition-colors"
+          >
+            <Trash2
+              className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
+              strokeWidth={2.2}
+            />
+            <span className="text-[calc(10*var(--u))] font-semibold leading-none">
+              {isID ? 'Hapus' : 'Delete'}
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* Lapisan Depan Kartu Tujuan (GPU-only translate3d) */}
+      <div
+        role="button"
+        tabIndex={0}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchEnd}
+        onClick={handleCardClick}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            handleCardClick();
+          }
+        }}
+        style={{
+          transform: `translate3d(${-currentOffset}px, 0, 0)`,
+          transition:
+            dragOffset !== null
+              ? 'none'
+              : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)'
+        }}
+        className="relative z-10 bg-white px-[calc(12*var(--u))] py-[calc(10.5*var(--u))] flex items-center gap-[calc(11*var(--u))] text-left will-change-transform active:bg-[#FAFAFA]"
+      >
+        <span
+          className={`w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-[calc(10*var(--u))] ${bgClass} ${textClass} flex items-center justify-center shrink-0`}
+        >
+          <GoalIcon
+            className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
+            strokeWidth={2}
+          />
+        </span>
+
+        <div className="min-w-0 flex-1 space-y-[calc(6.5*var(--u))]">
+          <div className="min-w-0">
+            <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate leading-tight">
+              {goal.title}
+            </p>
+            <p className="text-[calc(11*var(--u))] font-medium text-[#64748B] tabular-nums truncate mt-[calc(2*var(--u))]">
+              {formatIDR(goal.savedAmount)} /{' '}
+              {formatNumberID(goal.targetAmount) || '0'}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-[calc(8*var(--u))]">
+            <div className="relative flex-1 h-[calc(18*var(--u))] rounded-full bg-[#E2E8F0]/75 overflow-hidden">
+              <div
+                style={{ transform: `scaleX(${barScale})` }}
+                className="absolute inset-y-0 left-0 w-full rounded-full bg-[#730217] origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
+              />
+            </div>
+
+            <span className="min-w-[calc(42*var(--u))] h-[calc(18*var(--u))] px-[calc(7.5*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] text-[calc(10.5*var(--u))] font-bold tabular-nums leading-none flex items-center justify-center shrink-0">
+              {pct}%
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   transactions,
   wallets = [],
@@ -521,6 +773,9 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const segStartXRef = useRef<number | null>(null);
   const segDidDragRef = useRef<boolean>(false);
 
+  // State swipe baris tujuan
+  const [openSwipeGoalId, setOpenSwipeGoalId] = useState<string | null>(null);
+
   useEffect(() => {
     return () => {
       if (pagerSnapTimerRef.current !== null) {
@@ -544,6 +799,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     (nextTab: AnalisisSubTabKey) => {
       if (nextTab === activeSubTab) return;
       triggerHaptic(8);
+      setOpenSwipeGoalId(null);
       triggerPagerSnapWindow();
       setActiveSubTab(nextTab);
     },
@@ -600,6 +856,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const [goalTitleInput, setGoalTitleInput] = useState('');
   const [goalTargetInput, setGoalTargetInput] = useState<number>(0);
   const [goalSavedInput, setGoalSavedInput] = useState<number>(0);
+  const [deletingGoal, setDeletingGoal] = useState<FinancialGoal | null>(null);
   const [depositGoalTarget, setDepositGoalTarget] =
     useState<FinancialGoal | null>(null);
   const [depositAmountInput, setDepositAmountInput] = useState<number>(0);
@@ -616,6 +873,18 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   >({});
   const budgetInputRef = useRef<HTMLInputElement | null>(null);
   const routineBudgetScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useBackAction(
+    Boolean(openSwipeGoalId) &&
+      !periodSheetOpen &&
+      !exportSheetOpen &&
+      !editBudgetSheetOpen &&
+      !categoryBudgetSheetOpen &&
+      !goalFormOpen &&
+      !deletingGoal &&
+      !depositGoalTarget,
+    useCallback(() => setOpenSwipeGoalId(null), [])
+  );
 
   const sortedWallets = useMemo(
     () => [...wallets].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
@@ -1391,6 +1660,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
   const openCreateGoalSheet = () => {
     triggerHaptic(10);
+    setOpenSwipeGoalId(null);
     setEditingGoalId(null);
     setGoalTitleInput('');
     setGoalTargetInput(0);
@@ -1400,6 +1670,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
   const openEditGoalSheet = (goal: FinancialGoal) => {
     triggerHaptic(8);
+    setOpenSwipeGoalId(null);
     setEditingGoalId(goal.id);
     setGoalTitleInput(goal.title);
     setGoalTargetInput(goal.targetAmount);
@@ -1409,6 +1680,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
   const openDepositGoalSheet = (goal: FinancialGoal) => {
     triggerHaptic(8);
+    setOpenSwipeGoalId(null);
     setDepositGoalTarget(goal);
     setDepositAmountInput(0);
     setDepositWalletId(sortedWallets[0]?.id || '');
@@ -1462,6 +1734,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       });
     }
     setGoalFormOpen(false);
+    setDeletingGoal(null);
     await Promise.resolve(onDeleteGoal?.(goalId));
   };
 
@@ -2021,7 +2294,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
   // Gestur ViewPager slide layar penuh pada konten Analisis
   const handlePagerTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (e.touches.length !== 1) return;
+    if (e.touches.length !== 1 || openSwipeGoalId !== null) return;
     const targetEl = e.target as HTMLElement | null;
     const horizontalScroller = targetEl?.closest<HTMLElement>(
       '[data-no-pager-swipe="true"]'
@@ -2041,7 +2314,11 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   };
 
   const handlePagerTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (pagerStartXRef.current === null || pagerStartYRef.current === null) {
+    if (
+      pagerStartXRef.current === null ||
+      pagerStartYRef.current === null ||
+      openSwipeGoalId !== null
+    ) {
       return;
     }
 
@@ -2092,6 +2369,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
       if (nextIdx !== activeSubTabIndex) {
         triggerHaptic(8);
+        setOpenSwipeGoalId(null);
         setActiveSubTab(ANALISIS_TABS[nextIdx]);
       }
     } else {
@@ -2880,7 +3158,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
           {/* ==================== PANE 3: TUJUAN ==================== */}
           <div
             aria-hidden={activeSubTab !== 'tujuan'}
-            className={`w-full shrink-0 px-[calc(16*var(--u))] space-y-[calc(14*var(--u))] ${
+            className={`w-full shrink-0 px-[calc(16*var(--u))] space-y-[calc(13*var(--u))] ${
               activeSubTab !== 'tujuan' && !keepAllPanesExpanded
                 ? 'h-0 overflow-hidden'
                 : ''
@@ -2962,10 +3240,10 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               </div>
             </section>
 
-            {/* Bagian 2: Daftar Tujuan */}
-            <section className="space-y-[calc(10*var(--u))]">
-              <div className="flex items-center justify-between gap-[calc(10*var(--u))] pt-[calc(2*var(--u))]">
-                <h2 className="text-[calc(15.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A]">
+            {/* Bagian 2: Daftar Tujuan (Compact, Tanpa Chevron, Swipe Ubah/Hapus) */}
+            <section className="space-y-[calc(8.5*var(--u))]">
+              <div className="flex items-center justify-between gap-[calc(10*var(--u))] pt-[calc(1*var(--u))]">
+                <h2 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A]">
                   {isID ? 'Daftar Tujuan' : 'Goals List'}
                 </h2>
 
@@ -2973,10 +3251,10 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   type="button"
                   onClick={openCreateGoalSheet}
                   aria-label={isID ? 'Tambah Tujuan' : 'Add Goal'}
-                  className="w-[calc(32*var(--u))] h-[calc(32*var(--u))] -mr-[calc(4*var(--u))] rounded-[calc(8*var(--u))] active:bg-[#730217]/[0.08] text-[#730217] flex items-center justify-center shrink-0 transition-transform duration-200 active:scale-90"
+                  className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] -mr-[calc(4*var(--u))] rounded-[calc(8*var(--u))] active:bg-[#730217]/[0.08] text-[#730217] flex items-center justify-center shrink-0 transition-transform duration-200 active:scale-90"
                 >
                   <Plus
-                    className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]"
+                    className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
                     strokeWidth={2.3}
                   />
                 </button>
@@ -2984,11 +3262,11 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
               {activeGoals.length === 0 ? (
                 <div
-                  className={`${CARD_CLS} py-[calc(26*var(--u))] text-center space-y-[calc(8*var(--u))]`}
+                  className={`${CARD_CLS} py-[calc(24*var(--u))] text-center space-y-[calc(8*var(--u))]`}
                 >
-                  <span className="w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center mx-auto">
+                  <span className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center mx-auto">
                     <PiggyBank
-                      className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
+                      className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]"
                       strokeWidth={2}
                     />
                   </span>
@@ -3009,87 +3287,39 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   </button>
                 </div>
               ) : (
-                <div className="space-y-[calc(10*var(--u))]">
-                  {activeGoals.map((goal) => {
-                    const pct =
-                      goal.targetAmount > 0
-                        ? Math.min(
-                            100,
-                            Math.round((goal.savedAmount / goal.targetAmount) * 100)
-                          )
-                        : 0;
-                    const barScale =
-                      goal.savedAmount > 0 ? Math.max(pct / 100, 0.05) : 0;
-                    const { Icon: GoalIcon, bgClass, textClass } =
-                      getGoalIconMeta(goal.title);
-
-                    return (
-                      <button
-                        key={goal.id}
-                        type="button"
-                        onClick={() => openDepositGoalSheet(goal)}
-                        className="w-full bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(13*var(--u))] flex items-center gap-[calc(12*var(--u))] text-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
-                      >
-                        <span
-                          className={`w-[calc(48*var(--u))] h-[calc(48*var(--u))] rounded-[calc(12*var(--u))] ${bgClass} ${textClass} flex items-center justify-center shrink-0`}
-                        >
-                          <GoalIcon
-                            className="w-[calc(23*var(--u))] h-[calc(23*var(--u))]"
-                            strokeWidth={2}
-                          />
-                        </span>
-
-                        <div className="min-w-0 flex-1 space-y-[calc(8*var(--u))]">
-                          <div className="flex items-start justify-between gap-[calc(8*var(--u))]">
-                            <div className="min-w-0 flex-1">
-                              <p className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate leading-tight">
-                                {goal.title}
-                              </p>
-                              <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] tabular-nums truncate mt-[calc(2.5*var(--u))]">
-                                {formatIDR(goal.savedAmount)} /{' '}
-                                {formatNumberID(goal.targetAmount) || '0'}
-                              </p>
-                            </div>
-
-                            <ChevronRight
-                              className="w-[calc(18*var(--u))] h-[calc(18*var(--u))] text-[#730217] shrink-0 mt-[calc(1*var(--u))]"
-                              strokeWidth={2.3}
-                            />
-                          </div>
-
-                          <div className="flex items-center gap-[calc(10*var(--u))]">
-                            <div className="relative flex-1 h-[calc(6.5*var(--u))] rounded-full bg-[#E2E8F0]/75 overflow-hidden">
-                              <div
-                                style={{ transform: `scaleX(${barScale})` }}
-                                className="absolute inset-y-0 left-0 w-full rounded-full bg-[#730217] origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
-                              />
-                            </div>
-
-                            <span className="min-w-[calc(44*var(--u))] h-[calc(22*var(--u))] px-[calc(8*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] text-[calc(11*var(--u))] font-bold tabular-nums flex items-center justify-center shrink-0">
-                              {pct}%
-                            </span>
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
+                <div className="space-y-[calc(8.5*var(--u))]">
+                  {activeGoals.map((goal) => (
+                    <SwipeableGoalCard
+                      key={goal.id}
+                      goal={goal}
+                      isID={isID}
+                      isOpen={
+                        activeSubTab === 'tujuan' && openSwipeGoalId === goal.id
+                      }
+                      onOpenSwipe={(id) => setOpenSwipeGoalId(id)}
+                      onCloseSwipe={() => setOpenSwipeGoalId(null)}
+                      onDeposit={openDepositGoalSheet}
+                      onEdit={openEditGoalSheet}
+                      onDelete={(target) => setDeletingGoal(target)}
+                    />
+                  ))}
                 </div>
               )}
             </section>
 
-            {/* Kartu 3: Insight Tujuan */}
-            <section className="rounded-[calc(10*var(--u))] bg-[#F3F5F8] p-[calc(15*var(--u))] space-y-[calc(10*var(--u))]">
-              <div className="flex items-center gap-[calc(8*var(--u))]">
+            {/* Kartu 3: Insight Tujuan (Compact & Ilustrasi Tanpa Padding) */}
+            <section className="overflow-hidden rounded-[calc(10*var(--u))] bg-[#F3F5F8] px-[calc(14*var(--u))] py-[calc(11*var(--u))] space-y-[calc(6*var(--u))]">
+              <div className="flex items-center gap-[calc(7.5*var(--u))]">
                 <BarChart2
-                  className="w-[calc(18*var(--u))] h-[calc(18*var(--u))] text-[#730217] shrink-0"
+                  className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#730217] shrink-0"
                   strokeWidth={2.3}
                 />
-                <h2 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
+                <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
                   {isID ? 'Insight Tujuan' : 'Goals Insight'}
                 </h2>
               </div>
 
-              <div className="flex items-center gap-[calc(14*var(--u))]">
+              <div className="flex items-center gap-[calc(12*var(--u))]">
                 {!insightGoalIllustrationError ? (
                   <img
                     src={INSIGHT_TUJUAN_SRC}
@@ -3098,12 +3328,12 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                     draggable={false}
                     decoding="sync"
                     onError={() => setInsightGoalIllustrationError(true)}
-                    className="w-[calc(94*var(--u))] h-[calc(76*var(--u))] object-contain shrink-0 block pointer-events-none select-none"
+                    className="w-[calc(110*var(--u))] h-[calc(88*var(--u))] -my-[calc(11*var(--u))] -ml-[calc(6*var(--u))] object-contain scale-[1.06] shrink-0 block pointer-events-none select-none"
                   />
                 ) : (
-                  <span className="w-[calc(58*var(--u))] h-[calc(58*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center shrink-0">
+                  <span className="w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center shrink-0">
                     <Target
-                      className="w-[calc(28*var(--u))] h-[calc(28*var(--u))]"
+                      className="w-[calc(25*var(--u))] h-[calc(25*var(--u))]"
                       strokeWidth={2}
                     />
                   </span>
@@ -3111,14 +3341,14 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
                 <span
                   aria-hidden="true"
-                  className="w-px h-[calc(54*var(--u))] bg-[#E2E8F0] shrink-0"
+                  className="w-px h-[calc(44*var(--u))] bg-[#E2E8F0] shrink-0"
                 />
 
                 <div className="min-w-0 flex-1">
-                  <p className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#730217] leading-snug">
+                  <p className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#730217] leading-snug">
                     {goalInsightHeadline}
                   </p>
-                  <p className="text-[calc(12*var(--u))] font-medium text-[#64748B] leading-snug mt-[calc(3*var(--u))]">
+                  <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] leading-snug mt-[calc(2*var(--u))]">
                     {goalInsightSubtext}
                   </p>
                 </div>
@@ -3763,22 +3993,65 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   : 'Save Deposit'}
             </button>
           </div>
-
-          {depositGoalTarget && (
-            <button
-              type="button"
-              onClick={() => {
-                const target = depositGoalTarget;
-                setDepositGoalTarget(null);
-                openEditGoalSheet(target);
-              }}
-              className="w-full h-[calc(40*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] active:bg-[#F1F5F9] text-[#475569] text-[calc(12.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] transition-colors"
-            >
-              <Edit3 className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]" />
-              <span>{isID ? 'Ubah / Hapus Tujuan' : 'Edit / Delete Goal'}</span>
-            </button>
-          )}
         </form>
+      </BottomSheet>
+
+      {/* 7. BottomSheet Konfirmasi Hapus Tujuan */}
+      <BottomSheet
+        open={deletingGoal !== null}
+        onClose={() => setDeletingGoal(null)}
+        title={isID ? 'Hapus Tujuan?' : 'Delete Goal?'}
+      >
+        {deletingGoal && (
+          <div className="space-y-[calc(14*var(--u))]">
+            <div className="rounded-[calc(10*var(--u))] bg-[#FAFAFA] px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+              <div className="min-w-0">
+                <p className="text-[calc(13.5*var(--u))] font-bold text-[#0F172A] truncate">
+                  {deletingGoal.title}
+                </p>
+                <p className="text-[calc(11.5*var(--u))] text-[#64748B] tabular-nums truncate mt-[calc(2*var(--u))]">
+                  {formatIDR(deletingGoal.savedAmount)} /{' '}
+                  {formatIDR(deletingGoal.targetAmount)}
+                </p>
+              </div>
+              <span className="px-[calc(8*var(--u))] py-[calc(3*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] text-[calc(11*var(--u))] font-bold tabular-nums shrink-0">
+                {deletingGoal.targetAmount > 0
+                  ? Math.min(
+                      100,
+                      Math.round(
+                        (deletingGoal.savedAmount / deletingGoal.targetAmount) *
+                          100
+                      )
+                    )
+                  : 0}
+                %
+              </span>
+            </div>
+
+            <p className="text-[calc(12*var(--u))] text-[#64748B] leading-snug">
+              {isID
+                ? 'Tujuan finansial ini akan dihapus dari daftar. Saldo wallet kamu tidak berubah.'
+                : 'This financial goal will be removed from your list. Your wallet balances remain unchanged.'}
+            </p>
+
+            <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
+              <button
+                type="button"
+                onClick={() => setDeletingGoal(null)}
+                className={OUTLINE_BTN_CLS}
+              >
+                {t.common.cancel}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDeleteGoalAction(deletingGoal.id)}
+                className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C] active:bg-[#991B1B] text-white text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+              >
+                {isID ? 'Hapus' : 'Delete'}
+              </button>
+            </div>
+          </div>
+        )}
       </BottomSheet>
     </div>
   );
