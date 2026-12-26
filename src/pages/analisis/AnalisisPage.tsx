@@ -159,6 +159,15 @@ const INSIGHT_TUJUAN_SRC =
 const EXPENSE_ICON_DIR = '/images/mykas/transaksi/pengeluaran/';
 const INCOME_ICON_DIR = '/images/mykas/transaksi/pemasukan/';
 
+const UPPERCASE_ACRONYMS = new Set([
+  'BCA', 'BNI', 'BRI', 'BSI', 'BTN', 'BJB', 'BNC', 'CIMB', 'OCBC', 'UOB', 'DKI',
+  'OVO', 'QRIS', 'ATM', 'VA', 'PLN', 'PDAM', 'BPJS', 'KAI', 'KRL', 'MRT', 'LRT',
+  'SPBU', 'BBM', 'STNK', 'SIM', 'PBB', 'PPN', 'PPH', 'NPWP', 'THR', 'DP', 'COD',
+  'KPR', 'CC', 'KTA', 'TV', 'AC', 'HP', 'PC', 'USB', 'VIP', 'UMKM', 'RT', 'RW',
+  'RS', 'RSUD', 'IGD', 'UGD', 'MCU', 'KTP', 'KK', 'SPP', 'UKT', 'PT', 'CV', 'IPO',
+  'RDN', 'SBN', 'ORI', 'SBR', 'USD', 'IDR', 'SGD', 'S1', 'S2', 'S3'
+]);
+
 const ROUTINE_FREQ_MULTIPLIER: Record<RoutineFrequency, number> = {
   daily: 30,
   weekly: 4,
@@ -309,6 +318,16 @@ function getGoalIconMeta(title: string): {
     bgClass: 'bg-[#FDF2F5]',
     textClass: 'text-[#730217]'
   };
+}
+
+function formatGoalTitleCase(raw?: string): string {
+  if (!raw) return '';
+  return raw.replace(/[A-Za-zÀ-ÖØ-öø-ÿ0-9]+/g, (word) => {
+    const upper = word.toUpperCase();
+    if (UPPERCASE_ACRONYMS.has(upper)) return upper;
+    if (word.length >= 2 && word === upper && /[A-Z]/.test(word)) return word;
+    return `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
+  });
 }
 
 const formatIDR = (val: number): string =>
@@ -473,7 +492,7 @@ function buildSmoothSvgPath(
   return d;
 }
 
-interface SwipeableGoalCardProps {
+interface SwipeableGoalRowProps {
   goal: FinancialGoal;
   isID: boolean;
   isOpen: boolean;
@@ -484,7 +503,7 @@ interface SwipeableGoalCardProps {
   onDelete: (goal: FinancialGoal) => void;
 }
 
-const SwipeableGoalCard: React.FC<SwipeableGoalCardProps> = ({
+const SwipeableGoalRow: React.FC<SwipeableGoalRowProps> = ({
   goal,
   isID,
   isOpen,
@@ -554,7 +573,7 @@ const SwipeableGoalCard: React.FC<SwipeableGoalCardProps> = ({
 
     if (lockAxisRef.current === null) {
       if (Math.abs(dx) < 8 && dy < 8) return;
-      // Jika kartu tertutup dan user menggeser ke kanan, serahkan ke ViewPager untuk pindah ke tab Budget
+      // Jika baris tertutup dan user menggeser ke kanan, serahkan ke ViewPager untuk pindah ke tab Budget
       if (!isOpen && dx < 0) {
         rowOwnsGestureRef.current = false;
         return;
@@ -594,7 +613,7 @@ const SwipeableGoalCard: React.FC<SwipeableGoalCardProps> = ({
     setDragOffset(null);
   };
 
-  const handleCardClick = () => {
+  const handleRowClick = () => {
     if (didSwipeRef.current) {
       didSwipeRef.current = false;
       return;
@@ -612,10 +631,11 @@ const SwipeableGoalCard: React.FC<SwipeableGoalCardProps> = ({
       ? Math.min(100, Math.round((goal.savedAmount / goal.targetAmount) * 100))
       : 0;
   const barScale = goal.savedAmount > 0 ? Math.max(pct / 100, 0.06) : 0;
-  const { Icon: GoalIcon, bgClass, textClass } = getGoalIconMeta(goal.title);
+  const formattedTitle = formatGoalTitleCase(goal.title);
+  const { Icon: GoalIcon, bgClass, textClass } = getGoalIconMeta(formattedTitle);
 
   return (
-    <div className="relative overflow-hidden rounded-[calc(10*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+    <div className="relative overflow-hidden bg-white">
       {/* Aksi Swipe di Belakang Kanan (Ubah & Hapus — hanya mount saat digeser/terbuka) */}
       {actionsMounted && (
         <div
@@ -662,7 +682,7 @@ const SwipeableGoalCard: React.FC<SwipeableGoalCardProps> = ({
         </div>
       )}
 
-      {/* Lapisan Depan Kartu Tujuan (GPU-only translate3d) */}
+      {/* Lapisan Depan Baris Tujuan (GPU-only translate3d) */}
       <div
         role="button"
         tabIndex={0}
@@ -670,11 +690,11 @@ const SwipeableGoalCard: React.FC<SwipeableGoalCardProps> = ({
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
         onTouchCancel={handleTouchEnd}
-        onClick={handleCardClick}
+        onClick={handleRowClick}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            handleCardClick();
+            handleRowClick();
           }
         }}
         style={{
@@ -684,7 +704,7 @@ const SwipeableGoalCard: React.FC<SwipeableGoalCardProps> = ({
               ? 'none'
               : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)'
         }}
-        className="relative z-10 bg-white px-[calc(12*var(--u))] py-[calc(10.5*var(--u))] flex items-center gap-[calc(11*var(--u))] text-left will-change-transform active:bg-[#FAFAFA]"
+        className="relative z-10 bg-white px-[calc(15*var(--u))] py-[calc(10.5*var(--u))] flex items-center gap-[calc(11*var(--u))] text-left will-change-transform active:bg-[#FAFAFA]"
       >
         <span
           className={`w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-[calc(10*var(--u))] ${bgClass} ${textClass} flex items-center justify-center shrink-0`}
@@ -698,7 +718,7 @@ const SwipeableGoalCard: React.FC<SwipeableGoalCardProps> = ({
         <div className="min-w-0 flex-1 space-y-[calc(6.5*var(--u))]">
           <div className="min-w-0">
             <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate leading-tight">
-              {goal.title}
+              {formattedTitle}
             </p>
             <p className="text-[calc(11*var(--u))] font-medium text-[#64748B] tabular-nums truncate mt-[calc(2*var(--u))]">
               {formatIDR(goal.savedAmount)} /{' '}
@@ -1672,7 +1692,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     triggerHaptic(8);
     setOpenSwipeGoalId(null);
     setEditingGoalId(goal.id);
-    setGoalTitleInput(goal.title);
+    setGoalTitleInput(formatGoalTitleCase(goal.title));
     setGoalTargetInput(goal.targetAmount);
     setGoalSavedInput(goal.savedAmount);
     setGoalFormOpen(true);
@@ -1688,7 +1708,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
   const handleSaveGoalForm = async (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = goalTitleInput.trim();
+    const trimmed = formatGoalTitleCase(goalTitleInput).trim();
     if (!trimmed || goalTargetInput <= 0) return;
     triggerHaptic([10, 22, 12]);
     const existing = activeGoals.find((g) => g.id === editingGoalId);
@@ -2782,19 +2802,13 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                 : ''
             }`}
           >
-            {/* Kartu Anggaran Bulanan */}
+            {/* Kartu Anggaran Bulanan (Judul Tanpa Ikon) */}
             <section className="relative overflow-hidden bg-[#730217] text-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(16*var(--u))]">
               {/* Baris 1: Judul & Tombol Edit Pensil */}
               <div className="relative z-10 flex items-center justify-between gap-[calc(8*var(--u))]">
-                <div className="flex items-center gap-[calc(7.5*var(--u))] min-w-0">
-                  <Target
-                    className="w-[calc(19*var(--u))] h-[calc(19*var(--u))] text-white shrink-0"
-                    strokeWidth={2.2}
-                  />
-                  <h2 className="text-[calc(15.5*var(--u))] font-bold tracking-[-0.015em] text-white truncate">
-                    {isID ? 'Anggaran Bulanan' : 'Monthly Budget'}
-                  </h2>
-                </div>
+                <h2 className="text-[calc(15.5*var(--u))] font-bold tracking-[-0.015em] text-white truncate">
+                  {isID ? 'Anggaran Bulanan' : 'Monthly Budget'}
+                </h2>
 
                 {onSaveBudgetLimit && (
                   <button
@@ -3164,17 +3178,11 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                 : ''
             }`}
           >
-            {/* Kartu 1: Ringkasan Tujuan */}
+            {/* Kartu 1: Ringkasan Tujuan (Judul Tanpa Ikon) */}
             <section className={`${CARD_CLS} space-y-[calc(12*var(--u))]`}>
-              <div className="flex items-center gap-[calc(8*var(--u))]">
-                <Target
-                  className="w-[calc(19*var(--u))] h-[calc(19*var(--u))] text-[#730217] shrink-0"
-                  strokeWidth={2.2}
-                />
-                <h2 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
-                  {isID ? 'Ringkasan Tujuan' : 'Goals Summary'}
-                </h2>
-              </div>
+              <h2 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
+                {isID ? 'Ringkasan Tujuan' : 'Goals Summary'}
+              </h2>
 
               <div className="flex items-center gap-[calc(14*var(--u))]">
                 <div className="w-[37%] shrink-0">
@@ -3240,30 +3248,30 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               </div>
             </section>
 
-            {/* Bagian 2: Daftar Tujuan (Compact, Tanpa Chevron, Swipe Ubah/Hapus) */}
-            <section className="space-y-[calc(8.5*var(--u))]">
-              <div className="flex items-center justify-between gap-[calc(10*var(--u))] pt-[calc(1*var(--u))]">
+            {/* Kartu 2: Daftar Tujuan (Judul Masuk di Dalam Kartu, Tanpa Chevron, Swipe Ubah/Hapus) */}
+            <section className="overflow-hidden bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+              <div className="px-[calc(15*var(--u))] pt-[calc(13*var(--u))] pb-[calc(10*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
                 <h2 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A]">
                   {isID ? 'Daftar Tujuan' : 'Goals List'}
                 </h2>
 
-                <button
-                  type="button"
-                  onClick={openCreateGoalSheet}
-                  aria-label={isID ? 'Tambah Tujuan' : 'Add Goal'}
-                  className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] -mr-[calc(4*var(--u))] rounded-[calc(8*var(--u))] active:bg-[#730217]/[0.08] text-[#730217] flex items-center justify-center shrink-0 transition-transform duration-200 active:scale-90"
-                >
-                  <Plus
-                    className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
-                    strokeWidth={2.3}
-                  />
-                </button>
+                {activeGoals.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={openCreateGoalSheet}
+                    aria-label={isID ? 'Tambah Tujuan' : 'Add Goal'}
+                    className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] -mr-[calc(4*var(--u))] rounded-[calc(8*var(--u))] active:bg-[#730217]/[0.08] text-[#730217] flex items-center justify-center shrink-0 transition-transform duration-200 active:scale-90"
+                  >
+                    <Plus
+                      className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
+                      strokeWidth={2.3}
+                    />
+                  </button>
+                )}
               </div>
 
               {activeGoals.length === 0 ? (
-                <div
-                  className={`${CARD_CLS} py-[calc(24*var(--u))] text-center space-y-[calc(8*var(--u))]`}
-                >
+                <div className="px-[calc(15*var(--u))] pb-[calc(20*var(--u))] pt-[calc(6*var(--u))] text-center space-y-[calc(7*var(--u))]">
                   <span className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center mx-auto">
                     <PiggyBank
                       className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]"
@@ -3287,9 +3295,9 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   </button>
                 </div>
               ) : (
-                <div className="space-y-[calc(8.5*var(--u))]">
+                <div className="border-t border-[#F1F5F9] divide-y divide-[#F1F5F9]">
                   {activeGoals.map((goal) => (
-                    <SwipeableGoalCard
+                    <SwipeableGoalRow
                       key={goal.id}
                       goal={goal}
                       isID={isID}
@@ -3307,17 +3315,11 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               )}
             </section>
 
-            {/* Kartu 3: Insight Tujuan (Compact & Ilustrasi Tanpa Padding) */}
+            {/* Kartu 3: Insight Tujuan (Compact, Judul Tanpa Ikon & Ilustrasi Tanpa Padding) */}
             <section className="overflow-hidden rounded-[calc(10*var(--u))] bg-[#F3F5F8] px-[calc(14*var(--u))] py-[calc(11*var(--u))] space-y-[calc(6*var(--u))]">
-              <div className="flex items-center gap-[calc(7.5*var(--u))]">
-                <BarChart2
-                  className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#730217] shrink-0"
-                  strokeWidth={2.3}
-                />
-                <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
-                  {isID ? 'Insight Tujuan' : 'Goals Insight'}
-                </h2>
-              </div>
+              <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
+                {isID ? 'Insight Tujuan' : 'Goals Insight'}
+              </h2>
 
               <div className="flex items-center gap-[calc(12*var(--u))]">
                 {!insightGoalIllustrationError ? (
@@ -3802,9 +3804,12 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             </label>
             <input
               type="text"
+              autoCapitalize="words"
               maxLength={32}
               value={goalTitleInput}
-              onChange={(e) => setGoalTitleInput(e.target.value)}
+              onChange={(e) =>
+                setGoalTitleInput(formatGoalTitleCase(e.target.value))
+              }
               placeholder={
                 isID
                   ? 'Contoh: Dana Darurat, Liburan'
@@ -3894,7 +3899,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         onClose={() => setDepositGoalTarget(null)}
         title={
           depositGoalTarget
-            ? `${isID ? 'Setor ke' : 'Deposit to'} ${depositGoalTarget.title}`
+            ? `${isID ? 'Setor ke' : 'Deposit to'} ${formatGoalTitleCase(depositGoalTarget.title)}`
             : ''
         }
         subtitle={
@@ -4007,7 +4012,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             <div className="rounded-[calc(10*var(--u))] bg-[#FAFAFA] px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
               <div className="min-w-0">
                 <p className="text-[calc(13.5*var(--u))] font-bold text-[#0F172A] truncate">
-                  {deletingGoal.title}
+                  {formatGoalTitleCase(deletingGoal.title)}
                 </p>
                 <p className="text-[calc(11.5*var(--u))] text-[#64748B] tabular-nums truncate mt-[calc(2*var(--u))]">
                   {formatIDR(deletingGoal.savedAmount)} /{' '}
