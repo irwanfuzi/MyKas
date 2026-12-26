@@ -198,6 +198,14 @@ const MONTH_NAMES: Record<'id' | 'en', ReadonlyArray<string>> = {
   ]
 };
 
+function formatNameTitleCase(raw: string): string {
+  if (!raw) return '';
+  return raw.replace(
+    /(^|\s)([a-zÀ-ÖØ-öø-ÿ])/g,
+    (_, sep: string, ch: string) => `${sep}${ch.toUpperCase()}`
+  );
+}
+
 function toDateISO(year: number, monthIndex: number, day: number): string {
   return `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
@@ -473,7 +481,9 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
 
   // Full-screen Edit Profil & WhatsApp-style Photo Viewer states
   const [editProfilOpen, setEditProfilOpen] = useState(false);
-  const [draftName, setDraftName] = useState(profileData.fullName);
+  const [draftName, setDraftName] = useState(() =>
+    formatNameTitleCase(profileData.fullName)
+  );
   const [draftPhone, setDraftPhone] = useState(profileData.phoneNumber || '');
   const [draftBirthDate, setDraftBirthDate] = useState(
     profileData.birthDate || ''
@@ -621,7 +631,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
   useScreenBack(editProfilOpen, closeEditProfil);
 
   useEffect(() => {
-    setDraftName(profileData.fullName);
+    setDraftName(formatNameTitleCase(profileData.fullName));
     setDraftPhone(profileData.phoneNumber || '');
     setDraftBirthDate(profileData.birthDate || '');
     setDraftGender(profileData.gender || '');
@@ -634,7 +644,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
 
   const handleOpenEditProfil = () => {
     triggerHaptic(10);
-    setDraftName(profileData.fullName);
+    setDraftName(formatNameTitleCase(profileData.fullName));
     setDraftPhone(profileData.phoneNumber || '');
     setDraftBirthDate(profileData.birthDate || '');
     setDraftGender(profileData.gender || '');
@@ -675,7 +685,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
           setAvatarSheetOpen(false);
           setProfileSaveError('');
           await onSaveProfile({
-            fullName: profileData.fullName,
+            fullName: formatNameTitleCase(profileData.fullName.trim()),
             username: profileData.username,
             avatarUrl: compressed
           });
@@ -699,7 +709,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
     try {
       triggerHaptic([15, 25, 15]);
       await onSaveProfile({
-        fullName: profileData.fullName,
+        fullName: formatNameTitleCase(profileData.fullName.trim()),
         username: profileData.username,
         avatarUrl: null
       });
@@ -721,7 +731,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
 
   const handleSaveProfileForm = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanName = draftName.trim();
+    const cleanName = formatNameTitleCase(draftName.trim());
     if (cleanName.length < 2 || savingProfile) {
       triggerHaptic([25, 35, 25]);
       return;
@@ -829,7 +839,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
       exportedAt: new Date().toISOString(),
       context,
       profile: {
-        fullName: profileData.fullName,
+        fullName: formatNameTitleCase(profileData.fullName),
         username: profileData.username,
         email: profileData.email,
         memberId: profileData.memberId,
@@ -929,6 +939,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
   const activeLanguageDisplay =
     language === 'id' ? 'Indonesia' : activeLangOption.label;
 
+  const displayFullName = formatNameTitleCase(profileData.fullName);
   const isProfileDraftValid = draftName.trim().length >= 2;
   const activeGenderLabel =
     GENDER_OPTIONS.find((g) => g.value === draftGender)?.label[language] || '';
@@ -988,7 +999,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
               {profileData.avatarDataUrl ? (
                 <img
                   src={profileData.avatarDataUrl}
-                  alt={profileData.fullName}
+                  alt={displayFullName}
                   decoding="sync"
                   draggable={false}
                   className="w-full h-full object-cover pointer-events-none"
@@ -1003,7 +1014,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
 
             <div className="min-w-0">
               <p className="text-[calc(17*var(--u))] font-bold tracking-[-0.02em] text-white leading-tight truncate">
-                {profileData.fullName}
+                {displayFullName}
               </p>
               <p className="text-[calc(12.5*var(--u))] font-normal text-white/85 truncate mt-[calc(3*var(--u))]">
                 {profileData.email || `@${profileData.username}`}
@@ -1330,7 +1341,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                           {profileData.avatarDataUrl ? (
                             <img
                               src={profileData.avatarDataUrl}
-                              alt={profileData.fullName}
+                              alt={displayFullName}
                               decoding="sync"
                               draggable={false}
                               className="w-full h-full object-cover pointer-events-none"
@@ -1380,7 +1391,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                         {isId ? 'Informasi Akun' : 'Account Information'}
                       </h2>
 
-                      {/* Nama Lengkap */}
+                      {/* Nama Lengkap (Auto Kapital Awal Kata) */}
                       <div className="flex items-start gap-[calc(12*var(--u))]">
                         <UserRound
                           className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] mt-[calc(1*var(--u))] shrink-0 ${
@@ -1406,7 +1417,9 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                               value={draftName}
                               onChange={(e) => {
                                 setProfileSaveError('');
-                                setDraftName(e.target.value);
+                                setDraftName(
+                                  formatNameTitleCase(e.target.value)
+                                );
                               }}
                               placeholder={
                                 isId ? 'Masukkan nama lengkap' : 'Enter full name'
@@ -1739,7 +1752,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             >
               <img
                 src={profileData.avatarDataUrl}
-                alt={profileData.fullName}
+                alt={displayFullName}
                 decoding="sync"
                 draggable={false}
                 onClick={(e) => e.stopPropagation()}
