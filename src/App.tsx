@@ -29,7 +29,10 @@ import CatatPage, {
 import ScanStrukPage from './pages/catat/ScanStrukPage';
 import AnalisisPage from './pages/analisis/AnalisisPage';
 import RiwayatPage from './pages/riwayat/RiwayatPage';
-import ProfilPage, { UserProfileData } from './pages/profil/ProfilPage';
+import ProfilPage, {
+  UserGender,
+  UserProfileData
+} from './pages/profil/ProfilPage';
 import NotifikasiPage from './pages/notifikasi/NotifikasiPage';
 import RincianWalletPage from './pages/wallet/RincianWalletPage';
 import TransferDanaPage from './pages/wallet/TransferDanaPage';
@@ -192,7 +195,10 @@ const LOCAL_DEFAULT_PROFILE: UserProfileData = {
   username: 'penggunamykas',
   email: '',
   memberId: 'MK-2026',
-  avatarDataUrl: null
+  avatarDataUrl: null,
+  phoneNumber: null,
+  birthDate: null,
+  gender: null
 };
 
 const HEADER_TITLE_BASE_CLS =
@@ -1090,7 +1096,10 @@ export default function App() {
           username: cloudProfile.username || 'penggunamykas',
           email: cloudProfile.email || firebaseUser.email || '',
           memberId: cloudProfile.memberId || 'MK-2026',
-          avatarDataUrl: cloudProfile.avatarUrl ?? null
+          avatarDataUrl: cloudProfile.avatarUrl ?? null,
+          phoneNumber: cloudProfile.phoneNumber ?? null,
+          birthDate: cloudProfile.birthDate ?? null,
+          gender: cloudProfile.gender ?? null
         });
       } else {
         setProfileData({
@@ -1098,7 +1107,10 @@ export default function App() {
           username: (firebaseUser.email || 'user').split('@')[0],
           email: firebaseUser.email || '',
           memberId: `MK-${uid.slice(0, 6).toUpperCase()}`,
-          avatarDataUrl: firebaseUser.photoURL || null
+          avatarDataUrl: firebaseUser.photoURL || null,
+          phoneNumber: null,
+          birthDate: null,
+          gender: null
         });
       }
     });
@@ -1874,6 +1886,9 @@ export default function App() {
       fullName: string;
       username: string;
       avatarUrl?: string | null;
+      phoneNumber?: string | null;
+      birthDate?: string | null;
+      gender?: UserGender | null;
     }) => {
       if (firebaseUser) {
         await updateUserProfileData(firebaseUser.uid, updates);
@@ -1886,7 +1901,17 @@ export default function App() {
           avatarDataUrl:
             updates.avatarUrl !== undefined
               ? updates.avatarUrl
-              : prev.avatarDataUrl
+              : prev.avatarDataUrl,
+          phoneNumber:
+            updates.phoneNumber !== undefined
+              ? updates.phoneNumber
+              : prev.phoneNumber,
+          birthDate:
+            updates.birthDate !== undefined
+              ? updates.birthDate
+              : prev.birthDate,
+          gender:
+            updates.gender !== undefined ? updates.gender : prev.gender
         };
         writeContextPreference('user_profile_data', next);
         return next;
