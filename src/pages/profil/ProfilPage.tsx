@@ -184,18 +184,18 @@ const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
     aria-checked={checked}
     aria-label={ariaLabel}
     onClick={onToggle}
-    className={`w-[calc(42*var(--u))] h-[calc(24*var(--u))] rounded-full p-[calc(2.5*var(--u))] transition-colors duration-[240ms] shrink-0 ${
-      checked ? 'bg-[#730217]' : isDark ? 'bg-[#334155]' : 'bg-[#CBD5E1]'
+    className={`w-[calc(44*var(--u))] h-[calc(25*var(--u))] rounded-full p-[calc(2.5*var(--u))] transition-colors duration-[240ms] shrink-0 ${
+      checked ? 'bg-[#730217]' : isDark ? 'bg-[#334155]' : 'bg-[#CBD5E1]/90'
     }`}
   >
     <span
       style={{
         transform: checked
-          ? 'translate3d(calc(18 * var(--u)), 0, 0)'
+          ? 'translate3d(calc(19 * var(--u)), 0, 0)'
           : 'translate3d(0, 0, 0)',
-        transition: 'transform 260ms cubic-bezier(0.16, 1, 0.3, 1)'
+        transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)'
       }}
-      className="block w-[calc(19*var(--u))] h-[calc(19*var(--u))] rounded-full bg-white"
+      className="block w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-white shadow-[0_1px_2px_rgba(15,23,42,0.16)]"
     />
   </button>
 );
@@ -226,34 +226,36 @@ const MenuRow: React.FC<MenuRowProps> = ({
       ? 'text-[#F87171]'
       : 'text-[#BF0B2C]'
     : isDark
-      ? 'text-[#F87171]'
-      : 'text-[#730217]';
+      ? 'text-[#E2E8F0]'
+      : 'text-[#0F172A]';
 
   const labelColor = danger
     ? isDark
       ? 'text-[#F87171] font-semibold'
       : 'text-[#BF0B2C] font-semibold'
     : isDark
-      ? 'text-[#F8FAFC] font-medium'
-      : 'text-[#0F172A] font-medium';
+      ? 'text-[#F8FAFC] font-semibold'
+      : 'text-[#0F172A] font-semibold';
 
   const content = (
     <>
-      <div className="flex items-center gap-[calc(12*var(--u))] min-w-0">
-        <span className={`shrink-0 flex items-center justify-center ${iconColor}`}>
+      <div className="flex items-center gap-[calc(14*var(--u))] min-w-0">
+        <span
+          className={`w-[calc(22*var(--u))] shrink-0 flex items-center justify-center ${iconColor}`}
+        >
           {icon}
         </span>
         <span
-          className={`text-[calc(14*var(--u))] tracking-[-0.01em] truncate ${labelColor}`}
+          className={`text-[calc(14*var(--u))] tracking-[-0.015em] truncate ${labelColor}`}
         >
           {label}
         </span>
       </div>
 
-      <div className="flex items-center gap-[calc(5*var(--u))] shrink-0">
+      <div className="flex items-center gap-[calc(6*var(--u))] shrink-0">
         {rightText && (
           <span
-            className={`text-[calc(13*var(--u))] font-normal ${
+            className={`text-[calc(13*var(--u))] font-medium ${
               isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'
             }`}
           >
@@ -263,9 +265,10 @@ const MenuRow: React.FC<MenuRowProps> = ({
         {rightNode}
         {showChevron && !rightNode && (
           <ChevronRight
-            className={`w-[calc(16*var(--u))] h-[calc(16*var(--u))] ${
-              isDark ? 'text-[#64748B]' : 'text-[#94A3B8]'
+            className={`w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] ${
+              isDark ? 'text-[#64748B]' : 'text-[#64748B]'
             }`}
+            strokeWidth={2}
           />
         )}
       </div>
@@ -274,7 +277,7 @@ const MenuRow: React.FC<MenuRowProps> = ({
 
   if (!onClick) {
     return (
-      <div className="w-full px-[calc(14*var(--u))] min-h-[calc(44*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+      <div className="w-full px-[calc(18*var(--u))] min-h-[calc(46*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
         {content}
       </div>
     );
@@ -284,8 +287,8 @@ const MenuRow: React.FC<MenuRowProps> = ({
     <button
       type="button"
       onClick={onClick}
-      className={`w-full px-[calc(14*var(--u))] min-h-[calc(44*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[200ms] ${
-        isDark ? 'active:bg-[#1E293B]' : 'active:bg-[#FAFAFA]'
+      className={`w-full px-[calc(18*var(--u))] min-h-[calc(46*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[200ms] ${
+        isDark ? 'active:bg-[#1E293B]/70' : 'active:bg-[#F8FAFC]'
       }`}
     >
       {content}
@@ -304,19 +307,17 @@ const MenuGroup: React.FC<MenuGroupProps> = ({
   isDark = false,
   children
 }) => (
-  <section className="space-y-[calc(5*var(--u))]">
+  <section className="space-y-[calc(2*var(--u))]">
     <h2
-      className={`px-[calc(4*var(--u))] text-[calc(12.5*var(--u))] font-medium tracking-[-0.005em] ${
+      className={`px-[calc(18*var(--u))] pb-[calc(2*var(--u))] text-[calc(13*var(--u))] font-semibold tracking-[-0.01em] ${
         isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'
       }`}
     >
       {title}
     </h2>
     <div
-      className={`rounded-[calc(10*var(--u))] divide-y overflow-hidden ${
-        isDark
-          ? 'bg-[#161E2E] divide-[#1E293B]'
-          : 'bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] divide-[#F1F5F9]'
+      className={`divide-y ${
+        isDark ? 'divide-[#1E293B]' : 'divide-[#F1F5F9]'
       }`}
     >
       {children}
@@ -681,7 +682,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
     draftUsername.trim().replace(/[^a-zA-Z0-9._]/g, '').length >= 3;
 
   const isDark = darkModeEnabled;
-  const iconClass = 'w-[calc(18*var(--u))] h-[calc(18*var(--u))]';
+  const iconClass = 'w-[calc(19*var(--u))] h-[calc(19*var(--u))]';
   const sheetCardClass = isDark ? 'bg-[#1E293B]' : 'bg-[#FAFAFA]';
   const sheetTitleClass = isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]';
   const sheetSubClass = isDark ? 'text-[#94A3B8]' : 'text-[#64748B]';
@@ -698,7 +699,9 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="space-y-[calc(14*var(--u))] pb-[calc(16*var(--u))] select-none"
+      className={`min-h-[calc(100dvh-110px)] flex flex-col select-none ${
+        isDark ? 'bg-[#0B1120]' : 'bg-white'
+      }`}
     >
       {/* Hidden input foto profil */}
       <input
@@ -709,270 +712,268 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
         className="hidden"
       />
 
-      {/* 1. Kartu Identitas Pengguna (1 Pintu ke Data Pribadi) */}
-      <button
-        type="button"
-        onClick={() => {
-          triggerHaptic(10);
-          setDraftName(profileData.fullName);
-          setDraftUsername(profileData.username);
-          setConfirmDeleteAvatarOpen(false);
-          setIsEditInputFocused(false);
-          setPersonalDataOpen(true);
-        }}
-        className={`w-full rounded-[calc(10*var(--u))] p-[calc(12*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] ${
-          isDark
-            ? 'bg-[#161E2E]'
-            : 'bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)]'
-        }`}
-      >
-        <div className="flex items-center gap-[calc(12*var(--u))] min-w-0">
-          <div
-            className={`w-[calc(48*var(--u))] h-[calc(48*var(--u))] rounded-full overflow-hidden flex items-center justify-center shrink-0 ${
-              isDark
-                ? 'bg-[#730217]/25 text-[#F87171]'
-                : 'bg-[#730217]/10 text-[#730217]'
-            }`}
-          >
-            {profileData.avatarDataUrl ? (
-              <img
-                src={profileData.avatarDataUrl}
-                alt={profileData.fullName}
-                decoding="sync"
-                draggable={false}
-                className="w-full h-full object-cover pointer-events-none"
-              />
-            ) : (
-              <UserRound
-                className="w-[calc(23*var(--u))] h-[calc(23*var(--u))]"
-                strokeWidth={1.8}
-              />
-            )}
+      {/* 1. Hero Identitas Pengguna di Atas Latar Maroon (Menyatu dengan Header Profil) */}
+      <section className="bg-[#730217] -mt-[2px] px-[calc(16*var(--u))] pt-[calc(12*var(--u)+2px)] pb-[calc(22*var(--u))] text-white">
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic(10);
+            setDraftName(profileData.fullName);
+            setDraftUsername(profileData.username);
+            setConfirmDeleteAvatarOpen(false);
+            setIsEditInputFocused(false);
+            setPersonalDataOpen(true);
+          }}
+          className="w-full flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
+        >
+          <div className="flex items-center gap-[calc(14*var(--u))] min-w-0">
+            <div className="w-[calc(58*var(--u))] h-[calc(58*var(--u))] rounded-full overflow-hidden border-[2px] border-white/95 bg-white text-[#730217] flex items-center justify-center shrink-0">
+              {profileData.avatarDataUrl ? (
+                <img
+                  src={profileData.avatarDataUrl}
+                  alt={profileData.fullName}
+                  decoding="sync"
+                  draggable={false}
+                  className="w-full h-full object-cover pointer-events-none"
+                />
+              ) : (
+                <UserRound
+                  className="w-[calc(28*var(--u))] h-[calc(28*var(--u))]"
+                  strokeWidth={1.9}
+                />
+              )}
+            </div>
+
+            <div className="min-w-0">
+              <p className="text-[calc(17*var(--u))] font-bold tracking-[-0.02em] text-white leading-tight truncate">
+                {profileData.fullName}
+              </p>
+              <p className="text-[calc(12.5*var(--u))] font-normal text-white/85 truncate mt-[calc(3*var(--u))]">
+                {profileData.email || `@${profileData.username}`}
+              </p>
+            </div>
           </div>
 
-          <div className="min-w-0">
-            <p
-              className={`text-[calc(15.5*var(--u))] font-semibold tracking-[-0.015em] truncate ${
-                isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'
-              }`}
-            >
-              {profileData.fullName}
-            </p>
-            <p
-              className={`text-[calc(12.5*var(--u))] font-normal truncate mt-[calc(1*var(--u))] ${
-                isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'
-              }`}
-            >
-              {profileData.email}
-            </p>
-          </div>
-        </div>
+          <span className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full bg-white/[0.16] flex items-center justify-center shrink-0">
+            <ChevronRight
+              className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-white"
+              strokeWidth={2.3}
+            />
+          </span>
+        </button>
+      </section>
 
-        <ChevronRight
-          className={`w-[calc(17*var(--u))] h-[calc(17*var(--u))] shrink-0 ${
-            isDark ? 'text-[#64748B]' : 'text-[#94A3B8]'
+      {/* 2. Kanvas Putih Melengkung Edge-to-Edge (Anti Subpixel Leak) */}
+      <div className="relative flex-1 -mt-[1px] pt-[1px]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[calc(28*var(--u))] bg-[#730217]"
+        />
+        <div
+          className={`relative rounded-t-[calc(24*var(--u))] pt-[calc(18*var(--u))] pb-[calc(20*var(--u))] space-y-[calc(18*var(--u))] min-h-full ${
+            isDark ? 'bg-[#0B1120]' : 'bg-white'
           }`}
-        />
-      </button>
-
-      {/* 2. Grup Keamanan */}
-      <MenuGroup title={isId ? 'Keamanan' : 'Security'} isDark={isDark}>
-        <MenuRow
-          isDark={isDark}
-          icon={<Lock className={iconClass} strokeWidth={1.8} />}
-          label={isId ? 'PIN Keamanan' : 'Security PIN'}
-          rightText={
-            pinEnabled
-              ? isId
-                ? 'Aktif'
-                : 'Active'
-              : isId
-                ? 'Nonaktif'
-                : 'Off'
-          }
-          onClick={() => {
-            triggerHaptic(10);
-            setNewPinInput('');
-            setConfirmPinInput('');
-            setPinSheetError('');
-            setIsPinInputFocused(false);
-            setPinSheetOpen(true);
-          }}
-        />
-
-        <MenuRow
-          isDark={isDark}
-          icon={<Fingerprint className={iconClass} strokeWidth={1.8} />}
-          label={isId ? 'Biometrik' : 'Biometric'}
-          showChevron={false}
-          rightNode={
-            <ToggleSwitch
-              isDark={isDark}
-              checked={biometricEnabled}
-              onToggle={handleToggleBiometric}
-              ariaLabel={isId ? 'Biometrik' : 'Biometric'}
-            />
-          }
-        />
-
-        <MenuRow
-          isDark={isDark}
-          icon={<KeyRound className={iconClass} strokeWidth={1.8} />}
-          label={isId ? 'Ubah Kata Sandi' : 'Change Password'}
-          onClick={() => {
-            triggerHaptic(10);
-            setPasswordResetSent(false);
-            setPasswordSheetOpen(true);
-          }}
-        />
-
-        <MenuRow
-          isDark={isDark}
-          icon={<MonitorSmartphone className={iconClass} strokeWidth={1.8} />}
-          label={isId ? 'Perangkat Terhubung' : 'Connected Devices'}
-          onClick={() => {
-            triggerHaptic(10);
-            setDevicesSheetOpen(true);
-          }}
-        />
-      </MenuGroup>
-
-      {/* 3. Grup Preferensi */}
-      <MenuGroup title={isId ? 'Preferensi' : 'Preferences'} isDark={isDark}>
-        <MenuRow
-          isDark={isDark}
-          icon={<Globe className={iconClass} strokeWidth={1.8} />}
-          label={isId ? 'Bahasa' : 'Language'}
-          rightText={activeLanguageDisplay}
-          onClick={() => {
-            triggerHaptic(10);
-            setLanguageSheetOpen(true);
-          }}
-        />
-
-        <MenuRow
-          isDark={isDark}
-          icon={<Palette className={iconClass} strokeWidth={1.8} />}
-          label={isId ? 'Mode Gelap' : 'Dark Mode'}
-          showChevron={false}
-          rightNode={
-            <ToggleSwitch
-              isDark={isDark}
-              checked={darkModeEnabled}
-              onToggle={handleToggleDarkMode}
-              ariaLabel={isId ? 'Mode Gelap' : 'Dark Mode'}
-            />
-          }
-        />
-
-        <MenuRow
-          isDark={isDark}
-          icon={<Bell className={iconClass} strokeWidth={1.8} />}
-          label={isId ? 'Notifikasi' : 'Notifications'}
-          onClick={() => {
-            triggerHaptic(10);
-            setNotificationSheetOpen(true);
-          }}
-        />
-      </MenuGroup>
-
-      {/* 4. Grup Bantuan */}
-      <MenuGroup title={isId ? 'Bantuan' : 'Help'} isDark={isDark}>
-        <MenuRow
-          isDark={isDark}
-          icon={<HelpCircle className={iconClass} strokeWidth={1.8} />}
-          label={isId ? 'Pusat Bantuan' : 'Help Center'}
-          onClick={() => {
-            triggerHaptic(10);
-            setHelpSheetOpen(true);
-          }}
-        />
-
-        <MenuRow
-          isDark={isDark}
-          icon={<MessageSquare className={iconClass} strokeWidth={1.8} />}
-          label={isId ? 'Kirim Masukan' : 'Send Feedback'}
-          onClick={() => {
-            triggerHaptic(10);
-            setFeedbackText('');
-            setFeedbackSent(false);
-            setIsFeedbackFocused(false);
-            setFeedbackSheetOpen(true);
-          }}
-        />
-      </MenuGroup>
-
-      {/* 5. Grup Lainnya */}
-      <MenuGroup title={isId ? 'Lainnya' : 'More'} isDark={isDark}>
-        <MenuRow
-          isDark={isDark}
-          icon={<Database className={iconClass} strokeWidth={1.8} />}
-          label={isId ? 'Penyimpanan Data' : 'Data Storage'}
-          onClick={() => {
-            triggerHaptic(10);
-            setBackupSuccess(false);
-            setConfirmResetOpen(false);
-            setResetDone(false);
-            setStorageSheetOpen(true);
-          }}
-        />
-
-        <MenuRow
-          isDark={isDark}
-          icon={<RefreshCw className={iconClass} strokeWidth={1.8} />}
-          label={isId ? 'Cek Pembaruan' : 'Check for Updates'}
-          onClick={() => {
-            setUpdateSheetOpen(true);
-            void handleCheckUpdate();
-          }}
-        />
-
-        <MenuRow
-          isDark={isDark}
-          icon={<Info className={iconClass} strokeWidth={1.8} />}
-          label={isId ? 'Tentang MyKas' : 'About MyKas'}
-          onClick={() => {
-            triggerHaptic(10);
-            setAboutSheetOpen(true);
-          }}
-        />
-
-        {isCloudAuthenticated && onLogout ? (
-          <MenuRow
-            isDark={isDark}
-            icon={<LogOut className={iconClass} strokeWidth={1.8} />}
-            label={isId ? 'Keluar' : 'Sign Out'}
-            danger
-            showChevron={false}
-            onClick={() => {
-              triggerHaptic(10);
-              setLogoutSheetOpen(true);
-            }}
-          />
-        ) : (
-          onRequestLogin && (
+        >
+          {/* Grup Keamanan */}
+          <MenuGroup title={isId ? 'Keamanan' : 'Security'} isDark={isDark}>
             <MenuRow
               isDark={isDark}
-              icon={<LogIn className={iconClass} strokeWidth={1.8} />}
-              label={isId ? 'Masuk Akun' : 'Sign In'}
-              showChevron={false}
+              icon={<Lock className={iconClass} strokeWidth={1.9} />}
+              label={isId ? 'PIN Keamanan' : 'Security PIN'}
+              rightText={
+                pinEnabled
+                  ? isId
+                    ? 'Aktif'
+                    : 'Active'
+                  : isId
+                    ? 'Nonaktif'
+                    : 'Off'
+              }
               onClick={() => {
-                triggerHaptic(12);
-                onRequestLogin();
+                triggerHaptic(10);
+                setNewPinInput('');
+                setConfirmPinInput('');
+                setPinSheetError('');
+                setIsPinInputFocused(false);
+                setPinSheetOpen(true);
               }}
             />
-          )
-        )}
-      </MenuGroup>
 
-      {/* 6. Versi Aplikasi */}
-      <p
-        className={`text-center text-[calc(11.5*var(--u))] font-normal pt-[calc(2*var(--u))] ${
-          isDark ? 'text-[#64748B]' : 'text-[#94A3B8]'
-        }`}
-      >
-        MyKas v{appVersion}
-      </p>
+            <MenuRow
+              isDark={isDark}
+              icon={<Fingerprint className={iconClass} strokeWidth={1.9} />}
+              label={isId ? 'Biometrik' : 'Biometric'}
+              showChevron={false}
+              rightNode={
+                <ToggleSwitch
+                  isDark={isDark}
+                  checked={biometricEnabled}
+                  onToggle={handleToggleBiometric}
+                  ariaLabel={isId ? 'Biometrik' : 'Biometric'}
+                />
+              }
+            />
+
+            <MenuRow
+              isDark={isDark}
+              icon={<KeyRound className={iconClass} strokeWidth={1.9} />}
+              label={isId ? 'Ubah Kata Sandi' : 'Change Password'}
+              onClick={() => {
+                triggerHaptic(10);
+                setPasswordResetSent(false);
+                setPasswordSheetOpen(true);
+              }}
+            />
+
+            <MenuRow
+              isDark={isDark}
+              icon={<MonitorSmartphone className={iconClass} strokeWidth={1.9} />}
+              label={isId ? 'Perangkat Terhubung' : 'Connected Devices'}
+              onClick={() => {
+                triggerHaptic(10);
+                setDevicesSheetOpen(true);
+              }}
+            />
+          </MenuGroup>
+
+          {/* Grup Preferensi */}
+          <MenuGroup title={isId ? 'Preferensi' : 'Preferences'} isDark={isDark}>
+            <MenuRow
+              isDark={isDark}
+              icon={<Globe className={iconClass} strokeWidth={1.9} />}
+              label={isId ? 'Bahasa' : 'Language'}
+              rightText={activeLanguageDisplay}
+              onClick={() => {
+                triggerHaptic(10);
+                setLanguageSheetOpen(true);
+              }}
+            />
+
+            <MenuRow
+              isDark={isDark}
+              icon={<Palette className={iconClass} strokeWidth={1.9} />}
+              label={isId ? 'Mode Gelap' : 'Dark Mode'}
+              showChevron={false}
+              rightNode={
+                <ToggleSwitch
+                  isDark={isDark}
+                  checked={darkModeEnabled}
+                  onToggle={handleToggleDarkMode}
+                  ariaLabel={isId ? 'Mode Gelap' : 'Dark Mode'}
+                />
+              }
+            />
+
+            <MenuRow
+              isDark={isDark}
+              icon={<Bell className={iconClass} strokeWidth={1.9} />}
+              label={isId ? 'Notifikasi' : 'Notifications'}
+              onClick={() => {
+                triggerHaptic(10);
+                setNotificationSheetOpen(true);
+              }}
+            />
+          </MenuGroup>
+
+          {/* Grup Bantuan */}
+          <MenuGroup title={isId ? 'Bantuan' : 'Help'} isDark={isDark}>
+            <MenuRow
+              isDark={isDark}
+              icon={<HelpCircle className={iconClass} strokeWidth={1.9} />}
+              label={isId ? 'Pusat Bantuan' : 'Help Center'}
+              onClick={() => {
+                triggerHaptic(10);
+                setHelpSheetOpen(true);
+              }}
+            />
+
+            <MenuRow
+              isDark={isDark}
+              icon={<MessageSquare className={iconClass} strokeWidth={1.9} />}
+              label={isId ? 'Kirim Masukan' : 'Send Feedback'}
+              onClick={() => {
+                triggerHaptic(10);
+                setFeedbackText('');
+                setFeedbackSent(false);
+                setIsFeedbackFocused(false);
+                setFeedbackSheetOpen(true);
+              }}
+            />
+          </MenuGroup>
+
+          {/* Grup Lainnya */}
+          <MenuGroup title={isId ? 'Lainnya' : 'More'} isDark={isDark}>
+            <MenuRow
+              isDark={isDark}
+              icon={<Database className={iconClass} strokeWidth={1.9} />}
+              label={isId ? 'Penyimpanan Data' : 'Data Storage'}
+              onClick={() => {
+                triggerHaptic(10);
+                setBackupSuccess(false);
+                setConfirmResetOpen(false);
+                setResetDone(false);
+                setStorageSheetOpen(true);
+              }}
+            />
+
+            <MenuRow
+              isDark={isDark}
+              icon={<RefreshCw className={iconClass} strokeWidth={1.9} />}
+              label={isId ? 'Cek Pembaruan' : 'Check for Updates'}
+              onClick={() => {
+                setUpdateSheetOpen(true);
+                void handleCheckUpdate();
+              }}
+            />
+
+            <MenuRow
+              isDark={isDark}
+              icon={<Info className={iconClass} strokeWidth={1.9} />}
+              label={isId ? 'Tentang MyKas' : 'About MyKas'}
+              onClick={() => {
+                triggerHaptic(10);
+                setAboutSheetOpen(true);
+              }}
+            />
+
+            {isCloudAuthenticated && onLogout ? (
+              <MenuRow
+                isDark={isDark}
+                icon={<LogOut className={iconClass} strokeWidth={1.9} />}
+                label={isId ? 'Keluar' : 'Sign Out'}
+                danger
+                showChevron={false}
+                onClick={() => {
+                  triggerHaptic(10);
+                  setLogoutSheetOpen(true);
+                }}
+              />
+            ) : (
+              onRequestLogin && (
+                <MenuRow
+                  isDark={isDark}
+                  icon={<LogIn className={iconClass} strokeWidth={1.9} />}
+                  label={isId ? 'Masuk Akun' : 'Sign In'}
+                  showChevron={false}
+                  onClick={() => {
+                    triggerHaptic(12);
+                    onRequestLogin();
+                  }}
+                />
+              )
+            )}
+          </MenuGroup>
+
+          {/* Versi Aplikasi */}
+          <p
+            className={`text-center text-[calc(11.5*var(--u))] font-normal pt-[calc(2*var(--u))] ${
+              isDark ? 'text-[#64748B]' : 'text-[#94A3B8]'
+            }`}
+          >
+            MyKas v{appVersion}
+          </p>
+        </div>
+      </div>
 
       {/* ================= BOTTOM SHEETS ================= */}
 
