@@ -13,7 +13,7 @@ import {
   cancelScheduledNotificationByDedupeKey,
   ensureAndroidNotificationChannels
 } from './localNotifications';
-import { CreateNotificationInput } from './notifications';
+import { CreateNotificationInput, getLocalDateISO } from './notifications';
 
 const FCM_TOKEN_STORAGE_KEY = 'mykas_fcm_token_v1';
 const UPDATE_PUSH_SIGNAL_STORAGE_KEY = 'mykas_push_update_signal_v1';
@@ -105,45 +105,197 @@ function isNativePushSafeToRegister(): boolean {
   return true;
 }
 
-function normalizeCategory(raw: unknown): MyKasNotificationCategory {
-  if (
-    typeof raw === 'string' &&
-    VALID_CATEGORIES.has(raw as MyKasNotificationCategory)
-  ) {
-    return raw as MyKasNotificationCategory;
+function hashTextShort(text: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
   }
-  return 'security';
+  return (h >>> 0).toString(16);
 }
 
-function normalizeKind(
-  raw: unknown,
-  category: MyKasNotificationCategory
-): MyKasNotificationKind {
-  if (typeof raw === 'string' && VALID_KINDS.has(raw as MyKasNotificationKind)) {
-    return raw as MyKasNotificationKind;
+/**
+ * Menebak kategori & jenis notifikasi dari judul/isi ketika tray OS Android
+ * tidak menyertakan payload `data.category` / `data.kind`.
+ */
+function inferCategoryAndKindFromText(
+  title: string,
+  body: string
+): { category: MyKasNotificationCategory; kind: MyKasNotificationKind } {
+  const combined = `${title} ${body}`.toLowerCase();
+
+  if (
+    combined.includes('login') ||
+    combined.includes('perangkat baru') ||
+    combined.includes('new device') ||
+    combined.includes('kata sandi') ||
+    combined.includes('keamanan akun') ||
+    combined.includes('security')
+  ) {
+    return { category: 'security', kind: 'new_device_login' };
   }
 
-  switch (category) {
-    case 'budget':
-      return 'budget_warning';
-    case 'wallet':
-      return 'wallet_low';
-    case 'recurring_bills':
-      return 'recurring_reminder';
-    case 'reminder':
-      return 'daily_expense_reminder';
-    case 'goals':
-      return 'goal_approaching';
-    case 'monthly_report':
-      return 'monthly_report_available';
-    case 'insight':
-      return 'weekly_spending_spike';
-    case 'sync':
-      return 'sync_success';
-    case 'security':
-    default:
-      return 'new_device_login';
+  if (
+    combined.includes('sinkron') ||
+    combined.includes('cloud') ||
+    combined.includes('sync')
+  ) {
+    return {
+      category: 'sync',
+      kind:
+        combined.includes('gagal') ||
+        combined.includes('istirahat') ||
+        combined.includes('paused')
+          ? 'sync_failed'
+          : 'sync_success'
+    };
   }
+
+  if (
+    combined.includes('kilas balik') ||
+    combined.includes('laporan bulanan') ||
+    combined.includes('recap') ||
+    combined.includes('monthly report')
+  ) {
+    return { category: 'monthly_report', kind: 'monthly_report_available' };
+  }
+
+  if (
+    combined.includes('target ') ||
+    combined.includes('goal') ||
+    combined.includes('tenggat')
+  ) {
+    if (
+      combined.includes('tercapai') ||
+      combined.includes('100%') ||
+      combined.includes('achieved') ||
+      combined.includes('funded')
+    ) {
+      return { category: 'goals', kind: 'goal_achieved' };
+    }
+    if (combined.includes('tenggat') || combined.includes('days left')) {
+      return { category: 'goals', kind: 'goal_at_risk' };
+    }
+    if (combined.includes('selangkah') || combined.includes('almost')) {
+      return { category: 'goals', kind: 'goal_near_complete' };
+    }
+    return { category: 'goals', kind: 'goal_approaching' };
+  }
+
+  if (combined.includes('pos rutin') || combined.includes('routine')) {
+    if (
+      combined.includes('naik') ||
+      combined.includes('di atas') ||
+      combined.includes('over')
+    ) {
+      return { category: 'recurring_bills', kind: 'routine_exceeded' };
+    }
+    if (
+      combined.includes('belum tercatat') ||
+      combined.includes('belum dicatat') ||
+      combined.includes('already paid')
+    ) {
+      return { category: 'recurring_bills', kind: 'routine_unrecorded' };
+    }
+    return { category: 'recurring_bills', kind: 'routine_warning' };
+  }
+
+  if (combined.includes('saldo ') || combined.includes('wallet')) {
+    if (
+      combined.includes('rp 0') ||
+      combined.includes('habis') ||
+      combined.includes('fully used')
+    ) {
+      return { category: 'wallet', kind: 'wallet_empty' };
+    }
+    return { category: 'wallet', kind: 'wallet_low' };
+  }
+
+  if (combined.includes('anggaran') || combined.includes('budget')) {
+    if (
+      combined.includes('lewat') ||
+      combined.includes('melampaui') ||
+      combined.includes('over')
+    ) {
+      return { category: 'budget', kind: 'budget_exceeded' };
+    }
+    if (combined.includes('100%') || combined.includes('penuh')) {
+      return { category: 'budget', kind: 'budget_depleted' };
+    }
+    if (combined.includes('kencang') || combined.includes('pace')) {
+      return { category: 'budget', kind: 'budget_burn_rate' };
+    }
+    return { category: 'budget', kind: 'budget_warning' };
+  }
+
+  if (
+    combined.includes('surplus') ||
+    combined.includes('menghemat') ||
+    combined.includes('belanja minggu ini') ||
+    combined.includes('spending rose')
+  ) {
+    return {
+      category: 'insight',
+      kind:
+        combined.includes('surplus') || combined.includes('menghemat')
+          ? 'financial_surplus'
+          : 'weekly_spending_spike'
+    };
+  }
+
+  // Default aman untuk pengingat harian / nudge pencatatan
+  return { category: 'reminder', kind: 'daily_expense_reminder' };
+}
+
+function normalizeCategoryAndKind(
+  rawCategory: unknown,
+  rawKind: unknown,
+  title: string,
+  body: string
+): { category: MyKasNotificationCategory; kind: MyKasNotificationKind } {
+  const hasValidCategory =
+    typeof rawCategory === 'string' &&
+    VALID_CATEGORIES.has(rawCategory as MyKasNotificationCategory);
+  const hasValidKind =
+    typeof rawKind === 'string' &&
+    VALID_KINDS.has(rawKind as MyKasNotificationKind);
+
+  if (hasValidCategory && hasValidKind) {
+    return {
+      category: rawCategory as MyKasNotificationCategory,
+      kind: rawKind as MyKasNotificationKind
+    };
+  }
+
+  if (hasValidCategory) {
+    const category = rawCategory as MyKasNotificationCategory;
+    const inferred = inferCategoryAndKindFromText(title, body);
+    if (inferred.category === category) return inferred;
+
+    switch (category) {
+      case 'budget':
+        return { category, kind: 'budget_warning' };
+      case 'wallet':
+        return { category, kind: 'wallet_low' };
+      case 'recurring_bills':
+        return { category, kind: 'recurring_reminder' };
+      case 'reminder':
+        return { category, kind: 'daily_expense_reminder' };
+      case 'goals':
+        return { category, kind: 'goal_approaching' };
+      case 'monthly_report':
+        return { category, kind: 'monthly_report_available' };
+      case 'insight':
+        return { category, kind: 'weekly_spending_spike' };
+      case 'sync':
+        return { category, kind: 'sync_success' };
+      case 'security':
+      default:
+        return { category: 'security', kind: 'new_device_login' };
+    }
+  }
+
+  return inferCategoryAndKindFromText(title, body);
 }
 
 function isUpdatePushPayload(data: Record<string, unknown>): boolean {
@@ -271,33 +423,53 @@ function saveFcmTokenLocally(token: string): void {
 
 function mapPushToCreateInput(
   notification: PushNotificationSchema
-): CreateNotificationInput {
+): CreateNotificationInput | null {
   const data = (notification.data || {}) as Record<string, unknown>;
-  const category = normalizeCategory(data.category);
-  const kind = normalizeKind(data.kind, category);
 
   const rawTitleId =
     typeof data.titleId === 'string' && data.titleId.trim()
       ? data.titleId.trim()
-      : notification.title || 'Notifikasi MyKas';
+      : (notification.title || '').trim();
   const rawTitleEn =
     typeof data.titleEn === 'string' && data.titleEn.trim()
       ? data.titleEn.trim()
-      : notification.title || rawTitleId;
+      : (notification.title || '').trim() || rawTitleId;
 
   const rawBodyId =
     typeof data.bodyId === 'string' && data.bodyId.trim()
       ? data.bodyId.trim()
-      : notification.body || '';
+      : (notification.body || '').trim();
   const rawBodyEn =
     typeof data.bodyEn === 'string' && data.bodyEn.trim()
       ? data.bodyEn.trim()
-      : notification.body || rawBodyId;
+      : (notification.body || '').trim() || rawBodyId;
 
-  const dedupeKey =
+  // Tolak notifikasi kosong / group summary bawaan Android agar tidak jadi "Notifikasi MyKas" kosong
+  if (!rawTitleId || !rawBodyId) {
+    return null;
+  }
+
+  const { category, kind } = normalizeCategoryAndKind(
+    data.category,
+    data.kind,
+    rawTitleId,
+    rawBodyId
+  );
+
+  const todayISO = getLocalDateISO(0);
+  const explicitDedupeKey =
     typeof data.dedupeKey === 'string' && data.dedupeKey.trim()
       ? data.dedupeKey.trim()
-      : `fcm:${notification.id || Date.now()}`;
+      : '';
+
+  // Kunci dedupe deterministik agar tidak duplikat tiap resume atau bentrok dengan local reminder
+  const dedupeKey = explicitDedupeKey
+    ? explicitDedupeKey
+    : kind === 'daily_expense_reminder'
+      ? `daily_expense_reminder:${todayISO}`
+      : `push:${kind}:${todayISO}:${hashTextShort(
+          `${rawTitleId.toLowerCase()}|${rawBodyId.toLowerCase()}`
+        )}`;
 
   return {
     dedupeKey,
@@ -327,6 +499,7 @@ export async function fetchDeliveredPushNotifications(): Promise<
     const delivered = await PushNotifications.getDeliveredNotifications();
     const list = delivered?.notifications ?? [];
     const inboxItems: CreateNotificationInput[] = [];
+    const seenKeys = new Set<string>();
 
     for (const item of list) {
       const data = (item?.data || {}) as Record<string, unknown>;
@@ -335,6 +508,8 @@ export async function fetchDeliveredPushNotifications(): Promise<
         continue;
       }
       const mapped = mapPushToCreateInput(item);
+      if (!mapped || seenKeys.has(mapped.dedupeKey)) continue;
+      seenKeys.add(mapped.dedupeKey);
       void cancelScheduledNotificationByDedupeKey(mapped.dedupeKey);
       inboxItems.push(mapped);
     }
@@ -410,6 +585,7 @@ export function initNativePushNotifications(
           return;
         }
         const mapped = mapPushToCreateInput(notification);
+        if (!mapped) return;
         void cancelScheduledNotificationByDedupeKey(mapped.dedupeKey);
         callbacks.onForegroundNotification?.(mapped);
       }
@@ -428,7 +604,7 @@ export function initNativePushNotifications(
           return;
         }
 
-        const mapped = notif ? mapPushToCreateInput(notif) : undefined;
+        const mapped = notif ? mapPushToCreateInput(notif) ?? undefined : undefined;
         if (mapped) {
           void cancelScheduledNotificationByDedupeKey(mapped.dedupeKey);
         }
