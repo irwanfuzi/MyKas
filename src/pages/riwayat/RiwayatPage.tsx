@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown,
   ArrowLeftRight,
-  ArrowUp,
   Briefcase,
   Calendar,
   ChevronDown,
@@ -17,7 +16,6 @@ import {
   MoreHorizontal,
   Plane,
   Receipt,
-  RotateCcw,
   Search,
   ShoppingBag,
   ShoppingCart,
@@ -79,7 +77,9 @@ const INCOME_ICON_DIR = '/images/mykas/transaksi/pemasukan/';
 const SWIPE_ACTIONS_WIDTH = 132;
 const SWIPE_OPEN_THRESHOLD = 46;
 const PAGER_SNAP_MS = 300;
-const UNDO_TIMEOUT_MS = 5000;
+const UNDO_TIMEOUT_MS = 4500;
+const SNACKBAR_ENTER_MS = 320;
+const SNACKBAR_EXIT_MS = 300;
 
 const OUTLINE_BTN_CLS =
   'h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]';
@@ -639,14 +639,23 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
   const [editExcludeFromBudget, setEditExcludeFromBudget] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
 
-  // Delete confirmation & Undo Snackbar (deferred commit) state
+  // Delete confirmation & Undo Snackbar (Gaya Notifikasi) state
   const [deletingTx, setDeletingTx] = useState<MyKasTransaction | null>(null);
   const [pendingDeleteTx, setPendingDeleteTx] = useState<MyKasTransaction | null>(
     null
   );
   const [committingDeleteIds, setCommittingDeleteIds] = useState<string[]>([]);
+  const [undoSnackbar, setUndoSnackbar] = useState<{
+    id: number;
+    message: string;
+  } | null>(null);
+  const [isSnackbarEntered, setIsSnackbarEntered] = useState(false);
+  const [isSnackbarClosing, setIsSnackbarClosing] = useState(false);
+  const [countdownActive, setCountdownActive] = useState(false);
 
   const undoTimerRef = useRef<number | null>(null);
+  const snackbarExitTimerRef = useRef<number | null>(null);
+  const snackbarRafRef = useRef<number | null>(null);
   const pendingDeleteRef = useRef<MyKasTransaction | null>(null);
   const onDeleteRef = useRef(onDeleteTransaction);
   onDeleteRef.current = onDeleteTransaction;
@@ -668,22 +677,50 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
     });
   }, []);
 
-  const clearUndoTimer = useCallback(() => {
+  const clearSnackbarTimers = useCallback(() => {
     if (undoTimerRef.current !== null) {
       window.clearTimeout(undoTimerRef.current);
       undoTimerRef.current = null;
     }
+    if (snackbarExitTimerRef.current !== null) {
+      window.clearTimeout(snackbarExitTimerRef.current);
+      snackbarExitTimerRef.current = null;
+    }
+    if (snackbarRafRef.current !== null) {
+      window.cancelAnimationFrame(snackbarRafRef.current);
+      snackbarRafRef.current = null;
+    }
   }, []);
 
-  // Eksekusi penghapusan tertunda jika user meninggalkan halaman sebelum 5 detik berakhir
+  const dismissUndoSnackbar = useCallback(() => {
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    if (snackbarRafRef.current !== null) {
+      window.cancelAnimationFrame(snackbarRafRef.current);
+      snackbarRafRef.current = null;
+    }
+    setCountdownActive(false);
+    setIsSnackbarEntered(false);
+    setIsSnackbarClosing(true);
+    if (snackbarExitTimerRef.current !== null) {
+      window.clearTimeout(snackbarExitTimerRef.current);
+    }
+    snackbarExitTimerRef.current = window.setTimeout(() => {
+      setUndoSnackbar(null);
+      setIsSnackbarClosing(false);
+      snackbarExitTimerRef.current = null;
+    }, SNACKBAR_EXIT_MS);
+  }, []);
+
+  // Eksekusi penghapusan tertunda jika user meninggalkan halaman sebelum hitung mundur berakhir
   useEffect(() => {
     return () => {
       if (pagerSnapTimerRef.current !== null) {
         window.clearTimeout(pagerSnapTimerRef.current);
       }
-      if (undoTimerRef.current !== null) {
-        window.clearTimeout(undoTimerRef.current);
-      }
+      clearSnackbarTimers();
       if (pendingDeleteRef.current) {
         void Promise.resolve(
           onDeleteRef.current?.(pendingDeleteRef.current.id)
@@ -691,7 +728,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
         pendingDeleteRef.current = null;
       }
     };
-  }, []);
+  }, [clearSnackbarTimers]);
 
   const triggerPagerSnapWindow = useCallback(() => {
     setIsPagerSnapping(true);
@@ -949,28 +986,50 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
 
     // Jika masih ada penghapusan tertunda sebelumnya, eksekusi dulu agar tidak hilang
     if (pendingDeleteRef.current && pendingDeleteRef.current.id !== target.id) {
-      clearUndoTimer();
       commitDeferredDelete(pendingDeleteRef.current.id);
     }
 
+    clearSnackbarTimers();
     setDeletingTx(null);
+    pendingDeleteRef.current = target;
     setPendingDeleteTx(target);
-    clearUndoTimer();
+
+    setIsSnackbarClosing(false);
+    setIsSnackbarEntered(false);
+    setCountdownActive(false);
+    setUndoSnackbar({
+      id: Date.now(),
+      message: isID ? '1 transaksi dihapus' : '1 transaction deleted'
+    });
+
+    snackbarRafRef.current = window.requestAnimationFrame(() => {
+      snackbarRafRef.current = window.requestAnimationFrame(() => {
+        setIsSnackbarEntered(true);
+        setCountdownActive(true);
+      });
+    });
+
     undoTimerRef.current = window.setTimeout(() => {
       const toCommit = pendingDeleteRef.current;
       undoTimerRef.current = null;
       if (toCommit) {
+        pendingDeleteRef.current = null;
         setPendingDeleteTx(null);
         commitDeferredDelete(toCommit.id);
       }
+      dismissUndoSnackbar();
     }, UNDO_TIMEOUT_MS);
   };
 
   const handleUndoDelete = () => {
-    if (!pendingDeleteTx) return;
+    if (!pendingDeleteRef.current) {
+      dismissUndoSnackbar();
+      return;
+    }
     triggerHaptic(10);
-    clearUndoTimer();
+    pendingDeleteRef.current = null;
     setPendingDeleteTx(null);
+    dismissUndoSnackbar();
   };
 
   const handleImageError = useCallback((src: string) => {
@@ -1356,36 +1415,59 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
         </SkeletonSection>
       </div>
 
-      {/* ==================== SNACKBAR URUNGKAN HAPUS (MOBILE + PWA) ==================== */}
-      {pendingDeleteTx && (
+      {/* ==================== SNACKBAR URUNGKAN HAPUS — GAYA NOTIFIKASI (MOBILE + PWA) ==================== */}
+      {undoSnackbar && (
         <div
+          key={undoSnackbar.id}
           role="status"
           aria-live="polite"
-          style={{ bottom: 'calc(96 * var(--u) + var(--sab))' }}
-          className="fixed inset-x-0 z-40 px-[calc(16*var(--u))] pointer-events-none flex justify-center"
+          style={{
+            bottom: 'calc(96 * var(--u) + var(--sab))',
+            transform:
+              isSnackbarEntered && !isSnackbarClosing
+                ? 'translate3d(0, 0, 0)'
+                : 'translate3d(0, calc(16 * var(--u)), 0)',
+            opacity: isSnackbarEntered && !isSnackbarClosing ? 1 : 0,
+            transition: `transform ${
+              isSnackbarClosing ? SNACKBAR_EXIT_MS : SNACKBAR_ENTER_MS
+            }ms ${
+              isSnackbarClosing
+                ? 'cubic-bezier(0.32, 0.72, 0, 1)'
+                : 'cubic-bezier(0.22, 1, 0.36, 1)'
+            }, opacity ${
+              isSnackbarClosing ? SNACKBAR_EXIT_MS : SNACKBAR_ENTER_MS
+            }ms ${
+              isSnackbarClosing
+                ? 'cubic-bezier(0.32, 0.72, 0, 1)'
+                : 'cubic-bezier(0.22, 1, 0.36, 1)'
+            }`
+          }}
+          className="fixed inset-x-[calc(16*var(--u))] z-50 max-w-[648px] mx-auto rounded-[calc(8*var(--u))] bg-[#0F172A] text-white overflow-hidden shadow-[0_6px_20px_rgba(15,23,42,0.16)] will-change-[transform,opacity]"
         >
-          <div className="w-full max-w-[648px] bg-[#0F172A] text-white rounded-[calc(10*var(--u))] shadow-[0_8px_24px_rgba(15,23,42,0.22)] px-[calc(14*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] pointer-events-auto animate-mk-enter">
-            <div className="min-w-0 flex-1">
-              <p className="text-[calc(12.5*var(--u))] font-semibold text-white leading-tight truncate">
-                {isID ? 'Transaksi dihapus' : 'Transaction deleted'}
-              </p>
-              <p className="text-[calc(11*var(--u))] text-white/75 leading-tight truncate mt-[calc(2*var(--u))] tabular-nums">
-                {pendingDeleteTx.categoryLabel[language]} ·{' '}
-                {formatIDR(pendingDeleteTx.amount)}
-              </p>
-            </div>
-
+          <div className="px-[calc(14*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]">
+            <span className="text-[calc(12*var(--u))] font-medium text-white truncate">
+              {undoSnackbar.message}
+            </span>
             <button
               type="button"
               onClick={handleUndoDelete}
-              className="h-[calc(32*var(--u))] px-[calc(11*var(--u))] rounded-[calc(7*var(--u))] bg-white/12 active:bg-white/20 text-[#F28C0F] text-[calc(12*var(--u))] font-bold flex items-center gap-[calc(5*var(--u))] shrink-0 transition-[transform,background-color] duration-200 active:scale-95"
+              className="text-[calc(12*var(--u))] font-semibold text-[#F28C0F] px-[calc(6*var(--u))] py-[calc(4*var(--u))] -mr-[calc(6*var(--u))] active:opacity-70 transition-opacity shrink-0"
             >
-              <RotateCcw
-                className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] shrink-0"
-                strokeWidth={2.3}
-              />
-              <span>{isID ? 'Urungkan' : 'Undo'}</span>
+              {isID ? 'Urungkan' : 'Undo'}
             </button>
+          </div>
+
+          <div className="w-full h-[2.5px] bg-white/10">
+            <div
+              style={{
+                transform: countdownActive ? 'scaleX(0)' : 'scaleX(1)',
+                transformOrigin: 'left center',
+                transition: countdownActive
+                  ? `transform ${UNDO_TIMEOUT_MS}ms linear`
+                  : 'none'
+              }}
+              className="h-full w-full bg-[#F28C0F] will-change-transform"
+            />
           </div>
         </div>
       )}
