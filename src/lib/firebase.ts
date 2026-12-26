@@ -3,12 +3,10 @@ import { FirebaseApp, getApp, getApps, initializeApp } from 'firebase/app';
 import {
   Auth,
   User,
-  browserLocalPersistence,
   createUserWithEmailAndPassword,
   getAuth,
   onAuthStateChanged,
   sendPasswordResetEmail,
-  setPersistence,
   signInWithEmailAndPassword,
   signOut,
   updateProfile
@@ -99,10 +97,6 @@ let dbInstance: Firestore | null = null;
 if (isFirebaseConfigured) {
   appInstance = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
   authInstance = getAuth(appInstance);
-
-  void setPersistence(authInstance, browserLocalPersistence).catch(() => {
-    // Abaikan jika browser membatasi storage di mode privat
-  });
 
   try {
     dbInstance = initializeFirestore(appInstance, {
