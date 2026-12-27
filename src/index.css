@@ -80,7 +80,7 @@ img {
   }
 }
 
-/* === Mode Gelap Global MyKas (Dikendalikan Sakelar Profil) === */
+/* === Mode Gelap Global Native MyKas (Dikendalikan Sakelar Profil) === */
 html[data-theme='dark'] {
   color-scheme: dark;
 }
@@ -89,31 +89,32 @@ html[data-theme='dark'],
 html[data-theme='dark'] body,
 html[data-theme='dark'] #root {
   background-color: #0b1120;
-  color: #f8fafc;
+  color: #f1f5f9;
 }
 
-/* Kanvas & Permukaan */
+/* 1. Kanvas & Hierarki Permukaan (Elevasi Kecerahan) */
 html[data-theme='dark'] .bg-\[\#FAFAFA\],
 html[data-theme='dark'] .bg-\[\#fafafa\] {
   background-color: #0b1120;
 }
 
 html[data-theme='dark'] .bg-white {
-  background-color: #161e2e;
+  background-color: #131c2e;
 }
 
 html[data-theme='dark'] .bg-white\/95,
 html[data-theme='dark'] .bg-white\/90,
 html[data-theme='dark'] .bg-white\/85,
 html[data-theme='dark'] .bg-white\/80 {
-  background-color: rgba(22, 30, 46, 0.94);
+  background-color: rgba(19, 28, 46, 0.94);
 }
 
-/* Sub-kartu / input di dalam kartu putih atau BottomSheet */
+/* Sub-kartu, chip, keypad, & input di dalam kartu atau BottomSheet */
 html[data-theme='dark'] .bg-white .bg-\[\#FAFAFA\],
 html[data-theme='dark'] .bg-white .bg-\[\#fafafa\],
 html[data-theme='dark'] .bg-\[\#F8FAFC\],
-html[data-theme='dark'] .bg-\[\#F1F5F9\] {
+html[data-theme='dark'] .bg-\[\#F1F5F9\],
+html[data-theme='dark'] .bg-\[\#F3F4F6\] {
   background-color: #1e293b;
 }
 
@@ -128,21 +129,51 @@ html[data-theme='dark'] .focus\:bg-white:focus {
 }
 
 html[data-theme='dark'] .active\:bg-\[\#FAFAFA\]:active,
-html[data-theme='dark'] .active\:bg-\[\#F1F5F9\]:active {
-  background-color: #1e293b;
+html[data-theme='dark'] .active\:bg-\[\#F1F5F9\]:active,
+html[data-theme='dark'] .active\:bg-\[\#E2E8F0\]:active {
+  background-color: #273549;
 }
 
-/* Pertahankan kenop putih pada sakelar toggle */
-html[data-theme='dark'] [role='switch'] > span.bg-white {
+/* Elevasi halus borderless untuk kartu utama (pengganti shadow terang) */
+html[data-theme='dark'] .shadow-\[0_1px_4px_rgba\(15\,23\,42\,0\.03\)\],
+html[data-theme='dark'] .shadow-\[0_1px_4px_rgba\(15\,23\,42\,0\.05\)\] {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05), 0 2px 8px rgba(0, 0, 0, 0.24);
+}
+
+/* 2. Konversi Latar Pastel & Status ke Tint Gelap Transparan */
+html[data-theme='dark'] .bg-\[\#ECFDF5\],
+html[data-theme='dark'] .bg-\[\#DCFCE7\] {
+  background-color: rgba(16, 185, 129, 0.14);
+}
+
+html[data-theme='dark'] .bg-\[\#FEF2F2\],
+html[data-theme='dark'] .bg-\[\#FCECEF\],
+html[data-theme='dark'] .bg-\[\#730217\]\/\[0\.07\],
+html[data-theme='dark'] .bg-\[\#730217\]\/\[0\.08\] {
+  background-color: rgba(244, 63, 94, 0.14);
+}
+
+html[data-theme='dark'] .bg-\[\#FEF3C7\],
+html[data-theme='dark'] .bg-\[\#FFFBEB\] {
+  background-color: rgba(245, 158, 11, 0.14);
+}
+
+/* 3. Proteksi Elemen Putih di Dalam Kartu/Header Maroon & Toggle Switch */
+html[data-theme='dark'] [role='switch'] > span.bg-white,
+html[data-theme='dark'] .bg-\[\#730217\] .bg-white {
   background-color: #ffffff;
 }
 
-/* Tipografi & Warna Teks */
+html[data-theme='dark'] .bg-\[\#730217\] .bg-white.text-\[\#730217\] {
+  color: #730217;
+}
+
+/* 4. Tipografi & Warna Status Ramah OLED */
 html[data-theme='dark'] .text-\[\#0F172A\],
 html[data-theme='dark'] .text-\[\#1E293B\],
 html[data-theme='dark'] .text-slate-900,
 html[data-theme='dark'] .text-slate-800 {
-  color: #f8fafc;
+  color: #f1f5f9;
 }
 
 html[data-theme='dark'] .text-\[\#334155\],
@@ -162,8 +193,20 @@ html[data-theme='dark'] .text-slate-400 {
   color: #64748b;
 }
 
-html[data-theme='dark'] .text-\[\#730217\] {
-  color: #f87171;
+html[data-theme='dark'] .text-\[\#730217\],
+html[data-theme='dark'] .text-\[\#BF0B2C\] {
+  color: #fb7185;
+}
+
+html[data-theme='dark'] .text-\[\#065F46\],
+html[data-theme='dark'] .text-\[\#059669\],
+html[data-theme='dark'] .text-\[\#16A34A\] {
+  color: #34d399;
+}
+
+html[data-theme='dark'] .text-\[\#D97706\],
+html[data-theme='dark'] .text-\[\#F28C0F\] {
+  color: #fbbf24;
 }
 
 html[data-theme='dark'] input::placeholder,
@@ -171,17 +214,17 @@ html[data-theme='dark'] textarea::placeholder {
   color: #64748b;
 }
 
-/* Garis Pemisah & Border */
+/* 5. Garis Pemisah & Border Halus */
 html[data-theme='dark'] .border-\[\#F1F5F9\],
 html[data-theme='dark'] .border-\[\#E2E8F0\],
 html[data-theme='dark'] .border-\[\#CBD5E1\],
 html[data-theme='dark'] .border-slate-100,
 html[data-theme='dark'] .border-slate-200 {
-  border-color: #1e293b;
+  border-color: rgba(255, 255, 255, 0.08);
 }
 
 html[data-theme='dark'] .border-white {
-  border-color: #161e2e;
+  border-color: #131c2e;
 }
 
 html[data-theme='dark'] .divide-\[\#F1F5F9\] > :not(:last-child),
@@ -189,10 +232,10 @@ html[data-theme='dark'] .divide-\[\#E2E8F0\] > :not(:last-child),
 html[data-theme='dark'] .divide-\[\#E2E8F0\]\/60 > :not(:last-child),
 html[data-theme='dark'] .divide-\[\#E2E8F0\]\/70 > :not(:last-child),
 html[data-theme='dark'] .divide-slate-100 > :not(:last-child) {
-  border-color: #1e293b;
+  border-color: rgba(255, 255, 255, 0.07);
 }
 
-/* Skeleton Mode Gelap */
+/* 6. Skeleton Mode Gelap */
 html[data-theme='dark'] .mk-skeleton {
   background-color: #1e293b;
 }
