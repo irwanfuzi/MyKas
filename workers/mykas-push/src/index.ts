@@ -89,6 +89,8 @@ const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Headers': 'Authorization, Content-Type'
 };
 
+const BROADCAST_BATCH_SIZE = 20;
+
 // Random Window per 15 menit (WIB)
 // Pagi: 08:00 - 10:45 WIB (12 slot: 0..11)
 // Sore-Malam: 17:00 - 20:30 WIB (15 slot: 0..14)
@@ -519,8 +521,8 @@ async function sendFcmHighPriority(
   const url = `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`;
 
   // Tag statis 'mykas_app_update' membuat Android menimpa notifikasi update lama menjadi 1 saja
-  const androidTag =
-    payload.target === 'update' ? 'mykas_app_update' : payload.dedupeKey;
+  const isUpdateTarget = payload.target === 'update';
+  const androidTag = isUpdateTarget ? 'mykas_app_update' : payload.dedupeKey;
 
   const body = {
     message: {
@@ -542,6 +544,7 @@ async function sendFcmHighPriority(
       android: {
         priority: 'HIGH',
         ttl: '86400s',
+        ...(isUpdateTarget ? { collapse_key: 'mykas_app_update' } : {}),
         notification: {
           channel_id: payload.channelId,
           sound: 'suara_notif_mykas',
@@ -556,7 +559,7 @@ async function sendFcmHighPriority(
       apns: {
         headers: {
           'apns-priority': '10',
-          ...(payload.target === 'update'
+          ...(isUpdateTarget
             ? { 'apns-collapse-id': 'mykas_app_update' }
             : {})
         },
@@ -611,23 +614,40 @@ async function broadcastAppUpdateToDevices(
   const bodyEn =
     'Fresh improvements are ready. Open MyKas and tap Update.';
 
-  for (const device of devices) {
-    const res = await sendFcmHighPriority(projectId, accessToken, device, {
-      title: device.language === 'en' ? titleEn : titleId,
-      body: device.language === 'en' ? bodyEn : bodyId,
-      channelId: 'mykas_reminder_v5',
-      category: 'reminder',
-      dedupeKey: `mykas_update:${versionTag}`,
-      target: 'update',
-      version: versionTag,
-      titleId,
-      titleEn,
-      bodyId,
-      bodyEn
-    });
-    if (res.status === 'sent') sent++;
-    else if (res.status === 'stale') stale++;
-    else if (res.detail) errors.push(res.detail);
+  for (let i = 0; i < devices.length; i += BROADCAST_BATCH_SIZE) {
+    const batch = devices.slice(i, i + BROADCAST_BATCH_SIZE);
+    const outcomes = await Promise.allSettled(
+      batch.map((device) =>
+        sendFcmHighPriority(projectId, accessToken, device, {
+          title: device.language === 'en' ? titleEn : titleId,
+          body: device.language === 'en' ? bodyEn : bodyId,
+          channelId: 'mykas_reminder_v5',
+          category: 'reminder',
+          dedupeKey: `mykas_update:${versionTag}`,
+          target: 'update',
+          version: versionTag,
+          titleId,
+          titleEn,
+          bodyId,
+          bodyEn
+        })
+      )
+    );
+
+    for (const item of outcomes) {
+      if (item.status === 'fulfilled') {
+        const res = item.value;
+        if (res.status === 'sent') sent++;
+        else if (res.status === 'stale') stale++;
+        else if (res.detail) errors.push(res.detail);
+      } else {
+        errors.push(
+          item.reason instanceof Error
+            ? item.reason.message
+            : 'FCM broadcast failed'
+        );
+      }
+    }
   }
 
   return { sent, stale, errors };
