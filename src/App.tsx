@@ -2133,9 +2133,7 @@ export default function App() {
     ? darkModeEnabled
       ? 'bg-[#111216]'
       : 'bg-white'
-    : isRiwayatRoot
-      ? 'bg-white'
-      : 'bg-[#FAFAFA]';
+    : 'bg-[#FAFAFA]';
 
   return (
     <>
