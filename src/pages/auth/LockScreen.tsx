@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Check,
   Delete,
   Eye,
   EyeOff,
@@ -21,7 +22,12 @@ export interface LockScreenProps {
   onUnlock: () => void;
 }
 
-type ForgotPinStep = 'none' | 'verify-password' | 'create-pin' | 'confirm-pin';
+type ForgotPinStep =
+  | 'none'
+  | 'verify-password'
+  | 'create-pin'
+  | 'confirm-pin'
+  | 'success';
 
 interface MyKasNativeWindow extends Window {
   MyKasNative?: {
@@ -33,9 +39,6 @@ interface MyKasNativeWindow extends Window {
 const PIN_LENGTH = 6;
 const MAX_ATTEMPTS = 5;
 const COOLDOWN_SECONDS = 30;
-const TOAST_DURATION_MS = 4500;
-const TOAST_ENTER_MS = 320;
-const TOAST_EXIT_MS = 300;
 const MYKAS_ICON_URL = '/images/mykas/logo/logo_mykas.png';
 
 const KEYPAD_KEYS = [
@@ -109,7 +112,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
   const [logoError, setLogoError] = useState<boolean>(false);
   const [isShaking, setIsShaking] = useState<boolean>(false);
 
-  // Alur Lupa PIN (Verifikasi Kata Sandi -> Buat PIN Baru -> Konfirmasi PIN Baru)
+  // Alur Lupa PIN (Verifikasi Kata Sandi -> Buat PIN Baru -> Konfirmasi PIN Baru -> Sukses)
   const [forgotStep, setForgotStep] = useState<ForgotPinStep>('none');
   const [passwordInput, setPasswordInput] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
@@ -120,14 +123,6 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
   const [resetPinError, setResetPinError] = useState<string>('');
   const [isResetShaking, setIsResetShaking] = useState<boolean>(false);
 
-  // Toast notifikasi PIN berhasil diperbarui (Gaya Notifikasi MyKas)
-  const [toast, setToast] = useState<{ id: number; message: string } | null>(
-    null
-  );
-  const [isToastEntered, setIsToastEntered] = useState<boolean>(false);
-  const [isToastClosing, setIsToastClosing] = useState<boolean>(false);
-  const [toastCountdown, setToastCountdown] = useState<boolean>(false);
-
   const biometricEnabled = readContextPreference<boolean>(
     'biometric_lock_enabled',
     false
@@ -137,74 +132,12 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
   const resetTimerRef = useRef<number | null>(null);
   const shakeTimerRef = useRef<number | null>(null);
   const resetShakeTimerRef = useRef<number | null>(null);
-  const toastAutoTimerRef = useRef<number | null>(null);
-  const toastExitTimerRef = useRef<number | null>(null);
-  const toastRafRef = useRef<number | null>(null);
 
   useLayoutEffect(() => {
     syncLockStatusBarMaroon();
     const rafId = window.requestAnimationFrame(syncLockStatusBarMaroon);
     return () => window.cancelAnimationFrame(rafId);
   }, [forgotStep]);
-
-  const clearToastTimers = useCallback(() => {
-    if (toastAutoTimerRef.current !== null) {
-      window.clearTimeout(toastAutoTimerRef.current);
-      toastAutoTimerRef.current = null;
-    }
-    if (toastExitTimerRef.current !== null) {
-      window.clearTimeout(toastExitTimerRef.current);
-      toastExitTimerRef.current = null;
-    }
-    if (toastRafRef.current !== null) {
-      window.cancelAnimationFrame(toastRafRef.current);
-      toastRafRef.current = null;
-    }
-  }, []);
-
-  const dismissToast = useCallback(() => {
-    if (toastAutoTimerRef.current !== null) {
-      window.clearTimeout(toastAutoTimerRef.current);
-      toastAutoTimerRef.current = null;
-    }
-    if (toastRafRef.current !== null) {
-      window.cancelAnimationFrame(toastRafRef.current);
-      toastRafRef.current = null;
-    }
-    setToastCountdown(false);
-    setIsToastEntered(false);
-    setIsToastClosing(true);
-    if (toastExitTimerRef.current !== null) {
-      window.clearTimeout(toastExitTimerRef.current);
-    }
-    toastExitTimerRef.current = window.setTimeout(() => {
-      setToast(null);
-      setIsToastClosing(false);
-      toastExitTimerRef.current = null;
-    }, TOAST_EXIT_MS);
-  }, []);
-
-  const showSuccessToast = useCallback(
-    (message: string) => {
-      clearToastTimers();
-      setIsToastClosing(false);
-      setIsToastEntered(false);
-      setToastCountdown(false);
-      setToast({ id: Date.now(), message });
-
-      toastRafRef.current = window.requestAnimationFrame(() => {
-        toastRafRef.current = window.requestAnimationFrame(() => {
-          setIsToastEntered(true);
-          setToastCountdown(true);
-        });
-      });
-
-      toastAutoTimerRef.current = window.setTimeout(() => {
-        dismissToast();
-      }, TOAST_DURATION_MS);
-    },
-    [clearToastTimers, dismissToast]
-  );
 
   useEffect(() => {
     return () => {
@@ -220,9 +153,8 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
       if (resetShakeTimerRef.current !== null) {
         window.clearTimeout(resetShakeTimerRef.current);
       }
-      clearToastTimers();
     };
-  }, [clearToastTimers]);
+  }, []);
 
   // Hitung mundur bila terlalu banyak percobaan gagal
   useEffect(() => {
@@ -484,10 +416,10 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
           setPinInput('');
           setErrorMessage('');
           setInfoMessage('');
-          closeForgotFlow();
-          showSuccessToast(
-            isId ? 'PIN berhasil diperbarui' : 'PIN updated successfully'
-          );
+          setResetPinInput('');
+          setFirstNewPin('');
+          setResetPinError('');
+          setForgotStep('success');
         } else {
           triggerHaptic([25, 35, 25]);
           triggerResetErrorShake();
@@ -519,6 +451,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
   if (forgotStep !== 'none') {
     const isPasswordStep = forgotStep === 'verify-password';
     const isConfirmStep = forgotStep === 'confirm-pin';
+    const isSuccessStep = forgotStep === 'success';
 
     return (
       <div
@@ -534,11 +467,18 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
             72% { transform: translate3d(4px, 0, 0); }
             88% { transform: translate3d(-2px, 0, 0); }
           }
+          @keyframes mkStepFade {
+            from { transform: translate3d(0, 8px, 0); opacity: 0; }
+            to { transform: translate3d(0, 0, 0); opacity: 1; }
+          }
           .mk-reset-pin-shake {
             animation: mkResetPinShake 400ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
           }
+          .mk-step-fade {
+            animation: mkStepFade 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+          }
           @media (prefers-reduced-motion: reduce) {
-            .mk-reset-pin-shake { animation: none; }
+            .mk-reset-pin-shake, .mk-step-fade { animation: none; }
           }
         `}</style>
 
@@ -549,7 +489,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
         />
 
         <div className="w-full max-w-[680px] min-h-dvh flex flex-col">
-          {/* Header Maroon */}
+          {/* Header Maroon Seragam */}
           <header
             style={{ paddingTop: 'calc(14 * var(--u) + var(--sat))' }}
             className="shrink-0 bg-[#730217] text-white px-[calc(16*var(--u))] pb-[calc(14*var(--u))]"
@@ -578,230 +518,277 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
             </div>
           </header>
 
-          {isPasswordStep ? (
-            /* Tahap 1: Verifikasi Kata Sandi Akun */
+          {/* Kanvas Putih Melengkung Anti Subpixel Leak */}
+          <div className="relative flex-1 flex flex-col -mt-[1px] pt-[1px] bg-white">
             <div
-              style={{ paddingBottom: 'calc(24 * var(--u) + var(--sab))' }}
-              className="flex-1 bg-white px-[calc(22*var(--u))] pt-[calc(32*var(--u))] flex flex-col items-center"
-            >
-              <div className="w-[calc(80*var(--u))] h-[calc(80*var(--u))] rounded-full bg-[#FBE9ED] text-[#730217] flex items-center justify-center">
-                <Lock
-                  className="w-[calc(34*var(--u))] h-[calc(34*var(--u))]"
-                  strokeWidth={2.2}
-                />
-              </div>
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 h-[calc(26*var(--u))] bg-[#730217]"
+            />
 
-              <h2 className="mt-[calc(18*var(--u))] text-[calc(21*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] text-center">
-                {isId ? 'Atur Ulang PIN' : 'Reset PIN'}
-              </h2>
-              <p className="mt-[calc(6*var(--u))] text-[calc(13.5*var(--u))] text-[#64748B] text-center leading-relaxed max-w-[calc(280*var(--u))]">
-                {isId
-                  ? 'Masukkan kata sandi akun Anda untuk memverifikasi identitas.'
-                  : 'Enter your account password to verify your identity.'}
-              </p>
-
-              <form
-                onSubmit={(e) => void handleVerifyAccountPassword(e)}
-                className="mt-[calc(28*var(--u))] w-full space-y-[calc(16*var(--u))]"
+            {isPasswordStep ? (
+              /* Tahap 1: Verifikasi Kata Sandi Akun */
+              <div
+                style={{ paddingBottom: 'calc(24 * var(--u) + var(--sab))' }}
+                className="relative flex-1 bg-white rounded-t-[calc(24*var(--u))] px-[calc(22*var(--u))] pt-[calc(32*var(--u))] flex flex-col items-center"
               >
-                <div className="space-y-[calc(7*var(--u))]">
-                  <label
-                    htmlFor="mk-forgot-pin-password"
-                    className="block text-[calc(13*var(--u))] font-semibold text-[#0F172A]"
-                  >
-                    {isId ? 'Kata Sandi' : 'Password'}
-                  </label>
-
-                  <div
-                    className={`h-[calc(46*var(--u))] px-[calc(14*var(--u))] rounded-[calc(12*var(--u))] bg-[#FAFAFA] border transition-colors duration-200 flex items-center gap-[calc(10*var(--u))] ${
-                      passwordError
-                        ? 'border-[#BF0B2C]'
-                        : 'border-[#CBD5E1] focus-within:border-[#730217] focus-within:bg-white'
-                    }`}
-                  >
-                    <Lock
-                      className="w-[calc(18*var(--u))] h-[calc(18*var(--u))] text-[#64748B] shrink-0"
-                      strokeWidth={1.9}
-                    />
-                    <input
-                      id="mk-forgot-pin-password"
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete="current-password"
-                      value={passwordInput}
-                      onChange={(e) => {
-                        setPasswordError('');
-                        setPasswordInput(e.target.value);
-                      }}
-                      placeholder={
-                        isId ? 'Masukkan kata sandi' : 'Enter password'
-                      }
-                      className="w-full bg-transparent text-[calc(14*var(--u))] font-medium text-[#0F172A] placeholder:text-[#94A3B8] outline-none select-text"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic(6);
-                        setShowPassword((prev) => !prev);
-                      }}
-                      aria-label={
-                        showPassword
-                          ? isId
-                            ? 'Sembunyikan kata sandi'
-                            : 'Hide password'
-                          : isId
-                            ? 'Tampilkan kata sandi'
-                            : 'Show password'
-                      }
-                      className="p-[calc(4*var(--u))] -mr-[calc(4*var(--u))] text-[#64748B] active:text-[#0F172A] shrink-0"
-                    >
-                      {showPassword ? (
-                        <Eye className="w-[calc(18.5*var(--u))] h-[calc(18.5*var(--u))]" />
-                      ) : (
-                        <EyeOff className="w-[calc(18.5*var(--u))] h-[calc(18.5*var(--u))]" />
-                      )}
-                    </button>
-                  </div>
-
-                  {passwordError && (
-                    <p className="text-[calc(12*var(--u))] font-medium text-[#BF0B2C]">
-                      {passwordError}
-                    </p>
-                  )}
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={!passwordInput.trim() || verifyingPassword}
-                  className="w-full h-[calc(46*var(--u))] rounded-[calc(12*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14.5*var(--u))] font-semibold disabled:bg-[#CBD5E1] disabled:cursor-not-allowed transition-[transform,background-color] duration-200 active:scale-[0.985]"
-                >
-                  {verifyingPassword
-                    ? isId
-                      ? 'Memverifikasi...'
-                      : 'Verifying...'
-                    : isId
-                      ? 'Lanjutkan'
-                      : 'Continue'}
-                </button>
-              </form>
-            </div>
-          ) : (
-            /* Tahap 2 & 3: Buat PIN Baru -> Konfirmasi PIN Baru */
-            <div
-              style={{ paddingBottom: 'calc(24 * var(--u) + var(--sab))' }}
-              className="flex-1 bg-white px-[calc(20*var(--u))] pt-[calc(32*var(--u))] flex flex-col items-center justify-between"
-            >
-              <div className="w-full flex flex-col items-center text-center">
-                <div className="w-[calc(76*var(--u))] h-[calc(76*var(--u))] rounded-full bg-[#FBE9ED] text-[#730217] flex items-center justify-center">
+                <div className="w-[calc(64*var(--u))] h-[calc(64*var(--u))] rounded-full bg-[#730217]/[0.08] text-[#730217] flex items-center justify-center">
                   <Lock
-                    className="w-[calc(32*var(--u))] h-[calc(32*var(--u))]"
-                    strokeWidth={2.2}
+                    className="w-[calc(26*var(--u))] h-[calc(26*var(--u))]"
+                    strokeWidth={2.1}
                   />
                 </div>
 
-                <h2 className="mt-[calc(18*var(--u))] text-[calc(21*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A]">
-                  {isConfirmStep
-                    ? isId
-                      ? 'Konfirmasi PIN Baru'
-                      : 'Confirm New PIN'
-                    : isId
-                      ? 'Buat PIN Baru'
-                      : 'Create New PIN'}
+                <h2 className="mt-[calc(18*var(--u))] text-[calc(20*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] text-center">
+                  {isId ? 'Atur Ulang PIN' : 'Reset PIN'}
                 </h2>
-
-                <p className="mt-[calc(6*var(--u))] text-[calc(13.5*var(--u))] text-[#64748B] leading-relaxed max-w-[calc(260*var(--u))]">
-                  {isConfirmStep
-                    ? isId
-                      ? 'Masukkan ulang PIN yang sama.'
-                      : 'Re-enter the same PIN.'
-                    : isId
-                      ? 'Masukkan PIN baru sebanyak 6 digit.'
-                      : 'Enter a new 6-digit PIN.'}
+                <p className="mt-[calc(6*var(--u))] text-[calc(13.5*var(--u))] text-[#64748B] text-center leading-relaxed max-w-[calc(280*var(--u))]">
+                  {isId
+                    ? 'Masukkan kata sandi akun Anda untuk memverifikasi identitas.'
+                    : 'Enter your account password to verify your identity.'}
                 </p>
 
-                {/* 6 Dots Indikator PIN */}
-                <div
-                  className={`mt-[calc(26*var(--u))] flex items-center justify-center gap-[calc(16*var(--u))] will-change-transform ${
-                    isResetShaking ? 'mk-reset-pin-shake' : ''
-                  }`}
+                <form
+                  onSubmit={(e) => void handleVerifyAccountPassword(e)}
+                  className="mt-[calc(28*var(--u))] w-full space-y-[calc(16*var(--u))]"
                 >
-                  {Array.from({ length: PIN_LENGTH }).map((_, idx) => {
-                    const isFilled = idx < resetPinInput.length;
-                    const hasError = Boolean(resetPinError);
+                  <div className="space-y-[calc(7*var(--u))]">
+                    <label
+                      htmlFor="mk-forgot-pin-password"
+                      className="block text-[calc(13*var(--u))] font-semibold text-[#0F172A]"
+                    >
+                      {isId ? 'Kata Sandi' : 'Password'}
+                    </label>
+
+                    <div
+                      className={`h-[calc(46*var(--u))] px-[calc(14*var(--u))] rounded-[calc(12*var(--u))] bg-[#FAFAFA] border transition-colors duration-200 flex items-center gap-[calc(10*var(--u))] ${
+                        passwordError
+                          ? 'border-[#BF0B2C]'
+                          : 'border-[#CBD5E1] focus-within:border-[#730217] focus-within:bg-white'
+                      }`}
+                    >
+                      <Lock
+                        className="w-[calc(18*var(--u))] h-[calc(18*var(--u))] text-[#64748B] shrink-0"
+                        strokeWidth={1.9}
+                      />
+                      <input
+                        id="mk-forgot-pin-password"
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        value={passwordInput}
+                        onChange={(e) => {
+                          setPasswordError('');
+                          setPasswordInput(e.target.value);
+                        }}
+                        placeholder={
+                          isId ? 'Masukkan kata sandi' : 'Enter password'
+                        }
+                        className="w-full bg-transparent text-[calc(14*var(--u))] font-medium text-[#0F172A] placeholder:text-[#94A3B8] outline-none select-text"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(6);
+                          setShowPassword((prev) => !prev);
+                        }}
+                        aria-label={
+                          showPassword
+                            ? isId
+                              ? 'Sembunyikan kata sandi'
+                              : 'Hide password'
+                            : isId
+                              ? 'Tampilkan kata sandi'
+                              : 'Show password'
+                        }
+                        className="p-[calc(4*var(--u))] -mr-[calc(4*var(--u))] text-[#64748B] active:text-[#0F172A] shrink-0"
+                      >
+                        {showPassword ? (
+                          <Eye className="w-[calc(18.5*var(--u))] h-[calc(18.5*var(--u))]" />
+                        ) : (
+                          <EyeOff className="w-[calc(18.5*var(--u))] h-[calc(18.5*var(--u))]" />
+                        )}
+                      </button>
+                    </div>
+
+                    {passwordError && (
+                      <p className="text-[calc(12*var(--u))] font-medium text-[#BF0B2C]">
+                        {passwordError}
+                      </p>
+                    )}
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={!passwordInput.trim() || verifyingPassword}
+                    className="w-full h-[calc(46*var(--u))] rounded-[calc(12*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14.5*var(--u))] font-semibold disabled:bg-[#CBD5E1] disabled:cursor-not-allowed transition-[transform,background-color] duration-200 active:scale-[0.985]"
+                  >
+                    {verifyingPassword
+                      ? isId
+                        ? 'Memverifikasi...'
+                        : 'Verifying...'
+                      : isId
+                        ? 'Lanjutkan'
+                        : 'Continue'}
+                  </button>
+                </form>
+              </div>
+            ) : isSuccessStep ? (
+              /* Tahap 4: PIN Berhasil Diperbarui */
+              <div
+                style={{ paddingBottom: 'calc(24 * var(--u) + var(--sab))' }}
+                className="relative flex-1 bg-white rounded-t-[calc(24*var(--u))] px-[calc(22*var(--u))] pt-[calc(24*var(--u))] flex flex-col justify-between"
+              >
+                <div className="mk-step-fade flex-1 flex flex-col items-center justify-center text-center -mt-[calc(28*var(--u))]">
+                  <div className="w-[calc(88*var(--u))] h-[calc(88*var(--u))] rounded-full bg-[#DCFCE7] text-[#16A34A] flex items-center justify-center">
+                    <Check
+                      className="w-[calc(42*var(--u))] h-[calc(42*var(--u))]"
+                      strokeWidth={3}
+                    />
+                  </div>
+
+                  <h2 className="mt-[calc(22*var(--u))] text-[calc(21*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A]">
+                    {isId ? 'PIN Berhasil Diperbarui' : 'PIN Updated Successfully'}
+                  </h2>
+
+                  <p className="mt-[calc(8*var(--u))] text-[calc(13.5*var(--u))] text-[#64748B] leading-relaxed max-w-[calc(270*var(--u))]">
+                    {isId
+                      ? 'PIN keamanan Anda telah diperbarui dan siap digunakan.'
+                      : 'Your security PIN has been updated and is ready to use.'}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(10);
+                    closeForgotFlow();
+                  }}
+                  className="w-full h-[calc(46*var(--u))] rounded-[calc(12*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14.5*var(--u))] font-semibold touch-manipulation [-webkit-tap-highlight-color:transparent] transition-[transform,background-color] duration-200 active:scale-[0.985]"
+                >
+                  {isId ? 'Selesai' : 'Done'}
+                </button>
+              </div>
+            ) : (
+              /* Tahap 2 & 3: Buat PIN Baru -> Konfirmasi PIN Baru (Tata Letak Native) */
+              <div
+                style={{ paddingBottom: 'calc(24 * var(--u) + var(--sab))' }}
+                className="relative flex-1 bg-white rounded-t-[calc(24*var(--u))] px-[calc(20*var(--u))] pt-[calc(16*var(--u))] flex flex-col items-center justify-between"
+              >
+                {/* Bagian Atas Terpusat Vertikal Secara Seimbang */}
+                <div
+                  key={forgotStep}
+                  className="mk-step-fade flex-1 w-full flex flex-col items-center justify-center text-center py-[calc(12*var(--u))]"
+                >
+                  <div className="w-[calc(58*var(--u))] h-[calc(58*var(--u))] rounded-full bg-[#730217]/[0.08] text-[#730217] flex items-center justify-center mb-[calc(20*var(--u))]">
+                    <Lock
+                      className="w-[calc(24*var(--u))] h-[calc(24*var(--u))]"
+                      strokeWidth={2.1}
+                    />
+                  </div>
+
+                  <h2 className="text-[calc(20*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] leading-tight">
+                    {isConfirmStep
+                      ? isId
+                        ? 'Konfirmasi PIN Baru'
+                        : 'Confirm New PIN'
+                      : isId
+                        ? 'Buat PIN Baru'
+                        : 'Create New PIN'}
+                  </h2>
+
+                  {isConfirmStep && (
+                    <p className="mt-[calc(6*var(--u))] text-[calc(13*var(--u))] text-[#64748B] leading-relaxed">
+                      {isId
+                        ? 'Masukkan ulang PIN yang sama.'
+                        : 'Re-enter the same PIN.'}
+                    </p>
+                  )}
+
+                  {/* 6 Dots Indikator PIN */}
+                  <div
+                    className={`mt-[calc(24*var(--u))] flex items-center justify-center gap-[calc(16*var(--u))] will-change-transform ${
+                      isResetShaking ? 'mk-reset-pin-shake' : ''
+                    }`}
+                  >
+                    {Array.from({ length: PIN_LENGTH }).map((_, idx) => {
+                      const isFilled = idx < resetPinInput.length;
+                      const hasError = Boolean(resetPinError);
+
+                      return (
+                        <span
+                          key={idx}
+                          style={{
+                            transform: isFilled ? 'scale(1.16)' : 'scale(1)',
+                            transition:
+                              'transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 180ms ease-out, border-color 180ms ease-out'
+                          }}
+                          className={`w-[calc(13*var(--u))] h-[calc(13*var(--u))] rounded-full will-change-transform ${
+                            isFilled
+                              ? 'bg-[#730217]'
+                              : hasError
+                                ? 'border-[1.75px] border-[#BF0B2C] bg-transparent'
+                                : 'border-[1.75px] border-[#CBD5E1] bg-transparent'
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
+
+                  {/* Slot Pesan Error Tetap (Anti Lompat Layout) */}
+                  <div className="min-h-[calc(22*var(--u))] mt-[calc(14*var(--u))] flex items-center justify-center">
+                    {resetPinError && (
+                      <p className="text-[calc(12.5*var(--u))] font-medium text-[#BF0B2C] text-center">
+                        {resetPinError}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Keypad Numerik Bulat Responsif di Zona Jempol */}
+                <div className="shrink-0 w-full max-w-[calc(300*var(--u))] grid grid-cols-3 gap-x-[calc(18*var(--u))] gap-y-[calc(12*var(--u))] place-items-center pt-[calc(8*var(--u))]">
+                  {RESET_KEYPAD_KEYS.map((key, idx) => {
+                    if (key === '') {
+                      return <div key={`empty-${idx}`} />;
+                    }
+
+                    if (key === 'DEL') {
+                      return (
+                        <button
+                          key="DEL"
+                          type="button"
+                          disabled={resetPinInput.length === 0}
+                          onPointerDown={(e) => {
+                            e.preventDefault();
+                            handleResetPinBackspace();
+                          }}
+                          aria-label={isId ? 'Hapus digit' : 'Delete digit'}
+                          className={`${KEYPAD_BASE_BTN_CLS} text-[#0F172A] disabled:opacity-35 active:scale-[0.88] active:bg-[#F1F5F9]`}
+                        >
+                          <Delete
+                            className="w-[calc(26*var(--u))] h-[calc(26*var(--u))]"
+                            strokeWidth={1.9}
+                          />
+                        </button>
+                      );
+                    }
 
                     return (
-                      <span
-                        key={idx}
-                        style={{
-                          transform: isFilled ? 'scale(1.16)' : 'scale(1)',
-                          transition:
-                            'transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 180ms ease-out, border-color 180ms ease-out'
+                      <button
+                        key={key}
+                        type="button"
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          handleResetPinDigit(key);
                         }}
-                        className={`w-[calc(14*var(--u))] h-[calc(14*var(--u))] rounded-full will-change-transform ${
-                          isFilled
-                            ? 'bg-[#730217]'
-                            : hasError
-                              ? 'border-[1.75px] border-[#BF0B2C] bg-transparent'
-                              : 'border-[1.75px] border-[#94A3B8] bg-transparent'
-                        }`}
-                      />
+                        className={`${KEYPAD_BASE_BTN_CLS} bg-[#F3F4F6] active:bg-[#E2E8F0] text-[calc(25*var(--u))] font-semibold text-[#0F172A] tabular-nums active:scale-[0.91]`}
+                      >
+                        {key}
+                      </button>
                     );
                   })}
                 </div>
-
-                <div className="min-h-[calc(22*var(--u))] mt-[calc(12*var(--u))] flex items-center justify-center">
-                  {resetPinError && (
-                    <p className="text-[calc(12.5*var(--u))] font-medium text-[#BF0B2C] text-center">
-                      {resetPinError}
-                    </p>
-                  )}
-                </div>
               </div>
-
-              {/* Keypad Numerik Bulat Responsif */}
-              <div className="w-full max-w-[calc(300*var(--u))] grid grid-cols-3 gap-x-[calc(18*var(--u))] gap-y-[calc(12*var(--u))] place-items-center">
-                {RESET_KEYPAD_KEYS.map((key, idx) => {
-                  if (key === '') {
-                    return <div key={`empty-${idx}`} />;
-                  }
-
-                  if (key === 'DEL') {
-                    return (
-                      <button
-                        key="DEL"
-                        type="button"
-                        disabled={resetPinInput.length === 0}
-                        onPointerDown={(e) => {
-                          e.preventDefault();
-                          handleResetPinBackspace();
-                        }}
-                        aria-label={isId ? 'Hapus digit' : 'Delete digit'}
-                        className={`${KEYPAD_BASE_BTN_CLS} text-[#0F172A] disabled:opacity-35 active:scale-[0.88] active:bg-[#F1F5F9]`}
-                      >
-                        <Delete
-                          className="w-[calc(26*var(--u))] h-[calc(26*var(--u))]"
-                          strokeWidth={1.9}
-                        />
-                      </button>
-                    );
-                  }
-
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onPointerDown={(e) => {
-                        e.preventDefault();
-                        handleResetPinDigit(key);
-                      }}
-                      className={`${KEYPAD_BASE_BTN_CLS} bg-[#F3F4F6] active:bg-[#E2E8F0] text-[calc(25*var(--u))] font-semibold text-[#0F172A] tabular-nums active:scale-[0.91]`}
-                    >
-                      {key}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
     );
@@ -1005,56 +992,6 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
           </div>
         </div>
       </div>
-
-      {/* Toast Notifikasi PIN Berhasil Diperbarui (Gaya Notifikasi MyKas) */}
-      {toast && (
-        <div
-          key={toast.id}
-          role="status"
-          aria-live="polite"
-          style={{
-            bottom: 'calc(34 * var(--u) + var(--sab))',
-            transform:
-              isToastEntered && !isToastClosing
-                ? 'translate3d(0, 0, 0)'
-                : 'translate3d(0, calc(16 * var(--u)), 0)',
-            opacity: isToastEntered && !isToastClosing ? 1 : 0,
-            transition: `transform ${
-              isToastClosing ? TOAST_EXIT_MS : TOAST_ENTER_MS
-            }ms ${
-              isToastClosing
-                ? 'cubic-bezier(0.32, 0.72, 0, 1)'
-                : 'cubic-bezier(0.22, 1, 0.36, 1)'
-            }, opacity ${
-              isToastClosing ? TOAST_EXIT_MS : TOAST_ENTER_MS
-            }ms ${
-              isToastClosing
-                ? 'cubic-bezier(0.32, 0.72, 0, 1)'
-                : 'cubic-bezier(0.22, 1, 0.36, 1)'
-            }`
-          }}
-          className="fixed inset-x-[calc(16*var(--u))] z-50 max-w-[648px] mx-auto rounded-[calc(8*var(--u))] bg-[#0F172A] text-white overflow-hidden shadow-[0_6px_20px_rgba(15,23,42,0.16)] will-change-[transform,opacity]"
-        >
-          <div className="px-[calc(14*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]">
-            <span className="text-[calc(12*var(--u))] font-medium text-white truncate">
-              {toast.message}
-            </span>
-          </div>
-
-          <div className="w-full h-[2.5px] bg-white/10">
-            <div
-              style={{
-                transform: toastCountdown ? 'scaleX(0)' : 'scaleX(1)',
-                transformOrigin: 'left center',
-                transition: toastCountdown
-                  ? `transform ${TOAST_DURATION_MS}ms linear`
-                  : 'none'
-              }}
-              className="h-full w-full bg-[#F28C0F] will-change-transform"
-            />
-          </div>
-        </div>
-      )}
     </div>
   );
 };
