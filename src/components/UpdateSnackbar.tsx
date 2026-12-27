@@ -24,7 +24,7 @@ export interface UpdateSnackbarProps {
    */
   hasBottomNav?: boolean;
   /**
-   * Interval pengecekan ketersediaan update di latar belakang dalam milidetik (default: 2 menit).
+   * Interval pengecekan ketersediaan update saat layar aktif dalam milidetik (default: 30 detik).
    * Pembaruan hanya diunduh & diterapkan secara manual saat pengguna menekan tombol Perbarui.
    */
   checkIntervalMs?: number;
@@ -434,7 +434,7 @@ function isAbortError(err: unknown): boolean {
 
 export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
   hasBottomNav = false,
-  checkIntervalMs = 2 * 60 * 1000
+  checkIntervalMs = 30 * 1000
 }) => {
   const { language } = useAppLanguage();
   const { context } = useDisplayContext();
@@ -583,7 +583,7 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
         return false;
       }
       if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
-      if (!force && Date.now() - lastSuccessCheckAtRef.current < 4000) {
+      if (!force && Date.now() - lastSuccessCheckAtRef.current < 1500) {
         return true;
       }
 
@@ -769,19 +769,20 @@ export const UpdateSnackbar: React.FC<UpdateSnackbarProps> = ({
           retryTimerRef.current = window.setTimeout(() => {
             retryTimerRef.current = null;
             void checkForNewBuild(true);
-          }, 8000);
+          }, 5000);
         }
       });
     };
 
     const initialCheckTimer = window.setTimeout(
       () => triggerCheckWithRetry(true),
-      1500
+      300
     );
-    const intervalId = window.setInterval(
-      () => void checkForNewBuild(true),
-      checkIntervalMs
-    );
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void checkForNewBuild(true);
+      }
+    }, checkIntervalMs);
 
     const handleResume = () => {
       if (document.visibilityState === 'visible') {
