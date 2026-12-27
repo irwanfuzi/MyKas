@@ -250,10 +250,10 @@ html[data-theme='dark'] .bg-\[\#E6F4FE\] {
 }
 
 /* 4. Wadah Ikon & Ilustrasi Adaptif */
-/* Wadah logo bank & e-wallet: off-white lembut agar logo gelap tetap tajam tanpa silau */
+/* Wadah logo bank & e-wallet: Surface 3 lembut agar rapi menyatu dengan kartu gelap */
 html[data-theme='dark'] span:has(> img[src*='/wallets/']),
 html[data-theme='dark'] div:has(> img[src*='/wallets/']):not(:has(> div)) {
-  background-color: var(--mk-text-primary) !important;
+  background-color: var(--mk-surface-3) !important;
 }
 
 /* Wadah ikon kategori & transaksi: Surface 3 agar kontras jelas di atas Surface 1 & 2 */
@@ -288,10 +288,10 @@ html[data-theme='dark'] img[src*='/images/mykas/']:not([src*='/wallets/']):not([
   filter: brightness(0.93) contrast(1.02);
 }
 
-/* 5. Proteksi Spesifik: Kenop Toggle Switch, Progress Bar Maroon, & CTA UpdateSnackbar */
+/* 5. Proteksi Spesifik: Kenop Toggle Switch, Progress Bar Maroon (:empty), & CTA UpdateSnackbar */
 html[data-theme='dark'] [role='switch'] > span.bg-white,
 html[data-theme='dark'] [role='status'] button.bg-white,
-html[data-theme='dark'] .bg-\[\#730217\] .overflow-hidden > .bg-white {
+html[data-theme='dark'] .bg-\[\#730217\] .rounded-full.overflow-hidden > .bg-white:empty {
   background-color: var(--mk-text-primary) !important;
 }
 
