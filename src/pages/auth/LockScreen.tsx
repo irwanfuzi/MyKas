@@ -228,10 +228,8 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
         return;
       }
 
-      const title = isId ? 'Login dengan Biometrik' : 'Sign in with Biometrics';
-      const subtitle = isId
-        ? 'Tempelkan sidik jari Anda untuk mengakses MyKas.'
-        : 'Touch the fingerprint sensor to access MyKas.';
+      const title = isId ? 'Masuk ke MyKas' : 'Sign in to MyKas';
+      const subtitle = '';
       const negativeBtn = isId ? 'Gunakan PIN' : 'Use PIN';
 
       setBiometricChecking(true);
@@ -1031,7 +1029,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
                       e.preventDefault();
                       void triggerNativeBiometricPrompt(true);
                     }}
-                    aria-label={isId ? 'Login dengan Biometrik' : 'Sign in with Biometrics'}
+                    aria-label={isId ? 'Masuk ke MyKas' : 'Sign in to MyKas'}
                     className={`${KEYPAD_BASE_BTN_CLS} text-[#730217] disabled:opacity-35 active:scale-[0.88] active:bg-[#730217]/[0.08]`}
                   >
                     <Fingerprint
