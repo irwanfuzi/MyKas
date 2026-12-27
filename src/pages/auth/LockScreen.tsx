@@ -695,14 +695,6 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
                         : 'Create New PIN'}
                   </h2>
 
-                  {isConfirmStep && (
-                    <p className="mt-[calc(6*var(--u))] text-[calc(13*var(--u))] text-[#64748B] leading-relaxed">
-                      {isId
-                        ? 'Masukkan ulang PIN yang sama.'
-                        : 'Re-enter the same PIN.'}
-                    </p>
-                  )}
-
                   {/* 6 Dots Indikator PIN */}
                   <div
                     className={`mt-[calc(24*var(--u))] flex items-center justify-center gap-[calc(16*var(--u))] will-change-transform ${
