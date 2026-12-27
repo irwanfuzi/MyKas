@@ -241,7 +241,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
         userChosePinRef.current = false;
       }
 
-      const title = isId ? 'Masuk ke MyKas' : 'Sign in to MyKas';
+      const title = isId ? 'Login Biometrik MyKas' : 'MyKas Biometric Login';
       const subtitle = '';
       const negativeBtn = isId ? 'Gunakan PIN' : 'Use PIN';
 
@@ -1067,7 +1067,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
                       e.preventDefault();
                       void triggerNativeBiometricPrompt(true);
                     }}
-                    aria-label={isId ? 'Masuk ke MyKas' : 'Sign in to MyKas'}
+                    aria-label={isId ? 'Login Biometrik MyKas' : 'MyKas Biometric Login'}
                     className={`${KEYPAD_BASE_BTN_CLS} text-[#730217] disabled:opacity-35 active:scale-[0.88] active:bg-[#730217]/[0.08]`}
                   >
                     <Fingerprint
