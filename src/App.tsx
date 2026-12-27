@@ -700,7 +700,7 @@ export default function App() {
   const expectedTopColor = isMaroonTopShell
     ? '#730217'
     : darkModeEnabled
-      ? '#0B1120'
+      ? '#111216'
       : '#FAFAFA';
 
   // Pulihkan posisi scroll per tab atau mulai dari puncak saat masuk subpage (tanpa kedip)
@@ -2064,7 +2064,7 @@ export default function App() {
       <div
         onContextMenu={(e) => e.preventDefault()}
         className={`min-h-dvh w-full flex items-center justify-center px-[calc(24*var(--u))] select-none overflow-x-clip ${
-          darkModeEnabled ? 'bg-[#0B1120]' : 'bg-[#FAFAFA]'
+          darkModeEnabled ? 'bg-[#111216]' : 'bg-[#FAFAFA]'
         }`}
       >
         <div className="flex flex-col items-center gap-[calc(12*var(--u))]">
@@ -2131,7 +2131,7 @@ export default function App() {
     isBerandaRoot || isAnalisisRoot || isRiwayatRoot || isProfilRoot;
   const shellBgClass = isProfilRoot
     ? darkModeEnabled
-      ? 'bg-[#0B1120]'
+      ? 'bg-[#111216]'
       : 'bg-white'
     : isRiwayatRoot
       ? 'bg-white'
