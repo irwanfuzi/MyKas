@@ -178,6 +178,12 @@ html[data-theme='dark'] [style*='linear-gradient'][style*='#FFF']:not([role='sta
   background-color: var(--mk-surface-1) !important;
 }
 
+/* Kanvas luar halaman Riwayat (wrapper .bg-white di luar <main>) tetap memakai --mk-bg agar seragam dengan Beranda & Analisis */
+html[data-theme='dark'] > body .relative.min-h-dvh.bg-white,
+html[data-theme='dark'] #root > .relative.min-h-dvh.bg-white {
+  background-color: var(--mk-bg) !important;
+}
+
 /* Surface 2: Section, sub-kartu, & kelompok konten di dalam kartu */
 html[data-theme='dark'] .bg-white .bg-\[\#FAFAFA\],
 html[data-theme='dark'] .bg-white .bg-\[\#fafafa\],
@@ -329,14 +335,12 @@ html[data-theme='dark'] .bg-violet-100 {
 }
 
 /* 4. Wadah Ikon, Ilustrasi & Garis Grafik Donut Adaptif */
-/* Wadah logo bank & e-wallet: off-white lembut agar logo gelap (Mandiri, BNI, OVO, dll.) tetap tajam */
 html[data-theme='dark'][data-theme='dark'][data-theme='dark'] span:has(> img[src*='/wallets/']),
 html[data-theme='dark'][data-theme='dark'][data-theme='dark'] div:has(> img[src*='/wallets/']):not(:has(> div)) {
   background-color: var(--mk-text-primary) !important;
   box-shadow: none !important;
 }
 
-/* Wadah ikon kategori & transaksi: Surface 3 agar kontras jelas di atas Surface 1 & 2 */
 html[data-theme='dark'][data-theme='dark'][data-theme='dark'] span:has(> img[src*='/transaksi/']),
 html[data-theme='dark'][data-theme='dark'][data-theme='dark'] span:has(> img[src*='/kategori']),
 html[data-theme='dark'][data-theme='dark'][data-theme='dark'] div:has(> img[src*='/transaksi/']):not(:has(> div)),
@@ -344,7 +348,6 @@ html[data-theme='dark'][data-theme='dark'][data-theme='dark'] div:has(> img[src*
   background-color: var(--mk-surface-3) !important;
 }
 
-/* Garis pemisah segmen Grafik Donut: menyatu dengan permukaan kartu (Surface 1) */
 html[data-theme='dark'] .bg-white svg line:not([stroke-dasharray]),
 html[data-theme='dark'] svg [stroke='#ffffff' i],
 html[data-theme='dark'] svg [stroke='#fff' i],
@@ -365,7 +368,6 @@ html[data-theme='dark'] svg .stroke-white {
   stroke: var(--mk-surface-1) !important;
 }
 
-/* Ikon SVG warna maroon gelap (#730217) di dalam kontainer gelap (contoh: Rata-rata Pengeluaran) */
 html[data-theme='dark'] svg [stroke='#730217' i],
 html[data-theme='dark'] svg [stroke='#560110' i],
 html[data-theme='dark'] svg [stroke='#88031c' i] {
@@ -378,7 +380,6 @@ html[data-theme='dark'] svg [fill='#88031c' i] {
   fill: var(--mk-brand-primary) !important;
 }
 
-/* Banner ilustrasi: fade mask sisi kiri agar teks deskripsi tetap terbaca bersih */
 html[data-theme='dark'] img[src*='banner-wallet.png'] {
   -webkit-mask-image: linear-gradient(
     to right,
@@ -397,7 +398,6 @@ html[data-theme='dark'] img[src*='banner-wallet.png'] {
   filter: brightness(0.92) saturate(0.95);
 }
 
-/* Redam silau ringan untuk ilustrasi berwarna di atas permukaan gelap */
 html[data-theme='dark'] img[src*='/images/mykas/']:not([src*='/wallets/']):not([src*='/logo/']):not([src*='/bahasa/']) {
   filter: brightness(0.93) contrast(1.02);
 }
