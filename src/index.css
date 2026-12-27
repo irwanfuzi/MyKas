@@ -45,7 +45,7 @@ img {
   user-select: none;
 }
 
-/* Anti-kedip garis: sinkronkan perubahan border-color dengan latar saat pergantian tema */
+/* Anti-kedip garis & layer kompositing saat perpindahan tab / tema */
 .transition-colors {
   transition-property: color, background-color, opacity, text-decoration-color, fill, stroke !important;
 }
@@ -166,8 +166,18 @@ html[data-theme='dark'] .bg-\[\#FBFBFB\],
 html[data-theme='dark'] [style*='background-color: rgb(255, 255, 255)']:not([role='switch'] *),
 html[data-theme='dark'] [style*='background-color: rgba(255, 255, 255']:not([role='switch'] *),
 html[data-theme='dark'] [style*='background-color: #fff']:not([role='switch'] *),
-html[data-theme='dark'] [style*='background-color: #FFF']:not([role='switch'] *) {
+html[data-theme='dark'] [style*='background-color: #FFF']:not([role='switch'] *),
+html[data-theme='dark'] [style*='background: rgb(255, 255, 255)']:not([role='switch'] *),
+html[data-theme='dark'] [style*='background: rgba(255, 255, 255']:not([role='switch'] *),
+html[data-theme='dark'] [style*='background: #fff']:not([role='switch'] *),
+html[data-theme='dark'] [style*='background: #FFF']:not([role='switch'] *),
+html[data-theme='dark'] [style*='linear-gradient'][style*='255, 255, 255']:not([role='status'] *),
+html[data-theme='dark'] [style*='linear-gradient'][style*='#fff']:not([role='status'] *),
+html[data-theme='dark'] [style*='linear-gradient'][style*='#FFF']:not([role='status'] *) {
+  background: var(--mk-surface-1) !important;
   background-color: var(--mk-surface-1) !important;
+  transform: translateZ(0);
+  backface-visibility: hidden;
 }
 
 /* Surface 2: Section, sub-kartu, & kelompok konten di dalam kartu */
@@ -175,6 +185,10 @@ html[data-theme='dark'] .bg-white .bg-\[\#FAFAFA\],
 html[data-theme='dark'] .bg-white .bg-\[\#fafafa\],
 html[data-theme='dark'] .bg-\[\#F8FAFC\],
 html[data-theme='dark'] .bg-\[\#F9FAFB\],
+html[data-theme='dark'] .bg-\[\#FAFBFD\],
+html[data-theme='dark'] .bg-\[\#F7F8FA\],
+html[data-theme='dark'] .bg-\[\#F4F6F9\],
+html[data-theme='dark'] .bg-\[\#F2F4F7\],
 html[data-theme='dark'] .bg-\[\#F1F5F9\],
 html[data-theme='dark'] .bg-\[\#F2F2F2\],
 html[data-theme='dark'] .bg-\[\#F3F4F6\],
@@ -185,7 +199,8 @@ html[data-theme='dark'] .bg-\[\#F5F5F5\],
 html[data-theme='dark'] .bg-slate-50,
 html[data-theme='dark'] .bg-gray-50,
 html[data-theme='dark'] .bg-neutral-50,
-html[data-theme='dark'] .bg-zinc-50 {
+html[data-theme='dark'] .bg-zinc-50,
+html[data-theme='dark'] .bg-stone-50 {
   background-color: var(--mk-surface-2) !important;
 }
 
@@ -205,7 +220,10 @@ html[data-theme='dark'] .bg-\[\#EAEDF2\],
 html[data-theme='dark'] .bg-\[\#EEF0F4\],
 html[data-theme='dark'] .bg-slate-100,
 html[data-theme='dark'] .bg-gray-100,
+html[data-theme='dark'] .bg-zinc-100,
+html[data-theme='dark'] .bg-neutral-100,
 html[data-theme='dark'] .bg-neutral-200,
+html[data-theme='dark'] .bg-stone-100,
 html[data-theme='dark'] .focus-within\:bg-white:focus-within,
 html[data-theme='dark'] .focus\:bg-white:focus {
   background-color: var(--mk-surface-3) !important;
@@ -503,8 +521,8 @@ html[data-theme='dark'] .mk-skeleton::after {
 /* === Standar Motion 60fps MyKas (GPU-Only: transform & opacity) === */
 @keyframes mk-enter {
   0% {
-    opacity: 0;
-    transform: translate3d(0, 8px, 0);
+    opacity: 1;
+    transform: translate3d(0, 5px, 0);
   }
   100% {
     opacity: 1;
@@ -546,7 +564,7 @@ html[data-theme='dark'] .mk-skeleton::after {
 }
 
 .animate-mk-enter {
-  animation: mk-enter 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: mk-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-mk-breathe {
