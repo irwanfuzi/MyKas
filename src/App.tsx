@@ -2129,11 +2129,7 @@ export default function App() {
 
   const isEdgeToEdgeMaroonTab =
     isBerandaRoot || isAnalisisRoot || isRiwayatRoot || isProfilRoot;
-  const shellBgClass = isProfilRoot
-    ? darkModeEnabled
-      ? 'bg-[#111216]'
-      : 'bg-white'
-    : 'bg-[#FAFAFA]';
+  const shellBgClass = darkModeEnabled ? 'bg-[#111216]' : 'bg-[#FAFAFA]';
 
   return (
     <>
