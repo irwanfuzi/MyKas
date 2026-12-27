@@ -349,13 +349,21 @@ html[data-theme='dark'][data-theme='dark'][data-theme='dark'] div:has(> img[src*
 }
 
 /* Garis pemisah segmen Grafik Donut: menyatu dengan permukaan kartu (Surface 1) */
-html[data-theme='dark'] svg [stroke='#FFFFFF'],
-html[data-theme='dark'] svg [stroke='#ffffff'],
-html[data-theme='dark'] svg [stroke='#fff'],
-html[data-theme='dark'] svg [stroke='#FFF'],
-html[data-theme='dark'] svg [stroke='white'],
-html[data-theme='dark'] svg [stroke='#FAFAFA'],
-html[data-theme='dark'] svg [stroke='#fafafa'],
+html[data-theme='dark'] .bg-white svg line:not([stroke-dasharray]),
+html[data-theme='dark'] svg [stroke='#ffffff' i],
+html[data-theme='dark'] svg [stroke='#fff' i],
+html[data-theme='dark'] svg [stroke='white' i],
+html[data-theme='dark'] svg [stroke='#fafafa' i],
+html[data-theme='dark'] svg [stroke='#f8fafc' i],
+html[data-theme='dark'] svg [stroke='#f1f5f9' i],
+html[data-theme='dark'] svg [stroke^='rgb(255, 255, 255' i],
+html[data-theme='dark'] svg [stroke^='rgba(255, 255, 255' i],
+html[data-theme='dark'] svg [style*='stroke: #fff' i],
+html[data-theme='dark'] svg [style*='stroke:#fff' i],
+html[data-theme='dark'] svg [style*='stroke: white' i],
+html[data-theme='dark'] svg [style*='stroke:white' i],
+html[data-theme='dark'] svg [style*='stroke: rgb(255, 255, 255' i],
+html[data-theme='dark'] svg [style*='stroke: rgba(255, 255, 255' i],
 html[data-theme='dark'] svg.stroke-white,
 html[data-theme='dark'] svg .stroke-white {
   stroke: var(--mk-surface-1) !important;
