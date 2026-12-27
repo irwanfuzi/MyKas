@@ -119,11 +119,11 @@ const ESTIMASI_BANNER_IMG =
 const EXPENSE_ICON_DIR = '/images/mykas/transaksi/pengeluaran/';
 
 const INSET_GROUP_CLS =
-  'rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60';
+  'rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] dark:bg-[#202229] divide-y divide-[#E2E8F0]/60 dark:divide-[#292B33]';
 const FIELD_BOX_CLS =
-  'flex items-center px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus-within:border-[#730217] focus-within:bg-white transition-colors';
+  'flex items-center px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] dark:bg-[#292B34] border border-[#E2E8F0] dark:border-[#30333D] focus-within:border-[#730217] dark:focus-within:border-[#E06A7D] focus-within:bg-white dark:focus-within:bg-[#292B34] transition-colors';
 const OUTLINE_BTN_CLS =
-  'h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] text-[calc(13.5*var(--u))] font-semibold active:scale-[0.98] transition-transform';
+  'h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] dark:border-[#E06A7D] bg-white dark:bg-[#191A20] text-[#730217] dark:text-[#E06A7D] text-[calc(13.5*var(--u))] font-semibold active:scale-[0.98] transition-transform';
 
 const FREQUENCY_MULTIPLIER: Record<RoutineFrequency, number> = {
   daily: 30,
@@ -142,22 +142,22 @@ const FREQUENCY_META: Record<
 > = {
   daily: {
     label: { id: 'Harian', en: 'Daily' },
-    badgeClass: 'bg-[#FCECEF] text-[#9F1239]',
+    badgeClass: 'bg-[#FCECEF] text-[#9F1239] dark:bg-[#3B1720] dark:text-[#E06A7D]',
     cycleUnit: { id: 'per hari', en: 'per day' }
   },
   weekly: {
     label: { id: 'Mingguan', en: 'Weekly' },
-    badgeClass: 'bg-[#FEF3C7] text-[#B45309]',
+    badgeClass: 'bg-[#FEF3C7] text-[#B45309] dark:text-[#F2B84B]',
     cycleUnit: { id: 'per minggu', en: 'per week' }
   },
   biweekly: {
     label: { id: '2 Mingguan', en: 'Biweekly' },
-    badgeClass: 'bg-[#F3E8FF] text-[#7E22CE]',
+    badgeClass: 'bg-[#F3E8FF] text-[#7E22CE] dark:text-[#C4B5FD]',
     cycleUnit: { id: 'per 2 minggu', en: 'per 2 weeks' }
   },
   monthly: {
     label: { id: 'Bulanan', en: 'Monthly' },
-    badgeClass: 'bg-[#E0F2FE] text-[#0369A1]',
+    badgeClass: 'bg-[#E0F2FE] text-[#0369A1] dark:text-[#69A7F5]',
     cycleUnit: { id: 'per bulan', en: 'per month' }
   }
 };
@@ -447,22 +447,26 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
   const editTransitionTimerRef = useRef<number | null>(null);
   const submittingFormRef = useRef(false);
 
-  // Sinkronkan warna status bar Maroon solid (#730217)
+  // Sinkronkan warna status bar Maroon solid (#730217) & pulihkan latar sesuai tema aktif
   useEffect(() => {
     if (typeof document === 'undefined') return;
+    const isDark = document.documentElement.dataset.theme === 'dark';
+    const baseBg = isDark ? '#111216' : '#FAFAFA';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute('content', '#730217');
     document.documentElement.style.backgroundColor = '#730217';
-    document.body.style.backgroundColor = '#FAFAFA';
+    document.body.style.backgroundColor = baseBg;
 
     return () => {
       if (editTransitionTimerRef.current !== null) {
         window.clearTimeout(editTransitionTimerRef.current);
       }
       releaseStuckPageScrollLock();
-      if (metaTheme) metaTheme.setAttribute('content', '#FAFAFA');
-      document.documentElement.style.backgroundColor = '#FAFAFA';
-      document.body.style.backgroundColor = '#FAFAFA';
+      const stillDark = document.documentElement.dataset.theme === 'dark';
+      const restoreBg = stillDark ? '#111216' : '#FAFAFA';
+      if (metaTheme) metaTheme.setAttribute('content', restoreBg);
+      document.documentElement.style.backgroundColor = restoreBg;
+      document.body.style.backgroundColor = restoreBg;
     };
   }, []);
 
@@ -767,7 +771,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
     if (showImg) {
       return (
         <span
-          className={`${sizeClass} rounded-[calc(8*var(--u))] ${bgClass} p-0 flex items-center justify-center shrink-0 overflow-hidden`}
+          className={`${sizeClass} rounded-[calc(8*var(--u))] ${bgClass} dark:bg-[#292B34] p-0 flex items-center justify-center shrink-0 overflow-hidden`}
         >
           <img
             src={cat.imageSrc}
@@ -815,13 +819,13 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
             openDetailSheet(item);
           }
         }}
-        className="w-full bg-white rounded-[calc(10*var(--u))] px-[calc(12*var(--u))] py-[calc(11*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center gap-[calc(11*var(--u))] text-left cursor-pointer transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
+        className="w-full bg-white dark:bg-[#191A20] rounded-[calc(10*var(--u))] px-[calc(12*var(--u))] py-[calc(11*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center gap-[calc(11*var(--u))] text-left cursor-pointer transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
       >
         {renderCategoryIcon(item.categoryKey)}
 
         <div className="min-w-0 flex-1 space-y-[calc(6*var(--u))]">
           <div className="flex items-center gap-[calc(7*var(--u))] min-w-0">
-            <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] truncate leading-tight">
+            <p className="text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC] truncate leading-tight">
               {item.name}
             </p>
             <span
@@ -832,29 +836,31 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
           </div>
 
           <div className="flex items-center gap-[calc(7*var(--u))]">
-            <div className="relative flex-1 h-[calc(16*var(--u))] rounded-full bg-[#E2E8F0]/75 overflow-hidden flex items-center">
+            <div className="relative flex-1 h-[calc(16*var(--u))] rounded-full bg-[#E2E8F0]/75 dark:bg-[#292B34] overflow-hidden flex items-center">
               <div
                 style={{
                   transform: `scaleX(${pct > 0 ? Math.max(0.06, pct / 100) : 0})`
                 }}
-                className="absolute inset-y-0 left-0 w-full rounded-full bg-[#730217] origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
+                className="absolute inset-y-0 left-0 w-full rounded-full bg-[#730217] dark:bg-[#BF0B2C] origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
               />
               <span
                 className={`relative z-10 px-[calc(8*var(--u))] text-[calc(9.5*var(--u))] font-semibold tabular-nums leading-none truncate ${
-                  pct >= 28 ? 'text-white' : 'text-[#0F172A]'
+                  pct >= 28
+                    ? 'text-white dark:text-[#E7E8EC]'
+                    : 'text-[#0F172A] dark:text-[#E7E8EC]'
                 }`}
               >
                 {formatIDR(item.spentThisMonth)}
               </span>
             </div>
-            <span className="text-[calc(11*var(--u))] font-semibold text-[#0F172A] tabular-nums shrink-0 min-w-[calc(30*var(--u))] text-right">
+            <span className="text-[calc(11*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC] tabular-nums shrink-0 min-w-[calc(30*var(--u))] text-right">
               {pct}%
             </span>
           </div>
         </div>
 
         <div className="shrink-0 flex flex-col items-end justify-center gap-[calc(4*var(--u))] pl-[calc(4*var(--u))]">
-          <p className="text-[calc(14*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] tabular-nums whitespace-nowrap">
+          <p className="text-[calc(14*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] dark:text-[#E7E8EC] tabular-nums whitespace-nowrap">
             {formatIDR(estMonthly)}
           </p>
           {showQuickRecordBtn && (
@@ -864,7 +870,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                 e.stopPropagation();
                 handleQuickRecord(item);
               }}
-              className="px-[calc(8*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-[#730217]/[0.09] text-[#730217] active:bg-[#730217] active:text-white text-[calc(10.5*var(--u))] font-semibold transition-colors duration-200"
+              className="px-[calc(8*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-[#730217]/[0.09] dark:bg-[#3B1720] text-[#730217] dark:text-[#E06A7D] active:bg-[#730217] dark:active:bg-[#BF0B2C] active:text-white text-[calc(10.5*var(--u))] font-semibold transition-colors duration-200"
             >
               {isID ? '+ Catat' : '+ Record'}
             </button>
@@ -910,7 +916,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="relative min-h-dvh w-full bg-[#FAFAFA] text-[#0F172A] flex justify-center select-none overscroll-y-none overflow-x-clip"
+      className="relative min-h-dvh w-full bg-[#FAFAFA] dark:bg-[#111216] text-[#0F172A] dark:text-[#E7E8EC] flex justify-center select-none overscroll-y-none overflow-x-clip"
     >
       {/* Top Bleed Maroon Solid Anti Garis Putih Status Bar */}
       <div
@@ -918,7 +924,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
         className="absolute inset-x-0 -top-[120px] h-[122px] bg-[#730217] pointer-events-none z-30"
       />
 
-      <div className="relative w-full max-w-[680px] min-h-dvh flex flex-col bg-[#FAFAFA]">
+      <div className="relative w-full max-w-[680px] min-h-dvh flex flex-col bg-[#FAFAFA] dark:bg-[#111216]">
         {/* 1. Bold Color-Block Header Solid (#730217) */}
         <header
           style={{ paddingTop: 'calc(11 * var(--u) + var(--sat) + 2px)' }}
@@ -971,14 +977,14 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
 
         {/* Kolom Pencarian Collapsible (GPU Grid Collapse) */}
         <div
-          className={`grid transition-[grid-template-rows] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] bg-white ${
+          className={`grid transition-[grid-template-rows] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] bg-white dark:bg-[#191A20] ${
             searchOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
           }`}
         >
           <div className="min-h-0 overflow-hidden">
             <div className="px-[calc(16*var(--u))] pt-[calc(10*var(--u))] pb-[calc(6*var(--u))]">
-              <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(40*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus-within:border-[#730217] focus-within:bg-white transition-colors duration-[240ms]">
-                <Search className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] text-[#64748B] shrink-0" />
+              <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(40*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] dark:bg-[#292B34] border border-[#E2E8F0] dark:border-[#30333D] focus-within:border-[#730217] dark:focus-within:border-[#E06A7D] focus-within:bg-white dark:focus-within:bg-[#292B34] transition-colors duration-[240ms]">
+                <Search className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] text-[#64748B] dark:text-[#8D94A3] shrink-0" />
                 <input
                   ref={searchInputRef}
                   type="text"
@@ -989,7 +995,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                       ? 'Cari nama pos, kategori, atau jadwal...'
                       : 'Search item name, category, or schedule...'
                   }
-                  className="w-full bg-transparent text-[calc(13*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
+                  className="w-full bg-transparent text-[calc(13*var(--u))] text-[#0F172A] dark:text-[#E7E8EC] placeholder:text-[#94A3B8] dark:placeholder:text-[#8D94A3] outline-none focus:outline-none select-text"
                 />
                 {searchQuery && (
                   <button
@@ -999,7 +1005,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                       setSearchQuery('');
                     }}
                     aria-label={isID ? 'Hapus pencarian' : 'Clear search'}
-                    className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] bg-white text-[#64748B] flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                    className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] bg-white dark:bg-[#323540] text-[#64748B] dark:text-[#B8BDC8] flex items-center justify-center shrink-0 active:scale-90 transition-transform"
                   >
                     <X
                       className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]"
@@ -1013,7 +1019,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
         </div>
 
         {/* 2. Baris Segmented Pill Tabs — Bersih Tanpa Ikon */}
-        <div className="bg-white px-[calc(16*var(--u))] py-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+        <div className="bg-white dark:bg-[#191A20] px-[calc(16*var(--u))] py-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
           <div className="grid grid-cols-3 gap-[calc(6*var(--u))]">
             {(
               [
@@ -1034,8 +1040,8 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                   }}
                   className={`h-[calc(34*var(--u))] px-[calc(10*var(--u))] rounded-full flex items-center justify-center text-[calc(12.5*var(--u))] font-semibold transition-[transform,background-color,color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] ${
                     active
-                      ? 'bg-[#730217] text-white'
-                      : 'bg-[#FAFAFA] text-[#334155] active:bg-[#F1F5F9]'
+                      ? 'bg-[#730217] dark:bg-[#BF0B2C] text-white'
+                      : 'bg-[#FAFAFA] dark:bg-[#202229] text-[#334155] dark:text-[#B8BDC8] active:bg-[#F1F5F9] dark:active:bg-[#323540]'
                   }`}
                 >
                   <span className="truncate">{label}</span>
@@ -1083,7 +1089,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                     <p className="text-[calc(23*var(--u))] font-bold tracking-[-0.03em] leading-none text-white tabular-nums">
                       {formatIDR(stats.totalEstimate)}
                     </p>
-                    <span className="inline-flex items-center gap-[calc(4*var(--u))] px-[calc(8*var(--u))] py-[calc(3.5*var(--u))] rounded-full bg-[#FEF3C7] text-[#730217] text-[calc(11.5*var(--u))] font-bold tabular-nums leading-none">
+                    <span className="inline-flex items-center gap-[calc(4*var(--u))] px-[calc(8*var(--u))] py-[calc(3.5*var(--u))] rounded-full bg-[#FEF3C7] dark:bg-white/15 text-[#730217] dark:text-[#F2B84B] text-[calc(11.5*var(--u))] font-bold tabular-nums leading-none">
                       <span
                         aria-hidden="true"
                         className="inline-flex items-end gap-[1.5px] h-[calc(10*var(--u))]"
@@ -1131,7 +1137,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
               </section>
 
               {/* 3B. Kartu Ringkasan 3 Kolom */}
-              <section className="rounded-[calc(10*var(--u))] bg-[#FDF2F5] px-[calc(6*var(--u))] py-[calc(12*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] grid grid-cols-3 divide-x divide-[#730217]/[0.10]">
+              <section className="rounded-[calc(10*var(--u))] bg-[#FDF2F5] dark:bg-[#191A20] px-[calc(6*var(--u))] py-[calc(12*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] grid grid-cols-3 divide-x divide-[#730217]/[0.10] dark:divide-[#292B33]">
                 {summaryStatsList.map(({ Icon, label, value }) => (
                   <div
                     key={label}
@@ -1139,14 +1145,14 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                   >
                     <div className="flex items-center gap-[calc(4.5*var(--u))] min-w-0 w-full">
                       <Icon
-                        className="w-[calc(13*var(--u))] h-[calc(13*var(--u))] text-[#730217] shrink-0"
+                        className="w-[calc(13*var(--u))] h-[calc(13*var(--u))] text-[#730217] dark:text-[#E06A7D] shrink-0"
                         strokeWidth={2.1}
                       />
-                      <p className="text-[calc(10.5*var(--u))] font-medium text-[#64748B] truncate leading-none">
+                      <p className="text-[calc(10.5*var(--u))] font-medium text-[#64748B] dark:text-[#8D94A3] truncate leading-none">
                         {label}
                       </p>
                     </div>
-                    <p className="text-[calc(13*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] tabular-nums truncate w-full leading-tight">
+                    <p className="text-[calc(13*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] dark:text-[#E7E8EC] tabular-nums truncate w-full leading-tight">
                       {value}
                     </p>
                   </div>
@@ -1156,7 +1162,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
               {/* 3C. Daftar Pos */}
               <section>
                 <div className="flex items-center justify-between gap-[calc(10*var(--u))] mb-[calc(10*var(--u))]">
-                  <h2 className="text-[calc(15.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A]">
+                  <h2 className="text-[calc(15.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC]">
                     {isID ? 'Daftar Pos' : 'Item List'}
                   </h2>
 
@@ -1166,28 +1172,28 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                       triggerHaptic(8);
                       setSortSheetOpen(true);
                     }}
-                    className="inline-flex items-center gap-[calc(4*var(--u))] text-[calc(12*var(--u))] font-medium text-[#475569] active:opacity-65 transition-opacity"
+                    className="inline-flex items-center gap-[calc(4*var(--u))] text-[calc(12*var(--u))] font-medium text-[#475569] dark:text-[#B8BDC8] active:opacity-65 transition-opacity"
                   >
                     <span>
                       {isID ? 'Urutkan:' : 'Sort:'}{' '}
-                      <strong className="font-semibold text-[#0F172A]">
+                      <strong className="font-semibold text-[#0F172A] dark:text-[#E7E8EC]">
                         {activeSortLabel}
                       </strong>
                     </span>
                     <ChevronDown
-                      className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))] text-[#64748B]"
+                      className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))] text-[#64748B] dark:text-[#8D94A3]"
                       strokeWidth={2.2}
                     />
                   </button>
                 </div>
 
                 {displayedItems.length === 0 ? (
-                  <div className="bg-white rounded-[calc(10*var(--u))] p-[calc(22*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-center space-y-[calc(8*var(--u))]">
+                  <div className="bg-white dark:bg-[#191A20] rounded-[calc(10*var(--u))] p-[calc(22*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-center space-y-[calc(8*var(--u))]">
                     <Repeat
-                      className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] text-[#94A3B8] mx-auto"
+                      className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] text-[#94A3B8] dark:text-[#656B78] mx-auto"
                       strokeWidth={1.8}
                     />
-                    <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
+                    <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]">
                       {searchQuery
                         ? isID
                           ? 'Pos rutin tidak ditemukan'
@@ -1196,7 +1202,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                           ? 'Belum Ada Pos Rutin'
                           : 'No Routine Items Yet'}
                     </p>
-                    <p className="text-[calc(11.5*var(--u))] text-[#64748B]">
+                    <p className="text-[calc(11.5*var(--u))] text-[#64748B] dark:text-[#8D94A3]">
                       {searchQuery
                         ? searchQuery
                         : isID
@@ -1207,7 +1213,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                       <button
                         type="button"
                         onClick={() => openAddForm()}
-                        className="mt-[calc(4*var(--u))] h-[calc(38*var(--u))] px-[calc(16*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold transition-transform duration-200 active:scale-95"
+                        className="mt-[calc(4*var(--u))] h-[calc(38*var(--u))] px-[calc(16*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] dark:bg-[#BF0B2C] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold transition-transform duration-200 active:scale-95"
                       >
                         {isID ? '+ Tambah Pos Rutin' : '+ Add Routine Item'}
                       </button>
@@ -1221,8 +1227,8 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
               </section>
 
               {/* 3D. Banner Informasi Pasif Kelola Pos Rutin */}
-              <section className="w-full bg-white rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] py-[calc(14*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center gap-[calc(12*var(--u))] text-left">
-                <div className="relative w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(10*var(--u))] bg-[#FCECEF] text-[#730217] flex items-center justify-center shrink-0">
+              <section className="w-full bg-white dark:bg-[#191A20] rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] py-[calc(14*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center gap-[calc(12*var(--u))] text-left">
+                <div className="relative w-[calc(44*var(--u))] h-[calc(44*var(--u))] rounded-[calc(10*var(--u))] bg-[#FCECEF] dark:bg-[#3B1720] text-[#730217] dark:text-[#E06A7D] flex items-center justify-center shrink-0">
                   <CalendarCheck2
                     className="w-[calc(23*var(--u))] h-[calc(23*var(--u))]"
                     strokeWidth={2}
@@ -1237,14 +1243,14 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
 
                 <span
                   aria-hidden="true"
-                  className="w-px h-[calc(38*var(--u))] bg-[#E2E8F0] shrink-0"
+                  className="w-px h-[calc(38*var(--u))] bg-[#E2E8F0] dark:bg-[#292B33] shrink-0"
                 />
 
                 <div className="min-w-0 flex-1">
-                  <p className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] leading-snug">
+                  <p className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC] leading-snug">
                     {isID ? 'Sinkron Otomatis dengan Budget' : 'Auto-Synced with Budget'}
                   </p>
-                  <p className="text-[calc(11.5*var(--u))] text-[#64748B] leading-[1.4] mt-[calc(2*var(--u))]">
+                  <p className="text-[calc(11.5*var(--u))] text-[#64748B] dark:text-[#8D94A3] leading-[1.4] mt-[calc(2*var(--u))]">
                     {isID
                       ? 'Nominal dan kategori Pos Rutin otomatis menjadi alokasi anggaran bulanan dan tersinkron saat pencatatan.'
                       : 'Routine amounts and categories automatically feed into monthly budgets and stay synced when logged.'}
@@ -1287,8 +1293,8 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                       }}
                       className={`h-[calc(32*var(--u))] px-[calc(13*var(--u))] rounded-full text-[calc(11.5*var(--u))] font-semibold shrink-0 transition-[transform,background-color,color] duration-200 active:scale-95 ${
                         active
-                          ? 'bg-[#730217] text-white'
-                          : 'bg-white text-[#475569] shadow-[0_1px_4px_rgba(15,23,42,0.03)]'
+                          ? 'bg-[#730217] dark:bg-[#BF0B2C] text-white'
+                          : 'bg-white dark:bg-[#191A20] text-[#475569] dark:text-[#B8BDC8] shadow-[0_1px_4px_rgba(15,23,42,0.03)]'
                       }`}
                     >
                       {chip.label}
@@ -1298,7 +1304,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
               </div>
 
               <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
-                <p className="text-[calc(12*var(--u))] font-medium text-[#64748B] tabular-nums">
+                <p className="text-[calc(12*var(--u))] font-medium text-[#64748B] dark:text-[#8D94A3] tabular-nums">
                   {isID
                     ? `${displayedItems.length} pos ditampilkan`
                     : `${displayedItems.length} items shown`}
@@ -1309,7 +1315,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                     triggerHaptic(8);
                     setSortSheetOpen(true);
                   }}
-                  className="inline-flex items-center gap-[calc(4*var(--u))] text-[calc(12*var(--u))] font-semibold text-[#730217]"
+                  className="inline-flex items-center gap-[calc(4*var(--u))] text-[calc(12*var(--u))] font-semibold text-[#730217] dark:text-[#E06A7D]"
                 >
                   <span>{activeSortLabel}</span>
                   <ChevronDown className="w-[calc(14*var(--u))] h-[calc(14*var(--u))]" />
@@ -1317,8 +1323,8 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
               </div>
 
               {displayedItems.length === 0 ? (
-                <div className="bg-white rounded-[calc(10*var(--u))] p-[calc(24*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-center space-y-[calc(8*var(--u))]">
-                  <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
+                <div className="bg-white dark:bg-[#191A20] rounded-[calc(10*var(--u))] p-[calc(24*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-center space-y-[calc(8*var(--u))]">
+                  <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]">
                     {isID
                       ? 'Belum ada pos di filter ini'
                       : 'No routine items in this filter'}
@@ -1333,7 +1339,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
               <button
                 type="button"
                 onClick={() => openAddForm()}
-                className="w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] transition-[transform,background-color] duration-200 active:scale-[0.98]"
+                className="w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] dark:bg-[#BF0B2C] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] transition-[transform,background-color] duration-200 active:scale-[0.98]"
               >
                 <Plus
                   className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
@@ -1347,12 +1353,12 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
           {activeTab === 'history' && (
             <>
               <div className="flex items-center justify-between">
-                <h2 className="text-[calc(14.5*var(--u))] font-bold text-[#0F172A]">
+                <h2 className="text-[calc(14.5*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC]">
                   {isID
                     ? 'Riwayat Pencatatan Rutin'
                     : 'Routine Recording History'}
                 </h2>
-                <span className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] tabular-nums">
+                <span className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] dark:text-[#8D94A3] tabular-nums">
                   {filteredHistory.length} {isID ? 'catatan' : 'records'}
                 </span>
               </div>
@@ -1360,22 +1366,22 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
               {filteredHistory.length === 0 ? (
                 <div className="py-[calc(32*var(--u))] px-[calc(16*var(--u))] text-center space-y-[calc(6*var(--u))]">
                   <Clock
-                    className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] text-[#94A3B8] mx-auto"
+                    className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] text-[#94A3B8] dark:text-[#656B78] mx-auto"
                     strokeWidth={1.8}
                   />
-                  <p className="text-[calc(13.5*var(--u))] font-semibold text-[#64748B]">
+                  <p className="text-[calc(13.5*var(--u))] font-semibold text-[#64748B] dark:text-[#8D94A3]">
                     {isID
                       ? 'Belum Ada Riwayat Pos Rutin'
                       : 'No Routine History Yet'}
                   </p>
-                  <p className="text-[calc(11.5*var(--u))] text-[#94A3B8]">
+                  <p className="text-[calc(11.5*var(--u))] text-[#94A3B8] dark:text-[#656B78]">
                     {isID
                       ? 'Transaksi pengeluaran yang dihubungkan ke Pos Rutin akan muncul otomatis di sini.'
                       : 'Expense transactions linked to Routine Items will appear automatically here.'}
                   </p>
                 </div>
               ) : (
-                <div className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(14*var(--u))] py-[calc(4*var(--u))] divide-y divide-[#F1F5F9]">
+                <div className="bg-white dark:bg-[#191A20] rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(14*var(--u))] py-[calc(4*var(--u))] divide-y divide-[#F1F5F9] dark:divide-[#292B33]">
                   {filteredHistory.map((entry) => (
                     <div
                       key={entry.id}
@@ -1387,10 +1393,10 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                           'w-[calc(44*var(--u))] h-[calc(44*var(--u))]'
                         )}
                         <div className="min-w-0">
-                          <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] truncate">
+                          <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC] truncate">
                             {entry.routineName}
                           </p>
-                          <p className="text-[calc(11*var(--u))] text-[#64748B] truncate mt-[calc(2*var(--u))]">
+                          <p className="text-[calc(11*var(--u))] text-[#64748B] dark:text-[#8D94A3] truncate mt-[calc(2*var(--u))]">
                             {formatDisplayDate(entry.dateISO, language)} •{' '}
                             {entry.walletName}
                           </p>
@@ -1398,7 +1404,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                       </div>
 
                       <div className="flex items-center gap-[calc(8*var(--u))] shrink-0">
-                        <p className="text-[calc(13.5*var(--u))] font-bold text-[#BF0B2C] tabular-nums">
+                        <p className="text-[calc(13.5*var(--u))] font-bold text-[#BF0B2C] dark:text-[#F07178] tabular-nums">
                           -{formatIDR(entry.amount)}
                         </p>
 
@@ -1413,7 +1419,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                             aria-label={
                               isID ? 'Hapus riwayat ini' : 'Delete this record'
                             }
-                            className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] active:bg-[#FCECEF] text-[#BF0B2C] flex items-center justify-center shrink-0 disabled:opacity-45 transition-transform duration-200 active:scale-90"
+                            className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] dark:bg-[#3B1720] active:bg-[#FCECEF] dark:active:bg-[#46101D] text-[#BF0B2C] dark:text-[#F07178] flex items-center justify-center shrink-0 disabled:opacity-45 transition-transform duration-200 active:scale-90"
                           >
                             <Trash2
                               className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]"
@@ -1451,20 +1457,22 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                     setSortSheetOpen(false);
                   }}
                   className={`w-full px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors active:opacity-80 ${
-                    selected ? 'bg-[#F1F5F9]' : 'bg-[#FAFAFA]'
+                    selected
+                      ? 'bg-[#F1F5F9] dark:bg-[#3B1720]'
+                      : 'bg-[#FAFAFA] dark:bg-[#202229]'
                   }`}
                 >
                   <span
                     className={`text-[calc(13.5*var(--u))] ${
                       selected
-                        ? 'font-semibold text-[#730217]'
-                        : 'font-medium text-[#0F172A]'
+                        ? 'font-semibold text-[#730217] dark:text-[#E06A7D]'
+                        : 'font-medium text-[#0F172A] dark:text-[#E7E8EC]'
                     }`}
                   >
                     {opt.label[language]}
                   </span>
                   {selected && (
-                    <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
+                    <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] dark:bg-[#BF0B2C] text-white flex items-center justify-center shrink-0">
                       <Check
                         className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
                         strokeWidth={2.6}
@@ -1485,8 +1493,8 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
         title={isID ? 'Tentang Estimasi Bulanan' : 'About Monthly Estimate'}
       >
         <div className="space-y-[calc(12*var(--u))]">
-          <div className="rounded-[calc(10*var(--u))] bg-[#FAFAFA] p-[calc(14*var(--u))] space-y-[calc(8*var(--u))] text-[calc(12.5*var(--u))] text-[#475569] leading-[1.5]">
-            <p className="font-semibold text-[#0F172A]">
+          <div className="rounded-[calc(10*var(--u))] bg-[#FAFAFA] dark:bg-[#202229] p-[calc(14*var(--u))] space-y-[calc(8*var(--u))] text-[calc(12.5*var(--u))] text-[#475569] dark:text-[#B8BDC8] leading-[1.5]">
+            <p className="font-semibold text-[#0F172A] dark:text-[#E7E8EC]">
               {isID
                 ? 'Cara perhitungan estimasi bulanan Pos Rutin:'
                 : 'How Routine Items monthly estimates are calculated:'}
@@ -1517,7 +1525,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                 ] as const
               ).map(([freq, desc]) => (
                 <li key={freq}>
-                  <strong className="text-[#0F172A]">
+                  <strong className="text-[#0F172A] dark:text-[#E7E8EC]">
                     {FREQUENCY_META[freq].label[language]}:
                   </strong>{' '}
                   {desc}
@@ -1532,7 +1540,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
               triggerHaptic(8);
               setInfoSheetOpen(false);
             }}
-            className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-transform duration-200 active:scale-[0.98]"
+            className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] dark:bg-[#BF0B2C] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-transform duration-200 active:scale-[0.98]"
           >
             {isID ? 'Mengerti' : 'Got It'}
           </button>
@@ -1547,20 +1555,20 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
       >
         {pendingDeleteHistory && (
           <div className="space-y-[calc(14*var(--u))] pt-[calc(2*var(--u))]">
-            <div className="rounded-[calc(10*var(--u))] bg-[#FDF2F5] p-[calc(14*var(--u))] space-y-[calc(6*var(--u))]">
+            <div className="rounded-[calc(10*var(--u))] bg-[#FDF2F5] dark:bg-[#3B1720] p-[calc(14*var(--u))] space-y-[calc(6*var(--u))]">
               <div className="flex items-center justify-between gap-[calc(10*var(--u))]">
-                <p className="text-[calc(14*var(--u))] font-bold text-[#0F172A] truncate">
+                <p className="text-[calc(14*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC] truncate">
                   {pendingDeleteHistory.routineName}
                 </p>
-                <p className="text-[calc(14*var(--u))] font-bold text-[#BF0B2C] tabular-nums shrink-0">
+                <p className="text-[calc(14*var(--u))] font-bold text-[#BF0B2C] dark:text-[#F07178] tabular-nums shrink-0">
                   -{formatIDR(pendingDeleteHistory.amount)}
                 </p>
               </div>
-              <p className="text-[calc(11.5*var(--u))] text-[#64748B]">
+              <p className="text-[calc(11.5*var(--u))] text-[#64748B] dark:text-[#8D94A3]">
                 {formatDisplayDate(pendingDeleteHistory.dateISO, language)} •{' '}
                 {pendingDeleteHistory.walletName}
               </p>
-              <p className="text-[calc(12*var(--u))] text-[#475569] leading-relaxed pt-[calc(2*var(--u))]">
+              <p className="text-[calc(12*var(--u))] text-[#475569] dark:text-[#B8BDC8] leading-relaxed pt-[calc(2*var(--u))]">
                 {isID
                   ? 'Transaksi akan dihapus dari Riwayat, progres Pos Rutin & anggaran disesuaikan ulang, dan saldo wallet otomatis dikembalikan.'
                   : 'This transaction will be deleted from History, routine & budget progress will adjust, and wallet balance will be restored.'}
@@ -1608,13 +1616,13 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
         {activeDetailItem &&
           (deleteConfirmInDetail ? (
             <div className="space-y-[calc(14*var(--u))] pt-[calc(4*var(--u))]">
-              <div className="rounded-[calc(10*var(--u))] bg-[#FDF2F5] p-[calc(14*var(--u))] space-y-[calc(4*var(--u))]">
-                <p className="text-[calc(14*var(--u))] font-bold text-[#0F172A]">
+              <div className="rounded-[calc(10*var(--u))] bg-[#FDF2F5] dark:bg-[#3B1720] p-[calc(14*var(--u))] space-y-[calc(4*var(--u))]">
+                <p className="text-[calc(14*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC]">
                   {isID
                     ? `Hapus pos "${activeDetailItem.name}"?`
                     : `Delete item "${activeDetailItem.name}"?`}
                 </p>
-                <p className="text-[calc(12*var(--u))] text-[#64748B] leading-relaxed">
+                <p className="text-[calc(12*var(--u))] text-[#64748B] dark:text-[#8D94A3] leading-relaxed">
                   {isID
                     ? 'Pos ini akan dihapus dari estimasi bulanan. Riwayat transaksi sebelumnya tetap aman.'
                     : 'This item will be removed from monthly estimates. Previous transaction history stays safe.'}
@@ -1643,7 +1651,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
           ) : (
             <div className="space-y-[calc(14*var(--u))]">
               {/* Ringkasan Pos */}
-              <div className="rounded-[calc(10*var(--u))] bg-[#F1F5F9] p-[calc(13*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+              <div className="rounded-[calc(10*var(--u))] bg-[#F1F5F9] dark:bg-[#202229] p-[calc(13*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
                 <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
                   {renderCategoryIcon(
                     activeDetailItem.categoryKey,
@@ -1662,7 +1670,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                         ]
                       }
                     </span>
-                    <p className="text-[calc(12*var(--u))] text-[#64748B] mt-[calc(4*var(--u))] tabular-nums">
+                    <p className="text-[calc(12*var(--u))] text-[#64748B] dark:text-[#8D94A3] mt-[calc(4*var(--u))] tabular-nums">
                       {formatIDR(activeDetailItem.amountPerCycle)}{' '}
                       {
                         FREQUENCY_META[activeDetailItem.frequency].cycleUnit[
@@ -1673,10 +1681,10 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                   </div>
                 </div>
                 <div className="text-right shrink-0">
-                  <p className="text-[calc(10.5*var(--u))] text-[#64748B]">
+                  <p className="text-[calc(10.5*var(--u))] text-[#64748B] dark:text-[#8D94A3]">
                     {isID ? 'Estimasi / Bulan' : 'Est. / Month'}
                   </p>
-                  <p className="text-[calc(15*var(--u))] font-bold text-[#730217] tabular-nums">
+                  <p className="text-[calc(15*var(--u))] font-bold text-[#730217] dark:text-[#E06A7D] tabular-nums">
                     {formatIDR(getMonthlyEstimate(activeDetailItem))}
                   </p>
                 </div>
@@ -1686,14 +1694,14 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
               <div className="space-y-[calc(6*var(--u))]">
                 <label
                   htmlFor="mk-rutin-quick-amount"
-                  className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]"
+                  className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B] dark:text-[#8D94A3]"
                 >
                   {isID
                     ? 'Nominal Transaksi Sekarang'
                     : 'Transaction Amount Now'}
                 </label>
                 <div className={`${FIELD_BOX_CLS} gap-[calc(8*var(--u))]`}>
-                  <span className="text-[calc(14*var(--u))] font-bold text-[#730217] shrink-0">
+                  <span className="text-[calc(14*var(--u))] font-bold text-[#730217] dark:text-[#E06A7D] shrink-0">
                     Rp
                   </span>
                   <input
@@ -1707,14 +1715,14 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                       if (num <= 999_999_999_999) setQuickRecordAmount(num);
                     }}
                     placeholder="0"
-                    className="w-full bg-transparent text-[calc(15*var(--u))] font-bold text-[#0F172A] tabular-nums outline-none focus:outline-none select-text"
+                    className="w-full bg-transparent text-[calc(15*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC] tabular-nums outline-none focus:outline-none select-text"
                   />
                 </div>
               </div>
 
               {sortedWallets.length > 0 && (
                 <div className="space-y-[calc(6*var(--u))]">
-                  <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
+                  <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] dark:text-[#8D94A3]">
                     Wallet
                   </p>
                   <div className="flex items-center gap-[calc(6*var(--u))] overflow-x-auto no-scrollbar">
@@ -1730,8 +1738,8 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                           }}
                           className={`h-[calc(34*var(--u))] px-[calc(12*var(--u))] rounded-[calc(8*var(--u))] text-[calc(12*var(--u))] font-semibold shrink-0 flex items-center gap-[calc(5*var(--u))] transition-colors ${
                             active
-                              ? 'bg-[#730217] text-white'
-                              : 'bg-[#FAFAFA] text-[#475569]'
+                              ? 'bg-[#730217] dark:bg-[#BF0B2C] text-white'
+                              : 'bg-[#FAFAFA] dark:bg-[#202229] text-[#475569] dark:text-[#B8BDC8]'
                           }`}
                         >
                           <Wallet className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]" />
@@ -1753,7 +1761,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                     quickRecordWalletId
                   )
                 }
-                className="w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14*var(--u))] font-semibold disabled:opacity-45 transition-[transform,background-color] duration-200 active:scale-[0.98]"
+                className="w-full h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] dark:bg-[#BF0B2C] active:bg-[#BF0B2C] text-white text-[calc(14*var(--u))] font-semibold disabled:opacity-45 transition-[transform,background-color] duration-200 active:scale-[0.98]"
               >
                 {sortedWallets.length === 0
                   ? isID
@@ -1768,7 +1776,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                 <button
                   type="button"
                   onClick={() => openEditForm(activeDetailItem)}
-                  className="h-[calc(42*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] active:scale-[0.97] transition-transform"
+                  className="h-[calc(42*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] dark:border-[#E06A7D] bg-white dark:bg-[#191A20] text-[#730217] dark:text-[#E06A7D] active:bg-[#730217]/[0.05] text-[calc(13*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] active:scale-[0.97] transition-transform"
                 >
                   <Pencil className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]" />
                   <span>{isID ? 'Ubah Pos' : 'Edit Item'}</span>
@@ -1779,7 +1787,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                     triggerHaptic(8);
                     setDeleteConfirmInDetail(true);
                   }}
-                  className="h-[calc(42*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] text-[#BF0B2C] active:bg-[#FCECEF] text-[calc(13*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] active:scale-[0.97] transition-transform"
+                  className="h-[calc(42*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] dark:bg-[#3B1720] text-[#BF0B2C] dark:text-[#F07178] active:bg-[#FCECEF] dark:active:bg-[#46101D] text-[calc(13*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))] active:scale-[0.97] transition-transform"
                 >
                   <Trash2 className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]" />
                   <span>{isID ? 'Hapus Pos' : 'Delete'}</span>
@@ -1814,7 +1822,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
           <div className="space-y-[calc(6*var(--u))]">
             <label
               htmlFor="mk-rutin-name"
-              className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B]"
+              className="block text-[calc(11.5*var(--u))] font-medium text-[#64748B] dark:text-[#8D94A3]"
             >
               {isID ? 'Nama Pos Rutin' : 'Routine Item Name'}
             </label>
@@ -1830,14 +1838,14 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                     ? 'Contoh: Makan, Bensin, Token Listrik'
                     : 'e.g. Meals, Fuel, Electricity'
                 }
-                className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
+                className="w-full bg-transparent text-[calc(13.5*var(--u))] text-[#0F172A] dark:text-[#E7E8EC] placeholder:text-[#94A3B8] dark:placeholder:text-[#8D94A3] outline-none focus:outline-none select-text"
               />
             </div>
           </div>
 
           {/* Frekuensi */}
           <div className="space-y-[calc(6*var(--u))]">
-            <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
+            <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] dark:text-[#8D94A3]">
               {isID ? 'Frekuensi' : 'Frequency'}
             </p>
             <div className="grid grid-cols-4 gap-[calc(6*var(--u))]">
@@ -1854,8 +1862,8 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                       }}
                       className={`h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] text-[calc(11.5*var(--u))] font-semibold transition-colors active:scale-95 ${
                         active
-                          ? 'bg-[#730217] text-white'
-                          : 'bg-[#FAFAFA] text-[#475569]'
+                          ? 'bg-[#730217] dark:bg-[#BF0B2C] text-white'
+                          : 'bg-[#FAFAFA] dark:bg-[#202229] text-[#475569] dark:text-[#B8BDC8]'
                       }`}
                     >
                       {FREQUENCY_META[freq].label[language]}
@@ -1871,20 +1879,20 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
             <div className="flex items-center justify-between">
               <label
                 htmlFor="mk-rutin-amount"
-                className="text-[calc(11.5*var(--u))] font-medium text-[#64748B]"
+                className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] dark:text-[#8D94A3]"
               >
                 {isID ? 'Nominal' : 'Amount'} (
                 {FREQUENCY_META[formFrequency].cycleUnit[language]})
               </label>
               {formEstimatedMonthly > 0 && (
-                <span className="text-[calc(11*var(--u))] font-semibold text-[#730217] tabular-nums">
+                <span className="text-[calc(11*var(--u))] font-semibold text-[#730217] dark:text-[#E06A7D] tabular-nums">
                   ≈ {formatIDR(formEstimatedMonthly)}/
                   {isID ? 'bln' : 'mo'}
                 </span>
               )}
             </div>
             <div className={`${FIELD_BOX_CLS} gap-[calc(8*var(--u))]`}>
-              <span className="text-[calc(14*var(--u))] font-bold text-[#730217] shrink-0">
+              <span className="text-[calc(14*var(--u))] font-bold text-[#730217] dark:text-[#E06A7D] shrink-0">
                 Rp
               </span>
               <input
@@ -1898,14 +1906,14 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                   if (num <= 999_999_999_999) setFormAmount(num);
                 }}
                 placeholder="0"
-                className="w-full bg-transparent text-[calc(15*var(--u))] font-bold text-[#0F172A] tabular-nums outline-none focus:outline-none select-text"
+                className="w-full bg-transparent text-[calc(15*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC] tabular-nums outline-none focus:outline-none select-text"
               />
             </div>
           </div>
 
           {/* Pilih Kategori (Utama + Kustom Aktif) */}
           <div className="space-y-[calc(6*var(--u))]">
-            <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B]">
+            <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] dark:text-[#8D94A3]">
               {isID ? 'Kategori' : 'Category'}
             </p>
             <div className="grid grid-cols-4 gap-[calc(6*var(--u))]">
@@ -1921,8 +1929,8 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                     }}
                     className={`rounded-[calc(8*var(--u))] py-[calc(8*var(--u))] px-[calc(4*var(--u))] flex flex-col items-center gap-[calc(4*var(--u))] transition-colors active:scale-95 ${
                       selected
-                        ? 'bg-[#FCECEF] ring-1 ring-[#730217]'
-                        : 'bg-[#FAFAFA]'
+                        ? 'bg-[#FCECEF] dark:bg-[#3B1720] ring-1 ring-[#730217] dark:ring-[#E06A7D]'
+                        : 'bg-[#FAFAFA] dark:bg-[#202229]'
                     }`}
                   >
                     {renderCategoryIcon(
@@ -1932,7 +1940,9 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                     )}
                     <span
                       className={`text-[calc(10*var(--u))] font-semibold leading-tight text-center line-clamp-1 ${
-                        selected ? 'text-[#730217]' : 'text-[#475569]'
+                        selected
+                          ? 'text-[#730217] dark:text-[#E06A7D]'
+                          : 'text-[#475569] dark:text-[#B8BDC8]'
                       }`}
                     >
                       {cat.label[language]}
@@ -1960,7 +1970,7 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
             <button
               type="submit"
               disabled={!formName.trim() || formAmount <= 0}
-              className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold disabled:bg-[#CBD5E1] disabled:cursor-not-allowed active:scale-[0.98] transition-transform"
+              className="h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] dark:bg-[#BF0B2C] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold disabled:bg-[#CBD5E1] dark:disabled:bg-[#323540] dark:disabled:text-[#656B78] disabled:cursor-not-allowed active:scale-[0.98] transition-transform"
             >
               {isID ? 'Simpan Pos' : 'Save Item'}
             </button>
