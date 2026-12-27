@@ -45,6 +45,8 @@ interface MyKasNativeWindow extends Window {
 const PIN_LENGTH = 6;
 const MAX_ATTEMPTS = 5;
 const COOLDOWN_SECONDS = 30;
+const UNLOCK_FADE_DELAY_MS = 320;
+const UNLOCK_COMPLETE_DELAY_MS = 480;
 const MYKAS_ICON_URL = '/images/mykas/logo/logo_mykas.png';
 
 const KEYPAD_KEYS = [
@@ -116,6 +118,8 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
   );
 
   const [biometricChecking, setBiometricChecking] = useState<boolean>(false);
+  const [isUnlocking, setIsUnlocking] = useState<boolean>(false);
+  const [isFadingOut, setIsFadingOut] = useState<boolean>(false);
   const [pinInput, setPinInput] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [infoMessage, setInfoMessage] = useState<string>('');
@@ -139,7 +143,10 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
   const resetTimerRef = useRef<number | null>(null);
   const shakeTimerRef = useRef<number | null>(null);
   const resetShakeTimerRef = useRef<number | null>(null);
+  const unlockFadeTimerRef = useRef<number | null>(null);
+  const unlockDoneTimerRef = useRef<number | null>(null);
   const biometricCheckingRef = useRef<boolean>(false);
+  const isUnlockingRef = useRef<boolean>(false);
   const userChosePinRef = useRef<boolean>(false);
   const autoBioTriggeredRef = useRef<boolean>(false);
 
@@ -163,6 +170,12 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
       if (resetShakeTimerRef.current !== null) {
         window.clearTimeout(resetShakeTimerRef.current);
       }
+      if (unlockFadeTimerRef.current !== null) {
+        window.clearTimeout(unlockFadeTimerRef.current);
+      }
+      if (unlockDoneTimerRef.current !== null) {
+        window.clearTimeout(unlockDoneTimerRef.current);
+      }
     };
   }, []);
 
@@ -175,6 +188,29 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
     return () => window.clearInterval(timer);
   }, [cooldownLeft]);
 
+  const completeUnlockWithTransition = useCallback(() => {
+    if (isUnlockingRef.current) return;
+    isUnlockingRef.current = true;
+    userChosePinRef.current = false;
+
+    triggerHaptic([12, 28, 14]);
+    setErrorMessage('');
+    setInfoMessage('');
+    setFailedAttempts(0);
+    setPinInput('');
+    setIsUnlocking(true);
+
+    unlockFadeTimerRef.current = window.setTimeout(() => {
+      unlockFadeTimerRef.current = null;
+      setIsFadingOut(true);
+    }, UNLOCK_FADE_DELAY_MS);
+
+    unlockDoneTimerRef.current = window.setTimeout(() => {
+      unlockDoneTimerRef.current = null;
+      onUnlock();
+    }, UNLOCK_COMPLETE_DELAY_MS);
+  }, [onUnlock]);
+
   // Callback global untuk hasil Android BiometricPrompt (@JavascriptInterface)
   useEffect(() => {
     const nativeWin = window as MyKasNativeWindow;
@@ -186,13 +222,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
       setBiometricChecking(false);
 
       if (success) {
-        userChosePinRef.current = false;
-        triggerHaptic([12, 28, 14]);
-        setErrorMessage('');
-        setInfoMessage('');
-        setFailedAttempts(0);
-        setPinInput('');
-        onUnlock();
+        completeUnlockWithTransition();
       } else {
         // Pengguna memilih "Gunakan PIN" atau menutup dialog -> biarkan fokus ke keypad PIN
         userChosePinRef.current = true;
@@ -206,11 +236,17 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
     return () => {
       delete nativeWin.__mykasOnBiometricResult;
     };
-  }, [onUnlock]);
+  }, [completeUnlockWithTransition]);
 
   const triggerNativeBiometricPrompt = useCallback(
     async (isManualTap: boolean) => {
-      if (cooldownLeft > 0 || biometricCheckingRef.current) return;
+      if (
+        cooldownLeft > 0 ||
+        biometricCheckingRef.current ||
+        isUnlockingRef.current
+      ) {
+        return;
+      }
 
       if (!biometricEnabled) {
         if (isManualTap) {
@@ -262,11 +298,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
           biometricCheckingRef.current = false;
           setBiometricChecking(false);
           if (result) {
-            userChosePinRef.current = false;
-            triggerHaptic([12, 28, 14]);
-            setFailedAttempts(0);
-            setPinInput('');
-            onUnlock();
+            completeUnlockWithTransition();
           } else {
             userChosePinRef.current = true;
             triggerHaptic([24, 32, 24]);
@@ -279,7 +311,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
         triggerHaptic([24, 32, 24]);
       }
     },
-    [biometricEnabled, cooldownLeft, isId, onUnlock]
+    [biometricEnabled, completeUnlockWithTransition, cooldownLeft, isId]
   );
 
   // Langsung tampilkan BiometricPrompt asli Android sebagai login utama saat layar kunci terbuka
@@ -305,7 +337,8 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
       if (
         document.visibilityState === 'visible' &&
         !userChosePinRef.current &&
-        !biometricCheckingRef.current
+        !biometricCheckingRef.current &&
+        !isUnlockingRef.current
       ) {
         void triggerNativeBiometricPrompt(false);
       }
@@ -380,12 +413,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
     const savedPin = readContextPreference<string>('app_pin_code', '123456');
 
     if (candidate === savedPin) {
-      triggerHaptic([12, 30, 15]);
-      setErrorMessage('');
-      setInfoMessage('');
-      setFailedAttempts(0);
-      setPinInput('');
-      onUnlock();
+      completeUnlockWithTransition();
       return;
     }
 
@@ -410,7 +438,13 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
   };
 
   const handleDigitPress = (digit: string) => {
-    if (cooldownLeft > 0 || pinInput.length >= PIN_LENGTH) return;
+    if (
+      cooldownLeft > 0 ||
+      isUnlockingRef.current ||
+      pinInput.length >= PIN_LENGTH
+    ) {
+      return;
+    }
     userChosePinRef.current = true;
     triggerHaptic(10);
     setErrorMessage('');
@@ -430,7 +464,9 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
   };
 
   const handleBackspace = () => {
-    if (cooldownLeft > 0 || pinInput.length === 0) return;
+    if (cooldownLeft > 0 || isUnlockingRef.current || pinInput.length === 0) {
+      return;
+    }
     if (verifyTimerRef.current !== null) {
       window.clearTimeout(verifyTimerRef.current);
       verifyTimerRef.current = null;
@@ -441,6 +477,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
   };
 
   const handleOpenForgotPin = () => {
+    if (isUnlockingRef.current) return;
     triggerHaptic(8);
     userChosePinRef.current = true;
     setPasswordInput('');
@@ -923,7 +960,13 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="relative min-h-dvh w-full bg-[#730217] text-white flex justify-center select-none overscroll-y-none overflow-hidden"
+      style={{
+        opacity: isFadingOut ? 0 : 1,
+        transform: isFadingOut ? 'scale(1.015)' : 'scale(1)',
+        transition:
+          'opacity 170ms cubic-bezier(0.22, 1, 0.36, 1), transform 170ms cubic-bezier(0.22, 1, 0.36, 1)'
+      }}
+      className="relative min-h-dvh w-full bg-[#730217] text-white flex justify-center select-none overscroll-y-none overflow-hidden will-change-[transform,opacity]"
     >
       <style>{`
         @keyframes mkPinShake {
@@ -938,14 +981,21 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
           from { transform: translate3d(0, 22px, 0); opacity: 0.92; }
           to { transform: translate3d(0, 0, 0); opacity: 1; }
         }
+        @keyframes mkUnlockDot {
+          0%, 80%, 100% { transform: scale(0.7); opacity: 0.35; }
+          40% { transform: scale(1.15); opacity: 1; }
+        }
         .mk-pin-shake {
           animation: mkPinShake 400ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
         }
         .mk-sheet-rise {
           animation: mkSheetRise 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
         }
+        .mk-unlock-dot {
+          animation: mkUnlockDot 900ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
+        }
         @media (prefers-reduced-motion: reduce) {
-          .mk-pin-shake, .mk-sheet-rise { animation: none; }
+          .mk-pin-shake, .mk-sheet-rise, .mk-unlock-dot { animation: none; }
         }
       `}</style>
 
@@ -978,73 +1028,106 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
             </span>
           </div>
 
-          {/* Konten Tengah Area Maroon: Gembok + Judul + Dots PIN dengan Spacing Native */}
+          {/* Konten Tengah Area Maroon: Gembok/Spinner + Judul + Dots PIN/Loading */}
           <div className="w-full flex flex-col items-center text-center my-auto py-[calc(12*var(--u))]">
             <div className="w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full bg-white/[0.15] text-white flex items-center justify-center mb-[calc(20*var(--u))]">
-              <Lock
-                className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
-                strokeWidth={2.2}
-              />
+              {isUnlocking ? (
+                <span
+                  aria-hidden="true"
+                  className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-full border-[2.5px] border-white/30 border-t-white animate-spin"
+                />
+              ) : (
+                <Lock
+                  className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
+                  strokeWidth={2.2}
+                />
+              )}
             </div>
 
             <h1 className="text-[calc(20*var(--u))] font-bold tracking-[-0.02em] text-white leading-tight">
-              {isId ? 'Masukkan PIN' : 'Enter PIN'}
+              {isUnlocking
+                ? isId
+                  ? 'Membuka MyKas...'
+                  : 'Unlocking MyKas...'
+                : isId
+                  ? 'Masukkan PIN'
+                  : 'Enter PIN'}
             </h1>
 
-            {/* 6 Dots Indikator PIN + Animasi Shake & Spring Pop */}
-            <div
-              className={`flex items-center justify-center gap-[calc(16*var(--u))] mt-[calc(22*var(--u))] mb-[calc(14*var(--u))] will-change-transform ${
-                isShaking ? 'mk-pin-shake' : ''
-              }`}
-            >
-              {Array.from({ length: PIN_LENGTH }).map((_, index) => {
-                const filled = index < pinInput.length;
-                const hasError = Boolean(errorMessage);
-                return (
+            {isUnlocking ? (
+              /* 3 Dots Loading Halus Saat Transisi Masuk Beranda */
+              <div
+                aria-label={isId ? 'Memuat' : 'Loading'}
+                className="flex items-center justify-center gap-[calc(9*var(--u))] mt-[calc(22*var(--u))] mb-[calc(14*var(--u))] h-[calc(12.5*var(--u))]"
+              >
+                {[0, 140, 280].map((delay) => (
                   <span
-                    key={index}
-                    style={{
-                      transform: filled ? 'scale(1.16)' : 'scale(1)',
-                      transition:
-                        'transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 180ms ease-out, border-color 180ms ease-out'
-                    }}
-                    className={`w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))] rounded-full will-change-transform ${
-                      filled
-                        ? 'bg-white'
-                        : hasError
-                          ? 'border-[1.75px] border-[#FCA5A5] bg-transparent'
-                          : 'border-[1.75px] border-white/85 bg-transparent'
-                    }`}
+                    key={delay}
+                    style={{ animationDelay: `${delay}ms` }}
+                    className="mk-unlock-dot w-[calc(8.5*var(--u))] h-[calc(8.5*var(--u))] rounded-full bg-white will-change-[transform,opacity]"
                   />
-                );
-              })}
-            </div>
+                ))}
+              </div>
+            ) : (
+              /* 6 Dots Indikator PIN + Animasi Shake & Spring Pop */
+              <div
+                className={`flex items-center justify-center gap-[calc(16*var(--u))] mt-[calc(22*var(--u))] mb-[calc(14*var(--u))] will-change-transform ${
+                  isShaking ? 'mk-pin-shake' : ''
+                }`}
+              >
+                {Array.from({ length: PIN_LENGTH }).map((_, index) => {
+                  const filled = index < pinInput.length;
+                  const hasError = Boolean(errorMessage);
+                  return (
+                    <span
+                      key={index}
+                      style={{
+                        transform: filled ? 'scale(1.16)' : 'scale(1)',
+                        transition:
+                          'transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 180ms ease-out, border-color 180ms ease-out'
+                      }}
+                      className={`w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))] rounded-full will-change-transform ${
+                        filled
+                          ? 'bg-white'
+                          : hasError
+                            ? 'border-[1.75px] border-[#FCA5A5] bg-transparent'
+                            : 'border-[1.75px] border-white/85 bg-transparent'
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            )}
 
             {/* Pesan Status / Error */}
             <div className="min-h-[calc(20*var(--u))] flex items-center justify-center">
-              {cooldownLeft > 0 ? (
-                <p className="text-[calc(12*var(--u))] font-semibold text-[#FDE68A] tabular-nums">
-                  {isId
-                    ? `Coba lagi dalam ${cooldownLeft} detik`
-                    : `Try again in ${cooldownLeft} seconds`}
-                </p>
-              ) : errorMessage ? (
-                <p className="text-[calc(12*var(--u))] font-semibold text-[#FECACA]">
-                  {errorMessage}
-                </p>
-              ) : infoMessage ? (
-                <p className="text-[calc(12*var(--u))] font-medium text-white/95 tabular-nums">
-                  {infoMessage}
-                </p>
-              ) : null}
+              {!isUnlocking &&
+                (cooldownLeft > 0 ? (
+                  <p className="text-[calc(12*var(--u))] font-semibold text-[#FDE68A] tabular-nums">
+                    {isId
+                      ? `Coba lagi dalam ${cooldownLeft} detik`
+                      : `Try again in ${cooldownLeft} seconds`}
+                  </p>
+                ) : errorMessage ? (
+                  <p className="text-[calc(12*var(--u))] font-semibold text-[#FECACA]">
+                    {errorMessage}
+                  </p>
+                ) : infoMessage ? (
+                  <p className="text-[calc(12*var(--u))] font-medium text-white/95 tabular-nums">
+                    {infoMessage}
+                  </p>
+                ) : null)}
             </div>
           </div>
 
           {/* Tautan Kecil Lupa PIN di Atas Kanvas Putih */}
           <button
             type="button"
+            disabled={isUnlocking}
             onClick={handleOpenForgotPin}
-            className="text-[calc(12*var(--u))] font-medium text-white/85 active:text-white py-[calc(4*var(--u))] px-[calc(12*var(--u))] rounded-full touch-manipulation [-webkit-tap-highlight-color:transparent] transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 active:opacity-75"
+            className={`text-[calc(12*var(--u))] font-medium text-white/85 active:text-white py-[calc(4*var(--u))] px-[calc(12*var(--u))] rounded-full touch-manipulation [-webkit-tap-highlight-color:transparent] transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 active:opacity-75 ${
+              isUnlocking ? 'opacity-0 pointer-events-none' : ''
+            }`}
           >
             {t.lock.forgotPin}
           </button>
@@ -1052,8 +1135,16 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
 
         {/* Bagian Bawah: Kanvas Putih Melengkung + Keypad Numerik Responsif di Zona Jempol */}
         <div
-          style={{ paddingBottom: 'calc(24 * var(--u) + var(--sab))' }}
-          className="mk-sheet-rise bg-white text-[#0F172A] rounded-t-[calc(28*var(--u))] px-[calc(20*var(--u))] pt-[calc(22*var(--u))] flex flex-col items-center will-change-transform"
+          style={{
+            paddingBottom: 'calc(24 * var(--u) + var(--sab))',
+            opacity: isUnlocking ? 0.35 : 1,
+            transform: isUnlocking ? 'translate3d(0, 14px, 0)' : 'translate3d(0, 0, 0)',
+            transition:
+              'opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 220ms cubic-bezier(0.22, 1, 0.36, 1)'
+          }}
+          className={`mk-sheet-rise bg-white text-[#0F172A] rounded-t-[calc(28*var(--u))] px-[calc(20*var(--u))] pt-[calc(22*var(--u))] flex flex-col items-center will-change-[transform,opacity] ${
+            isUnlocking ? 'pointer-events-none' : ''
+          }`}
         >
           <div className="w-full max-w-[calc(300*var(--u))] grid grid-cols-3 gap-x-[calc(18*var(--u))] gap-y-[calc(12*var(--u))] place-items-center">
             {KEYPAD_KEYS.map((key) => {
@@ -1062,7 +1153,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
                   <button
                     key="BIO"
                     type="button"
-                    disabled={cooldownLeft > 0 || biometricChecking}
+                    disabled={cooldownLeft > 0 || biometricChecking || isUnlocking}
                     onPointerDown={(e) => {
                       e.preventDefault();
                       void triggerNativeBiometricPrompt(true);
@@ -1083,7 +1174,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
                   <button
                     key="DEL"
                     type="button"
-                    disabled={cooldownLeft > 0 || pinInput.length === 0}
+                    disabled={cooldownLeft > 0 || isUnlocking || pinInput.length === 0}
                     onPointerDown={(e) => {
                       e.preventDefault();
                       handleBackspace();
@@ -1103,7 +1194,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
                 <button
                   key={key}
                   type="button"
-                  disabled={cooldownLeft > 0}
+                  disabled={cooldownLeft > 0 || isUnlocking}
                   onPointerDown={(e) => {
                     e.preventDefault();
                     handleDigitPress(key);
