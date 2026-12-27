@@ -167,13 +167,30 @@ html[data-theme='dark'] .bg-white .bg-\[\#fafafa\],
 html[data-theme='dark'] .bg-\[\#F8FAFC\],
 html[data-theme='dark'] .bg-\[\#F9FAFB\],
 html[data-theme='dark'] .bg-\[\#F1F5F9\],
-html[data-theme='dark'] .bg-\[\#F3F4F6\] {
+html[data-theme='dark'] .bg-\[\#F2F2F2\],
+html[data-theme='dark'] .bg-\[\#F3F4F6\],
+html[data-theme='dark'] .bg-\[\#F4F5F7\],
+html[data-theme='dark'] .bg-\[\#F5F7FA\],
+html[data-theme='dark'] .bg-\[\#F6F7F9\],
+html[data-theme='dark'] .bg-\[\#F5F5F5\],
+html[data-theme='dark'] .bg-slate-50,
+html[data-theme='dark'] .bg-gray-50,
+html[data-theme='dark'] .bg-neutral-50,
+html[data-theme='dark'] .bg-zinc-50 {
   background-color: var(--mk-surface-2) !important;
 }
 
 /* Surface 3: Input field, progress track, & kontrol interaktif */
 html[data-theme='dark'] .bg-\[\#E2E8F0\],
+html[data-theme='dark'] .bg-\[\#E5E7EB\],
+html[data-theme='dark'] .bg-\[\#ECEEF2\],
+html[data-theme='dark'] .bg-\[\#D1D5DB\],
 html[data-theme='dark'] .bg-\[\#CBD5E1\],
+html[data-theme='dark'] .bg-slate-100,
+html[data-theme='dark'] .bg-slate-200,
+html[data-theme='dark'] .bg-gray-100,
+html[data-theme='dark'] .bg-gray-200,
+html[data-theme='dark'] .bg-neutral-200,
 html[data-theme='dark'] .focus-within\:bg-white:focus-within,
 html[data-theme='dark'] .focus\:bg-white:focus {
   background-color: var(--mk-surface-3) !important;
@@ -203,20 +220,20 @@ html[data-theme='dark'] .shadow-\[0_1px_4px_rgba\(15\,23\,42\,0\.05\)\] {
 /* 2. Brand Container & Gradasi Deep Burgundy Graphite (Tanpa Surface Pink) */
 html[data-theme='dark'] .bg-\[\#FCECEF\],
 html[data-theme='dark'] .bg-\[\#FDF2F8\],
+html[data-theme='dark'] .bg-rose-50,
+html[data-theme='dark'] .bg-pink-50,
 html[data-theme='dark'] .bg-\[\#730217\]\/\[0\.03\],
 html[data-theme='dark'] .bg-\[\#730217\]\/\[0\.07\],
 html[data-theme='dark'] .bg-\[\#730217\]\/\[0\.08\] {
   background-color: var(--mk-brand-container) !important;
 }
 
-html[data-theme='dark'] [class*='from-[#FD']:not([role='status'] *),
-html[data-theme='dark'] [class*='from-[#FC']:not([role='status'] *),
-html[data-theme='dark'] [class*='from-[#FF']:not([role='status'] *),
-html[data-theme='dark'] [class*='from-[#FE']:not([role='status'] *),
-html[data-theme='dark'] [class*='from-[#F8']:not([role='status'] *),
-html[data-theme='dark'] [class*='from-[#F9']:not([role='status'] *),
-html[data-theme='dark'] [class*='from-[#FA']:not([role='status'] *),
-html[data-theme='dark'] [class*='from-white']:not([role='status'] *) {
+html[data-theme='dark'] [class*='from-[#F']:not([role='status'] *),
+html[data-theme='dark'] [class*='from-white']:not([role='status'] *),
+html[data-theme='dark'] [class*='from-slate-50']:not([role='status'] *),
+html[data-theme='dark'] [class*='from-gray-50']:not([role='status'] *),
+html[data-theme='dark'] [class*='from-rose-50']:not([role='status'] *),
+html[data-theme='dark'] [class*='from-pink-50']:not([role='status'] *) {
   background-image: linear-gradient(
     135deg,
     var(--mk-brand-soft) 0%,
@@ -230,30 +247,50 @@ html[data-theme='dark'] [class*='from-white']:not([role='status'] *) {
 html[data-theme='dark'] .bg-\[\#ECFDF5\],
 html[data-theme='dark'] .bg-\[\#DCFCE7\],
 html[data-theme='dark'] .bg-\[\#E8F8F0\],
-html[data-theme='dark'] .bg-\[\#F0FDF4\] {
+html[data-theme='dark'] .bg-\[\#F0FDF4\],
+html[data-theme='dark'] .bg-emerald-50,
+html[data-theme='dark'] .bg-green-50 {
   background-color: rgba(76, 203, 130, 0.12) !important;
 }
 
-html[data-theme='dark'] .bg-\[\#FEF2F2\] {
+html[data-theme='dark'] .bg-\[\#FEF2F2\],
+html[data-theme='dark'] .bg-red-50 {
   background-color: rgba(240, 113, 120, 0.12) !important;
 }
 
 html[data-theme='dark'] .bg-\[\#FEF3C7\],
 html[data-theme='dark'] .bg-\[\#FEF3E2\],
-html[data-theme='dark'] .bg-\[\#FFFBEB\] {
+html[data-theme='dark'] .bg-\[\#FFFBEB\],
+html[data-theme='dark'] .bg-amber-50,
+html[data-theme='dark'] .bg-orange-50 {
   background-color: rgba(242, 184, 75, 0.13) !important;
 }
 
 html[data-theme='dark'] .bg-\[\#EFF6FF\],
-html[data-theme='dark'] .bg-\[\#E6F4FE\] {
-  background-color: rgba(105, 167, 245, 0.13) !important;
+html[data-theme='dark'] .bg-\[\#E6F4FE\],
+html[data-theme='dark'] .bg-\[\#F0F9FF\],
+html[data-theme='dark'] .bg-\[\#E0F2FE\],
+html[data-theme='dark'] .bg-\[\#DBEAFE\],
+html[data-theme='dark'] .bg-\[\#EEF2FF\],
+html[data-theme='dark'] .bg-blue-50,
+html[data-theme='dark'] .bg-sky-50,
+html[data-theme='dark'] .bg-indigo-50 {
+  background-color: rgba(105, 167, 245, 0.14) !important;
+}
+
+html[data-theme='dark'] .bg-\[\#F3E8FF\],
+html[data-theme='dark'] .bg-\[\#FAF5FF\],
+html[data-theme='dark'] .bg-purple-50,
+html[data-theme='dark'] .bg-violet-50 {
+  background-color: rgba(167, 139, 250, 0.14) !important;
 }
 
 /* 4. Wadah Ikon & Ilustrasi Adaptif */
-/* Wadah logo bank & e-wallet: Surface 3 lembut agar rapi menyatu dengan kartu gelap */
+/* Wadah logo bank & e-wallet: off-white lembut agar logo gelap (Mandiri, BNI, OVO, dll.) tetap tajam */
 html[data-theme='dark'] span:has(> img[src*='/wallets/']),
 html[data-theme='dark'] div:has(> img[src*='/wallets/']):not(:has(> div)) {
-  background-color: var(--mk-surface-3) !important;
+  background-color: var(--mk-text-primary) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
 }
 
 /* Wadah ikon kategori & transaksi: Surface 3 agar kontras jelas di atas Surface 1 & 2 */
