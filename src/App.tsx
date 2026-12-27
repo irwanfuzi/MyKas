@@ -2365,7 +2365,12 @@ export default function App() {
 
           <main className="flex-1">
             <div
-              className={!isSubpageOpen && activeTab === 'beranda' ? '' : 'hidden'}
+              aria-hidden={isSubpageOpen || activeTab !== 'beranda'}
+              className={
+                !isSubpageOpen && activeTab === 'beranda'
+                  ? ''
+                  : 'invisible fixed inset-x-0 top-0 h-dvh overflow-hidden opacity-0 pointer-events-none -z-10'
+              }
             >
               <BerandaPage
                 userName={profileData.fullName}
