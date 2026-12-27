@@ -2,10 +2,12 @@ import { Capacitor } from '@capacitor/core';
 import { FirebaseApp, getApp, getApps, initializeApp } from 'firebase/app';
 import {
   Auth,
+  EmailAuthProvider,
   User,
   createUserWithEmailAndPassword,
   getAuth,
   onAuthStateChanged,
+  reauthenticateWithCredential,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
@@ -211,6 +213,21 @@ export async function registerWithEmail(params: {
 export async function requestPasswordReset(email: string): Promise<void> {
   const firebaseAuth = requireAuth();
   await sendPasswordResetEmail(firebaseAuth, email.trim());
+}
+
+export async function verifyCurrentAccountPassword(
+  password: string
+): Promise<void> {
+  const firebaseAuth = requireAuth();
+  const currentUser = firebaseAuth.currentUser;
+  if (!currentUser || !currentUser.email) {
+    const err = new Error('NO_CLOUD_ACCOUNT');
+    err.name = 'NoCloudAccountError';
+    throw err;
+  }
+
+  const credential = EmailAuthProvider.credential(currentUser.email, password);
+  await reauthenticateWithCredential(currentUser, credential);
 }
 
 export async function logoutMyKas(): Promise<void> {
