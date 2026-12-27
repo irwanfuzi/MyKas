@@ -115,13 +115,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
     false
   );
 
-  // Overlay dialog biometrik (hanya untuk fallback PWA/Web; Android pakai BiometricPrompt asli)
-  const [bioOverlayOpen, setBioOverlayOpen] = useState<boolean>(false);
-  const [biometricStatus, setBiometricStatus] = useState<
-    'idle' | 'checking' | 'failed'
-  >('idle');
-  const [biometricError, setBiometricError] = useState<string>('');
-
+  const [biometricChecking, setBiometricChecking] = useState<boolean>(false);
   const [pinInput, setPinInput] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [infoMessage, setInfoMessage] = useState<string>('');
@@ -145,7 +139,6 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
   const resetTimerRef = useRef<number | null>(null);
   const shakeTimerRef = useRef<number | null>(null);
   const resetShakeTimerRef = useRef<number | null>(null);
-  const bioTimerRef = useRef<number | null>(null);
   const autoBioTriggeredRef = useRef<boolean>(false);
 
   useLayoutEffect(() => {
@@ -168,9 +161,6 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
       if (resetShakeTimerRef.current !== null) {
         window.clearTimeout(resetShakeTimerRef.current);
       }
-      if (bioTimerRef.current !== null) {
-        window.clearTimeout(bioTimerRef.current);
-      }
     };
   }, []);
 
@@ -190,8 +180,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
       success: boolean,
       errorMsg?: string
     ) => {
-      setBiometricStatus(success ? 'idle' : 'failed');
-      setBioOverlayOpen(false);
+      setBiometricChecking(false);
       if (success) {
         triggerHaptic([12, 28, 14]);
         setErrorMessage('');
@@ -210,31 +199,45 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
     };
   }, [onUnlock]);
 
-  const triggerBiometricPrompt = useCallback(async () => {
-    if (cooldownLeft > 0 || biometricStatus === 'checking') return;
+  const triggerNativeBiometricPrompt = useCallback(
+    async (isManualTap: boolean) => {
+      if (cooldownLeft > 0 || biometricChecking) return;
 
-    if (!biometricEnabled) {
-      triggerHaptic(8);
-      setInfoMessage(
-        isId
-          ? 'Aktifkan Biometrik di Profil → Keamanan terlebih dahulu.'
-          : 'Enable Biometric in Profile → Security first.'
-      );
-      return;
-    }
+      if (!biometricEnabled) {
+        if (isManualTap) {
+          triggerHaptic(8);
+          setInfoMessage(
+            isId
+              ? 'Aktifkan Biometrik di Profil → Keamanan terlebih dahulu.'
+              : 'Enable Biometric in Profile → Security first.'
+          );
+        }
+        return;
+      }
 
-    const nativeWin = window as MyKasNativeWindow;
-    const title = isId ? 'Login dengan Biometrik' : 'Sign in with Biometrics';
-    const subtitle = isId
-      ? 'Tempelkan sidik jari Anda untuk mengakses MyKas.'
-      : 'Touch the fingerprint sensor to access MyKas.';
-    const negativeBtn = isId ? 'Gunakan PIN' : 'Use PIN';
+      const nativeWin = window as MyKasNativeWindow;
+      if (typeof nativeWin.MyKasNative?.authenticateBiometric !== 'function') {
+        if (isManualTap) {
+          triggerHaptic(8);
+          setInfoMessage(
+            isId
+              ? 'Biometrik hanya tersedia di aplikasi Android.'
+              : 'Biometrics are only available in the Android app.'
+          );
+        }
+        return;
+      }
 
-    // 1. Android Native: panggil BiometricPrompt asli sistem langsung di atas layar PIN
-    if (typeof nativeWin.MyKasNative?.authenticateBiometric === 'function') {
-      setBiometricStatus('checking');
-      setBiometricError('');
+      const title = isId ? 'Login dengan Biometrik' : 'Sign in with Biometrics';
+      const subtitle = isId
+        ? 'Tempelkan sidik jari Anda untuk mengakses MyKas.'
+        : 'Touch the fingerprint sensor to access MyKas.';
+      const negativeBtn = isId ? 'Gunakan PIN' : 'Use PIN';
+
+      setBiometricChecking(true);
+      setErrorMessage('');
       setInfoMessage('');
+
       try {
         const result = await Promise.resolve(
           nativeWin.MyKasNative.authenticateBiometric(
@@ -243,13 +246,10 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
             negativeBtn
           )
         );
-        // Jika bridge mengembalikan boolean langsung (bukan via __mykasOnBiometricResult)
         if (typeof result === 'boolean') {
-          setBiometricStatus(result ? 'idle' : 'failed');
+          setBiometricChecking(false);
           if (result) {
             triggerHaptic([12, 28, 14]);
-            setErrorMessage('');
-            setInfoMessage('');
             setFailedAttempts(0);
             setPinInput('');
             onUnlock();
@@ -258,20 +258,14 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
           }
         }
       } catch {
-        setBiometricStatus('failed');
+        setBiometricChecking(false);
         triggerHaptic([24, 32, 24]);
       }
-      return;
-    }
+    },
+    [biometricChecking, biometricEnabled, cooldownLeft, isId, onUnlock]
+  );
 
-    // 2. PWA / Web: tampilkan overlay dialog bawah di atas layar PIN
-    triggerHaptic(8);
-    setBiometricStatus('idle');
-    setBiometricError('');
-    setBioOverlayOpen(true);
-  }, [biometricEnabled, biometricStatus, cooldownLeft, isId, onUnlock]);
-
-  // Otomatis tampilkan dialog biometrik di atas layar PIN saat layar kunci dibuka
+  // Otomatis tampilkan dialog BiometricPrompt asli Android saat layar kunci dibuka
   useEffect(() => {
     if (
       !biometricEnabled ||
@@ -282,39 +276,10 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
     }
     autoBioTriggeredRef.current = true;
     const timer = window.setTimeout(() => {
-      void triggerBiometricPrompt();
+      void triggerNativeBiometricPrompt(false);
     }, 180);
     return () => window.clearTimeout(timer);
-  }, [biometricEnabled, forgotStep, triggerBiometricPrompt]);
-
-  const handlePwaBiometricVerify = () => {
-    if (biometricStatus === 'checking') return;
-    setBiometricStatus('checking');
-    setBiometricError('');
-    triggerHaptic(10);
-
-    if (bioTimerRef.current !== null) {
-      window.clearTimeout(bioTimerRef.current);
-    }
-    bioTimerRef.current = window.setTimeout(() => {
-      bioTimerRef.current = null;
-      triggerHaptic([12, 28, 14]);
-      setBiometricStatus('idle');
-      setBioOverlayOpen(false);
-      setErrorMessage('');
-      setInfoMessage('');
-      setFailedAttempts(0);
-      setPinInput('');
-      onUnlock();
-    }, 260);
-  };
-
-  const closeBioOverlay = useCallback(() => {
-    triggerHaptic(6);
-    setBiometricStatus('idle');
-    setBiometricError('');
-    setBioOverlayOpen(false);
-  }, []);
+  }, [biometricEnabled, forgotStep, triggerNativeBiometricPrompt]);
 
   const closeForgotFlow = useCallback(() => {
     setForgotStep('none');
@@ -348,7 +313,6 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
   }, [forgotStep, closeForgotFlow]);
 
   useScreenBack(forgotStep !== 'none', handleForgotBack);
-  useScreenBack(forgotStep === 'none' && bioOverlayOpen, closeBioOverlay);
 
   const triggerErrorShake = () => {
     if (shakeTimerRef.current !== null) {
@@ -443,7 +407,6 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
 
   const handleOpenForgotPin = () => {
     triggerHaptic(8);
-    setBioOverlayOpen(false);
     setPasswordInput('');
     setShowPassword(false);
     setPasswordError('');
@@ -920,7 +883,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
     );
   }
 
-  // ================= LAYAR UTAMA MASUKKAN PIN + OVERLAY BIOMETRIK =================
+  // ================= LAYAR UTAMA MASUKKAN PIN (BIOMETRIK VIA ANDROID BiometricPrompt) =================
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
@@ -939,37 +902,14 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
           from { transform: translate3d(0, 22px, 0); opacity: 0.92; }
           to { transform: translate3d(0, 0, 0); opacity: 1; }
         }
-        @keyframes mkBackdropFade {
-          from { opacity: 0; }
-          to { opacity: 1; }
-        }
-        @keyframes mkBioSheetIn {
-          from { transform: translate3d(0, 100%, 0); }
-          to { transform: translate3d(0, 0, 0); }
-        }
-        @keyframes mkBioPulse {
-          0% { transform: scale(1); opacity: 0.45; }
-          100% { transform: scale(1.32); opacity: 0; }
-        }
         .mk-pin-shake {
           animation: mkPinShake 400ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
         }
         .mk-sheet-rise {
           animation: mkSheetRise 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
         }
-        .mk-backdrop-fade {
-          animation: mkBackdropFade 220ms ease-out both;
-        }
-        .mk-bio-sheet-in {
-          animation: mkBioSheetIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
-        }
-        .mk-bio-pulse {
-          animation: mkBioPulse 1.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-        }
         @media (prefers-reduced-motion: reduce) {
-          .mk-pin-shake, .mk-sheet-rise, .mk-backdrop-fade, .mk-bio-sheet-in, .mk-bio-pulse {
-            animation: none;
-          }
+          .mk-pin-shake, .mk-sheet-rise { animation: none; }
         }
       `}</style>
 
@@ -1086,10 +1026,10 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
                   <button
                     key="BIO"
                     type="button"
-                    disabled={cooldownLeft > 0}
+                    disabled={cooldownLeft > 0 || biometricChecking}
                     onPointerDown={(e) => {
                       e.preventDefault();
-                      void triggerBiometricPrompt();
+                      void triggerNativeBiometricPrompt(true);
                     }}
                     aria-label={isId ? 'Login dengan Biometrik' : 'Sign in with Biometrics'}
                     className={`${KEYPAD_BASE_BTN_CLS} text-[#730217] disabled:opacity-35 active:scale-[0.88] active:bg-[#730217]/[0.08]`}
@@ -1141,79 +1081,6 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
           </div>
         </div>
       </div>
-
-      {/* Overlay Dialog Biometrik (Fallback PWA / Web — di Android Native pakai BiometricPrompt sistem) */}
-      {bioOverlayOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={isId ? 'Login dengan Biometrik' : 'Sign in with Biometrics'}
-          className="fixed inset-0 z-50 flex flex-col justify-end items-center"
-        >
-          {/* Backdrop Redup — Layar PIN Tetap Terlihat di Belakang */}
-          <div
-            onClick={closeBioOverlay}
-            className="mk-backdrop-fade absolute inset-0 bg-black/35"
-          />
-
-          {/* Dialog Bawah Sudut Membulat */}
-          <div
-            style={{ paddingBottom: 'calc(24 * var(--u) + var(--sab))' }}
-            className="mk-bio-sheet-in relative z-10 w-full max-w-[680px] bg-white text-[#0F172A] rounded-t-[calc(28*var(--u))] px-[calc(24*var(--u))] pt-[calc(12*var(--u))] flex flex-col items-center text-center shadow-[0_-8px_32px_rgba(15,23,42,0.18)] will-change-transform"
-          >
-            {/* Drag Handle */}
-            <span
-              aria-hidden="true"
-              className="w-[calc(38*var(--u))] h-[calc(4*var(--u))] rounded-full bg-[#CBD5E1] mb-[calc(22*var(--u))]"
-            />
-
-            {/* Ikon Fingerprint di Tengah */}
-            <div className="relative flex items-center justify-center">
-              {biometricStatus === 'checking' && (
-                <span
-                  aria-hidden="true"
-                  className="mk-bio-pulse pointer-events-none absolute w-[calc(72*var(--u))] h-[calc(72*var(--u))] rounded-full bg-[#730217]/20"
-                />
-              )}
-              <button
-                type="button"
-                disabled={biometricStatus === 'checking'}
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  handlePwaBiometricVerify();
-                }}
-                aria-label={isId ? 'Tempelkan sidik jari' : 'Touch fingerprint sensor'}
-                className="relative w-[calc(72*var(--u))] h-[calc(72*var(--u))] rounded-full bg-[#730217]/[0.07] active:bg-[#730217]/[0.14] text-[#730217] flex items-center justify-center touch-manipulation [-webkit-tap-highlight-color:transparent] transition-[transform,background-color] duration-150 active:scale-[0.92] will-change-transform"
-              >
-                <Fingerprint
-                  className="w-[calc(40*var(--u))] h-[calc(40*var(--u))]"
-                  strokeWidth={1.85}
-                />
-              </button>
-            </div>
-
-            <h2 className="mt-[calc(16*var(--u))] text-[calc(19*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A]">
-              {isId ? 'Login dengan Biometrik' : 'Sign in with Biometrics'}
-            </h2>
-
-            <p className="mt-[calc(6*var(--u))] text-[calc(13*var(--u))] text-[#64748B] leading-relaxed max-w-[calc(250*var(--u))]">
-              {biometricError ||
-                (isId
-                  ? 'Tempelkan sidik jari Anda untuk mengakses MyKas.'
-                  : 'Touch the fingerprint sensor to access MyKas.')}
-            </p>
-
-            {/* Tombol Alternatif Gunakan PIN */}
-            <button
-              type="button"
-              onClick={closeBioOverlay}
-              className="mt-[calc(22*var(--u))] py-[calc(8*var(--u))] px-[calc(18*var(--u))] rounded-full text-[calc(14*var(--u))] font-semibold text-[#730217] active:bg-[#730217]/[0.08] touch-manipulation [-webkit-tap-highlight-color:transparent] transition-[transform,background-color] duration-150 active:scale-95"
-            >
-              {isId ? 'Gunakan PIN' : 'Use PIN'}
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 };
