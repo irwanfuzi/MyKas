@@ -13,6 +13,7 @@ import { User } from 'firebase/auth';
 import {
   ArrowLeft,
   Calendar,
+  Check,
   CheckCircle2,
   ChevronDown,
   ReceiptText
@@ -2534,59 +2535,68 @@ export default function App() {
           onClose={() => setLanguageSheetOpen(false)}
           title={t.profil.selectLanguage}
         >
-          <div className="space-y-[calc(8*var(--u))]">
-            {LANGUAGE_OPTIONS.map((opt) => {
-              const active = language === opt.code;
-              return (
-                <button
-                  key={opt.code}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(12);
-                    setLanguage(opt.code);
-                    setLanguageSheetOpen(false);
-                  }}
-                  className={`w-full p-[calc(13*var(--u))] rounded-[calc(8*var(--u))] flex items-center justify-between transition-colors ${
-                    active ? 'bg-[#730217]/[0.07]' : 'bg-[#FAFAFA]'
-                  }`}
-                >
-                  <div className="flex items-center gap-[calc(12*var(--u))]">
-                    <img
-                      src={opt.flagSrc}
-                      alt={opt.label}
-                      draggable={false}
-                      decoding="sync"
-                      onError={(e) => {
-                        e.currentTarget.style.display = 'none';
-                      }}
-                      className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-full object-cover pointer-events-none"
-                    />
-                    <div className="text-left">
-                      <p
-                        className={`text-[calc(13.5*var(--u))] font-semibold ${
-                          active ? 'text-[#730217]' : 'text-[#0F172A]'
-                        }`}
-                      >
-                        {opt.label}
-                      </p>
-                      <p className="text-[calc(11.5*var(--u))] text-[#64748B]">
-                        {opt.nativeLabel}
-                      </p>
-                    </div>
-                  </div>
-
-                  <span
-                    className={`w-[calc(19*var(--u))] h-[calc(19*var(--u))] rounded-full border-2 flex items-center justify-center ${
-                      active ? 'border-[#730217]' : 'border-[#CBD5E1]'
+          <div className="pb-[calc(4*var(--u))]">
+            <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] dark:bg-[#202229] divide-y divide-[#E2E8F0]/60 dark:divide-[#292B33]">
+              {LANGUAGE_OPTIONS.map((opt) => {
+                const active = language === opt.code;
+                return (
+                  <button
+                    key={opt.code}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(12);
+                      setLanguage(opt.code);
+                      setLanguageSheetOpen(false);
+                    }}
+                    className={`w-full px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-colors ${
+                      active
+                        ? 'bg-[#FCECEF] dark:bg-[#3B1720]'
+                        : 'bg-[#FAFAFA] dark:bg-[#202229] active:bg-[#F1F5F9] dark:active:bg-[#292B34]'
                     }`}
                   >
-                    {active && (
-                      <span className="w-[calc(9.5*var(--u))] h-[calc(9.5*var(--u))] rounded-full bg-[#730217]" />
-                    )}
-                  </span>
-                </button>
-              );
-            })}
+                    <div className="flex items-center gap-[calc(12*var(--u))] min-w-0">
+                      <img
+                        src={opt.flagSrc}
+                        alt={opt.label}
+                        draggable={false}
+                        decoding="sync"
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none';
+                        }}
+                        className="w-[calc(26*var(--u))] h-[calc(26*var(--u))] rounded-full object-cover shrink-0 pointer-events-none"
+                      />
+                      <div className="min-w-0">
+                        <p
+                          className={`text-[calc(14*var(--u))] leading-snug text-[#0F172A] dark:text-[#E7E8EC] ${
+                            active ? 'font-bold' : 'font-medium'
+                          }`}
+                        >
+                          {opt.code === 'id' ? 'Indonesia' : opt.label}
+                        </p>
+                        <p className="text-[calc(11.5*var(--u))] leading-tight mt-[calc(1*var(--u))] text-[#64748B] dark:text-[#8D94A3]">
+                          {opt.nativeLabel}
+                        </p>
+                      </div>
+                    </div>
+
+                    <span
+                      className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                        active
+                          ? 'bg-[#730217] text-white'
+                          : 'border-[1.75px] border-[#CBD5E1] dark:border-[#656B78]'
+                      }`}
+                    >
+                      {active && (
+                        <Check
+                          className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
+                          strokeWidth={2.8}
+                        />
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </BottomSheet>
       </div>
