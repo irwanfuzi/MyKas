@@ -547,8 +547,10 @@ export default function App() {
     useState<string>(currentPeriodKey);
   const [analisisPeriodSignal, setAnalisisPeriodSignal] = useState(0);
 
-  const [isLocked, setIsLocked] = useState<boolean>(() =>
-    readContextPreference<boolean>('pin_lock_enabled', false)
+  const [isLocked, setIsLocked] = useState<boolean>(
+    () =>
+      readContextPreference<boolean>('pin_lock_enabled', false) ||
+      readContextPreference<boolean>('biometric_lock_enabled', false)
   );
   const [languageSheetOpen, setLanguageSheetOpen] = useState(false);
 
