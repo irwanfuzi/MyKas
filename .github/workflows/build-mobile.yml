@@ -168,14 +168,16 @@ jobs:
                                       }
                               );
 
-                              BiometricPrompt.PromptInfo promptInfo = new BiometricPrompt.PromptInfo.Builder()
-                                      .setTitle(title != null && !title.isEmpty() ? title : "Login dengan Biometrik")
-                                      .setSubtitle(subtitle != null && !subtitle.isEmpty() ? subtitle : "Tempelkan sidik jari Anda untuk mengakses MyKas.")
-                                      .setNegativeButtonText(negativeButtonText != null && !negativeButtonText.isEmpty() ? negativeButtonText : "Gunakan PIN")
-                                      .setAllowedAuthenticators(authenticators)
-                                      .build();
+                              BiometricPrompt.PromptInfo.Builder promptBuilder = new BiometricPrompt.PromptInfo.Builder()
+                                      .setTitle(title != null && !title.trim().isEmpty() ? title.trim() : "Masuk ke MyKas")
+                                      .setNegativeButtonText(negativeButtonText != null && !negativeButtonText.trim().isEmpty() ? negativeButtonText.trim() : "Gunakan PIN")
+                                      .setAllowedAuthenticators(authenticators);
 
-                              biometricPrompt.authenticate(promptInfo);
+                              if (subtitle != null && !subtitle.trim().isEmpty()) {
+                                  promptBuilder.setSubtitle(subtitle.trim());
+                              }
+
+                              biometricPrompt.authenticate(promptBuilder.build());
                           } catch (Exception e) {
                               dispatchBiometricResult(false, "");
                           }
