@@ -2582,35 +2582,39 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                     setDraftGender(opt.value);
                     setGenderSheetOpen(false);
                   }}
-                  className={`w-full px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors active:opacity-80 ${
+                  className={`w-full px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-colors ${
                     active
                       ? isDark
                         ? 'bg-[#3B1720]'
-                        : 'bg-[#F1F5F9]'
+                        : 'bg-[#FCECEF]'
                       : isDark
-                        ? 'bg-[#202229]'
-                        : 'bg-[#FAFAFA]'
+                        ? 'bg-[#202229] active:bg-[#292B34]'
+                        : 'bg-[#FAFAFA] active:bg-[#F1F5F9]'
                   }`}
                 >
                   <span
-                    className={`text-[calc(13.5*var(--u))] font-semibold ${
-                      active
-                        ? isDark
-                          ? 'text-[#E06A7D]'
-                          : 'text-[#730217]'
-                        : sheetTitleClass
+                    className={`text-[calc(14*var(--u))] leading-snug ${sheetTitleClass} ${
+                      active ? 'font-bold' : 'font-medium'
                     }`}
                   >
                     {opt.label[language]}
                   </span>
-                  {active && (
-                    <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
+                  <span
+                    className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                      active
+                        ? 'bg-[#730217] text-white'
+                        : isDark
+                          ? 'border-[1.75px] border-[#656B78]'
+                          : 'border-[1.75px] border-[#CBD5E1]'
+                    }`}
+                  >
+                    {active && (
                       <Check
                         className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
-                        strokeWidth={2.6}
+                        strokeWidth={2.8}
                       />
-                    </span>
-                  )}
+                    )}
+                  </span>
                 </button>
               );
             })}
@@ -2745,14 +2749,14 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                     setLanguage(opt.code);
                     setLanguageSheetOpen(false);
                   }}
-                  className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[240ms] active:opacity-80 ${
+                  className={`w-full px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-colors ${
                     active
                       ? isDark
                         ? 'bg-[#3B1720]'
-                        : 'bg-[#F1F5F9]'
+                        : 'bg-[#FCECEF]'
                       : isDark
-                        ? 'bg-[#202229]'
-                        : 'bg-[#FAFAFA]'
+                        ? 'bg-[#202229] active:bg-[#292B34]'
+                        : 'bg-[#FAFAFA] active:bg-[#F1F5F9]'
                   }`}
                 >
                   <div className="flex items-center gap-[calc(12*var(--u))] min-w-0">
@@ -2773,12 +2777,8 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                     )}
                     <div className="min-w-0">
                       <p
-                        className={`text-[calc(13.5*var(--u))] font-semibold leading-snug ${
-                          active
-                            ? isDark
-                              ? 'text-[#E06A7D]'
-                              : 'text-[#730217]'
-                            : sheetTitleClass
+                        className={`text-[calc(14*var(--u))] leading-snug ${sheetTitleClass} ${
+                          active ? 'font-bold' : 'font-medium'
                         }`}
                       >
                         {opt.code === 'id' ? 'Indonesia' : opt.label}
@@ -2791,14 +2791,22 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                     </div>
                   </div>
 
-                  {active && (
-                    <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
+                  <span
+                    className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                      active
+                        ? 'bg-[#730217] text-white'
+                        : isDark
+                          ? 'border-[1.75px] border-[#656B78]'
+                          : 'border-[1.75px] border-[#CBD5E1]'
+                    }`}
+                  >
+                    {active && (
                       <Check
                         className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
-                        strokeWidth={2.6}
+                        strokeWidth={2.8}
                       />
-                    </span>
-                  )}
+                    )}
+                  </span>
                 </button>
               );
             })}
