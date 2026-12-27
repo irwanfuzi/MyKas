@@ -1456,29 +1456,33 @@ export const PosRutinPage: React.FC<PosRutinPageProps> = ({
                     setSortKey(opt.key);
                     setSortSheetOpen(false);
                   }}
-                  className={`w-full px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors active:opacity-80 ${
+                  className={`w-full px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-colors ${
                     selected
-                      ? 'bg-[#F1F5F9] dark:bg-[#3B1720]'
-                      : 'bg-[#FAFAFA] dark:bg-[#202229]'
+                      ? 'bg-[#FCECEF] dark:bg-[#3B1720]'
+                      : 'bg-[#FAFAFA] dark:bg-[#202229] active:bg-[#F1F5F9] dark:active:bg-[#292B34]'
                   }`}
                 >
                   <span
-                    className={`text-[calc(13.5*var(--u))] ${
-                      selected
-                        ? 'font-semibold text-[#730217] dark:text-[#E06A7D]'
-                        : 'font-medium text-[#0F172A] dark:text-[#E7E8EC]'
+                    className={`text-[calc(14*var(--u))] leading-snug text-[#0F172A] dark:text-[#E7E8EC] ${
+                      selected ? 'font-bold' : 'font-medium'
                     }`}
                   >
                     {opt.label[language]}
                   </span>
-                  {selected && (
-                    <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] dark:bg-[#BF0B2C] text-white flex items-center justify-center shrink-0">
+                  <span
+                    className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                      selected
+                        ? 'bg-[#730217] text-white'
+                        : 'border-[1.75px] border-[#CBD5E1] dark:border-[#656B78]'
+                    }`}
+                  >
+                    {selected && (
                       <Check
                         className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
-                        strokeWidth={2.6}
+                        strokeWidth={2.8}
                       />
-                    </span>
-                  )}
+                    )}
+                  </span>
                 </button>
               );
             })}
