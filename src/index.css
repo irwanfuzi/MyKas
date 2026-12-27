@@ -154,7 +154,7 @@ html[data-theme='dark'] .bg-\[\#0B1120\] {
   background-color: var(--mk-bg) !important;
 }
 
-/* Surface 1: Card utama, ringkasan Pos Rutin, wallet, bottom nav, bottom sheet (tanpa async GPU layer agar tidak flicker) */
+/* Surface 1: Card utama, ringkasan Pos Rutin, wallet, bottom nav, bottom sheet */
 html[data-theme='dark'] .bg-white,
 html[data-theme='dark'] [class*='bg-white/']:not([role='switch'] *):not([role='status'] *),
 html[data-theme='dark'] .bg-\[\#FFFFFF\],
@@ -262,9 +262,7 @@ html[data-theme='dark'] .bg-\[\#FCECEF\],
 html[data-theme='dark'] .bg-\[\#FDF2F8\],
 html[data-theme='dark'] .bg-rose-50,
 html[data-theme='dark'] .bg-pink-50,
-html[data-theme='dark'] .bg-\[\#730217\]\/\[0\.03\],
-html[data-theme='dark'] .bg-\[\#730217\]\/\[0\.07\],
-html[data-theme='dark'] .bg-\[\#730217\]\/\[0\.08\] {
+html[data-theme='dark'] [class*='bg-[#730217]/['] {
   background-color: var(--mk-brand-container) !important;
 }
 
@@ -367,6 +365,19 @@ html[data-theme='dark'] svg .stroke-white {
   stroke: var(--mk-surface-1) !important;
 }
 
+/* Ikon SVG warna maroon gelap (#730217) di dalam kontainer gelap (contoh: Rata-rata Pengeluaran) */
+html[data-theme='dark'] svg [stroke='#730217' i],
+html[data-theme='dark'] svg [stroke='#560110' i],
+html[data-theme='dark'] svg [stroke='#88031c' i] {
+  stroke: var(--mk-brand-primary) !important;
+}
+
+html[data-theme='dark'] svg [fill='#730217' i],
+html[data-theme='dark'] svg [fill='#560110' i],
+html[data-theme='dark'] svg [fill='#88031c' i] {
+  fill: var(--mk-brand-primary) !important;
+}
+
 /* Banner ilustrasi: fade mask sisi kiri agar teks deskripsi tetap terbaca bersih */
 html[data-theme='dark'] img[src*='banner-wallet.png'] {
   -webkit-mask-image: linear-gradient(
@@ -427,7 +438,8 @@ html[data-theme='dark'] .text-slate-400 {
   color: var(--mk-text-disabled) !important;
 }
 
-html[data-theme='dark'] .text-\[\#730217\] {
+html[data-theme='dark'] .text-\[\#730217\],
+html[data-theme='dark'] [class*='text-[#730217]/'] {
   color: var(--mk-brand-primary) !important;
 }
 
