@@ -139,6 +139,8 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
   const resetTimerRef = useRef<number | null>(null);
   const shakeTimerRef = useRef<number | null>(null);
   const resetShakeTimerRef = useRef<number | null>(null);
+  const biometricCheckingRef = useRef<boolean>(false);
+  const userChosePinRef = useRef<boolean>(false);
   const autoBioTriggeredRef = useRef<boolean>(false);
 
   useLayoutEffect(() => {
@@ -180,17 +182,24 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
       success: boolean,
       errorMsg?: string
     ) => {
+      biometricCheckingRef.current = false;
       setBiometricChecking(false);
+
       if (success) {
+        userChosePinRef.current = false;
         triggerHaptic([12, 28, 14]);
         setErrorMessage('');
         setInfoMessage('');
         setFailedAttempts(0);
         setPinInput('');
         onUnlock();
-      } else if (errorMsg) {
-        triggerHaptic([24, 32, 24]);
-        setInfoMessage(errorMsg);
+      } else {
+        // Pengguna memilih "Gunakan PIN" atau menutup dialog -> biarkan fokus ke keypad PIN
+        userChosePinRef.current = true;
+        if (errorMsg) {
+          triggerHaptic([24, 32, 24]);
+          setInfoMessage(errorMsg);
+        }
       }
     };
 
@@ -201,7 +210,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
 
   const triggerNativeBiometricPrompt = useCallback(
     async (isManualTap: boolean) => {
-      if (cooldownLeft > 0 || biometricChecking) return;
+      if (cooldownLeft > 0 || biometricCheckingRef.current) return;
 
       if (!biometricEnabled) {
         if (isManualTap) {
@@ -228,10 +237,15 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
         return;
       }
 
+      if (isManualTap) {
+        userChosePinRef.current = false;
+      }
+
       const title = isId ? 'Masuk ke MyKas' : 'Sign in to MyKas';
       const subtitle = '';
       const negativeBtn = isId ? 'Gunakan PIN' : 'Use PIN';
 
+      biometricCheckingRef.current = true;
       setBiometricChecking(true);
       setErrorMessage('');
       setInfoMessage('');
@@ -245,25 +259,30 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
           )
         );
         if (typeof result === 'boolean') {
+          biometricCheckingRef.current = false;
           setBiometricChecking(false);
           if (result) {
+            userChosePinRef.current = false;
             triggerHaptic([12, 28, 14]);
             setFailedAttempts(0);
             setPinInput('');
             onUnlock();
           } else {
+            userChosePinRef.current = true;
             triggerHaptic([24, 32, 24]);
           }
         }
       } catch {
+        biometricCheckingRef.current = false;
         setBiometricChecking(false);
+        userChosePinRef.current = true;
         triggerHaptic([24, 32, 24]);
       }
     },
-    [biometricChecking, biometricEnabled, cooldownLeft, isId, onUnlock]
+    [biometricEnabled, cooldownLeft, isId, onUnlock]
   );
 
-  // Otomatis tampilkan dialog BiometricPrompt asli Android saat layar kunci dibuka
+  // Langsung tampilkan BiometricPrompt asli Android sebagai login utama saat layar kunci terbuka
   useEffect(() => {
     if (
       !biometricEnabled ||
@@ -273,10 +292,27 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
       return;
     }
     autoBioTriggeredRef.current = true;
-    const timer = window.setTimeout(() => {
+    const rafId = window.requestAnimationFrame(() => {
       void triggerNativeBiometricPrompt(false);
-    }, 180);
-    return () => window.clearTimeout(timer);
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [biometricEnabled, forgotStep, triggerNativeBiometricPrompt]);
+
+  // Munculkan ulang BiometricPrompt saat aplikasi kembali aktif (resume) jika user belum memilih PIN
+  useEffect(() => {
+    if (!biometricEnabled || forgotStep !== 'none') return;
+    const handleVisibilityChange = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        !userChosePinRef.current &&
+        !biometricCheckingRef.current
+      ) {
+        void triggerNativeBiometricPrompt(false);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () =>
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
   }, [biometricEnabled, forgotStep, triggerNativeBiometricPrompt]);
 
   const closeForgotFlow = useCallback(() => {
@@ -375,6 +411,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
 
   const handleDigitPress = (digit: string) => {
     if (cooldownLeft > 0 || pinInput.length >= PIN_LENGTH) return;
+    userChosePinRef.current = true;
     triggerHaptic(10);
     setErrorMessage('');
     setInfoMessage('');
@@ -405,6 +442,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
 
   const handleOpenForgotPin = () => {
     triggerHaptic(8);
+    userChosePinRef.current = true;
     setPasswordInput('');
     setShowPassword(false);
     setPasswordError('');
@@ -881,7 +919,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ onUnlock }) => {
     );
   }
 
-  // ================= LAYAR UTAMA MASUKKAN PIN (BIOMETRIK VIA ANDROID BiometricPrompt) =================
+  // ================= LAYAR UTAMA MASUKKAN PIN (BIOMETRIK UTAMA VIA ANDROID BiometricPrompt) =================
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
