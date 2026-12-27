@@ -45,6 +45,16 @@ img {
   user-select: none;
 }
 
+/* Anti-kedip garis: sinkronkan perubahan border-color dengan latar saat pergantian tema */
+.transition-colors {
+  transition-property: color, background-color, opacity, text-decoration-color, fill, stroke !important;
+}
+
+header.sticky {
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+
 /* Sembunyikan garis scroll di semua halaman & wadah scroll (Mobile + PWA) */
 @media (max-width: 1024px) {
   html,
@@ -431,14 +441,19 @@ html[data-theme='dark'] textarea::placeholder {
 }
 
 /* 7. Selective Borders, Dividers, Focus, & Overlays */
-html[data-theme='dark'] .border-\[\#E2E8F0\],
-html[data-theme='dark'] .border-\[\#CBD5E1\],
-html[data-theme='dark'] .border-slate-200 {
+html[data-theme='dark'] [class*='border-[#E2E8F0'],
+html[data-theme='dark'] [class*='border-[#CBD5E1'],
+html[data-theme='dark'] [class*='border-[#E5E7EB'],
+html[data-theme='dark'] [class*='border-slate-200'],
+html[data-theme='dark'] [class*='border-gray-200'] {
   border-color: var(--mk-border-primary) !important;
 }
 
-html[data-theme='dark'] .border-\[\#F1F5F9\],
-html[data-theme='dark'] .border-slate-100 {
+html[data-theme='dark'] [class*='border-[#F1F5F9'],
+html[data-theme='dark'] [class*='border-[#F3F4F6'],
+html[data-theme='dark'] [class*='border-slate-100'],
+html[data-theme='dark'] [class*='border-gray-100'],
+html[data-theme='dark'] [class*='border-black/['] {
   border-color: var(--mk-border-secondary) !important;
 }
 
@@ -455,11 +470,11 @@ html[data-theme='dark'] .focus\:border-\[\#730217\]:focus {
   border-color: var(--mk-focus) !important;
 }
 
-html[data-theme='dark'] .divide-\[\#F1F5F9\] > :not(:last-child),
-html[data-theme='dark'] .divide-\[\#E2E8F0\] > :not(:last-child),
-html[data-theme='dark'] .divide-\[\#E2E8F0\]\/60 > :not(:last-child),
-html[data-theme='dark'] .divide-\[\#E2E8F0\]\/70 > :not(:last-child),
-html[data-theme='dark'] .divide-slate-100 > :not(:last-child) {
+html[data-theme='dark'] [class*='divide-[#F1F5F9'] > :not(:last-child),
+html[data-theme='dark'] [class*='divide-[#E2E8F0'] > :not(:last-child),
+html[data-theme='dark'] [class*='divide-slate-100'] > :not(:last-child),
+html[data-theme='dark'] [class*='divide-slate-200'] > :not(:last-child),
+html[data-theme='dark'] [class*='divide-gray-100'] > :not(:last-child) {
   border-color: var(--mk-divider) !important;
 }
 
