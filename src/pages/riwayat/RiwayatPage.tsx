@@ -82,7 +82,7 @@ const SNACKBAR_ENTER_MS = 320;
 const SNACKBAR_EXIT_MS = 300;
 
 const OUTLINE_BTN_CLS =
-  'h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]';
+  'h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] dark:border-[#E06A7D] bg-white dark:bg-[#191A20] text-[#730217] dark:text-[#E06A7D] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]';
 const PRIMARY_BTN_CLS =
   'h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]';
 
@@ -454,7 +454,7 @@ const SwipeableTxRow: React.FC<SwipeableTxRowProps> = ({
   const formattedNote = formatNoteSmartCase(tx.note).trim();
 
   return (
-    <div className="relative overflow-hidden bg-white">
+    <div className="relative overflow-hidden bg-white dark:bg-[#191A20]">
       {/* Aksi Swipe di Belakang Kanan (Ubah & Hapus — hanya tampil saat digeser/terbuka) */}
       {maxReveal > 0 && actionsMounted && (
         <div
@@ -526,11 +526,11 @@ const SwipeableTxRow: React.FC<SwipeableTxRowProps> = ({
               ? 'none'
               : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)'
         }}
-        className="relative z-10 bg-white px-[calc(16*var(--u))] py-[calc(10.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left will-change-transform active:bg-[#FAFAFA]"
+        className="relative z-10 bg-white dark:bg-[#191A20] px-[calc(13*var(--u))] py-[calc(10.5*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left will-change-transform active:bg-[#FAFAFA] dark:active:bg-[#202229]"
       >
         <div className="flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1">
           {showCatImage && imageSrc ? (
-            <span className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-full bg-[#F1F5F9] p-0 flex items-center justify-center shrink-0 overflow-hidden">
+            <span className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-full bg-[#F1F5F9] dark:bg-[#292B34] p-0 flex items-center justify-center shrink-0 overflow-hidden">
               <img
                 src={imageSrc}
                 alt={tx.categoryLabel[language]}
@@ -552,11 +552,11 @@ const SwipeableTxRow: React.FC<SwipeableTxRowProps> = ({
           )}
 
           <div className="min-w-0 flex-1">
-            <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-tight truncate">
+            <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC] leading-tight truncate">
               {tx.categoryLabel[language]}
             </p>
             {formattedNote && (
-              <p className="text-[calc(11*var(--u))] font-normal text-[#64748B] leading-tight truncate mt-[calc(2.5*var(--u))]">
+              <p className="text-[calc(11*var(--u))] font-normal text-[#64748B] dark:text-[#8D94A3] leading-tight truncate mt-[calc(2.5*var(--u))]">
                 {formattedNote}
               </p>
             )}
@@ -567,15 +567,15 @@ const SwipeableTxRow: React.FC<SwipeableTxRowProps> = ({
           <p
             className={`text-[calc(13.5*var(--u))] font-bold tracking-[-0.02em] leading-tight tabular-nums truncate ${
               isIncome
-                ? 'text-[#059669]'
+                ? 'text-[#059669] dark:text-[#4CCB82]'
                 : isTransfer
-                  ? 'text-[#730217]'
-                  : 'text-[#BF0B2C]'
+                  ? 'text-[#730217] dark:text-[#E06A7D]'
+                  : 'text-[#BF0B2C] dark:text-[#F07178]'
             }`}
           >
             {`${isIncome ? '+' : isTransfer ? '' : '-'}${formatIDR(tx.amount)}`}
           </p>
-          <p className="text-[calc(11*var(--u))] font-normal text-[#64748B] leading-tight truncate mt-[calc(2.5*var(--u))]">
+          <p className="text-[calc(11*var(--u))] font-normal text-[#64748B] dark:text-[#8D94A3] leading-tight truncate mt-[calc(2.5*var(--u))]">
             {walletLabel}
           </p>
         </div>
@@ -1158,18 +1158,18 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="bg-white min-h-[calc(100dvh-110px)] flex flex-col select-none"
+      className="bg-[#FAFAFA] dark:bg-[#111216] min-h-[calc(100dvh-110px)] flex flex-col select-none"
     >
-      {/* Bahu Lengkungan Canvas Putih Menyatu Utuh & Sticky di Bawah App Header Maroon (Anti Garis Bocor) */}
+      {/* Bahu Lengkungan Kanvas Menyatu Utuh & Sticky di Bawah App Header Maroon (Anti Garis Bocor) */}
       <div
         style={{ top: 'calc(58 * var(--u) + var(--sat) - 1px)' }}
-        className="sticky z-20 -mt-[2px] pt-[1px] bg-white"
+        className="sticky z-20 -mt-[2px] pt-[1px] bg-[#FAFAFA] dark:bg-[#111216]"
       >
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 h-[calc(28*var(--u))] bg-[#730217]"
         />
-        <div className="relative bg-white rounded-t-[calc(24*var(--u))] px-[calc(16*var(--u))] pt-[calc(18*var(--u))] pb-[calc(12*var(--u))] space-y-[calc(12*var(--u))]">
+        <div className="relative bg-[#FAFAFA] dark:bg-[#111216] rounded-t-[calc(24*var(--u))] px-[calc(16*var(--u))] pt-[calc(18*var(--u))] pb-[calc(12*var(--u))] space-y-[calc(12*var(--u))]">
           {/* 1. Segmented Control 3 Tab Borderless: Cross-fade Pil Per Tab (Anti Potong Teks) */}
           <div
             ref={segBarRef}
@@ -1179,7 +1179,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
             onTouchMove={handleSegTouchMove}
             onTouchEnd={handleSegTouchEnd}
             onTouchCancel={handleSegTouchEnd}
-            className="grid grid-cols-3 h-[calc(40*var(--u))] p-[calc(3*var(--u))] rounded-full bg-white shadow-[0_1px_4px_rgba(15,23,42,0.05)] touch-pan-y"
+            className="grid grid-cols-3 h-[calc(40*var(--u))] p-[calc(3*var(--u))] rounded-full bg-white dark:bg-[#191A20] shadow-[0_1px_4px_rgba(15,23,42,0.05)] touch-pan-y"
           >
             {(
               [
@@ -1224,7 +1224,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                       opacity: 1 - activeWeight,
                       transition: fadeTransition
                     }}
-                    className="relative z-10 text-[#0F172A] will-change-[opacity]"
+                    className="relative z-10 text-[#0F172A] dark:text-[#E7E8EC] will-change-[opacity]"
                   >
                     {tab.label}
                   </span>
@@ -1245,9 +1245,9 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
 
           {/* 2. Baris Pencarian & Tombol Filter Periode (Sudut Lengkung Seragam 12u) */}
           <div className="flex items-center gap-[calc(8*var(--u))]">
-            <div className="flex-1 min-w-0 h-[calc(40*var(--u))] px-[calc(12*var(--u))] rounded-[calc(12*var(--u))] bg-[#F1F5F9] flex items-center gap-[calc(8*var(--u))] focus-within:ring-1 focus-within:ring-[#730217]/35 transition-shadow">
+            <div className="flex-1 min-w-0 h-[calc(40*var(--u))] px-[calc(12*var(--u))] rounded-[calc(12*var(--u))] bg-white dark:bg-[#292B34] shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center gap-[calc(8*var(--u))] focus-within:ring-1 focus-within:ring-[#730217]/35 dark:focus-within:ring-[#E06A7D]/50 transition-shadow">
               <Search
-                className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#64748B] shrink-0"
+                className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#64748B] dark:text-[#8D94A3] shrink-0"
                 strokeWidth={2.1}
               />
               <input
@@ -1262,7 +1262,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                     ? 'Cari transaksi, kategori, atau wallet...'
                     : 'Search transaction, category, or wallet...'
                 }
-                className="w-full min-w-0 bg-transparent text-[calc(12.5*var(--u))] text-[#0F172A] placeholder:text-[#64748B] outline-none focus:outline-none select-text"
+                className="w-full min-w-0 bg-transparent text-[calc(12.5*var(--u))] text-[#0F172A] dark:text-[#E7E8EC] placeholder:text-[#64748B] dark:placeholder:text-[#8D94A3] outline-none focus:outline-none select-text"
               />
               {searchQuery.length > 0 && (
                 <button
@@ -1272,7 +1272,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                     setSearchQuery('');
                   }}
                   aria-label={isID ? 'Hapus pencarian' : 'Clear search'}
-                  className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-white text-[#64748B] flex items-center justify-center shrink-0"
+                  className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#F1F5F9] dark:bg-[#323540] text-[#64748B] dark:text-[#B8BDC8] flex items-center justify-center shrink-0"
                 >
                   <X className="w-[calc(12*var(--u))] h-[calc(12*var(--u))]" />
                 </button>
@@ -1284,7 +1284,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
               onClick={openPeriodSheet}
               title={formatPeriodFullLabel(selectedPeriodKey, language)}
               aria-label={`${isID ? 'Pilih Periode' : 'Select Period'}: ${formatPeriodFullLabel(selectedPeriodKey, language)}`}
-              className="h-[calc(40*var(--u))] px-[calc(11*var(--u))] rounded-[calc(12*var(--u))] bg-[#FCECEF] active:bg-[#F9D8E0] text-[#730217] flex items-center justify-center gap-[calc(4*var(--u))] shrink-0 transition-[transform,background-color] duration-200 active:scale-95"
+              className="h-[calc(40*var(--u))] px-[calc(11*var(--u))] rounded-[calc(12*var(--u))] bg-[#FCECEF] dark:bg-[#3B1720] active:bg-[#F9D8E0] dark:active:bg-[#46101D] text-[#730217] dark:text-[#E06A7D] flex items-center justify-center gap-[calc(4*var(--u))] shrink-0 transition-[transform,background-color] duration-200 active:scale-95"
             >
               <Calendar
                 className="w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] shrink-0"
@@ -1299,14 +1299,14 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
         </div>
       </div>
 
-      {/* 3. Daftar Transaksi 3-Pane Horizontal ViewPager (Bisa Slide Kiri/Kanan) */}
+      {/* 3. Daftar Transaksi 3-Pane Horizontal ViewPager (Kartu Non-Edge-to-Edge) */}
       <div
         ref={pagerViewportRef}
         onTouchStart={handlePagerTouchStart}
         onTouchMove={handlePagerTouchMove}
         onTouchEnd={handlePagerTouchEnd}
         onTouchCancel={handlePagerTouchEnd}
-        className="flex-1 bg-white pt-[calc(10*var(--u))] pb-[calc(24*var(--u))] overflow-x-hidden"
+        className="flex-1 bg-[#FAFAFA] dark:bg-[#111216] pt-[calc(6*var(--u))] pb-[calc(24*var(--u))] overflow-x-hidden"
       >
         <SkeletonSection
           isLoading={showSkeleton}
@@ -1341,16 +1341,16 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                 >
                   {groups.length === 0 ? (
                     <div className="px-[calc(24*var(--u))] py-[calc(44*var(--u))] text-center space-y-[calc(8*var(--u))]">
-                      <span className="w-[calc(48*var(--u))] h-[calc(48*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center mx-auto">
+                      <span className="w-[calc(48*var(--u))] h-[calc(48*var(--u))] rounded-full bg-[#FCECEF] dark:bg-[#3B1720] text-[#730217] dark:text-[#E06A7D] flex items-center justify-center mx-auto">
                         <Receipt
                           className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]"
                           strokeWidth={2}
                         />
                       </span>
-                      <p className="text-[calc(14*var(--u))] font-semibold text-[#0F172A]">
+                      <p className="text-[calc(14*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]">
                         {isID ? 'Belum Ada Transaksi' : 'No Transactions Found'}
                       </p>
-                      <p className="text-[calc(12*var(--u))] text-[#64748B] max-w-[calc(240*var(--u))] mx-auto leading-snug">
+                      <p className="text-[calc(12*var(--u))] text-[#64748B] dark:text-[#8D94A3] max-w-[calc(240*var(--u))] mx-auto leading-snug">
                         {searchQuery.trim()
                           ? isID
                             ? 'Coba ubah kata kunci pencarian atau pilih periode lain.'
@@ -1361,14 +1361,14 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                       </p>
                     </div>
                   ) : (
-                    <div className="space-y-[calc(16*var(--u))]">
+                    <div className="px-[calc(16*var(--u))] space-y-[calc(16*var(--u))]">
                       {groups.map((group) => (
                         <section key={`${tabKey}-${group.dateISO}`}>
-                          <div className="px-[calc(16*var(--u))] pb-[calc(8*var(--u))] flex items-baseline justify-between gap-[calc(8*var(--u))]">
-                            <h2 className="text-[calc(14*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A]">
+                          <div className="px-[calc(2*var(--u))] pb-[calc(8*var(--u))] flex items-baseline justify-between gap-[calc(8*var(--u))]">
+                            <h2 className="text-[calc(14*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC]">
                               {formatGroupDateLabel(group.dateISO, isID)}
                             </h2>
-                            <span className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] tabular-nums shrink-0">
+                            <span className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] dark:text-[#8D94A3] tabular-nums shrink-0">
                               {group.items.length}{' '}
                               {isID
                                 ? 'transaksi'
@@ -1378,7 +1378,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                             </span>
                           </div>
 
-                          <div className="border-t border-b border-[#F1F5F9] divide-y divide-[#F1F5F9]">
+                          <div className="bg-white dark:bg-[#191A20] rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] overflow-hidden divide-y divide-[#F1F5F9] dark:divide-[#292B33]">
                             {group.items.map((tx) => (
                               <SwipeableTxRow
                                 key={`${tabKey}-${tx.id}`}
@@ -1484,7 +1484,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
         }
       >
         <div className="space-y-[calc(14*var(--u))]">
-          <div className="max-h-[calc(310*var(--u))] overflow-y-auto no-scrollbar [scrollbar-width:none] [&::-webkit-scrollbar]:hidden divide-y divide-[#F1F5F9]">
+          <div className="max-h-[calc(310*var(--u))] overflow-y-auto no-scrollbar [scrollbar-width:none] [&::-webkit-scrollbar]:hidden divide-y divide-[#F1F5F9] dark:divide-[#292B33]">
             {periodOptions.map((opt) => {
               const selected = draftPeriodKey === opt.key;
               return (
@@ -1497,15 +1497,15 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                   }}
                   className={`w-full px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-colors ${
                     selected
-                      ? 'bg-[#FCECEF] rounded-[calc(10*var(--u))]'
-                      : 'bg-white active:bg-[#FAFAFA]'
+                      ? 'bg-[#FCECEF] dark:bg-[#3B1720] rounded-[calc(10*var(--u))]'
+                      : 'bg-white dark:bg-[#191A20] active:bg-[#FAFAFA] dark:active:bg-[#202229]'
                   }`}
                 >
                   <span
                     className={`text-[calc(14*var(--u))] leading-snug capitalize ${
                       selected
-                        ? 'font-bold text-[#0F172A]'
-                        : 'font-semibold text-[#0F172A]'
+                        ? 'font-bold text-[#0F172A] dark:text-[#E7E8EC]'
+                        : 'font-semibold text-[#0F172A] dark:text-[#E7E8EC]'
                     }`}
                   >
                     {opt.label}
@@ -1513,11 +1513,13 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
 
                   <span
                     className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
-                      selected ? 'border-[#730217]' : 'border-[#94A3B8]'
+                      selected
+                        ? 'border-[#730217] dark:border-[#E06A7D]'
+                        : 'border-[#94A3B8] dark:border-[#656B78]'
                     }`}
                   >
                     {selected && (
-                      <span className="w-[calc(10*var(--u))] h-[calc(10*var(--u))] rounded-full bg-[#730217]" />
+                      <span className="w-[calc(10*var(--u))] h-[calc(10*var(--u))] rounded-full bg-[#730217] dark:bg-[#E06A7D]" />
                     )}
                   </span>
                 </button>
@@ -1559,12 +1561,12 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
             <div className="space-y-[calc(6*var(--u))]">
               <label
                 htmlFor="mk-edit-tx-amount"
-                className="block text-[calc(11.5*var(--u))] font-semibold text-[#0F172A]"
+                className="block text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]"
               >
                 {isID ? 'Nominal' : 'Amount'}
               </label>
-              <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(14*var(--u))] h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus-within:border-[#730217] focus-within:bg-white transition-colors">
-                <span className="text-[calc(16*var(--u))] font-bold text-[#0F172A] shrink-0">
+              <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(14*var(--u))] h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] dark:bg-[#292B34] border border-[#E2E8F0] dark:border-[#30333D] focus-within:border-[#730217] dark:focus-within:border-[#E06A7D] focus-within:bg-white dark:focus-within:bg-[#292B34] transition-colors">
+                <span className="text-[calc(16*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC] shrink-0">
                   Rp
                 </span>
                 <input
@@ -1577,7 +1579,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                     if (num <= 999_999_999_999) setEditAmount(num);
                   }}
                   placeholder="0"
-                  className="w-full bg-transparent text-[calc(17*var(--u))] font-bold text-[#0F172A] tabular-nums outline-none focus:outline-none select-text"
+                  className="w-full bg-transparent text-[calc(17*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC] tabular-nums outline-none focus:outline-none select-text"
                 />
               </div>
             </div>
@@ -1585,7 +1587,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
             {/* Kategori (khusus Pemasukan & Pengeluaran) */}
             {editingTx.type !== 'transfer' && editableCategories.length > 0 && (
               <div className="space-y-[calc(6*var(--u))]">
-                <p className="text-[calc(11.5*var(--u))] font-semibold text-[#0F172A]">
+                <p className="text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]">
                   {isID ? 'Kategori' : 'Category'}
                 </p>
                 <div className="grid grid-cols-4 gap-[calc(6*var(--u))] max-h-[calc(154*var(--u))] overflow-y-auto no-scrollbar [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -1609,12 +1611,12 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                         }}
                         className={`rounded-[calc(8*var(--u))] py-[calc(7*var(--u))] px-[calc(4*var(--u))] flex flex-col items-center gap-[calc(4*var(--u))] transition-colors active:scale-95 ${
                           selected
-                            ? 'bg-[#FCECEF] ring-1 ring-[#730217]'
-                            : 'bg-[#FAFAFA]'
+                            ? 'bg-[#FCECEF] dark:bg-[#3B1720] ring-1 ring-[#730217] dark:ring-[#E06A7D]'
+                            : 'bg-[#FAFAFA] dark:bg-[#202229]'
                         }`}
                       >
                         {showImg && imageSrc ? (
-                          <span className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full bg-[#F1F5F9] flex items-center justify-center overflow-hidden">
+                          <span className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full bg-[#F1F5F9] dark:bg-[#292B34] flex items-center justify-center overflow-hidden">
                             <img
                               src={imageSrc}
                               alt={cat.label[language]}
@@ -1633,7 +1635,9 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                         )}
                         <span
                           className={`text-[calc(10*var(--u))] font-semibold leading-tight text-center line-clamp-1 ${
-                            selected ? 'text-[#730217]' : 'text-[#475569]'
+                            selected
+                              ? 'text-[#730217] dark:text-[#E06A7D]'
+                              : 'text-[#475569] dark:text-[#B8BDC8]'
                           }`}
                         >
                           {cat.label[language]}
@@ -1649,7 +1653,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
             {sortedWallets.length > 0 && (
               <div className="space-y-[calc(8*var(--u))]">
                 <div className="space-y-[calc(5*var(--u))]">
-                  <p className="text-[calc(11.5*var(--u))] font-semibold text-[#0F172A]">
+                  <p className="text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]">
                     {editingTx.type === 'transfer'
                       ? isID
                         ? 'Dari Wallet'
@@ -1670,7 +1674,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                           className={`h-[calc(34*var(--u))] px-[calc(11*var(--u))] rounded-full text-[calc(12*var(--u))] font-semibold flex items-center gap-[calc(5*var(--u))] shrink-0 transition-colors ${
                             active
                               ? 'bg-[#730217] text-white'
-                              : 'bg-[#F1F5F9] text-[#0F172A]'
+                              : 'bg-[#F1F5F9] dark:bg-[#202229] text-[#0F172A] dark:text-[#E7E8EC]'
                           }`}
                         >
                           <Wallet className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]" />
@@ -1683,7 +1687,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
 
                 {editingTx.type === 'transfer' && (
                   <div className="space-y-[calc(5*var(--u))]">
-                    <p className="text-[calc(11.5*var(--u))] font-semibold text-[#0F172A]">
+                    <p className="text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]">
                       {isID ? 'Ke Wallet' : 'To Wallet'}
                     </p>
                     <div className="flex gap-[calc(6*var(--u))] overflow-x-auto no-scrollbar [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-[calc(2*var(--u))]">
@@ -1702,7 +1706,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                               className={`h-[calc(34*var(--u))] px-[calc(11*var(--u))] rounded-full text-[calc(12*var(--u))] font-semibold flex items-center gap-[calc(5*var(--u))] shrink-0 transition-colors ${
                                 active
                                   ? 'bg-[#730217] text-white'
-                                  : 'bg-[#F1F5F9] text-[#0F172A]'
+                                  : 'bg-[#F1F5F9] dark:bg-[#202229] text-[#0F172A] dark:text-[#E7E8EC]'
                               }`}
                             >
                               <Wallet className="w-[calc(13*var(--u))] h-[calc(13*var(--u))]" />
@@ -1721,7 +1725,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
               <div className="space-y-[calc(5*var(--u))]">
                 <label
                   htmlFor="mk-edit-tx-date"
-                  className="block text-[calc(11.5*var(--u))] font-semibold text-[#0F172A]"
+                  className="block text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]"
                 >
                   {isID ? 'Tanggal' : 'Date'}
                 </label>
@@ -1730,14 +1734,14 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                   type="date"
                   value={editDateISO}
                   onChange={(e) => setEditDateISO(e.target.value)}
-                  className="w-full h-[calc(42*var(--u))] px-[calc(10*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus:border-[#730217] focus:bg-white text-[calc(12.5*var(--u))] font-medium text-[#0F172A] tabular-nums outline-none"
+                  className="w-full h-[calc(42*var(--u))] px-[calc(10*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] dark:bg-[#292B34] border border-[#E2E8F0] dark:border-[#30333D] focus:border-[#730217] dark:focus:border-[#E06A7D] focus:bg-white dark:focus:bg-[#292B34] text-[calc(12.5*var(--u))] font-medium text-[#0F172A] dark:text-[#E7E8EC] tabular-nums outline-none"
                 />
               </div>
 
               <div className="space-y-[calc(5*var(--u))]">
                 <label
                   htmlFor="mk-edit-tx-note"
-                  className="block text-[calc(11.5*var(--u))] font-semibold text-[#0F172A]"
+                  className="block text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]"
                 >
                   {isID ? 'Catatan' : 'Note'}
                 </label>
@@ -1751,7 +1755,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                     setEditNote(formatNoteSmartCase(e.target.value))
                   }
                   placeholder={isID ? 'Opsional' : 'Optional'}
-                  className="w-full h-[calc(42*var(--u))] px-[calc(10*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus:border-[#730217] focus:bg-white text-[calc(12.5*var(--u))] text-[#0F172A] placeholder:text-[#94A3B8] outline-none select-text"
+                  className="w-full h-[calc(42*var(--u))] px-[calc(10*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] dark:bg-[#292B34] border border-[#E2E8F0] dark:border-[#30333D] focus:border-[#730217] dark:focus:border-[#E06A7D] focus:bg-white dark:focus:bg-[#292B34] text-[calc(12.5*var(--u))] text-[#0F172A] dark:text-[#E7E8EC] placeholder:text-[#94A3B8] dark:placeholder:text-[#8D94A3] outline-none select-text"
                 />
               </div>
             </div>
@@ -1763,16 +1767,20 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                   triggerHaptic(6);
                   setEditExcludeFromBudget((v) => !v);
                 }}
-                className="w-full px-[calc(12*var(--u))] py-[calc(9.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] flex items-center justify-between gap-[calc(10*var(--u))] text-left"
+                className="w-full px-[calc(12*var(--u))] py-[calc(9.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] dark:bg-[#202229] flex items-center justify-between gap-[calc(10*var(--u))] text-left"
               >
-                <span className="text-[calc(12*var(--u))] font-medium text-[#475569]">
+                <span className="text-[calc(12*var(--u))] font-medium text-[#475569] dark:text-[#B8BDC8]">
                   {isID
                     ? 'Kecualikan dari perhitungan anggaran'
                     : 'Exclude from monthly budget'}
                 </span>
                 <span
+                  role="switch"
+                  aria-checked={editExcludeFromBudget}
                   className={`w-[calc(36*var(--u))] h-[calc(20*var(--u))] rounded-full p-[calc(2*var(--u))] flex items-center transition-colors shrink-0 ${
-                    editExcludeFromBudget ? 'bg-[#730217]' : 'bg-[#CBD5E1]'
+                    editExcludeFromBudget
+                      ? 'bg-[#730217]'
+                      : 'bg-[#CBD5E1] dark:bg-[#323540]'
                   }`}
                 >
                   <span
@@ -1804,7 +1812,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                   (editingTx.type === 'transfer' &&
                     (!editToWalletId || editToWalletId === editWalletId))
                 }
-                className={`${PRIMARY_BTN_CLS} disabled:bg-[#CBD5E1] disabled:cursor-not-allowed`}
+                className={`${PRIMARY_BTN_CLS} disabled:bg-[#CBD5E1] dark:disabled:bg-[#323540] dark:disabled:text-[#656B78] disabled:cursor-not-allowed`}
               >
                 {savingEdit ? t.common.loading : t.common.save}
               </button>
@@ -1821,22 +1829,22 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
       >
         {deletingTx && (
           <div className="space-y-[calc(14*var(--u))]">
-            <div className="rounded-[calc(10*var(--u))] bg-[#FAFAFA] px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+            <div className="rounded-[calc(10*var(--u))] bg-[#FAFAFA] dark:bg-[#202229] px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
               <div className="min-w-0">
-                <p className="text-[calc(13.5*var(--u))] font-bold text-[#0F172A] truncate">
+                <p className="text-[calc(13.5*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC] truncate">
                   {deletingTx.categoryLabel[language]}
                 </p>
-                <p className="text-[calc(11.5*var(--u))] text-[#64748B] truncate mt-[calc(2*var(--u))]">
+                <p className="text-[calc(11.5*var(--u))] text-[#64748B] dark:text-[#8D94A3] truncate mt-[calc(2*var(--u))]">
                   {deletingTx.walletName} ·{' '}
                   {formatGroupDateLabel(deletingTx.dateISO, isID)}
                 </p>
               </div>
-              <span className="text-[calc(13.5*var(--u))] font-bold text-[#BF0B2C] tabular-nums shrink-0">
+              <span className="text-[calc(13.5*var(--u))] font-bold text-[#BF0B2C] dark:text-[#F07178] tabular-nums shrink-0">
                 {formatIDR(deletingTx.amount)}
               </span>
             </div>
 
-            <p className="text-[calc(12*var(--u))] text-[#64748B] leading-snug">
+            <p className="text-[calc(12*var(--u))] text-[#64748B] dark:text-[#8D94A3] leading-snug">
               {isID
                 ? 'Saldo wallet terkait akan otomatis dikembalikan setelah transaksi ini dihapus.'
                 : 'The linked wallet balance will be automatically restored after deletion.'}
