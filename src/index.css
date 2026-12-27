@@ -45,7 +45,7 @@ img {
   user-select: none;
 }
 
-/* Anti-kedip garis & layer kompositing saat perpindahan tab / tema */
+/* Anti-kedip garis saat pergantian tema */
 .transition-colors {
   transition-property: color, background-color, opacity, text-decoration-color, fill, stroke !important;
 }
@@ -154,7 +154,7 @@ html[data-theme='dark'] .bg-\[\#0B1120\] {
   background-color: var(--mk-bg) !important;
 }
 
-/* Surface 1: Card utama, ringkasan Pos Rutin, wallet, bottom nav, bottom sheet */
+/* Surface 1: Card utama, ringkasan Pos Rutin, wallet, bottom nav, bottom sheet (tanpa async GPU layer agar tidak flicker) */
 html[data-theme='dark'] .bg-white,
 html[data-theme='dark'] [class*='bg-white/']:not([role='switch'] *):not([role='status'] *),
 html[data-theme='dark'] .bg-\[\#FFFFFF\],
@@ -176,8 +176,6 @@ html[data-theme='dark'] [style*='linear-gradient'][style*='#fff']:not([role='sta
 html[data-theme='dark'] [style*='linear-gradient'][style*='#FFF']:not([role='status'] *) {
   background: var(--mk-surface-1) !important;
   background-color: var(--mk-surface-1) !important;
-  transform: translateZ(0);
-  backface-visibility: hidden;
 }
 
 /* Surface 2: Section, sub-kartu, & kelompok konten di dalam kartu */
