@@ -115,6 +115,7 @@ html[data-theme='dark'] .bg-white\/80 {
 html[data-theme='dark'] .bg-white .bg-\[\#FAFAFA\],
 html[data-theme='dark'] .bg-white .bg-\[\#fafafa\],
 html[data-theme='dark'] .bg-\[\#F8FAFC\],
+html[data-theme='dark'] .bg-\[\#F9FAFB\],
 html[data-theme='dark'] .bg-\[\#F1F5F9\],
 html[data-theme='dark'] .bg-\[\#F3F4F6\] {
   background-color: #1e293b !important;
@@ -136,6 +137,19 @@ html[data-theme='dark'] .active\:bg-\[\#E2E8F0\]:active {
   background-color: #273549 !important;
 }
 
+/* Konversi Kartu & Banner Gradasi Terang ke Gradasi Gelap Elegan */
+html[data-theme='dark'] [class*='from-[#FD']:not([role='status'] *),
+html[data-theme='dark'] [class*='from-[#FC']:not([role='status'] *),
+html[data-theme='dark'] [class*='from-[#FF']:not([role='status'] *),
+html[data-theme='dark'] [class*='from-[#FE']:not([role='status'] *),
+html[data-theme='dark'] [class*='from-[#F8']:not([role='status'] *),
+html[data-theme='dark'] [class*='from-[#F9']:not([role='status'] *),
+html[data-theme='dark'] [class*='from-[#FA']:not([role='status'] *),
+html[data-theme='dark'] [class*='from-white']:not([role='status'] *) {
+  background-image: linear-gradient(135deg, #1b2436 0%, #131c2e 100%) !important;
+  background-color: #131c2e !important;
+}
+
 /* Elevasi halus borderless untuk kartu utama (pengganti shadow terang) */
 html[data-theme='dark'] .shadow-\[0_1px_4px_rgba\(15\,23\,42\,0\.03\)\],
 html[data-theme='dark'] .shadow-\[0_1px_4px_rgba\(15\,23\,42\,0\.05\)\] {
@@ -144,31 +158,39 @@ html[data-theme='dark'] .shadow-\[0_1px_4px_rgba\(15\,23\,42\,0\.05\)\] {
 
 /* 2. Konversi Latar Pastel & Status ke Tint Gelap Transparan */
 html[data-theme='dark'] .bg-\[\#ECFDF5\],
-html[data-theme='dark'] .bg-\[\#DCFCE7\] {
+html[data-theme='dark'] .bg-\[\#DCFCE7\],
+html[data-theme='dark'] .bg-\[\#E8F8F0\],
+html[data-theme='dark'] .bg-\[\#F0FDF4\] {
   background-color: rgba(16, 185, 129, 0.14) !important;
 }
 
 html[data-theme='dark'] .bg-\[\#FEF2F2\],
 html[data-theme='dark'] .bg-\[\#FCECEF\],
+html[data-theme='dark'] .bg-\[\#FDF2F8\],
 html[data-theme='dark'] .bg-\[\#730217\]\/\[0\.07\],
 html[data-theme='dark'] .bg-\[\#730217\]\/\[0\.08\] {
   background-color: rgba(244, 63, 94, 0.14) !important;
 }
 
 html[data-theme='dark'] .bg-\[\#FEF3C7\],
+html[data-theme='dark'] .bg-\[\#FEF3E2\],
 html[data-theme='dark'] .bg-\[\#FFFBEB\] {
   background-color: rgba(245, 158, 11, 0.14) !important;
 }
 
-/* 3. Proteksi Spesifik: Kenop Toggle Switch & Tombol/Badge Putih di Atas Kartu Maroon */
+html[data-theme='dark'] .bg-\[\#EFF6FF\],
+html[data-theme='dark'] .bg-\[\#E6F4FE\] {
+  background-color: rgba(56, 189, 248, 0.14) !important;
+}
+
+/* 3. Proteksi Spesifik: Kenop Toggle Switch, Progress Bar Maroon, & Tombol UpdateSnackbar */
 html[data-theme='dark'] [role='switch'] > span.bg-white,
-html[data-theme='dark'] .bg-\[\#730217\] button.bg-white,
-html[data-theme='dark'] .bg-\[\#730217\] span.bg-white {
+html[data-theme='dark'] [role='status'] button.bg-white,
+html[data-theme='dark'] .bg-\[\#730217\] .overflow-hidden > .bg-white {
   background-color: #ffffff !important;
 }
 
-html[data-theme='dark'] .bg-\[\#730217\] button.bg-white.text-\[\#730217\],
-html[data-theme='dark'] .bg-\[\#730217\] span.bg-white.text-\[\#730217\] {
+html[data-theme='dark'] [role='status'] button.bg-white.text-\[\#730217\] {
   color: #730217 !important;
 }
 
