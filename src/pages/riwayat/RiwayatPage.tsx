@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   Briefcase,
   Calendar,
+  Check,
   ChevronDown,
   Edit3,
   Film,
@@ -1484,7 +1485,7 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
         }
       >
         <div className="space-y-[calc(14*var(--u))]">
-          <div className="max-h-[calc(310*var(--u))] overflow-y-auto no-scrollbar [scrollbar-width:none] [&::-webkit-scrollbar]:hidden divide-y divide-[#F1F5F9] dark:divide-[#292B33]">
+          <div className="max-h-[calc(310*var(--u))] overflow-y-auto no-scrollbar [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-[calc(10*var(--u))] bg-[#FAFAFA] dark:bg-[#202229] divide-y divide-[#E2E8F0]/60 dark:divide-[#292B33]">
             {periodOptions.map((opt) => {
               const selected = draftPeriodKey === opt.key;
               return (
@@ -1497,29 +1498,30 @@ export const RiwayatPage: React.FC<RiwayatPageProps> = ({
                   }}
                   className={`w-full px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-left transition-colors ${
                     selected
-                      ? 'bg-[#FCECEF] dark:bg-[#3B1720] rounded-[calc(10*var(--u))]'
-                      : 'bg-white dark:bg-[#191A20] active:bg-[#FAFAFA] dark:active:bg-[#202229]'
+                      ? 'bg-[#FCECEF] dark:bg-[#3B1720]'
+                      : 'bg-[#FAFAFA] dark:bg-[#202229] active:bg-[#F1F5F9] dark:active:bg-[#292B34]'
                   }`}
                 >
                   <span
-                    className={`text-[calc(14*var(--u))] leading-snug capitalize ${
-                      selected
-                        ? 'font-bold text-[#0F172A] dark:text-[#E7E8EC]'
-                        : 'font-semibold text-[#0F172A] dark:text-[#E7E8EC]'
+                    className={`text-[calc(14*var(--u))] leading-snug capitalize text-[#0F172A] dark:text-[#E7E8EC] ${
+                      selected ? 'font-bold' : 'font-medium'
                     }`}
                   >
                     {opt.label}
                   </span>
 
                   <span
-                    className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
+                    className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full flex items-center justify-center shrink-0 transition-colors ${
                       selected
-                        ? 'border-[#730217] dark:border-[#E06A7D]'
-                        : 'border-[#94A3B8] dark:border-[#656B78]'
+                        ? 'bg-[#730217] text-white'
+                        : 'border-[1.75px] border-[#CBD5E1] dark:border-[#656B78]'
                     }`}
                   >
                     {selected && (
-                      <span className="w-[calc(10*var(--u))] h-[calc(10*var(--u))] rounded-full bg-[#730217] dark:bg-[#E06A7D]" />
+                      <Check
+                        className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
+                        strokeWidth={2.8}
+                      />
                     )}
                   </span>
                 </button>
