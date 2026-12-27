@@ -130,11 +130,10 @@ jobs:
                   public void authenticateBiometric(final String title, final String subtitle, final String negativeButtonText) {
                       runOnUiThread(() -> {
                           try {
-                              int authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG
-                                      | BiometricManager.Authenticators.BIOMETRIC_WEAK;
+                              int authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG;
                               BiometricManager biometricManager = BiometricManager.from(MainActivity.this);
                               if (biometricManager.canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
-                                  dispatchBiometricResult(false, "Biometrik belum aktif atau tidak tersedia di perangkat ini.");
+                                  dispatchBiometricResult(false, "Sidik jari belum aktif atau tidak tersedia di perangkat ini.");
                                   return;
                               }
 
@@ -169,7 +168,7 @@ jobs:
                               );
 
                               BiometricPrompt.PromptInfo.Builder promptBuilder = new BiometricPrompt.PromptInfo.Builder()
-                                      .setTitle(title != null && !title.trim().isEmpty() ? title.trim() : "Masuk ke MyKas")
+                                      .setTitle(title != null && !title.trim().isEmpty() ? title.trim() : "Login Biometrik MyKas")
                                       .setNegativeButtonText(negativeButtonText != null && !negativeButtonText.trim().isEmpty() ? negativeButtonText.trim() : "Gunakan PIN")
                                       .setAllowedAuthenticators(authenticators);
 
