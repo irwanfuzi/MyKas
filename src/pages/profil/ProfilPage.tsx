@@ -330,18 +330,18 @@ const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
     aria-checked={checked}
     aria-label={ariaLabel}
     onClick={onToggle}
-    className={`w-[calc(44*var(--u))] h-[calc(25*var(--u))] rounded-full p-[calc(2.5*var(--u))] transition-colors duration-[240ms] shrink-0 ${
-      checked ? 'bg-[#730217]' : isDark ? 'bg-[#334155]' : 'bg-[#CBD5E1]/90'
+    className={`inline-flex items-center w-[calc(42*var(--u))] h-[calc(24*var(--u))] rounded-full p-[calc(2*var(--u))] transition-colors duration-[220ms] shrink-0 ${
+      checked ? 'bg-[#730217]' : isDark ? 'bg-[#323540]' : 'bg-[#CBD5E1]/90'
     }`}
   >
     <span
       style={{
         transform: checked
-          ? 'translate3d(calc(19 * var(--u)), 0, 0)'
+          ? 'translate3d(calc(18 * var(--u)), 0, 0)'
           : 'translate3d(0, 0, 0)',
-        transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)'
+        transition: 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)'
       }}
-      className="block w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-white shadow-[0_1px_2px_rgba(15,23,42,0.16)]"
+      className="block w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-white shadow-[0_1px_2.5px_rgba(15,23,42,0.2)] will-change-transform"
     />
   </button>
 );
@@ -369,23 +369,23 @@ const MenuRow: React.FC<MenuRowProps> = ({
 }) => {
   const iconColor = danger
     ? isDark
-      ? 'text-[#F87171]'
+      ? 'text-[#F07178]'
       : 'text-[#BF0B2C]'
     : isDark
-      ? 'text-[#CBD5E1]'
+      ? 'text-[#B8BDC8]'
       : 'text-[#334155]';
 
   const labelColor = danger
     ? isDark
-      ? 'text-[#F87171] font-semibold'
+      ? 'text-[#F07178] font-semibold'
       : 'text-[#BF0B2C] font-semibold'
     : isDark
-      ? 'text-[#F8FAFC] font-medium'
+      ? 'text-[#E7E8EC] font-medium'
       : 'text-[#0F172A] font-medium';
 
   const content = (
     <>
-      <div className="flex items-center gap-[calc(14*var(--u))] min-w-0">
+      <div className="flex items-center gap-[calc(13*var(--u))] min-w-0">
         <span
           className={`w-[calc(22*var(--u))] shrink-0 flex items-center justify-center ${iconColor}`}
         >
@@ -402,7 +402,7 @@ const MenuRow: React.FC<MenuRowProps> = ({
         {rightText && (
           <span
             className={`text-[calc(13*var(--u))] font-normal ${
-              isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'
+              isDark ? 'text-[#8D94A3]' : 'text-[#64748B]'
             }`}
           >
             {rightText}
@@ -412,7 +412,7 @@ const MenuRow: React.FC<MenuRowProps> = ({
         {showChevron && !rightNode && (
           <ChevronRight
             className={`w-[calc(16.5*var(--u))] h-[calc(16.5*var(--u))] ${
-              isDark ? 'text-[#64748B]' : 'text-[#94A3B8]'
+              isDark ? 'text-[#656B78]' : 'text-[#94A3B8]'
             }`}
             strokeWidth={1.9}
           />
@@ -423,7 +423,7 @@ const MenuRow: React.FC<MenuRowProps> = ({
 
   if (!onClick) {
     return (
-      <div className="w-full px-[calc(18*var(--u))] min-h-[calc(46*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+      <div className="w-full px-[calc(14*var(--u))] min-h-[calc(46*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
         {content}
       </div>
     );
@@ -433,8 +433,8 @@ const MenuRow: React.FC<MenuRowProps> = ({
     <button
       type="button"
       onClick={onClick}
-      className={`w-full px-[calc(18*var(--u))] min-h-[calc(46*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[200ms] ${
-        isDark ? 'active:bg-[#1E293B]/70' : 'active:bg-[#F8FAFC]'
+      className={`w-full px-[calc(14*var(--u))] min-h-[calc(46*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[200ms] ${
+        isDark ? 'active:bg-[#202229]' : 'active:bg-[#FAFAFA]'
       }`}
     >
       {content}
@@ -453,17 +453,19 @@ const MenuGroup: React.FC<MenuGroupProps> = ({
   isDark = false,
   children
 }) => (
-  <section className="space-y-[calc(2*var(--u))]">
+  <section className="space-y-[calc(7*var(--u))]">
     <h2
-      className={`px-[calc(18*var(--u))] pb-[calc(2*var(--u))] text-[calc(13*var(--u))] font-semibold tracking-[-0.01em] ${
-        isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'
+      className={`px-[calc(2*var(--u))] text-[calc(13*var(--u))] font-semibold tracking-[-0.01em] ${
+        isDark ? 'text-[#8D94A3]' : 'text-[#64748B]'
       }`}
     >
       {title}
     </h2>
     <div
-      className={`divide-y ${
-        isDark ? 'divide-[#1E293B]' : 'divide-[#F1F5F9]'
+      className={`rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] overflow-hidden divide-y ${
+        isDark
+          ? 'bg-[#191A20] divide-[#292B33]'
+          : 'bg-white divide-[#F1F5F9]'
       }`}
     >
       {children}
@@ -1071,30 +1073,30 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
 
   const isDark = darkModeEnabled;
   const iconClass = 'w-[calc(19*var(--u))] h-[calc(19*var(--u))]';
-  const sheetCardClass = isDark ? 'bg-[#1E293B]' : 'bg-[#FAFAFA]';
-  const sheetTitleClass = isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]';
-  const sheetSubClass = isDark ? 'text-[#94A3B8]' : 'text-[#64748B]';
+  const sheetCardClass = isDark ? 'bg-[#202229]' : 'bg-[#FAFAFA]';
+  const sheetTitleClass = isDark ? 'text-[#E7E8EC]' : 'text-[#0F172A]';
+  const sheetSubClass = isDark ? 'text-[#8D94A3]' : 'text-[#64748B]';
   const inputBoxClass = isDark
-    ? 'bg-[#1E293B] focus-within:bg-[#0F172A]'
+    ? 'bg-[#292B34] focus-within:bg-[#292B34]'
     : 'bg-[#FAFAFA] focus-within:bg-white';
   const clearBtnClass = isDark
-    ? 'bg-[#334155] text-[#CBD5E1]'
+    ? 'bg-[#323540] text-[#B8BDC8]'
     : 'bg-white text-[#64748B]';
   const outlineCancelClass = isDark
-    ? 'border-[#730217] bg-[#161E2E] text-[#F87171]'
+    ? 'border-[#E06A7D] bg-[#191A20] text-[#E06A7D]'
     : 'border-[#730217] bg-white text-[#730217]';
   const editFieldBoxClass = isDark
-    ? 'bg-[#161E2E] border-[#334155] focus-within:border-[#F87171] text-[#F8FAFC]'
+    ? 'bg-[#292B34] border-[#30333D] focus-within:border-[#E06A7D] text-[#E7E8EC]'
     : 'bg-white border-[#CBD5E1] focus-within:border-[#730217] text-[#0F172A]';
   const pinKeypadBtnClass = isDark
-    ? 'h-[calc(56*var(--u))] rounded-[calc(10*var(--u))] bg-[#161E2E] shadow-[0_1px_4px_rgba(0,0,0,0.22)] text-[#F8FAFC] flex items-center justify-center disabled:opacity-40 transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94] active:bg-[#1E293B]'
+    ? 'h-[calc(56*var(--u))] rounded-[calc(10*var(--u))] bg-[#191A20] shadow-[0_1px_4px_rgba(0,0,0,0.22)] text-[#E7E8EC] flex items-center justify-center disabled:opacity-40 transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94] active:bg-[#323540]'
     : 'h-[calc(56*var(--u))] rounded-[calc(10*var(--u))] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[#0F172A] flex items-center justify-center disabled:opacity-40 transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94] active:bg-[#730217]/[0.06]';
 
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
       className={`min-h-[calc(100dvh-110px)] flex flex-col select-none ${
-        isDark ? 'bg-[#0B1120]' : 'bg-white'
+        isDark ? 'bg-[#111216]' : 'bg-[#FAFAFA]'
       }`}
     >
       {/* Hidden inputs foto profil (Galeri & Kamera Langsung) */}
@@ -1158,15 +1160,15 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
         </button>
       </section>
 
-      {/* 2. Kanvas Putih Melengkung Edge-to-Edge (Anti Subpixel Leak) */}
+      {/* 2. Kanvas Melengkung dengan Kartu Non-Edge-to-Edge (Anti Subpixel Leak) */}
       <div className="relative flex-1 -mt-[1px] pt-[1px]">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 h-[calc(28*var(--u))] bg-[#730217]"
         />
         <div
-          className={`relative rounded-t-[calc(24*var(--u))] pt-[calc(18*var(--u))] pb-[calc(20*var(--u))] space-y-[calc(18*var(--u))] min-h-full ${
-            isDark ? 'bg-[#0B1120]' : 'bg-white'
+          className={`relative rounded-t-[calc(24*var(--u))] px-[calc(16*var(--u))] pt-[calc(18*var(--u))] pb-[calc(20*var(--u))] space-y-[calc(16*var(--u))] min-h-full ${
+            isDark ? 'bg-[#111216]' : 'bg-[#FAFAFA]'
           }`}
         >
           {/* Grup Keamanan */}
@@ -1355,7 +1357,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
           {/* Versi Aplikasi */}
           <p
             className={`text-center text-[calc(11.5*var(--u))] font-normal pt-[calc(2*var(--u))] ${
-              isDark ? 'text-[#64748B]' : 'text-[#94A3B8]'
+              isDark ? 'text-[#656B78]' : 'text-[#94A3B8]'
             }`}
           >
             MyKas v{appVersion}
@@ -1371,7 +1373,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             onContextMenu={(e) => e.preventDefault()}
             className={`fixed inset-0 z-[80] flex justify-center overflow-x-clip select-none ${
               isDark
-                ? 'bg-[#0B1120]'
+                ? 'bg-[#111216]'
                 : pinStep === 'success'
                   ? 'bg-white'
                   : 'bg-[#FAFAFA]'
@@ -1409,7 +1411,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                 <div
                   style={{ paddingBottom: 'calc(22 * var(--u) + var(--sab))' }}
                   className={`flex-1 min-h-0 flex flex-col justify-between px-[calc(24*var(--u))] pt-[calc(24*var(--u))] ${
-                    isDark ? 'bg-[#0B1120]' : 'bg-white'
+                    isDark ? 'bg-[#111216]' : 'bg-white'
                   }`}
                 >
                   <div className="flex-1 flex flex-col items-center justify-center text-center -mt-[calc(24*var(--u))]">
@@ -1424,19 +1426,19 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                       >
                         <path
                           d="M7 11L10 3"
-                          stroke="#730217"
+                          stroke={isDark ? '#E06A7D' : '#730217'}
                           strokeWidth="3"
                           strokeLinecap="round"
                         />
                         <path
                           d="M15 15L22 9"
-                          stroke="#730217"
+                          stroke={isDark ? '#E06A7D' : '#730217'}
                           strokeWidth="3"
                           strokeLinecap="round"
                         />
                         <path
                           d="M19 22L28 20"
-                          stroke="#730217"
+                          stroke={isDark ? '#E06A7D' : '#730217'}
                           strokeWidth="3"
                           strokeLinecap="round"
                         />
@@ -1450,23 +1452,23 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                       >
                         <path
                           d="M40 4L10 16V40C10 59.5 23 75.5 40 82C57 75.5 70 59.5 70 40V16L40 4Z"
-                          fill={isDark ? 'rgba(115,2,23,0.28)' : '#FBE9ED'}
-                          stroke={isDark ? 'rgba(248,113,113,0.22)' : '#F5D4DC'}
+                          fill={isDark ? '#3B1720' : '#FBE9ED'}
+                          stroke={isDark ? 'rgba(224,106,125,0.28)' : '#F5D4DC'}
                           strokeWidth="1.5"
                         />
                       </svg>
 
                       <Lock
                         className={`absolute w-[calc(44*var(--u))] h-[calc(44*var(--u))] ${
-                          isDark ? 'text-[#F87171]' : 'text-[#730217]'
+                          isDark ? 'text-[#E06A7D]' : 'text-[#730217]'
                         }`}
                         strokeWidth={2.2}
                       />
 
                       {/* Lencana Centang Hijau di Kanan Bawah */}
                       <span
-                        className={`absolute bottom-[calc(8*var(--u))] right-[calc(6*var(--u))] w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-full bg-[#4ADE80] text-white border-[3px] flex items-center justify-center ${
-                          isDark ? 'border-[#0B1120]' : 'border-white'
+                        className={`absolute bottom-[calc(8*var(--u))] right-[calc(6*var(--u))] w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-full bg-[#4CCB82] text-white border-[3px] flex items-center justify-center ${
+                          isDark ? 'border-[#111216]' : 'border-white'
                         }`}
                       >
                         <Check
@@ -1521,7 +1523,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                 <div
                   style={{ paddingBottom: 'calc(28 * var(--u) + var(--sab))' }}
                   className={`flex-1 min-h-0 flex flex-col items-center justify-between px-[calc(24*var(--u))] pt-[calc(28*var(--u))] ${
-                    isDark ? 'bg-[#0B1120]' : 'bg-[#FAFAFA]'
+                    isDark ? 'bg-[#111216]' : 'bg-[#FAFAFA]'
                   }`}
                 >
                   {/* Bagian Atas: Perisai Gembok + Judul + 6 Kotak PIN */}
@@ -1536,14 +1538,14 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                       >
                         <path
                           d="M40 4L10 16V40C10 59.5 23 75.5 40 82C57 75.5 70 59.5 70 40V16L40 4Z"
-                          fill={isDark ? 'rgba(115,2,23,0.28)' : '#FBE9ED'}
-                          stroke={isDark ? 'rgba(248,113,113,0.22)' : '#F5D4DC'}
+                          fill={isDark ? '#3B1720' : '#FBE9ED'}
+                          stroke={isDark ? 'rgba(224,106,125,0.28)' : '#F5D4DC'}
                           strokeWidth="1.5"
                         />
                       </svg>
                       <Lock
                         className={`absolute w-[calc(38*var(--u))] h-[calc(38*var(--u))] ${
-                          isDark ? 'text-[#F87171]' : 'text-[#730217]'
+                          isDark ? 'text-[#E06A7D]' : 'text-[#730217]'
                         }`}
                         strokeWidth={2.2}
                       />
@@ -1572,26 +1574,28 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                             key={idx}
                             className={`aspect-square rounded-[calc(12*var(--u))] border-[1.75px] flex items-center justify-center transition-colors duration-200 ${
                               hasError
-                                ? 'border-[#BF0B2C] bg-white'
+                                ? isDark
+                                  ? 'border-[#F07178] bg-[#191A20]'
+                                  : 'border-[#BF0B2C] bg-white'
                                 : isActive
                                   ? isDark
-                                    ? 'border-[#F87171] bg-[#161E2E]'
+                                    ? 'border-[#E06A7D] bg-[#191A20]'
                                     : 'border-[#730217] bg-white'
                                   : isDark
-                                    ? 'border-[#334155] bg-[#161E2E]'
+                                    ? 'border-[#30333D] bg-[#191A20]'
                                     : 'border-[#CBD5E1] bg-white'
                             }`}
                           >
                             {isFilled ? (
                               <span
                                 className={`w-[calc(12*var(--u))] h-[calc(12*var(--u))] rounded-full ${
-                                  isDark ? 'bg-[#F8FAFC]' : 'bg-[#730217]'
+                                  isDark ? 'bg-[#E7E8EC]' : 'bg-[#730217]'
                                 }`}
                               />
                             ) : isActive ? (
                               <span
                                 className={`w-[2px] h-[calc(22*var(--u))] rounded-full animate-pulse ${
-                                  isDark ? 'bg-[#F87171]' : 'bg-[#730217]'
+                                  isDark ? 'bg-[#E06A7D]' : 'bg-[#730217]'
                                 }`}
                               />
                             ) : null}
@@ -1603,7 +1607,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                     {/* Pesan Error */}
                     <div className="min-h-[calc(22*var(--u))] mt-[calc(10*var(--u))] flex items-center justify-center">
                       {pinError && (
-                        <p className="text-[calc(12.5*var(--u))] font-medium text-[#BF0B2C] text-center">
+                        <p className="text-[calc(12.5*var(--u))] font-medium text-[#BF0B2C] dark:text-[#F07178] text-center">
                           {pinError}
                         </p>
                       )}
@@ -1663,7 +1667,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
           <div
             onContextMenu={(e) => e.preventDefault()}
             className={`fixed inset-0 z-[80] flex justify-center overflow-x-clip select-none ${
-              isDark ? 'bg-[#0B1120]' : 'bg-white'
+              isDark ? 'bg-[#111216]' : 'bg-white'
             }`}
           >
             <div className="w-full max-w-[680px] h-dvh flex flex-col overflow-hidden">
@@ -1693,7 +1697,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                 </div>
               </header>
 
-              {/* Bahu Lengkungan Kanvas Putih */}
+              {/* Bahu Lengkungan Kanvas */}
               <div className="relative flex-1 min-h-0 flex flex-col -mt-[1px] pt-[1px]">
                 <div
                   aria-hidden="true"
@@ -1714,7 +1718,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                   }}
                   onSubmit={handleSaveProfileForm}
                   className={`relative flex-1 min-h-0 flex flex-col rounded-t-[calc(24*var(--u))] overflow-hidden ${
-                    isDark ? 'bg-[#0B1120]' : 'bg-white'
+                    isDark ? 'bg-[#111216]' : 'bg-white'
                   }`}
                 >
                   {/* Area Form Scrollable */}
@@ -1745,7 +1749,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                           }
                           className={`w-[calc(104*var(--u))] h-[calc(104*var(--u))] rounded-full overflow-hidden flex items-center justify-center transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
                             isDark
-                              ? 'bg-[#730217]/25 text-[#F87171]'
+                              ? 'bg-[#3B1720] text-[#E06A7D]'
                               : 'bg-[#FDF2F5] text-[#730217]'
                           }`}
                         >
@@ -1777,7 +1781,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                             isId ? 'Ubah foto profil' : 'Change profile photo'
                           }
                           className={`absolute bottom-[calc(2*var(--u))] right-[calc(2*var(--u))] w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white border-[2.5px] flex items-center justify-center transition-transform duration-[220ms] active:scale-90 ${
-                            isDark ? 'border-[#0B1120]' : 'border-white'
+                            isDark ? 'border-[#111216]' : 'border-white'
                           }`}
                         >
                           <Camera
@@ -1789,7 +1793,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                     </div>
 
                     {profileSaveError && (
-                      <div className="p-[calc(11*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C]/10 text-[#BF0B2C] text-[calc(12.5*var(--u))] font-medium">
+                      <div className="p-[calc(11*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C]/10 text-[#BF0B2C] dark:text-[#F07178] text-[calc(12.5*var(--u))] font-medium">
                         {profileSaveError}
                       </div>
                     )}
@@ -1806,7 +1810,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                       <div className="flex items-start gap-[calc(12*var(--u))]">
                         <UserRound
                           className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] mt-[calc(1*var(--u))] shrink-0 ${
-                            isDark ? 'text-[#F87171]' : 'text-[#730217]'
+                            isDark ? 'text-[#E06A7D]' : 'text-[#730217]'
                           }`}
                           strokeWidth={2}
                         />
@@ -1816,7 +1820,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                             className={`block text-[calc(13.5*var(--u))] font-semibold leading-none ${sheetTitleClass}`}
                           >
                             {isId ? 'Nama Lengkap' : 'Full Name'}{' '}
-                            <span className="text-[#BF0B2C]">*</span>
+                            <span className="text-[#BF0B2C] dark:text-[#F07178]">*</span>
                           </label>
                           <div
                             className={`h-[calc(44*var(--u))] px-[calc(13*var(--u))] rounded-[calc(10*var(--u))] border transition-colors duration-[220ms] flex items-center gap-[calc(8*var(--u))] ${editFieldBoxClass}`}
@@ -1858,7 +1862,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                       <div className="flex items-start gap-[calc(12*var(--u))]">
                         <Mail
                           className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] mt-[calc(1*var(--u))] shrink-0 ${
-                            isDark ? 'text-[#F87171]' : 'text-[#730217]'
+                            isDark ? 'text-[#E06A7D]' : 'text-[#730217]'
                           }`}
                           strokeWidth={2}
                         />
@@ -1871,7 +1875,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                           <div
                             className={`h-[calc(44*var(--u))] px-[calc(13*var(--u))] rounded-[calc(10*var(--u))] flex items-center ${
                               isDark
-                                ? 'bg-[#1E293B] text-[#94A3B8]'
+                                ? 'bg-[#202229] text-[#8D94A3]'
                                 : 'bg-[#EEF1F5] text-[#64748B]'
                             }`}
                           >
@@ -1898,7 +1902,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
 
                     <div
                       className={`h-px ${
-                        isDark ? 'bg-[#1E293B]' : 'bg-[#F1F5F9]'
+                        isDark ? 'bg-[#292B33]' : 'bg-[#F1F5F9]'
                       }`}
                     />
 
@@ -1916,7 +1920,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                       <div className="flex items-start gap-[calc(12*var(--u))]">
                         <Phone
                           className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] mt-[calc(1*var(--u))] shrink-0 ${
-                            isDark ? 'text-[#F87171]' : 'text-[#730217]'
+                            isDark ? 'text-[#E06A7D]' : 'text-[#730217]'
                           }`}
                           strokeWidth={2}
                         />
@@ -1968,7 +1972,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                       <div className="flex items-start gap-[calc(12*var(--u))]">
                         <Calendar
                           className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] mt-[calc(1*var(--u))] shrink-0 ${
-                            isDark ? 'text-[#F87171]' : 'text-[#730217]'
+                            isDark ? 'text-[#E06A7D]' : 'text-[#730217]'
                           }`}
                           strokeWidth={2}
                         />
@@ -1987,7 +1991,9 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                               className={`text-[calc(14*var(--u))] font-medium truncate ${
                                 formattedBirthDate
                                   ? sheetTitleClass
-                                  : 'text-[#94A3B8]'
+                                  : isDark
+                                    ? 'text-[#8D94A3]'
+                                    : 'text-[#94A3B8]'
                               }`}
                             >
                               {formattedBirthDate ||
@@ -1996,7 +2002,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                                   : 'Select date of birth')}
                             </span>
                             <ChevronRight
-                              className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#94A3B8] shrink-0"
+                              className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#94A3B8] dark:text-[#656B78] shrink-0"
                               strokeWidth={2}
                             />
                           </button>
@@ -2007,7 +2013,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                       <div className="flex items-start gap-[calc(12*var(--u))]">
                         <Users
                           className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] mt-[calc(1*var(--u))] shrink-0 ${
-                            isDark ? 'text-[#F87171]' : 'text-[#730217]'
+                            isDark ? 'text-[#E06A7D]' : 'text-[#730217]'
                           }`}
                           strokeWidth={2}
                         />
@@ -2030,7 +2036,9 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                               className={`text-[calc(14*var(--u))] font-medium truncate ${
                                 activeGenderLabel
                                   ? sheetTitleClass
-                                  : 'text-[#94A3B8]'
+                                  : isDark
+                                    ? 'text-[#8D94A3]'
+                                    : 'text-[#94A3B8]'
                               }`}
                             >
                               {activeGenderLabel ||
@@ -2039,7 +2047,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                                   : 'Select gender')}
                             </span>
                             <ChevronDown
-                              className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#94A3B8] shrink-0"
+                              className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#94A3B8] dark:text-[#656B78] shrink-0"
                               strokeWidth={2}
                             />
                           </button>
@@ -2054,7 +2062,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                       paddingBottom: 'calc(16 * var(--u) + var(--sab))'
                     }}
                     className={`shrink-0 px-[calc(18*var(--u))] pt-[calc(10*var(--u))] ${
-                      isDark ? 'bg-[#0B1120]' : 'bg-white'
+                      isDark ? 'bg-[#111216]' : 'bg-white'
                     }`}
                   >
                     <button
@@ -2064,7 +2072,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                         isProfileDraftValid && !savingProfile
                           ? 'bg-[#730217] active:bg-[#BF0B2C] text-white active:scale-[0.985]'
                           : isDark
-                            ? 'bg-[#334155] text-white/60 cursor-not-allowed'
+                            ? 'bg-[#323540] text-[#656B78] cursor-not-allowed'
                             : 'bg-[#CBD5E1] text-white cursor-not-allowed'
                       }`}
                     >
@@ -2202,7 +2210,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             <div className="flex items-center gap-[calc(12*var(--u))] min-w-0">
               <KeyRound
                 className={`w-[calc(18*var(--u))] h-[calc(18*var(--u))] shrink-0 ${
-                  isDark ? 'text-[#F87171]' : 'text-[#730217]'
+                  isDark ? 'text-[#E06A7D]' : 'text-[#730217]'
                 }`}
                 strokeWidth={2}
               />
@@ -2212,7 +2220,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                 {isId ? 'Ubah PIN Keamanan' : 'Change Security PIN'}
               </span>
             </div>
-            <ChevronRight className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] shrink-0" />
+            <ChevronRight className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] dark:text-[#656B78] shrink-0" />
           </button>
 
           <button
@@ -2228,7 +2236,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             <div className="flex items-center gap-[calc(12*var(--u))] min-w-0">
               <Lock
                 className={`w-[calc(18*var(--u))] h-[calc(18*var(--u))] shrink-0 ${
-                  isDark ? 'text-[#F87171]' : 'text-[#730217]'
+                  isDark ? 'text-[#E06A7D]' : 'text-[#730217]'
                 }`}
                 strokeWidth={2}
               />
@@ -2238,7 +2246,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                 {t.profil.lockApp}
               </span>
             </div>
-            <ChevronRight className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] shrink-0" />
+            <ChevronRight className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] dark:text-[#656B78] shrink-0" />
           </button>
 
           <button
@@ -2250,14 +2258,14 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
               setPinManageSheetOpen(false);
               closePinScreen();
             }}
-            className="w-full px-[calc(14*var(--u))] py-[calc(12.5*var(--u))] rounded-[calc(10*var(--u))] bg-[#BF0B2C]/10 flex items-center justify-between gap-[calc(10*var(--u))] text-left active:scale-[0.985] transition-transform"
+            className="w-full px-[calc(14*var(--u))] py-[calc(12.5*var(--u))] rounded-[calc(10*var(--u))] bg-[#BF0B2C]/10 dark:bg-[#3B1720] flex items-center justify-between gap-[calc(10*var(--u))] text-left active:scale-[0.985] transition-transform"
           >
             <div className="flex items-center gap-[calc(12*var(--u))] min-w-0">
               <ShieldOff
-                className="w-[calc(18*var(--u))] h-[calc(18*var(--u))] text-[#BF0B2C] shrink-0"
+                className="w-[calc(18*var(--u))] h-[calc(18*var(--u))] text-[#BF0B2C] dark:text-[#F07178] shrink-0"
                 strokeWidth={2}
               />
-              <span className="text-[calc(13.5*var(--u))] font-semibold text-[#BF0B2C]">
+              <span className="text-[calc(13.5*var(--u))] font-semibold text-[#BF0B2C] dark:text-[#F07178]">
                 {isId ? 'Nonaktifkan PIN Keamanan' : 'Disable Security PIN'}
               </span>
             </div>
@@ -2276,8 +2284,8 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
       >
         <div className="pb-[calc(6*var(--u))]">
           {confirmDeleteAvatarOpen ? (
-            <div className="p-[calc(12*var(--u))] rounded-[calc(10*var(--u))] bg-[#BF0B2C]/10 space-y-[calc(10*var(--u))]">
-              <p className="text-[calc(13*var(--u))] font-semibold text-[#BF0B2C] text-center">
+            <div className="p-[calc(12*var(--u))] rounded-[calc(10*var(--u))] bg-[#BF0B2C]/10 dark:bg-[#3B1720] space-y-[calc(10*var(--u))]">
+              <p className="text-[calc(13*var(--u))] font-semibold text-[#BF0B2C] dark:text-[#F07178] text-center">
                 {isId
                   ? 'Yakin ingin menghapus foto profil?'
                   : 'Remove your profile photo?'}
@@ -2322,7 +2330,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                 <span
                   className={`w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full border flex items-center justify-center ${
                     isDark
-                      ? 'border-[#334155] bg-[#1E293B] text-[#F87171]'
+                      ? 'border-[#30333D] bg-[#202229] text-[#E06A7D]'
                       : 'border-[#E2E8F0] bg-[#FAFAFA] text-[#730217]'
                   }`}
                 >
@@ -2350,7 +2358,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                 <span
                   className={`w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full border flex items-center justify-center ${
                     isDark
-                      ? 'border-[#334155] bg-[#1E293B] text-[#F87171]'
+                      ? 'border-[#30333D] bg-[#202229] text-[#E06A7D]'
                       : 'border-[#E2E8F0] bg-[#FAFAFA] text-[#730217]'
                   }`}
                 >
@@ -2376,13 +2384,13 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                   }}
                   className="flex flex-col items-center gap-[calc(8*var(--u))] active:scale-95 transition-transform"
                 >
-                  <span className="w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full border border-[#BF0B2C]/25 bg-[#BF0B2C]/10 text-[#BF0B2C] flex items-center justify-center">
+                  <span className="w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full border border-[#BF0B2C]/25 dark:border-[#F07178]/25 bg-[#BF0B2C]/10 dark:bg-[#3B1720] text-[#BF0B2C] dark:text-[#F07178] flex items-center justify-center">
                     <Trash2
                       className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]"
                       strokeWidth={1.9}
                     />
                   </span>
-                  <span className="text-[calc(12*var(--u))] font-medium leading-tight text-center text-[#BF0B2C]">
+                  <span className="text-[calc(12*var(--u))] font-medium leading-tight text-center text-[#BF0B2C] dark:text-[#F07178]">
                     {isId ? 'Hapus' : 'Delete'}
                   </span>
                 </button>
@@ -2414,7 +2422,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                 calYearPickerOpen
                   ? 'bg-[#730217] text-white'
                   : isDark
-                    ? 'bg-[#1E293B] text-[#F8FAFC]'
+                    ? 'bg-[#3B1720] text-[#E06A7D]'
                     : 'bg-[#FDF2F5] text-[#730217]'
               }`}
             >
@@ -2468,7 +2476,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                       isSelectedYear
                         ? 'bg-[#730217] text-white'
                         : isDark
-                          ? 'bg-[#1E293B] text-[#E2E8F0]'
+                          ? 'bg-[#202229] text-[#E7E8EC]'
                           : 'bg-[#FAFAFA] text-[#0F172A]'
                     }`}
                   >
@@ -2512,12 +2520,16 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                       }}
                       className={`mx-auto w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full text-[calc(13*var(--u))] tabular-nums flex items-center justify-center transition-[transform,background-color] duration-150 ${
                         isFuture
-                          ? 'text-[#CBD5E1] cursor-not-allowed'
+                          ? isDark
+                            ? 'text-[#656B78] cursor-not-allowed'
+                            : 'text-[#CBD5E1] cursor-not-allowed'
                           : isSelected
                             ? 'bg-[#730217] text-white font-bold'
                             : isToday
-                              ? 'bg-[#FCECEF] text-[#730217] font-bold active:scale-90'
-                              : `${sheetTitleClass} font-medium active:bg-[#F1F5F9] active:scale-90`
+                              ? isDark
+                                ? 'bg-[#3B1720] text-[#E06A7D] font-bold active:scale-90'
+                                : 'bg-[#FCECEF] text-[#730217] font-bold active:scale-90'
+                              : `${sheetTitleClass} font-medium active:bg-[#F1F5F9] dark:active:bg-[#323540] active:scale-90`
                       }`}
                     >
                       {cell.day}
@@ -2536,7 +2548,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                 setDraftBirthDate('');
                 setBirthDateSheetOpen(false);
               }}
-              className={`w-full h-[calc(40*var(--u))] rounded-[calc(8*var(--u))] text-[calc(12.5*var(--u))] font-semibold active:scale-[0.98] transition-transform ${sheetCardClass} text-[#BF0B2C]`}
+              className={`w-full h-[calc(40*var(--u))] rounded-[calc(8*var(--u))] text-[calc(12.5*var(--u))] font-semibold active:scale-[0.98] transition-transform ${sheetCardClass} text-[#BF0B2C] dark:text-[#F07178]`}
             >
               {isId ? 'Hapus Tanggal Lahir' : 'Clear Date of Birth'}
             </button>
@@ -2554,7 +2566,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
           <div
             className={`rounded-[calc(10*var(--u))] overflow-hidden divide-y ${
               isDark
-                ? 'bg-[#1E293B] divide-[#334155]/60'
+                ? 'bg-[#202229] divide-[#292B33]'
                 : 'bg-[#FAFAFA] divide-[#E2E8F0]/60'
             }`}
           >
@@ -2573,10 +2585,10 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                   className={`w-full px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors active:opacity-80 ${
                     active
                       ? isDark
-                        ? 'bg-[#334155]'
+                        ? 'bg-[#3B1720]'
                         : 'bg-[#F1F5F9]'
                       : isDark
-                        ? 'bg-[#1E293B]'
+                        ? 'bg-[#202229]'
                         : 'bg-[#FAFAFA]'
                   }`}
                 >
@@ -2584,7 +2596,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                     className={`text-[calc(13.5*var(--u))] font-semibold ${
                       active
                         ? isDark
-                          ? 'text-[#F87171]'
+                          ? 'text-[#E06A7D]'
                           : 'text-[#730217]'
                         : sheetTitleClass
                     }`}
@@ -2626,7 +2638,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
           </p>
 
           {passwordResetSent && (
-            <div className="p-[calc(11*var(--u))] rounded-[calc(8*var(--u))] bg-[#059669]/10 text-[#059669] text-[calc(12.5*var(--u))] font-medium">
+            <div className="p-[calc(11*var(--u))] rounded-[calc(8*var(--u))] bg-[#059669]/10 text-[#059669] dark:text-[#4CCB82] text-[calc(12.5*var(--u))] font-medium">
               {isId
                 ? 'Permintaan pengaturan ulang kata sandi telah dicatat. Periksa kotak masuk email Anda.'
                 : 'Password reset request recorded. Please check your email inbox.'}
@@ -2675,7 +2687,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
               <MonitorSmartphone
                 className={`w-[calc(19*var(--u))] h-[calc(19*var(--u))] shrink-0 ${
-                  isDark ? 'text-[#F87171]' : 'text-[#730217]'
+                  isDark ? 'text-[#E06A7D]' : 'text-[#730217]'
                 }`}
               />
               <div className="min-w-0">
@@ -2698,7 +2710,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                 </p>
               </div>
             </div>
-            <span className="text-[calc(11*var(--u))] font-semibold text-[#059669] shrink-0">
+            <span className="text-[calc(11*var(--u))] font-semibold text-[#059669] dark:text-[#4CCB82] shrink-0">
               {isId ? 'Aktif' : 'Active'}
             </span>
           </div>
@@ -2715,7 +2727,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
           <div
             className={`rounded-[calc(10*var(--u))] overflow-hidden divide-y ${
               isDark
-                ? 'bg-[#1E293B] divide-[#334155]/60'
+                ? 'bg-[#202229] divide-[#292B33]'
                 : 'bg-[#FAFAFA] divide-[#E2E8F0]/60'
             }`}
           >
@@ -2736,10 +2748,10 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                   className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[240ms] active:opacity-80 ${
                     active
                       ? isDark
-                        ? 'bg-[#334155]'
+                        ? 'bg-[#3B1720]'
                         : 'bg-[#F1F5F9]'
                       : isDark
-                        ? 'bg-[#1E293B]'
+                        ? 'bg-[#202229]'
                         : 'bg-[#FAFAFA]'
                   }`}
                 >
@@ -2764,7 +2776,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                         className={`text-[calc(13.5*var(--u))] font-semibold leading-snug ${
                           active
                             ? isDark
-                              ? 'text-[#F87171]'
+                              ? 'text-[#E06A7D]'
                               : 'text-[#730217]'
                             : sheetTitleClass
                         }`}
@@ -2803,7 +2815,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
         <div
           className={`rounded-[calc(10*var(--u))] overflow-hidden divide-y ${
             isDark
-              ? 'bg-[#1E293B] divide-[#334155]/60'
+              ? 'bg-[#202229] divide-[#292B33]'
               : 'bg-[#FAFAFA] divide-[#E2E8F0]/70'
           }`}
         >
@@ -2893,7 +2905,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
       >
         {feedbackSent ? (
           <div className="space-y-[calc(12*var(--u))]">
-            <div className="p-[calc(12*var(--u))] rounded-[calc(8*var(--u))] bg-[#059669]/10 text-[#059669] text-[calc(13*var(--u))] font-medium">
+            <div className="p-[calc(12*var(--u))] rounded-[calc(8*var(--u))] bg-[#059669]/10 text-[#059669] dark:text-[#4CCB82] text-[calc(13*var(--u))] font-medium">
               {isId
                 ? 'Terima kasih! Masukan Anda telah diterima untuk pengembangan MyKas.'
                 : 'Thank you! Your feedback has been received to help improve MyKas.'}
@@ -2934,7 +2946,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                   ? 'Tulis saran fitur atau kendala yang Anda temui...'
                   : 'Write feature suggestions or issues you encountered...'
               }
-              className={`w-full p-[calc(12*var(--u))] rounded-[calc(8*var(--u))] border border-transparent focus:border-[#730217] text-[calc(13*var(--u))] outline-none resize-none select-text ${inputBoxClass} ${sheetTitleClass}`}
+              className={`w-full p-[calc(12*var(--u))] rounded-[calc(8*var(--u))] border border-transparent focus:border-[#730217] dark:focus:border-[#E06A7D] text-[calc(13*var(--u))] outline-none resize-none select-text ${inputBoxClass} ${sheetTitleClass}`}
             />
             <button
               type="submit"
@@ -2943,7 +2955,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                 feedbackText.trim().length >= 4
                   ? 'bg-[#730217] active:bg-[#BF0B2C] text-white'
                   : isDark
-                    ? 'bg-[#334155] text-white cursor-not-allowed'
+                    ? 'bg-[#323540] text-[#656B78] cursor-not-allowed'
                     : 'bg-[#CBD5E1] text-white cursor-not-allowed'
               }`}
             >
@@ -2980,11 +2992,11 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                   : 'Download a backup copy of settings & profile (.json)'}
               </p>
             </div>
-            <ChevronRight className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] shrink-0" />
+            <ChevronRight className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] dark:text-[#656B78] shrink-0" />
           </button>
 
           {backupSuccess && (
-            <p className="text-[calc(12*var(--u))] font-medium text-[#059669] px-[calc(4*var(--u))]">
+            <p className="text-[calc(12*var(--u))] font-medium text-[#059669] dark:text-[#4CCB82] px-[calc(4*var(--u))]">
               {isId
                 ? 'File cadangan berhasil diunduh.'
                 : 'Backup file downloaded successfully.'}
@@ -2998,23 +3010,23 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                 triggerHaptic(10);
                 setConfirmResetOpen(true);
               }}
-              className="w-full p-[calc(12.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C]/10 flex items-center justify-between text-left active:scale-[0.985] transition-transform"
+              className="w-full p-[calc(12.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C]/10 dark:bg-[#3B1720] flex items-center justify-between text-left active:scale-[0.985] transition-transform"
             >
               <div>
-                <p className="text-[calc(13.5*var(--u))] font-semibold text-[#BF0B2C]">
+                <p className="text-[calc(13.5*var(--u))] font-semibold text-[#BF0B2C] dark:text-[#F07178]">
                   {isId ? 'Reset Data' : 'Reset Data'}
                 </p>
-                <p className="text-[calc(11.5*var(--u))] text-[#BF0B2C]/80">
+                <p className="text-[calc(11.5*var(--u))] text-[#BF0B2C]/80 dark:text-[#F07178]/80">
                   {isId
                     ? 'Kembalikan preferensi lokal perangkat ini ke awal'
                     : 'Reset local preferences on this device to default'}
                 </p>
               </div>
-              <ChevronRight className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#BF0B2C] shrink-0" />
+              <ChevronRight className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#BF0B2C] dark:text-[#F07178] shrink-0" />
             </button>
           ) : (
-            <div className="p-[calc(12*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C]/10 space-y-[calc(10*var(--u))]">
-              <p className="text-[calc(12*var(--u))] font-semibold text-[#BF0B2C] text-center">
+            <div className="p-[calc(12*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C]/10 dark:bg-[#3B1720] space-y-[calc(10*var(--u))]">
+              <p className="text-[calc(12*var(--u))] font-semibold text-[#BF0B2C] dark:text-[#F07178] text-center">
                 {isId
                   ? 'Yakin ingin mereset pengaturan lokal perangkat ini?'
                   : 'Are you sure you want to reset local settings?'}
@@ -3058,7 +3070,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
           )}
 
           {resetDone && (
-            <p className="text-[calc(12*var(--u))] font-medium text-[#059669] px-[calc(4*var(--u))]">
+            <p className="text-[calc(12*var(--u))] font-medium text-[#059669] dark:text-[#4CCB82] px-[calc(4*var(--u))]">
               {isId
                 ? 'Pengaturan lokal berhasil dikembalikan ke awal.'
                 : 'Local settings have been restored to defaults.'}
