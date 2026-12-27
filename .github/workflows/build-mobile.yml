@@ -62,6 +62,150 @@ jobs:
       - name: Sync Capacitor Android
         run: npx cap sync android
 
+      - name: Configure Native Android BiometricPrompt
+        run: |
+          python3 - << 'PY'
+          import re
+          from pathlib import Path
+
+          # 1. Tambahkan dependensi androidx.biometric di android/app/build.gradle
+          gradle_path = Path("android/app/build.gradle")
+          if gradle_path.exists():
+              gradle_text = gradle_path.read_text(encoding="utf-8")
+              if "androidx.biometric:biometric" not in gradle_text:
+                  gradle_text = re.sub(
+                      r"(dependencies\s*\{)",
+                      r'\1\n    implementation "androidx.biometric:biometric:1.1.0"',
+                      gradle_text,
+                      count=1
+                  )
+                  gradle_path.write_text(gradle_text, encoding="utf-8")
+                  print("Added androidx.biometric:biometric:1.1.0 to android/app/build.gradle")
+
+          # 2. Tambahkan permission USE_BIOMETRIC di AndroidManifest.xml
+          manifest_path = Path("android/app/src/main/AndroidManifest.xml")
+          if manifest_path.exists():
+              manifest_text = manifest_path.read_text(encoding="utf-8")
+              if "android.permission.USE_BIOMETRIC" not in manifest_text:
+                  manifest_text = manifest_text.replace(
+                      "<application",
+                      '    <uses-permission android:name="android.permission.USE_BIOMETRIC" />\n\n    <application',
+                      1
+                  )
+                  manifest_path.write_text(manifest_text, encoding="utf-8")
+                  print("Added USE_BIOMETRIC permission to AndroidManifest.xml")
+
+          # 3. Suntikkan authenticateBiometric() ke MainActivity.java
+          main_candidates = list(Path("android/app/src/main/java").rglob("MainActivity.java"))
+          if not main_candidates:
+              print("WARNING: MainActivity.java tidak ditemukan.")
+              raise SystemExit(0)
+
+          main_path = main_candidates[0]
+          java_text = main_path.read_text(encoding="utf-8")
+
+          if "authenticateBiometric" in java_text:
+              print("authenticateBiometric sudah tersedia di MainActivity.java")
+              raise SystemExit(0)
+
+          required_imports = [
+              "import androidx.annotation.NonNull;",
+              "import androidx.biometric.BiometricManager;",
+              "import androidx.biometric.BiometricPrompt;",
+              "import androidx.core.content.ContextCompat;",
+              "import org.json.JSONObject;",
+              "import java.util.concurrent.Executor;"
+          ]
+          missing_imports = [imp for imp in required_imports if imp not in java_text]
+          if missing_imports:
+              java_text = re.sub(
+                  r"(package\s+[^\n;]+;\s*)",
+                  r"\1\n" + "\n".join(missing_imports) + "\n",
+                  java_text,
+                  count=1
+              )
+
+          biometric_method = '''
+                  @android.webkit.JavascriptInterface
+                  public void authenticateBiometric(final String title, final String subtitle, final String negativeButtonText) {
+                      runOnUiThread(() -> {
+                          try {
+                              int authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG
+                                      | BiometricManager.Authenticators.BIOMETRIC_WEAK;
+                              BiometricManager biometricManager = BiometricManager.from(MainActivity.this);
+                              if (biometricManager.canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
+                                  dispatchBiometricResult(false, "Biometrik belum aktif atau tidak tersedia di perangkat ini.");
+                                  return;
+                              }
+
+                              Executor executor = ContextCompat.getMainExecutor(MainActivity.this);
+                              BiometricPrompt biometricPrompt = new BiometricPrompt(
+                                      MainActivity.this,
+                                      executor,
+                                      new BiometricPrompt.AuthenticationCallback() {
+                                          @Override
+                                          public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
+                                              super.onAuthenticationSucceeded(result);
+                                              dispatchBiometricResult(true, "");
+                                          }
+
+                                          @Override
+                                          public void onAuthenticationError(int errorCode, @NonNull CharSequence errString) {
+                                              super.onAuthenticationError(errorCode, errString);
+                                              if (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON
+                                                      || errorCode == BiometricPrompt.ERROR_USER_CANCELED
+                                                      || errorCode == BiometricPrompt.ERROR_CANCELED) {
+                                                  dispatchBiometricResult(false, "");
+                                              } else {
+                                                  dispatchBiometricResult(false, errString != null ? errString.toString() : "");
+                                              }
+                                          }
+
+                                          @Override
+                                          public void onAuthenticationFailed() {
+                                              super.onAuthenticationFailed();
+                                          }
+                                      }
+                              );
+
+                              BiometricPrompt.PromptInfo promptInfo = new BiometricPrompt.PromptInfo.Builder()
+                                      .setTitle(title != null && !title.isEmpty() ? title : "Login dengan Biometrik")
+                                      .setSubtitle(subtitle != null && !subtitle.isEmpty() ? subtitle : "Tempelkan sidik jari Anda untuk mengakses MyKas.")
+                                      .setNegativeButtonText(negativeButtonText != null && !negativeButtonText.isEmpty() ? negativeButtonText : "Gunakan PIN")
+                                      .setAllowedAuthenticators(authenticators)
+                                      .build();
+
+                              biometricPrompt.authenticate(promptInfo);
+                          } catch (Exception e) {
+                              dispatchBiometricResult(false, "");
+                          }
+                      });
+                  }
+
+                  private void dispatchBiometricResult(final boolean success, final String errorMsg) {
+                      runOnUiThread(() -> {
+                          try {
+                              if (getBridge() != null && getBridge().getWebView() != null) {
+                                  String quotedMsg = JSONObject.quote(errorMsg != null ? errorMsg : "");
+                                  String js = "window.__mykasOnBiometricResult && window.__mykasOnBiometricResult(" + (success ? "true" : "false") + ", " + quotedMsg + ");";
+                                  getBridge().getWebView().evaluateJavascript(js, null);
+                              }
+                          } catch (Exception ignored) {
+                          }
+                      });
+                  }
+          '''
+
+          # Sisipkan tepat sebelum syncSystemBars di dalam bridge MyKasNative
+          sync_pattern = re.compile(r"([ \t]*@(?:android\.webkit\.)?JavascriptInterface\s+public\s+void\s+syncSystemBars\s*\()")
+          if sync_pattern.search(java_text):
+              java_text = sync_pattern.sub(biometric_method + "\n\n\\1", java_text, count=1)
+              main_path.write_text(java_text, encoding="utf-8")
+              print(f"Injected authenticateBiometric into {main_path}")
+          else:
+              print("WARNING: Method syncSystemBars tidak ditemukan di MainActivity.java, melewati injeksi BiometricPrompt.")
+          PY
+
       - name: Normalize Status Bar Notification Icon Safe-Zone
         run: |
           if ! python3 -c "import PIL" 2>/dev/null; then
