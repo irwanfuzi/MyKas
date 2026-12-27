@@ -144,21 +144,20 @@ html[data-theme='dark'] .bg-\[\#0B1120\] {
   background-color: var(--mk-bg) !important;
 }
 
-/* Surface 1: Card utama, wallet, bottom nav, bottom sheet */
+/* Surface 1: Card utama, ringkasan Pos Rutin, wallet, bottom nav, bottom sheet */
 html[data-theme='dark'] .bg-white,
+html[data-theme='dark'] [class*='bg-white/']:not([role='switch'] *):not([role='status'] *),
 html[data-theme='dark'] .bg-\[\#FFFFFF\],
 html[data-theme='dark'] .bg-\[\#ffffff\],
+html[data-theme='dark'] .bg-\[\#FEFEFE\],
+html[data-theme='dark'] .bg-\[\#FDFDFD\],
+html[data-theme='dark'] .bg-\[\#FCFCFC\],
+html[data-theme='dark'] .bg-\[\#FBFBFB\],
 html[data-theme='dark'] [style*='background-color: rgb(255, 255, 255)']:not([role='switch'] *),
+html[data-theme='dark'] [style*='background-color: rgba(255, 255, 255']:not([role='switch'] *),
 html[data-theme='dark'] [style*='background-color: #fff']:not([role='switch'] *),
 html[data-theme='dark'] [style*='background-color: #FFF']:not([role='switch'] *) {
   background-color: var(--mk-surface-1) !important;
-}
-
-html[data-theme='dark'] .bg-white\/95,
-html[data-theme='dark'] .bg-white\/90,
-html[data-theme='dark'] .bg-white\/85,
-html[data-theme='dark'] .bg-white\/80 {
-  background-color: rgba(25, 26, 32, 0.94) !important;
 }
 
 /* Surface 2: Section, sub-kartu, & kelompok konten di dalam kartu */
@@ -180,20 +179,35 @@ html[data-theme='dark'] .bg-zinc-50 {
   background-color: var(--mk-surface-2) !important;
 }
 
-/* Surface 3: Input field, progress track, & kontrol interaktif */
-html[data-theme='dark'] .bg-\[\#E2E8F0\],
-html[data-theme='dark'] .bg-\[\#E5E7EB\],
+/* Surface 3: Input field, progress track (termasuk Pos Rutin), & kontrol interaktif */
+html[data-theme='dark'] [class*='bg-[#E2E8F0'],
+html[data-theme='dark'] [class*='bg-[#CBD5E1'],
+html[data-theme='dark'] [class*='bg-[#E5E7EB'],
+html[data-theme='dark'] [class*='bg-[#D1D5DB'],
+html[data-theme='dark'] [class*='bg-slate-200'],
+html[data-theme='dark'] [class*='bg-gray-200'],
+html[data-theme='dark'] [class*='bg-black/['],
+html[data-theme='dark'] [class*='bg-slate-900/['],
 html[data-theme='dark'] .bg-\[\#ECEEF2\],
-html[data-theme='dark'] .bg-\[\#D1D5DB\],
-html[data-theme='dark'] .bg-\[\#CBD5E1\],
+html[data-theme='dark'] .bg-\[\#EBECEF\],
+html[data-theme='dark'] .bg-\[\#E8EBEF\],
+html[data-theme='dark'] .bg-\[\#EAEDF2\],
+html[data-theme='dark'] .bg-\[\#EEF0F4\],
 html[data-theme='dark'] .bg-slate-100,
-html[data-theme='dark'] .bg-slate-200,
 html[data-theme='dark'] .bg-gray-100,
-html[data-theme='dark'] .bg-gray-200,
 html[data-theme='dark'] .bg-neutral-200,
 html[data-theme='dark'] .focus-within\:bg-white:focus-within,
 html[data-theme='dark'] .focus\:bg-white:focus {
   background-color: var(--mk-surface-3) !important;
+}
+
+/* Progress bar berisi teks nominal di dalam kartu (contoh: "Rp 0" di Pos Rutin) */
+html[data-theme='dark'] .bg-white .rounded-full.overflow-hidden:not(:empty) {
+  background-color: var(--mk-surface-3) !important;
+}
+
+html[data-theme='dark'] .bg-white .rounded-full.overflow-hidden:not(:empty) span {
+  color: var(--mk-text-primary) !important;
 }
 
 html[data-theme='dark'] input:not([type='checkbox']):not([type='radio']):not(.bg-transparent),
@@ -274,18 +288,23 @@ html[data-theme='dark'] .bg-\[\#DBEAFE\],
 html[data-theme='dark'] .bg-\[\#EEF2FF\],
 html[data-theme='dark'] .bg-blue-50,
 html[data-theme='dark'] .bg-sky-50,
+html[data-theme='dark'] .bg-sky-100,
+html[data-theme='dark'] .bg-blue-100,
 html[data-theme='dark'] .bg-indigo-50 {
   background-color: rgba(105, 167, 245, 0.14) !important;
 }
 
 html[data-theme='dark'] .bg-\[\#F3E8FF\],
+html[data-theme='dark'] .bg-\[\#EDE9FE\],
 html[data-theme='dark'] .bg-\[\#FAF5FF\],
 html[data-theme='dark'] .bg-purple-50,
-html[data-theme='dark'] .bg-violet-50 {
-  background-color: rgba(167, 139, 250, 0.14) !important;
+html[data-theme='dark'] .bg-purple-100,
+html[data-theme='dark'] .bg-violet-50,
+html[data-theme='dark'] .bg-violet-100 {
+  background-color: rgba(167, 139, 250, 0.15) !important;
 }
 
-/* 4. Wadah Ikon & Ilustrasi Adaptif (Specificity tinggi agar menang atas .bg-white .bg-[#FAFAFA]) */
+/* 4. Wadah Ikon, Ilustrasi & Garis Grafik Donut Adaptif */
 /* Wadah logo bank & e-wallet: off-white lembut agar logo gelap (Mandiri, BNI, OVO, dll.) tetap tajam */
 html[data-theme='dark'][data-theme='dark'][data-theme='dark'] span:has(> img[src*='/wallets/']),
 html[data-theme='dark'][data-theme='dark'][data-theme='dark'] div:has(> img[src*='/wallets/']):not(:has(> div)) {
@@ -299,6 +318,19 @@ html[data-theme='dark'][data-theme='dark'][data-theme='dark'] span:has(> img[src
 html[data-theme='dark'][data-theme='dark'][data-theme='dark'] div:has(> img[src*='/transaksi/']):not(:has(> div)),
 html[data-theme='dark'][data-theme='dark'][data-theme='dark'] div:has(> img[src*='/kategori']):not(:has(> div)) {
   background-color: var(--mk-surface-3) !important;
+}
+
+/* Garis pemisah segmen Grafik Donut: menyatu dengan permukaan kartu (Surface 1) */
+html[data-theme='dark'] svg [stroke='#FFFFFF'],
+html[data-theme='dark'] svg [stroke='#ffffff'],
+html[data-theme='dark'] svg [stroke='#fff'],
+html[data-theme='dark'] svg [stroke='#FFF'],
+html[data-theme='dark'] svg [stroke='white'],
+html[data-theme='dark'] svg [stroke='#FAFAFA'],
+html[data-theme='dark'] svg [stroke='#fafafa'],
+html[data-theme='dark'] svg.stroke-white,
+html[data-theme='dark'] svg .stroke-white {
+  stroke: var(--mk-surface-1) !important;
 }
 
 /* Banner ilustrasi: fade mask sisi kiri agar teks deskripsi tetap terbaca bersih */
@@ -382,8 +414,15 @@ html[data-theme='dark'] .text-\[\#F28C0F\] {
 }
 
 html[data-theme='dark'] .text-\[\#0284C7\],
+html[data-theme='dark'] .text-\[\#0369A1\],
 html[data-theme='dark'] .text-\[\#2563EB\] {
   color: var(--mk-info) !important;
+}
+
+html[data-theme='dark'] .text-\[\#7C3AED\],
+html[data-theme='dark'] .text-\[\#6D28D9\],
+html[data-theme='dark'] .text-\[\#9333EA\] {
+  color: #c4b5fd !important;
 }
 
 html[data-theme='dark'] input::placeholder,
