@@ -80,64 +80,135 @@ img {
   }
 }
 
-/* === Mode Gelap Global Native MyKas (Aktif Hanya Saat Sakelar Mode Gelap Nyala) === */
+/* ============================================================================
+   MYKAS — DARK MODE DESIGN SYSTEM (Deep Burgundy Graphite)
+   Aktif hanya saat sakelar Mode Gelap menyala (html[data-theme='dark'])
+   ============================================================================ */
 html[data-theme='dark'] {
   color-scheme: dark;
+
+  /* Layered Surfaces */
+  --mk-bg: #111216;
+  --mk-surface-1: #191a20;
+  --mk-surface-2: #202229;
+  --mk-surface-3: #292b34;
+  --mk-surface-4: #323540;
+
+  /* Brand Variants */
+  --mk-brand-primary: #e06a7d;
+  --mk-brand-secondary: #bf0b2c;
+  --mk-brand-accent: #f28c0f;
+  --mk-brand-container: #3b1720;
+  --mk-brand-soft: #46101d;
+
+  /* Typography */
+  --mk-text-primary: #e7e8ec;
+  --mk-text-secondary: #b8bdc8;
+  --mk-text-tertiary: #8d94a3;
+  --mk-text-disabled: #656b78;
+
+  /* Semantic & Financial */
+  --mk-success: #4ccb82;
+  --mk-info: #69a7f5;
+  --mk-warning: #f2b84b;
+  --mk-error: #f07178;
+  --mk-income: #4ccb82;
+  --mk-expense: #f07178;
+  --mk-balance: #e7e8ec;
+  --mk-budget: #e06a7d;
+  --mk-goal: #f2b84b;
+
+  /* Elevation, Borders & Focus */
+  --mk-border-primary: #30333d;
+  --mk-border-secondary: #292b33;
+  --mk-divider: #292b33;
+  --mk-focus: #e06a7d;
+
+  /* Overlays & Scrims */
+  --mk-overlay-sheet: rgba(0, 0, 0, 0.6);
+  --mk-overlay-dialog: rgba(0, 0, 0, 0.48);
+  --mk-overlay-popup: rgba(0, 0, 0, 0.4);
 }
 
 html[data-theme='dark'],
 html[data-theme='dark'] body,
 html[data-theme='dark'] #root {
-  background-color: #0b1120 !important;
-  color: #f1f5f9;
+  background-color: var(--mk-bg) !important;
+  color: var(--mk-text-primary);
 }
 
-/* 1. Kanvas & Hierarki Permukaan (Elevasi Kecerahan) */
+/* 1. Layered Surfaces (Background -> Surface 1 -> Surface 2 -> Surface 3 -> Surface 4) */
 html[data-theme='dark'] .bg-\[\#FAFAFA\],
-html[data-theme='dark'] .bg-\[\#fafafa\] {
-  background-color: #0b1120 !important;
+html[data-theme='dark'] .bg-\[\#fafafa\],
+html[data-theme='dark'] .bg-\[\#0B1120\] {
+  background-color: var(--mk-bg) !important;
 }
 
+/* Surface 1: Card utama, wallet, bottom nav, bottom sheet */
 html[data-theme='dark'] .bg-white,
 html[data-theme='dark'] .bg-\[\#FFFFFF\],
-html[data-theme='dark'] .bg-\[\#ffffff\] {
-  background-color: #131c2e !important;
+html[data-theme='dark'] .bg-\[\#ffffff\],
+html[data-theme='dark'] [style*='background-color: rgb(255, 255, 255)']:not([role='switch'] *),
+html[data-theme='dark'] [style*='background-color: #fff']:not([role='switch'] *),
+html[data-theme='dark'] [style*='background-color: #FFF']:not([role='switch'] *) {
+  background-color: var(--mk-surface-1) !important;
 }
 
 html[data-theme='dark'] .bg-white\/95,
 html[data-theme='dark'] .bg-white\/90,
 html[data-theme='dark'] .bg-white\/85,
 html[data-theme='dark'] .bg-white\/80 {
-  background-color: rgba(19, 28, 46, 0.94) !important;
+  background-color: rgba(25, 26, 32, 0.94) !important;
 }
 
-/* Sub-kartu, chip, keypad, & input di dalam kartu atau BottomSheet */
+/* Surface 2: Section, sub-kartu, & kelompok konten di dalam kartu */
 html[data-theme='dark'] .bg-white .bg-\[\#FAFAFA\],
 html[data-theme='dark'] .bg-white .bg-\[\#fafafa\],
 html[data-theme='dark'] .bg-\[\#F8FAFC\],
 html[data-theme='dark'] .bg-\[\#F9FAFB\],
 html[data-theme='dark'] .bg-\[\#F1F5F9\],
 html[data-theme='dark'] .bg-\[\#F3F4F6\] {
-  background-color: #1e293b !important;
+  background-color: var(--mk-surface-2) !important;
 }
 
+/* Surface 3: Input field, progress track, & kontrol interaktif */
 html[data-theme='dark'] .bg-\[\#E2E8F0\],
-html[data-theme='dark'] .bg-\[\#CBD5E1\] {
-  background-color: #334155 !important;
-}
-
+html[data-theme='dark'] .bg-\[\#CBD5E1\],
 html[data-theme='dark'] .focus-within\:bg-white:focus-within,
 html[data-theme='dark'] .focus\:bg-white:focus {
-  background-color: #0f172a !important;
+  background-color: var(--mk-surface-3) !important;
 }
 
+html[data-theme='dark'] input:not([type='checkbox']):not([type='radio']):not(.bg-transparent),
+html[data-theme='dark'] textarea:not(.bg-transparent),
+html[data-theme='dark'] select:not(.bg-transparent) {
+  background-color: var(--mk-surface-3) !important;
+  color: var(--mk-text-primary);
+}
+
+/* Surface 4: Pressed & elevated state */
 html[data-theme='dark'] .active\:bg-\[\#FAFAFA\]:active,
 html[data-theme='dark'] .active\:bg-\[\#F1F5F9\]:active,
-html[data-theme='dark'] .active\:bg-\[\#E2E8F0\]:active {
-  background-color: #273549 !important;
+html[data-theme='dark'] .active\:bg-\[\#E2E8F0\]:active,
+html[data-theme='dark'] .active\:bg-white:active {
+  background-color: var(--mk-surface-4) !important;
 }
 
-/* Konversi Kartu & Banner Gradasi Terang ke Gradasi Gelap Elegan */
+/* Minimalkan shadow: prioritaskan pemisahan berbasis layered surfaces */
+html[data-theme='dark'] .shadow-\[0_1px_4px_rgba\(15\,23\,42\,0\.03\)\],
+html[data-theme='dark'] .shadow-\[0_1px_4px_rgba\(15\,23\,42\,0\.05\)\] {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22) !important;
+}
+
+/* 2. Brand Container & Gradasi Deep Burgundy Graphite (Tanpa Surface Pink) */
+html[data-theme='dark'] .bg-\[\#FCECEF\],
+html[data-theme='dark'] .bg-\[\#FDF2F8\],
+html[data-theme='dark'] .bg-\[\#730217\]\/\[0\.03\],
+html[data-theme='dark'] .bg-\[\#730217\]\/\[0\.07\],
+html[data-theme='dark'] .bg-\[\#730217\]\/\[0\.08\] {
+  background-color: var(--mk-brand-container) !important;
+}
+
 html[data-theme='dark'] [class*='from-[#FD']:not([role='status'] *),
 html[data-theme='dark'] [class*='from-[#FC']:not([role='status'] *),
 html[data-theme='dark'] [class*='from-[#FF']:not([role='status'] *),
@@ -146,111 +217,166 @@ html[data-theme='dark'] [class*='from-[#F8']:not([role='status'] *),
 html[data-theme='dark'] [class*='from-[#F9']:not([role='status'] *),
 html[data-theme='dark'] [class*='from-[#FA']:not([role='status'] *),
 html[data-theme='dark'] [class*='from-white']:not([role='status'] *) {
-  background-image: linear-gradient(135deg, #1b2436 0%, #131c2e 100%) !important;
-  background-color: #131c2e !important;
+  background-image: linear-gradient(
+    135deg,
+    var(--mk-brand-soft) 0%,
+    var(--mk-surface-2) 58%,
+    var(--mk-surface-1) 100%
+  ) !important;
+  background-color: var(--mk-surface-2) !important;
 }
 
-/* Elevasi halus borderless untuk kartu utama (pengganti shadow terang) */
-html[data-theme='dark'] .shadow-\[0_1px_4px_rgba\(15\,23\,42\,0\.03\)\],
-html[data-theme='dark'] .shadow-\[0_1px_4px_rgba\(15\,23\,42\,0\.05\)\] {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05), 0 2px 8px rgba(0, 0, 0, 0.24);
-}
-
-/* 2. Konversi Latar Pastel & Status ke Tint Gelap Transparan */
+/* 3. Semantic & Financial Tints (Selektif, Tidak Menyilaukan) */
 html[data-theme='dark'] .bg-\[\#ECFDF5\],
 html[data-theme='dark'] .bg-\[\#DCFCE7\],
 html[data-theme='dark'] .bg-\[\#E8F8F0\],
 html[data-theme='dark'] .bg-\[\#F0FDF4\] {
-  background-color: rgba(16, 185, 129, 0.14) !important;
+  background-color: rgba(76, 203, 130, 0.12) !important;
 }
 
-html[data-theme='dark'] .bg-\[\#FEF2F2\],
-html[data-theme='dark'] .bg-\[\#FCECEF\],
-html[data-theme='dark'] .bg-\[\#FDF2F8\],
-html[data-theme='dark'] .bg-\[\#730217\]\/\[0\.07\],
-html[data-theme='dark'] .bg-\[\#730217\]\/\[0\.08\] {
-  background-color: rgba(244, 63, 94, 0.14) !important;
+html[data-theme='dark'] .bg-\[\#FEF2F2\] {
+  background-color: rgba(240, 113, 120, 0.12) !important;
 }
 
 html[data-theme='dark'] .bg-\[\#FEF3C7\],
 html[data-theme='dark'] .bg-\[\#FEF3E2\],
 html[data-theme='dark'] .bg-\[\#FFFBEB\] {
-  background-color: rgba(245, 158, 11, 0.14) !important;
+  background-color: rgba(242, 184, 75, 0.13) !important;
 }
 
 html[data-theme='dark'] .bg-\[\#EFF6FF\],
 html[data-theme='dark'] .bg-\[\#E6F4FE\] {
-  background-color: rgba(56, 189, 248, 0.14) !important;
+  background-color: rgba(105, 167, 245, 0.13) !important;
 }
 
-/* 3. Proteksi Spesifik: Kenop Toggle Switch, Progress Bar Maroon, & Tombol UpdateSnackbar */
+/* 4. Wadah Ikon & Ilustrasi Adaptif */
+/* Wadah logo bank & e-wallet: off-white lembut agar logo gelap tetap tajam tanpa silau */
+html[data-theme='dark'] span:has(> img[src*='/wallets/']),
+html[data-theme='dark'] div:has(> img[src*='/wallets/']):not(:has(> div)) {
+  background-color: var(--mk-text-primary) !important;
+}
+
+/* Wadah ikon kategori & transaksi: Surface 3 agar kontras jelas di atas Surface 1 & 2 */
+html[data-theme='dark'] span:has(> img[src*='/transaksi/']),
+html[data-theme='dark'] span:has(> img[src*='/kategori']),
+html[data-theme='dark'] div:has(> img[src*='/transaksi/']):not(:has(> div)),
+html[data-theme='dark'] div:has(> img[src*='/kategori']):not(:has(> div)) {
+  background-color: var(--mk-surface-3) !important;
+}
+
+/* Banner ilustrasi: fade mask sisi kiri agar teks deskripsi tetap terbaca bersih */
+html[data-theme='dark'] img[src*='banner-wallet.png'] {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    transparent 20%,
+    rgba(0, 0, 0, 0.92) 50%,
+    #000 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    transparent 20%,
+    rgba(0, 0, 0, 0.92) 50%,
+    #000 100%
+  );
+  filter: brightness(0.92) saturate(0.95);
+}
+
+/* Redam silau ringan untuk ilustrasi berwarna di atas permukaan gelap */
+html[data-theme='dark'] img[src*='/images/mykas/']:not([src*='/wallets/']):not([src*='/logo/']):not([src*='/bahasa/']) {
+  filter: brightness(0.93) contrast(1.02);
+}
+
+/* 5. Proteksi Spesifik: Kenop Toggle Switch, Progress Bar Maroon, & CTA UpdateSnackbar */
 html[data-theme='dark'] [role='switch'] > span.bg-white,
 html[data-theme='dark'] [role='status'] button.bg-white,
 html[data-theme='dark'] .bg-\[\#730217\] .overflow-hidden > .bg-white {
-  background-color: #ffffff !important;
+  background-color: var(--mk-text-primary) !important;
 }
 
 html[data-theme='dark'] [role='status'] button.bg-white.text-\[\#730217\] {
   color: #730217 !important;
 }
 
-/* 4. Tipografi & Warna Status Ramah OLED */
+/* 6. Visual Hierarchy & Typography */
 html[data-theme='dark'] .text-\[\#0F172A\],
 html[data-theme='dark'] .text-\[\#1E293B\],
 html[data-theme='dark'] .text-slate-900,
 html[data-theme='dark'] .text-slate-800 {
-  color: #f1f5f9 !important;
+  color: var(--mk-text-primary) !important;
 }
 
 html[data-theme='dark'] .text-\[\#334155\],
 html[data-theme='dark'] .text-\[\#475569\],
 html[data-theme='dark'] .text-slate-700,
 html[data-theme='dark'] .text-slate-600 {
-  color: #cbd5e1 !important;
+  color: var(--mk-text-secondary) !important;
 }
 
 html[data-theme='dark'] .text-\[\#64748B\],
 html[data-theme='dark'] .text-slate-500 {
-  color: #94a3b8 !important;
+  color: var(--mk-text-tertiary) !important;
 }
 
 html[data-theme='dark'] .text-\[\#94A3B8\],
 html[data-theme='dark'] .text-slate-400 {
-  color: #64748b !important;
+  color: var(--mk-text-disabled) !important;
 }
 
-html[data-theme='dark'] .text-\[\#730217\],
+html[data-theme='dark'] .text-\[\#730217\] {
+  color: var(--mk-brand-primary) !important;
+}
+
 html[data-theme='dark'] .text-\[\#BF0B2C\] {
-  color: #fb7185 !important;
+  color: var(--mk-expense) !important;
 }
 
 html[data-theme='dark'] .text-\[\#065F46\],
 html[data-theme='dark'] .text-\[\#059669\],
 html[data-theme='dark'] .text-\[\#16A34A\] {
-  color: #34d399 !important;
+  color: var(--mk-income) !important;
 }
 
 html[data-theme='dark'] .text-\[\#D97706\],
+html[data-theme='dark'] .text-\[\#C26A0A\],
 html[data-theme='dark'] .text-\[\#F28C0F\] {
-  color: #fbbf24 !important;
+  color: var(--mk-warning) !important;
+}
+
+html[data-theme='dark'] .text-\[\#0284C7\],
+html[data-theme='dark'] .text-\[\#2563EB\] {
+  color: var(--mk-info) !important;
 }
 
 html[data-theme='dark'] input::placeholder,
 html[data-theme='dark'] textarea::placeholder {
-  color: #64748b;
+  color: var(--mk-text-tertiary);
 }
 
-/* 5. Garis Pemisah & Border Halus */
-html[data-theme='dark'] .border-\[\#F1F5F9\],
+/* 7. Selective Borders, Dividers, Focus, & Overlays */
 html[data-theme='dark'] .border-\[\#E2E8F0\],
 html[data-theme='dark'] .border-\[\#CBD5E1\],
-html[data-theme='dark'] .border-slate-100,
 html[data-theme='dark'] .border-slate-200 {
-  border-color: rgba(255, 255, 255, 0.08) !important;
+  border-color: var(--mk-border-primary) !important;
+}
+
+html[data-theme='dark'] .border-\[\#F1F5F9\],
+html[data-theme='dark'] .border-slate-100 {
+  border-color: var(--mk-border-secondary) !important;
 }
 
 html[data-theme='dark'] .border-white {
-  border-color: #131c2e !important;
+  border-color: var(--mk-surface-1) !important;
+}
+
+html[data-theme='dark'] .border-\[\#730217\] {
+  border-color: var(--mk-brand-primary) !important;
+}
+
+html[data-theme='dark'] .focus-within\:border-\[\#730217\]:focus-within,
+html[data-theme='dark'] .focus\:border-\[\#730217\]:focus {
+  border-color: var(--mk-focus) !important;
 }
 
 html[data-theme='dark'] .divide-\[\#F1F5F9\] > :not(:last-child),
@@ -258,19 +384,27 @@ html[data-theme='dark'] .divide-\[\#E2E8F0\] > :not(:last-child),
 html[data-theme='dark'] .divide-\[\#E2E8F0\]\/60 > :not(:last-child),
 html[data-theme='dark'] .divide-\[\#E2E8F0\]\/70 > :not(:last-child),
 html[data-theme='dark'] .divide-slate-100 > :not(:last-child) {
-  border-color: rgba(255, 255, 255, 0.07) !important;
+  border-color: var(--mk-divider) !important;
 }
 
-/* 6. Skeleton Mode Gelap */
+html[data-theme='dark'] .bg-black\/40,
+html[data-theme='dark'] .bg-black\/45,
+html[data-theme='dark'] .bg-black\/50,
+html[data-theme='dark'] .bg-slate-900\/40,
+html[data-theme='dark'] .bg-slate-900\/50 {
+  background-color: var(--mk-overlay-sheet) !important;
+}
+
+/* 8. Skeleton Mode Gelap */
 html[data-theme='dark'] .mk-skeleton {
-  background-color: #1e293b;
+  background-color: var(--mk-surface-3);
 }
 
 html[data-theme='dark'] .mk-skeleton::after {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.08) 50%,
+    rgba(231, 232, 236, 0.08) 50%,
     transparent 100%
   );
 }
