@@ -158,7 +158,9 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
       >
         <span
           className={`w-[calc(21*var(--u))] h-[calc(21*var(--u))] flex items-center justify-center transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            isActive ? 'text-[#730217] scale-[1.06]' : 'text-[#94A3B8] scale-100'
+            isActive
+              ? 'text-[#730217] dark:text-[#E06A7D] scale-[1.06]'
+              : 'text-[#94A3B8] dark:text-[#656B78] scale-100'
           }`}
         >
           {isActive ? (
@@ -170,8 +172,8 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
         <span
           className={`text-[calc(10*var(--u))] leading-none transition-colors duration-[240ms] ${
             isActive
-              ? 'font-semibold text-[#730217]'
-              : 'font-medium text-[#94A3B8]'
+              ? 'font-semibold text-[#730217] dark:text-[#E06A7D]'
+              : 'font-medium text-[#94A3B8] dark:text-[#656B78]'
           }`}
         >
           {labels[key]}
@@ -185,16 +187,16 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
   return (
     <nav
       aria-label={language === 'id' ? 'Navigasi Utama' : 'Main Navigation'}
+      aria-hidden={hidden}
       onContextMenu={(e) => e.preventDefault()}
-      className={`fixed bottom-0 inset-x-0 z-40 flex justify-center pointer-events-none select-none transition-[transform,opacity] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-        hidden
-          ? 'translate-y-full opacity-0'
-          : 'translate-y-0 opacity-100'
+      style={{ transform: hidden ? 'translate3d(0, 100%, 0)' : 'translate3d(0, 0, 0)' }}
+      className={`fixed bottom-0 inset-x-0 z-40 flex justify-center pointer-events-none select-none will-change-transform ${
+        hidden ? 'opacity-0 invisible' : 'opacity-100 visible'
       }`}
     >
       <div
         style={{ paddingBottom: 'var(--sab)' }}
-        className="w-full max-w-[680px] bg-white shadow-[0_-4px_20px_rgba(15,23,42,0.04)] pointer-events-auto"
+        className="w-full max-w-[680px] bg-white dark:bg-[#191A20] shadow-[0_-4px_20px_rgba(15,23,42,0.04)] dark:shadow-[0_-4px_20px_rgba(0,0,0,0.32)] pointer-events-auto"
       >
         <div className="relative h-[calc(54*var(--u))] px-[calc(6*var(--u))] flex items-end justify-between">
           {renderTabButton(navItems[0])}
@@ -226,8 +228,8 @@ export const MkBottomNavBar: React.FC<MkBottomNavBarProps> = ({
             <span
               className={`text-[calc(10*var(--u))] leading-none transition-colors duration-[240ms] ${
                 isCatatActive
-                  ? 'font-semibold text-[#730217]'
-                  : 'font-medium text-[#94A3B8]'
+                  ? 'font-semibold text-[#730217] dark:text-[#E06A7D]'
+                  : 'font-medium text-[#94A3B8] dark:text-[#656B78]'
               }`}
             >
               {labels.catat}
