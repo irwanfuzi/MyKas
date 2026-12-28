@@ -55,7 +55,7 @@ header.sticky {
   backface-visibility: hidden;
 }
 
-/* Sembunyikan garis scroll, seragamkan Toggle Native, & Transisi Android M3 (Mobile + PWA) */
+/* Sembunyikan garis scroll, seragamkan Toggle Native, & Transisi Native Stack (Mobile + PWA) */
 @media (max-width: 1024px) {
   html,
   body,
@@ -124,27 +124,45 @@ header.sticky {
     transform: translate3d(calc(18 * var(--u)), 0, 0) !important;
   }
 
-  /* Transisi Sub-Halaman Gaya Android Material 3: Shared Axis X (Halus, GPU-Only 60fps) */
-  .mk-m3-enter-forward {
-    animation: mk-m3-enter-forward 420ms cubic-bezier(0.05, 0.7, 0.1, 1) backwards;
+  /* Transisi Native Stack (Double-rAF GPU Transition — Anti Frame Drop) */
+  .mk-nav-front-in {
+    box-shadow: -6px 0 20px rgba(0, 0, 0, 0.16);
+    transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
     backface-visibility: hidden;
-    will-change: transform, opacity;
+    will-change: transform;
   }
 
-  .mk-m3-exit-forward {
-    animation: mk-m3-exit-forward 420ms cubic-bezier(0.2, 0, 0, 1) forwards;
+  .mk-nav-front-out {
+    box-shadow: -6px 0 20px rgba(0, 0, 0, 0.16);
+    transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
     backface-visibility: hidden;
-    will-change: transform, opacity;
+    will-change: transform;
   }
 
-  .mk-m3-enter-backward {
-    animation: mk-m3-enter-backward 380ms cubic-bezier(0.05, 0.7, 0.1, 1) backwards;
+  .mk-nav-back-in {
+    transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
     backface-visibility: hidden;
-    will-change: transform, opacity;
+    will-change: transform;
   }
 
-  .mk-m3-exit-backward {
-    animation: mk-m3-exit-backward 380ms cubic-bezier(0.2, 0, 0, 1) forwards;
+  .mk-nav-back-out {
+    transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
+    backface-visibility: hidden;
+    will-change: transform;
+  }
+
+  .mk-nav-scrim-in {
+    transition: opacity 360ms cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: opacity;
+  }
+
+  .mk-nav-scrim-out {
+    transition: opacity 340ms cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: opacity;
+  }
+
+  .mk-nav-detail-in {
+    animation: mk-nav-detail-in 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
     backface-visibility: hidden;
     will-change: transform, opacity;
   }
@@ -641,53 +659,14 @@ html[data-theme='dark'] .mk-skeleton::after {
   }
 }
 
-@keyframes mk-m3-enter-forward {
+@keyframes mk-nav-detail-in {
   0% {
     opacity: 0;
-    transform: translate3d(44px, 0, 0);
-  }
-  30% {
-    opacity: 1;
+    transform: translate3d(28px, 0, 0);
   }
   100% {
     opacity: 1;
     transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes mk-m3-exit-forward {
-  0% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-  100% {
-    opacity: 0.45;
-    transform: translate3d(-32px, 0, 0);
-  }
-}
-
-@keyframes mk-m3-enter-backward {
-  0% {
-    opacity: 0.45;
-    transform: translate3d(-32px, 0, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes mk-m3-exit-backward {
-  0% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-  75% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(44px, 0, 0);
   }
 }
 
@@ -727,10 +706,13 @@ html[data-theme='dark'] .mk-skeleton::after {
   .animate-mk-breathe,
   .animate-mk-indeterminate,
   .mk-skeleton::after,
-  .mk-m3-enter-forward,
-  .mk-m3-exit-forward,
-  .mk-m3-enter-backward,
-  .mk-m3-exit-backward {
+  .mk-nav-front-in,
+  .mk-nav-front-out,
+  .mk-nav-back-in,
+  .mk-nav-back-out,
+  .mk-nav-scrim-in,
+  .mk-nav-scrim-out,
+  .mk-nav-detail-in {
     animation: none !important;
     transition: none !important;
   }
