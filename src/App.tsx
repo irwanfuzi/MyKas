@@ -155,7 +155,13 @@ export type SubpageRoute =
   | { id: 'notifications' }
   | null;
 
-type FullSubpagePhase = 'idle' | 'entering' | 'settled' | 'exiting';
+type FullSubpagePhase =
+  | 'idle'
+  | 'enter-prep'
+  | 'entering'
+  | 'settled'
+  | 'exit-prep'
+  | 'exiting';
 
 interface MyKasNativeWindow extends Window {
   MyKasNative?: {
@@ -171,8 +177,8 @@ const AUTH_READY_WITH_SESSION_TIMEOUT_MS = 8000;
 const NOTIF_EVAL_DEBOUNCE_MS = 450;
 const SMART_SCHEDULE_DEBOUNCE_MS = 800;
 const MAX_TRAY_DISPATCH_PER_BATCH = 3;
-const M3_ENTER_MS = 420;
-const M3_EXIT_MS = 380;
+const NAV_ENTER_MS = 380;
+const NAV_EXIT_MS = 360;
 
 const ROUTINE_FREQ_MULTIPLIER: Record<RoutineFrequency, number> = {
   daily: 30,
@@ -211,7 +217,9 @@ const LOCAL_DEFAULT_PROFILE: UserProfileData = {
 const HEADER_TITLE_BASE_CLS =
   'text-[calc(19*var(--u))] font-bold tracking-[-0.02em] leading-none truncate';
 
-function isFullScreenRoute(route: SubpageRoute): route is Exclude<SubpageRoute, null> {
+function isFullScreenRoute(
+  route: SubpageRoute
+): route is Exclude<SubpageRoute, null> {
   return Boolean(route && FULL_SCREEN_SUBPAGE_IDS.has(route.id));
 }
 
@@ -546,7 +554,7 @@ export default function App() {
   const [tabHistory, setTabHistory] = useState<MainTabKey[]>(['beranda']);
   const [subpage, setSubpage] = useState<SubpageRoute>(null);
 
-  // State transisi Android Material 3 (Shared Axis X) khusus Mobile + PWA
+  // State Native Stack Transition (Double-rAF GPU Transition — Mobile + PWA)
   const [fullSubpagePhase, setFullSubpagePhase] =
     useState<FullSubpagePhase>('idle');
   const [exitingFullSubpage, setExitingFullSubpage] =
@@ -557,6 +565,8 @@ export default function App() {
   const subpageRef = useRef<SubpageRoute>(subpage);
   subpageRef.current = subpage;
   const fullSubpageTimerRef = useRef<number | null>(null);
+  const transitionRaf1Ref = useRef<number | null>(null);
+  const transitionRaf2Ref = useRef<number | null>(null);
   const exitingScrollYRef = useRef<number>(0);
   const underlayScrollYRef = useRef<number>(0);
   const primaryFullContainerRef = useRef<HTMLDivElement | null>(null);
@@ -585,23 +595,33 @@ export default function App() {
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
   );
 
-  const clearFullSubpageTransition = useCallback(() => {
+  const cancelTransitionSchedulers = useCallback(() => {
     if (fullSubpageTimerRef.current !== null) {
       window.clearTimeout(fullSubpageTimerRef.current);
       fullSubpageTimerRef.current = null;
     }
+    if (transitionRaf1Ref.current !== null) {
+      window.cancelAnimationFrame(transitionRaf1Ref.current);
+      transitionRaf1Ref.current = null;
+    }
+    if (transitionRaf2Ref.current !== null) {
+      window.cancelAnimationFrame(transitionRaf2Ref.current);
+      transitionRaf2Ref.current = null;
+    }
+  }, []);
+
+  const clearFullSubpageTransition = useCallback(() => {
+    cancelTransitionSchedulers();
     setExitingFullSubpage(null);
     setUnderlayFullSubpage(null);
     setFullSubpagePhase('idle');
-  }, []);
+  }, [cancelTransitionSchedulers]);
 
   useEffect(() => {
     return () => {
-      if (fullSubpageTimerRef.current !== null) {
-        window.clearTimeout(fullSubpageTimerRef.current);
-      }
+      cancelTransitionSchedulers();
     };
-  }, []);
+  }, [cancelTransitionSchedulers]);
 
   const saveActiveTabScroll = useCallback(() => {
     if (subpageRef.current === null) {
@@ -747,22 +767,14 @@ export default function App() {
       ? '#111216'
       : '#FAFAFA';
 
-  // Pulihkan posisi scroll per tab & jaga posisi scroll subpage saat animasi Shared Axis X (tanpa lompat)
+  // Pulihkan posisi scroll tab utama (tanpa menyentuh window.scrollY saat subpage Mobile + PWA aktif)
   useLayoutEffect(() => {
     if (!isAppShellReady || typeof window === 'undefined') return;
 
     if (isFullScreenSubpage) {
-      if (fullSubpagePhase === 'entering') {
-        if (underlayOverlayRef.current) {
-          underlayOverlayRef.current.scrollTop = underlayScrollYRef.current;
-        }
-        return;
+      if (isDesktopViewport) {
+        window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
       }
-      if (fullSubpagePhase === 'exiting' && exitingOverlayRef.current) {
-        exitingOverlayRef.current.scrollTop = exitingScrollYRef.current;
-        return;
-      }
-      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
       return;
     }
 
@@ -771,23 +783,39 @@ export default function App() {
       return;
     }
 
+    if (
+      !isDesktopViewport &&
+      (fullSubpagePhase === 'exit-prep' || fullSubpagePhase === 'exiting')
+    ) {
+      return;
+    }
+
     const savedY = tabScrollPositionsRef.current[activeTab] ?? 0;
     window.scrollTo({ top: savedY, left: 0, behavior: 'auto' });
+  }, [activeTab, subpage?.id, isFullScreenSubpage, isDesktopViewport, isAppShellReady]);
+
+  // Sinkronisasi posisi scroll container subpage saat transisi antar sub-halaman penuh
+  useLayoutEffect(() => {
+    if (isDesktopViewport) return;
 
     if (
-      fullSubpagePhase === 'exiting' &&
-      exitingFullSubpage &&
-      primaryFullContainerRef.current
+      (fullSubpagePhase === 'enter-prep' || fullSubpagePhase === 'entering') &&
+      underlayOverlayRef.current
     ) {
-      primaryFullContainerRef.current.scrollTop = exitingScrollYRef.current;
+      underlayOverlayRef.current.scrollTop = underlayScrollYRef.current;
+    }
+
+    if (
+      (fullSubpagePhase === 'exit-prep' || fullSubpagePhase === 'exiting') &&
+      exitingOverlayRef.current
+    ) {
+      exitingOverlayRef.current.scrollTop = exitingScrollYRef.current;
     }
   }, [
-    activeTab,
-    subpage?.id,
-    isFullScreenSubpage,
     fullSubpagePhase,
+    underlayFullSubpage?.id,
     exitingFullSubpage?.id,
-    isAppShellReady
+    isDesktopViewport
   ]);
 
   // Kunci sinkronisasi warna status bar (termasuk direct bridge Android + pengaman transisi BottomSheet)
@@ -842,11 +870,7 @@ export default function App() {
       }
       if (withHaptic) triggerHaptic(10);
       pushBackGuardNow();
-
-      if (fullSubpageTimerRef.current !== null) {
-        window.clearTimeout(fullSubpageTimerRef.current);
-        fullSubpageTimerRef.current = null;
-      }
+      cancelTransitionSchedulers();
 
       if (isFullScreenRoute(route)) {
         if (isDesktopViewport) {
@@ -858,21 +882,30 @@ export default function App() {
         }
 
         if (isFullScreenRoute(prevRoute) && prevRoute.id !== route.id) {
-          underlayScrollYRef.current = getCurrentScrollY();
+          underlayScrollYRef.current =
+            primaryFullContainerRef.current?.scrollTop ?? 0;
           setUnderlayFullSubpage(prevRoute);
         } else {
           setUnderlayFullSubpage(null);
         }
 
         setExitingFullSubpage(null);
-        setFullSubpagePhase('entering');
+        setFullSubpagePhase('enter-prep');
         setSubpage(route);
 
-        fullSubpageTimerRef.current = window.setTimeout(() => {
-          setUnderlayFullSubpage(null);
-          setFullSubpagePhase('settled');
-          fullSubpageTimerRef.current = null;
-        }, M3_ENTER_MS);
+        // Double-rAF: tunggu mount + paint subpage di luar layar kanan (100%) selesai sebelum meluncur 60fps
+        transitionRaf1Ref.current = window.requestAnimationFrame(() => {
+          transitionRaf1Ref.current = null;
+          transitionRaf2Ref.current = window.requestAnimationFrame(() => {
+            transitionRaf2Ref.current = null;
+            setFullSubpagePhase('entering');
+            fullSubpageTimerRef.current = window.setTimeout(() => {
+              setUnderlayFullSubpage(null);
+              setFullSubpagePhase('settled');
+              fullSubpageTimerRef.current = null;
+            }, NAV_ENTER_MS);
+          });
+        });
         return;
       }
 
@@ -881,7 +914,7 @@ export default function App() {
       setFullSubpagePhase('idle');
       setSubpage(route);
     },
-    [isDesktopViewport, saveActiveTabScroll]
+    [cancelTransitionSchedulers, isDesktopViewport, saveActiveTabScroll]
   );
 
   const ingestDeliveredPushItems = useCallback(
@@ -2090,23 +2123,31 @@ export default function App() {
         ? { id: 'wallets-all' }
         : null;
 
-    if (fullSubpageTimerRef.current !== null) {
-      window.clearTimeout(fullSubpageTimerRef.current);
-      fullSubpageTimerRef.current = null;
-    }
+    cancelTransitionSchedulers();
 
     if (isFullScreenRoute(prev) && !isDesktopViewport) {
-      exitingScrollYRef.current = getCurrentScrollY();
+      exitingScrollYRef.current =
+        primaryFullContainerRef.current?.scrollTop ?? 0;
       setUnderlayFullSubpage(null);
       setExitingFullSubpage(prev);
-      setFullSubpagePhase('exiting');
+      setFullSubpagePhase('exit-prep');
       setSubpage(nextRoute);
 
-      fullSubpageTimerRef.current = window.setTimeout(() => {
-        setExitingFullSubpage(null);
-        setFullSubpagePhase(isFullScreenRoute(nextRoute) ? 'settled' : 'idle');
-        fullSubpageTimerRef.current = null;
-      }, M3_EXIT_MS);
+      // Double-rAF: munculkan layar belakang di -16% dulu sebelum layar depan meluncur keluar 60fps
+      transitionRaf1Ref.current = window.requestAnimationFrame(() => {
+        transitionRaf1Ref.current = null;
+        transitionRaf2Ref.current = window.requestAnimationFrame(() => {
+          transitionRaf2Ref.current = null;
+          setFullSubpagePhase('exiting');
+          fullSubpageTimerRef.current = window.setTimeout(() => {
+            setExitingFullSubpage(null);
+            setFullSubpagePhase(
+              isFullScreenRoute(nextRoute) ? 'settled' : 'idle'
+            );
+            fullSubpageTimerRef.current = null;
+          }, NAV_EXIT_MS);
+        });
+      });
       return;
     }
 
@@ -2114,7 +2155,7 @@ export default function App() {
     setExitingFullSubpage(null);
     setFullSubpagePhase(isFullScreenRoute(nextRoute) ? 'settled' : 'idle');
     setSubpage(nextRoute);
-  }, [isDesktopViewport]);
+  }, [cancelTransitionSchedulers, isDesktopViewport]);
 
   const isAppManagedSubpage =
     isAppShellReady && subpage !== null && !isNotificationsSubpage;
@@ -2368,60 +2409,160 @@ export default function App() {
     isBerandaRoot || isAnalisisRoot || isRiwayatRoot || isProfilRoot;
   const shellBgClass = darkModeEnabled ? 'bg-[#111216]' : 'bg-[#FAFAFA]';
 
-  // Slot utama sub-halaman penuh (mempertahankan instance React saat entering -> settled -> exiting)
+  const isEnteringPhase =
+    fullSubpagePhase === 'enter-prep' || fullSubpagePhase === 'entering';
+  const isExitingPhase =
+    fullSubpagePhase === 'exit-prep' || fullSubpagePhase === 'exiting';
+
+  // Slot utama sub-halaman penuh (instance React tetap terjaga dari enter-prep -> settled -> exiting)
   const primaryFullRoute: Exclude<SubpageRoute, null> | null =
     isFullScreenSubpage
       ? subpage
-      : fullSubpagePhase === 'exiting'
+      : isExitingPhase
         ? exitingFullSubpage
         : null;
 
   const isPrimaryExitingToShell =
-    !isFullScreenSubpage &&
-    fullSubpagePhase === 'exiting' &&
-    Boolean(exitingFullSubpage);
+    !isFullScreenSubpage && isExitingPhase && Boolean(exitingFullSubpage);
 
   const isPoppingBetweenFullSubpages =
+    isFullScreenSubpage && isExitingPhase && Boolean(exitingFullSubpage);
+
+  const isPushingBetweenFullSubpages =
+    !isDesktopViewport &&
     isFullScreenSubpage &&
-    fullSubpagePhase === 'exiting' &&
-    Boolean(exitingFullSubpage);
+    isEnteringPhase &&
+    Boolean(underlayFullSubpage);
 
   const isPushingFromShell =
     !isDesktopViewport &&
     isFullScreenSubpage &&
-    fullSubpagePhase === 'entering' &&
+    isEnteringPhase &&
     !underlayFullSubpage;
 
   const isPoppingToShell = !isDesktopViewport && isPrimaryExitingToShell;
 
-  const primaryFullWrapperClass = isPrimaryExitingToShell
-    ? `fixed inset-0 z-[65] overflow-y-auto overscroll-y-none pointer-events-none ${shellBgClass} mk-m3-exit-backward`
-    : isPoppingBetweenFullSubpages
-      ? `fixed inset-0 z-[58] overflow-y-auto overscroll-y-none pointer-events-none ${shellBgClass} mk-m3-enter-backward`
-      : fullSubpagePhase === 'entering' && !isDesktopViewport
-        ? `fixed inset-0 z-[65] overflow-y-auto overscroll-y-none ${shellBgClass} mk-m3-enter-forward`
-        : 'w-full min-h-dvh';
+  // Hitung kelas & transform GPU-only untuk slot subpage utama
+  let primaryFullWrapperClass = 'w-full min-h-dvh';
+  let primaryFullStyle: React.CSSProperties | undefined;
 
-  const mainColumnTransitionClass = isPushingFromShell
-    ? 'mk-m3-exit-forward pointer-events-none'
-    : isPoppingToShell
-      ? 'mk-m3-enter-backward pointer-events-none'
-      : '';
+  if (!isDesktopViewport && primaryFullRoute) {
+    const fixedBase = `fixed inset-0 overflow-y-auto overscroll-y-none ${shellBgClass}`;
+
+    if (isPrimaryExitingToShell) {
+      primaryFullWrapperClass = `${fixedBase} z-[48] pointer-events-none ${
+        fullSubpagePhase === 'exiting' ? 'mk-nav-front-out' : ''
+      }`;
+      primaryFullStyle = {
+        transform:
+          fullSubpagePhase === 'exiting'
+            ? 'translate3d(100%, 0, 0)'
+            : 'translate3d(0, 0, 0)'
+      };
+    } else if (isPoppingBetweenFullSubpages) {
+      primaryFullWrapperClass = `${fixedBase} z-[46] pointer-events-none ${
+        fullSubpagePhase === 'exiting' ? 'mk-nav-back-out' : ''
+      }`;
+      primaryFullStyle = {
+        transform:
+          fullSubpagePhase === 'exiting'
+            ? 'translate3d(0, 0, 0)'
+            : 'translate3d(-16%, 0, 0)'
+      };
+    } else if (isEnteringPhase) {
+      primaryFullWrapperClass = `${fixedBase} z-[48] ${
+        fullSubpagePhase === 'entering' ? 'mk-nav-front-in' : ''
+      }`;
+      primaryFullStyle = {
+        transform:
+          fullSubpagePhase === 'entering'
+            ? 'translate3d(0, 0, 0)'
+            : 'translate3d(100%, 0, 0)'
+      };
+    } else {
+      primaryFullWrapperClass = `${fixedBase} z-[48]`;
+    }
+  }
+
+  // Hitung kelas & transform parallax layar utama di belakang subpage
+  let mainColumnTransitionClass = '';
+  let mainColumnStyle: React.CSSProperties | undefined;
+
+  if (isPushingFromShell) {
+    mainColumnTransitionClass = `pointer-events-none ${
+      fullSubpagePhase === 'entering' ? 'mk-nav-back-in' : ''
+    }`;
+    mainColumnStyle = {
+      transform:
+        fullSubpagePhase === 'entering'
+          ? 'translate3d(-16%, 0, 0)'
+          : 'translate3d(0, 0, 0)'
+    };
+  } else if (isPoppingToShell) {
+    mainColumnTransitionClass = `pointer-events-none ${
+      fullSubpagePhase === 'exiting' ? 'mk-nav-back-out' : ''
+    }`;
+    mainColumnStyle = {
+      transform:
+        fullSubpagePhase === 'exiting'
+          ? 'translate3d(0, 0, 0)'
+          : 'translate3d(-16%, 0, 0)'
+    };
+  }
+
+  const showTransitionScrim =
+    !isDesktopViewport &&
+    (isPushingFromShell ||
+      isPoppingToShell ||
+      isPushingBetweenFullSubpages ||
+      isPoppingBetweenFullSubpages);
+
+  const scrimClass =
+    fullSubpagePhase === 'entering'
+      ? 'mk-nav-scrim-in'
+      : fullSubpagePhase === 'exiting'
+        ? 'mk-nav-scrim-out'
+        : '';
+
+  const scrimOpacity =
+    fullSubpagePhase === 'entering' || fullSubpagePhase === 'exit-prep' ? 1 : 0;
+
+  // Pada Mobile + PWA, layar utama cukup visibility:hidden (bukan display:none) agar bebas reflow saat Back
+  const mainShellVisibilityClass = isFullSubpageSettled
+    ? isDesktopViewport
+      ? 'hidden'
+      : 'flex invisible pointer-events-none'
+    : 'flex';
 
   return (
     <>
-      {/* Underlay saat masuk antar sub-halaman penuh (contoh: Rincian Wallet -> Transfer Dana) */}
-      {!isDesktopViewport &&
-        underlayFullSubpage &&
-        fullSubpagePhase === 'entering' && (
-          <div
-            ref={underlayOverlayRef}
-            aria-hidden="true"
-            className={`fixed inset-0 z-[58] overflow-y-auto overscroll-y-none pointer-events-none ${shellBgClass} mk-m3-exit-forward`}
-          >
-            {renderFullScreenRoute(underlayFullSubpage)}
-          </div>
-        )}
+      {/* Underlay saat push antar sub-halaman penuh (contoh: Rincian Wallet -> Transfer Dana) */}
+      {isPushingBetweenFullSubpages && underlayFullSubpage && (
+        <div
+          ref={underlayOverlayRef}
+          aria-hidden="true"
+          style={{
+            transform:
+              fullSubpagePhase === 'entering'
+                ? 'translate3d(-16%, 0, 0)'
+                : 'translate3d(0, 0, 0)'
+          }}
+          className={`fixed inset-0 z-[46] overflow-y-auto overscroll-y-none pointer-events-none ${shellBgClass} ${
+            fullSubpagePhase === 'entering' ? 'mk-nav-back-in' : ''
+          }`}
+        >
+          {renderFullScreenRoute(underlayFullSubpage)}
+        </div>
+      )}
+
+      {/* Scrim redup halus di antara layar belakang dan layar depan */}
+      {showTransitionScrim && (
+        <div
+          aria-hidden="true"
+          style={{ opacity: scrimOpacity }}
+          className={`fixed inset-0 z-[47] bg-black/22 pointer-events-none ${scrimClass}`}
+        />
+      )}
 
       {/* Slot sub-halaman penuh aktif / sedang menutup ke layar utama */}
       {primaryFullRoute && (
@@ -2429,6 +2570,7 @@ export default function App() {
           key={primaryFullRoute.id}
           ref={primaryFullContainerRef}
           aria-hidden={isPrimaryExitingToShell}
+          style={primaryFullStyle}
           className={primaryFullWrapperClass}
         >
           {renderFullScreenRoute(primaryFullRoute)}
@@ -2443,7 +2585,15 @@ export default function App() {
             key={`exit-${exitingFullSubpage.id}`}
             ref={exitingOverlayRef}
             aria-hidden="true"
-            className={`fixed inset-0 z-[65] overflow-y-auto overscroll-y-none pointer-events-none ${shellBgClass} mk-m3-exit-backward`}
+            style={{
+              transform:
+                fullSubpagePhase === 'exiting'
+                  ? 'translate3d(100%, 0, 0)'
+                  : 'translate3d(0, 0, 0)'
+            }}
+            className={`fixed inset-0 z-[49] overflow-y-auto overscroll-y-none pointer-events-none ${shellBgClass} ${
+              fullSubpagePhase === 'exiting' ? 'mk-nav-front-out' : ''
+            }`}
           >
             {renderFullScreenRoute(exitingFullSubpage)}
           </div>
@@ -2452,9 +2602,7 @@ export default function App() {
       <div
         onContextMenu={(e) => e.preventDefault()}
         aria-hidden={isFullSubpageSettled}
-        className={`relative min-h-dvh w-full text-[#0F172A] justify-center overscroll-y-none overflow-x-clip ${shellBgClass} ${
-          isFullSubpageSettled ? 'hidden' : 'flex'
-        }`}
+        className={`relative min-h-dvh w-full text-[#0F172A] justify-center overscroll-y-none overflow-x-clip ${shellBgClass} ${mainShellVisibilityClass}`}
       >
         {isEdgeToEdgeMaroonTab && (
           <div
@@ -2471,7 +2619,8 @@ export default function App() {
             paddingBottom:
               isSubpageOpen && !isPushingFromShell
                 ? 'calc(24 * var(--u) + var(--sab))'
-                : 'calc(88 * var(--u) + var(--sab))'
+                : 'calc(88 * var(--u) + var(--sab))',
+            ...mainColumnStyle
           }}
           className={`w-full max-w-[680px] flex flex-col ${
             isEdgeToEdgeMaroonTab ? '' : 'px-[calc(16*var(--u))]'
@@ -2911,7 +3060,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
     : [];
 
   return (
-    <section className="mk-m3-enter-forward bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(18*var(--u))] space-y-[calc(14*var(--u))]">
+    <section className="mk-nav-detail-in bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(18*var(--u))] space-y-[calc(14*var(--u))]">
       <div className="flex items-center gap-[calc(10*var(--u))] text-[#059669]">
         <CheckCircle2 className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]" />
         <span className="text-[calc(14.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A]">
