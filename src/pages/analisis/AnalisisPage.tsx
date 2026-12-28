@@ -176,13 +176,13 @@ const ROUTINE_FREQ_MULTIPLIER: Record<RoutineFrequency, number> = {
 };
 
 const CARD_CLS =
-  'bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(15*var(--u))]';
+  'bg-white dark:bg-[#191A20] rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(15*var(--u))]';
 const SHEET_LIST_CLS =
-  'rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60';
+  'rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] dark:bg-[#202229] divide-y divide-[#E2E8F0]/60 dark:divide-[#292B33]';
 const OUTLINE_BTN_CLS =
-  'h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]';
+  'h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] dark:border-[#E06A7D] bg-white dark:bg-[#191A20] text-[#730217] dark:text-[#E06A7D] active:bg-[#730217]/[0.05] text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]';
 const PRIMARY_BTN_CLS =
-  'h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]';
+  'h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] dark:bg-[#BF0B2C] active:bg-[#BF0B2C] text-white text-[calc(13.5*var(--u))] font-semibold transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]';
 
 const DONUT_SLICE_COLORS = ['#730217', '#F97316', '#F28C0F', '#F4C2C2'];
 
@@ -259,44 +259,44 @@ const GOAL_ICON_RULES: ReadonlyArray<{
   {
     pattern: /darurat|emergency|jaga|cadangan/i,
     Icon: ShieldAlert,
-    bgClass: 'bg-[#FDF2F5]',
-    textClass: 'text-[#BF0B2C]'
+    bgClass: 'bg-[#FDF2F5] dark:bg-[#3B1720]',
+    textClass: 'text-[#BF0B2C] dark:text-[#F07178]'
   },
   {
     pattern: /libur|vacation|travel|wisata|pantai|jalan|umroh|haji/i,
     Icon: Plane,
-    bgClass: 'bg-[#FDF2F5]',
-    textClass: 'text-[#0284C7]'
+    bgClass: 'bg-[#FDF2F5] dark:bg-[#3B1720]',
+    textClass: 'text-[#0284C7] dark:text-[#69A7F5]'
   },
   {
     pattern: /laptop|macbook|pc|komputer|hp|gadget|iphone|kamera/i,
     Icon: Laptop,
-    bgClass: 'bg-[#FDF2F5]',
-    textClass: 'text-[#7C3AED]'
+    bgClass: 'bg-[#FDF2F5] dark:bg-[#3B1720]',
+    textClass: 'text-[#7C3AED] dark:text-[#C4B5FD]'
   },
   {
     pattern: /rumah|hunian|kpr|kos|apartemen|renov/i,
     Icon: Home,
-    bgClass: 'bg-[#FDF2F5]',
-    textClass: 'text-[#730217]'
+    bgClass: 'bg-[#FDF2F5] dark:bg-[#3B1720]',
+    textClass: 'text-[#730217] dark:text-[#E06A7D]'
   },
   {
     pattern: /mobil|motor|kendaraan|vespa|sepeda/i,
     Icon: Car,
-    bgClass: 'bg-[#FDF2F5]',
-    textClass: 'text-[#D97706]'
+    bgClass: 'bg-[#FDF2F5] dark:bg-[#3B1720]',
+    textClass: 'text-[#D97706] dark:text-[#F2B84B]'
   },
   {
     pattern: /nikah|wedding|keluarga|anak/i,
     Icon: Heart,
-    bgClass: 'bg-[#FDF2F5]',
-    textClass: 'text-[#BF0B2C]'
+    bgClass: 'bg-[#FDF2F5] dark:bg-[#3B1720]',
+    textClass: 'text-[#BF0B2C] dark:text-[#F07178]'
   },
   {
     pattern: /kuliah|sekolah|pendidikan|kursus|beasiswa/i,
     Icon: GraduationCap,
-    bgClass: 'bg-[#FDF2F5]',
-    textClass: 'text-[#065F46]'
+    bgClass: 'bg-[#FDF2F5] dark:bg-[#3B1720]',
+    textClass: 'text-[#065F46] dark:text-[#4CCB82]'
   }
 ];
 
@@ -315,8 +315,8 @@ function getGoalIconMeta(title: string): {
   }
   return {
     Icon: PiggyBank,
-    bgClass: 'bg-[#FDF2F5]',
-    textClass: 'text-[#730217]'
+    bgClass: 'bg-[#FDF2F5] dark:bg-[#3B1720]',
+    textClass: 'text-[#730217] dark:text-[#E06A7D]'
   };
 }
 
@@ -635,7 +635,7 @@ const SwipeableGoalRow: React.FC<SwipeableGoalRowProps> = ({
   const { Icon: GoalIcon, bgClass, textClass } = getGoalIconMeta(formattedTitle);
 
   return (
-    <div className="relative overflow-hidden bg-white">
+    <div className="relative overflow-hidden bg-white dark:bg-[#191A20]">
       {/* Aksi Swipe di Belakang Kanan (Ubah & Hapus — hanya mount saat digeser/terbuka) */}
       {actionsMounted && (
         <div
@@ -704,7 +704,7 @@ const SwipeableGoalRow: React.FC<SwipeableGoalRowProps> = ({
               ? 'none'
               : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)'
         }}
-        className="relative z-10 bg-white px-[calc(15*var(--u))] py-[calc(10.5*var(--u))] flex items-center gap-[calc(11*var(--u))] text-left will-change-transform active:bg-[#FAFAFA]"
+        className="relative z-10 bg-white dark:bg-[#191A20] px-[calc(15*var(--u))] py-[calc(10.5*var(--u))] flex items-center gap-[calc(11*var(--u))] text-left will-change-transform active:bg-[#FAFAFA] dark:active:bg-[#202229]"
       >
         <span
           className={`w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-[calc(10*var(--u))] ${bgClass} ${textClass} flex items-center justify-center shrink-0`}
@@ -717,24 +717,24 @@ const SwipeableGoalRow: React.FC<SwipeableGoalRowProps> = ({
 
         <div className="min-w-0 flex-1 space-y-[calc(6.5*var(--u))]">
           <div className="min-w-0">
-            <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate leading-tight">
+            <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC] truncate leading-tight">
               {formattedTitle}
             </p>
-            <p className="text-[calc(11*var(--u))] font-medium text-[#64748B] tabular-nums truncate mt-[calc(2*var(--u))]">
+            <p className="text-[calc(11*var(--u))] font-medium text-[#64748B] dark:text-[#8D94A3] tabular-nums truncate mt-[calc(2*var(--u))]">
               {formatIDR(goal.savedAmount)} /{' '}
               {formatNumberID(goal.targetAmount) || '0'}
             </p>
           </div>
 
           <div className="flex items-center gap-[calc(8*var(--u))]">
-            <div className="relative flex-1 h-[calc(18*var(--u))] rounded-full bg-[#E2E8F0]/75 overflow-hidden">
+            <div className="relative flex-1 h-[calc(18*var(--u))] rounded-full bg-[#E2E8F0]/75 dark:bg-[#292B34] overflow-hidden">
               <div
                 style={{ transform: `scaleX(${barScale})` }}
-                className="absolute inset-y-0 left-0 w-full rounded-full bg-[#730217] origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
+                className="absolute inset-y-0 left-0 w-full rounded-full bg-[#730217] dark:bg-[#BF0B2C] origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
               />
             </div>
 
-            <span className="min-w-[calc(42*var(--u))] h-[calc(18*var(--u))] px-[calc(7.5*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] text-[calc(10.5*var(--u))] font-bold tabular-nums leading-none flex items-center justify-center shrink-0">
+            <span className="min-w-[calc(42*var(--u))] h-[calc(18*var(--u))] px-[calc(7.5*var(--u))] rounded-full bg-[#FCECEF] dark:bg-[#3B1720] text-[#730217] dark:text-[#E06A7D] text-[calc(10.5*var(--u))] font-bold tabular-nums leading-none flex items-center justify-center shrink-0">
               {pct}%
             </span>
           </div>
@@ -1850,7 +1850,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       <div
         role="tablist"
         aria-label={isID ? 'Pilih arus dana' : 'Select cashflow type'}
-        className="relative grid grid-cols-2 w-[calc(114*var(--u))] h-[calc(28*var(--u))] p-[calc(2.5*var(--u))] rounded-full bg-[#F1F5F9] shrink-0"
+        className="relative grid grid-cols-2 w-[calc(114*var(--u))] h-[calc(28*var(--u))] p-[calc(2.5*var(--u))] rounded-full bg-[#F1F5F9] dark:bg-[#292B34] shrink-0"
       >
         <span
           aria-hidden="true"
@@ -1880,7 +1880,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                 onChange(opt.key);
               }}
               className={`relative z-10 text-[calc(11*var(--u))] font-semibold leading-none transition-colors duration-[220ms] ${
-                active ? 'text-white' : 'text-[#64748B]'
+                active ? 'text-white' : 'text-[#64748B] dark:text-[#8D94A3]'
               }`}
             >
               {opt.label}
@@ -1912,7 +1912,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     if (showImage) {
       return (
         <span
-          className={`${sizeClass} ${shapeClass} ${surfaceClass} p-0 flex items-center justify-center shrink-0 overflow-hidden`}
+          className={`${sizeClass} ${shapeClass} ${surfaceClass} dark:bg-[#292B34] p-0 flex items-center justify-center shrink-0 overflow-hidden`}
         >
           <img
             src={imageSrc}
@@ -2010,10 +2010,10 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         })}
 
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-[calc(28*var(--u))]">
-          <span className="text-[calc(9.5*var(--u))] font-bold text-[#0F172A] leading-none">
+          <span className="text-[calc(9.5*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC] leading-none">
             Rp
           </span>
-          <span className="text-[calc(11*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] tabular-nums leading-tight mt-[calc(2*var(--u))] truncate max-w-full">
+          <span className="text-[calc(11*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] dark:text-[#E7E8EC] tabular-nums leading-tight mt-[calc(2*var(--u))] truncate max-w-full">
             {formatNumberID(activeCompositionTotal)}
           </span>
         </div>
@@ -2106,7 +2106,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                     x={chartLeft - 8}
                     y={yPos + 3.5}
                     textAnchor="end"
-                    className="fill-[#64748B] text-[9.5px] font-medium tabular-nums"
+                    className="fill-[#64748B] dark:fill-[#8D94A3] text-[9.5px] font-medium tabular-nums"
                   >
                     {formatAxisShort(val, isID)}
                   </text>
@@ -2191,9 +2191,9 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   className={`px-[calc(7*var(--u))] py-[calc(2.5*var(--u))] rounded-[calc(6*var(--u))] text-[calc(10.5*var(--u))] font-semibold transition-colors ${
                     isSelected
                       ? isIncomeTrend
-                        ? 'bg-[#ECFDF5] text-[#065F46]'
-                        : 'bg-[#FCECEF] text-[#730217]'
-                      : 'text-[#64748B]'
+                        ? 'bg-[#ECFDF5] dark:bg-[#4CCB82]/15 text-[#065F46] dark:text-[#4CCB82]'
+                        : 'bg-[#FCECEF] dark:bg-[#3B1720] text-[#730217] dark:text-[#E06A7D]'
+                      : 'text-[#64748B] dark:text-[#8D94A3]'
                   }`}
                 >
                   {pt.shortLabel}
@@ -2204,13 +2204,13 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         </div>
 
         {/* Kartu Ringkasan Rata-rata & Perbandingan Bulan Sebelumnya */}
-        <div className="rounded-[calc(10*var(--u))] bg-[#F8FAFC] px-[calc(11*var(--u))] py-[calc(10*var(--u))] flex items-center gap-[calc(10*var(--u))]">
+        <div className="rounded-[calc(10*var(--u))] bg-[#F8FAFC] dark:bg-[#202229] px-[calc(11*var(--u))] py-[calc(10*var(--u))] flex items-center gap-[calc(10*var(--u))]">
           <div className="flex items-center gap-[calc(9*var(--u))] min-w-0 flex-[1.15]">
             <span
               className={`w-[calc(32*var(--u))] h-[calc(32*var(--u))] rounded-full flex items-center justify-center shrink-0 ${
                 isIncomeTrend
-                  ? 'bg-[#ECFDF5] text-[#065F46]'
-                  : 'bg-[#FCECEF] text-[#730217]'
+                  ? 'bg-[#ECFDF5] dark:bg-[#4CCB82]/15 text-[#065F46] dark:text-[#4CCB82]'
+                  : 'bg-[#FCECEF] dark:bg-[#3B1720] text-[#730217] dark:text-[#E06A7D]'
               }`}
             >
               <BarChart2
@@ -2219,7 +2219,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               />
             </span>
             <div className="min-w-0">
-              <p className="text-[calc(10*var(--u))] font-medium text-[#64748B] leading-tight truncate">
+              <p className="text-[calc(10*var(--u))] font-medium text-[#64748B] dark:text-[#8D94A3] leading-tight truncate">
                 {isIncomeTrend
                   ? isID
                     ? 'Rata-rata Pemasukan'
@@ -2228,7 +2228,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                     ? 'Rata-rata Pengeluaran'
                     : 'Avg. Expense'}
               </p>
-              <p className="text-[calc(12.5*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] tabular-nums leading-tight mt-[calc(2*var(--u))] truncate">
+              <p className="text-[calc(12.5*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] dark:text-[#E7E8EC] tabular-nums leading-tight mt-[calc(2*var(--u))] truncate">
                 {formatIDR(trendAverage)}
               </p>
             </div>
@@ -2236,15 +2236,15 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
           <span
             aria-hidden="true"
-            className="w-px self-stretch my-[calc(2*var(--u))] bg-[#E2E8F0] shrink-0"
+            className="w-px self-stretch my-[calc(2*var(--u))] bg-[#E2E8F0] dark:bg-[#292B33] shrink-0"
           />
 
           <div className="flex items-center gap-[calc(8*var(--u))] min-w-0 flex-1">
             <span
               className={`w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full flex items-center justify-center shrink-0 ${
                 isDeltaUp
-                  ? 'bg-[#ECFDF5] text-[#065F46]'
-                  : 'bg-[#FCECEF] text-[#BF0B2C]'
+                  ? 'bg-[#ECFDF5] dark:bg-[#4CCB82]/15 text-[#065F46] dark:text-[#4CCB82]'
+                  : 'bg-[#FCECEF] dark:bg-[#3B1720] text-[#BF0B2C] dark:text-[#F07178]'
               }`}
             >
               {isDeltaUp ? (
@@ -2262,12 +2262,14 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             <div className="min-w-0">
               <p
                 className={`text-[calc(12*var(--u))] font-bold tabular-nums leading-tight ${
-                  isDeltaUp ? 'text-[#065F46]' : 'text-[#BF0B2C]'
+                  isDeltaUp
+                    ? 'text-[#065F46] dark:text-[#4CCB82]'
+                    : 'text-[#BF0B2C] dark:text-[#F07178]'
                 }`}
               >
                 {formattedDelta}
               </p>
-              <p className="text-[calc(10*var(--u))] font-medium text-[#64748B] leading-tight mt-[calc(2*var(--u))] truncate capitalize">
+              <p className="text-[calc(10*var(--u))] font-medium text-[#64748B] dark:text-[#8D94A3] leading-tight mt-[calc(2*var(--u))] truncate capitalize">
                 vs. {prevFullLabel}
               </p>
             </div>
@@ -2449,18 +2451,18 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="bg-[#FAFAFA] min-h-[calc(100dvh-110px)] flex flex-col select-none"
+      className="bg-[#FAFAFA] dark:bg-[#111216] min-h-[calc(100dvh-110px)] flex flex-col select-none"
     >
       {/* Bahu Lengkungan Kanvas Menyatu Utuh & Sticky di Bawah Header Maroon (Anti Garis Bocor) */}
       <div
         style={{ top: 'calc(58 * var(--u) + var(--sat) - 1px)' }}
-        className="sticky z-20 -mt-[2px] pt-[1px] bg-[#FAFAFA]"
+        className="sticky z-20 -mt-[2px] pt-[1px] bg-[#FAFAFA] dark:bg-[#111216]"
       >
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 h-[calc(28*var(--u))] bg-[#730217]"
         />
-        <div className="relative bg-[#FAFAFA] rounded-t-[calc(24*var(--u))] px-[calc(16*var(--u))] pt-[calc(18*var(--u))] pb-[calc(10*var(--u))]">
+        <div className="relative bg-[#FAFAFA] dark:bg-[#111216] rounded-t-[calc(24*var(--u))] px-[calc(16*var(--u))] pt-[calc(18*var(--u))] pb-[calc(10*var(--u))]">
           {/* 1. Segmented Control 3 Tab Borderless: Cross-fade Pil Per Tab (Anti Potong Teks) */}
           <div
             ref={segBarRef}
@@ -2472,7 +2474,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             onTouchMove={handleSegTouchMove}
             onTouchEnd={handleSegTouchEnd}
             onTouchCancel={handleSegTouchEnd}
-            className="grid grid-cols-3 h-[calc(40*var(--u))] p-[calc(3*var(--u))] rounded-full bg-white shadow-[0_1px_4px_rgba(15,23,42,0.05)] touch-pan-y"
+            className="grid grid-cols-3 h-[calc(40*var(--u))] p-[calc(3*var(--u))] rounded-full bg-white dark:bg-[#191A20] shadow-[0_1px_4px_rgba(15,23,42,0.05)] touch-pan-y"
           >
             {(
               [
@@ -2517,7 +2519,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                       opacity: 1 - activeWeight,
                       transition: fadeTransition
                     }}
-                    className="relative z-10 text-[#0F172A] will-change-[opacity]"
+                    className="relative z-10 text-[#0F172A] dark:text-[#E7E8EC] will-change-[opacity]"
                   >
                     {tab.label}
                   </span>
@@ -2545,7 +2547,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         onTouchMove={handlePagerTouchMove}
         onTouchEnd={handlePagerTouchEnd}
         onTouchCancel={handlePagerTouchEnd}
-        className="flex-1 bg-[#FAFAFA] pt-[calc(4*var(--u))] pb-[calc(20*var(--u))] overflow-x-hidden"
+        className="flex-1 bg-[#FAFAFA] dark:bg-[#111216] pt-[calc(4*var(--u))] pb-[calc(20*var(--u))] overflow-x-hidden"
       >
         <div
           style={{
@@ -2583,12 +2585,12 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               }
             >
               <section className={`${CARD_CLS} space-y-[calc(12*var(--u))]`}>
-                <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A]">
+                <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC]">
                   {t.analisis.cashflow}
                 </h2>
 
                 <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
-                  <div className="rounded-[calc(10*var(--u))] bg-[#ECFDF5] p-[calc(11*var(--u))] flex items-center gap-[calc(9*var(--u))] min-w-0">
+                  <div className="rounded-[calc(10*var(--u))] bg-[#ECFDF5] dark:bg-[#4CCB82]/12 p-[calc(11*var(--u))] flex items-center gap-[calc(9*var(--u))] min-w-0">
                     <span className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full bg-[#065F46] text-white flex items-center justify-center shrink-0">
                       <ArrowDown
                         className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
@@ -2596,10 +2598,10 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                       />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="text-[calc(10.5*var(--u))] font-semibold text-[#065F46] leading-none">
+                      <p className="text-[calc(10.5*var(--u))] font-semibold text-[#065F46] dark:text-[#4CCB82] leading-none">
                         {t.common.income}
                       </p>
-                      <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] truncate mt-[calc(4*var(--u))] tabular-nums">
+                      <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] dark:text-[#E7E8EC] truncate mt-[calc(4*var(--u))] tabular-nums">
                         {formatIDR(income)}
                       </p>
                       {incomeDeltaPct !== null && (
@@ -2607,15 +2609,15 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                           <span
                             className={
                               incomeDeltaPct >= 0
-                                ? 'text-[#065F46]'
-                                : 'text-[#BF0B2C]'
+                                ? 'text-[#065F46] dark:text-[#4CCB82]'
+                                : 'text-[#BF0B2C] dark:text-[#F07178]'
                             }
                           >
                             {incomeDeltaPct >= 0 ? '↑' : '↓'}{' '}
                             {incomeDeltaPct >= 0 ? '+' : ''}
                             {incomeDeltaPct.toFixed(1).replace('.', ',')}%
                           </span>
-                          <span className="text-[#64748B] font-medium truncate">
+                          <span className="text-[#64748B] dark:text-[#8D94A3] font-medium truncate">
                             vs {prevMonthMeta.shortName}
                           </span>
                         </p>
@@ -2623,7 +2625,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                     </div>
                   </div>
 
-                  <div className="rounded-[calc(10*var(--u))] bg-[#FEF2F2] p-[calc(11*var(--u))] flex items-center gap-[calc(9*var(--u))] min-w-0">
+                  <div className="rounded-[calc(10*var(--u))] bg-[#FEF2F2] dark:bg-[#F07178]/12 p-[calc(11*var(--u))] flex items-center gap-[calc(9*var(--u))] min-w-0">
                     <span className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full bg-[#BF0B2C] text-white flex items-center justify-center shrink-0">
                       <ArrowUp
                         className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]"
@@ -2631,10 +2633,10 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                       />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="text-[calc(10.5*var(--u))] font-semibold text-[#BF0B2C] leading-none">
+                      <p className="text-[calc(10.5*var(--u))] font-semibold text-[#BF0B2C] dark:text-[#F07178] leading-none">
                         {t.common.expense}
                       </p>
-                      <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] truncate mt-[calc(4*var(--u))] tabular-nums">
+                      <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] dark:text-[#E7E8EC] truncate mt-[calc(4*var(--u))] tabular-nums">
                         {formatIDR(expense)}
                       </p>
                       {expenseDeltaPct !== null && (
@@ -2642,15 +2644,15 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                           <span
                             className={
                               expenseDeltaPct <= 0
-                                ? 'text-[#065F46]'
-                                : 'text-[#BF0B2C]'
+                                ? 'text-[#065F46] dark:text-[#4CCB82]'
+                                : 'text-[#BF0B2C] dark:text-[#F07178]'
                             }
                           >
                             {expenseDeltaPct <= 0 ? '↓' : '↑'}{' '}
                             {expenseDeltaPct > 0 ? '+' : ''}
                             {expenseDeltaPct.toFixed(1).replace('.', ',')}%
                           </span>
-                          <span className="text-[#64748B] font-medium truncate">
+                          <span className="text-[#64748B] dark:text-[#8D94A3] font-medium truncate">
                             vs {prevMonthMeta.shortName}
                           </span>
                         </p>
@@ -2659,13 +2661,15 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   </div>
                 </div>
 
-                <div className="rounded-[calc(8*var(--u))] bg-[#F1F5F9] px-[calc(13*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
-                  <span className="text-[calc(12.5*var(--u))] font-semibold text-[#475569]">
+                <div className="rounded-[calc(8*var(--u))] bg-[#F1F5F9] dark:bg-[#202229] px-[calc(13*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+                  <span className="text-[calc(12.5*var(--u))] font-semibold text-[#475569] dark:text-[#B8BDC8]">
                     {isID ? 'Selisih' : 'Net Difference'}
                   </span>
                   <span
                     className={`text-[calc(14.5*var(--u))] font-bold tracking-[-0.02em] tabular-nums ${
-                      netCashflow < 0 ? 'text-[#BF0B2C]' : 'text-[#0F172A]'
+                      netCashflow < 0
+                        ? 'text-[#BF0B2C] dark:text-[#F07178]'
+                        : 'text-[#0F172A] dark:text-[#E7E8EC]'
                     }`}
                   >
                     {netCashflow > 0 ? '+' : netCashflow < 0 ? '-' : ''}
@@ -2683,7 +2687,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             >
               <section className={`${CARD_CLS} space-y-[calc(14*var(--u))]`}>
                 <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
-                  <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
+                  <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC] truncate">
                     {isID ? 'Komposisi Keuangan' : 'Financial Composition'}
                   </h2>
 
@@ -2695,7 +2699,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
                 {donutSegments.length === 0 ? (
                   <div className="py-[calc(22*var(--u))] text-center space-y-[calc(4*var(--u))]">
-                    <p className="text-[calc(13*var(--u))] font-semibold text-[#64748B]">
+                    <p className="text-[calc(13*var(--u))] font-semibold text-[#64748B] dark:text-[#8D94A3]">
                       {compositionType === 'expense'
                         ? isID
                           ? 'Belum Ada Pengeluaran'
@@ -2704,7 +2708,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                           ? 'Belum Ada Pemasukan'
                           : 'No Income Yet'}
                     </p>
-                    <p className="text-[calc(11.5*var(--u))] text-[#94A3B8]">
+                    <p className="text-[calc(11.5*var(--u))] text-[#94A3B8] dark:text-[#656B78]">
                       {isID
                         ? 'Belum ada catatan transaksi pada periode ini.'
                         : 'No transactions recorded in this period.'}
@@ -2714,9 +2718,9 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   <div className="flex items-center gap-[calc(8*var(--u))]">
                     {renderDonutChart()}
 
-                    <div className="w-px self-stretch bg-[#F1F5F9] shrink-0" />
+                    <div className="w-px self-stretch bg-[#F1F5F9] dark:bg-[#292B33] shrink-0" />
 
-                    <div className="flex-1 min-w-0 divide-y divide-[#F1F5F9]">
+                    <div className="flex-1 min-w-0 divide-y divide-[#F1F5F9] dark:divide-[#292B33]">
                       {donutSegments.map((seg) => {
                         const isDimmed =
                           selectedCompositionCatKey !== null &&
@@ -2752,10 +2756,10 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                               )}
 
                               <div className="min-w-0">
-                                <p className="text-[calc(11*var(--u))] font-bold text-[#0F172A] truncate leading-tight">
+                                <p className="text-[calc(11*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC] truncate leading-tight">
                                   {seg.label[language]}
                                 </p>
-                                <p className="text-[calc(9.5*var(--u))] font-medium text-[#64748B] tabular-nums leading-tight mt-[calc(2*var(--u))] truncate">
+                                <p className="text-[calc(9.5*var(--u))] font-medium text-[#64748B] dark:text-[#8D94A3] tabular-nums leading-tight mt-[calc(2*var(--u))] truncate">
                                   {seg.count}{' '}
                                   {isID ? 'transaksi' : 'transactions'}
                                 </p>
@@ -2763,10 +2767,10 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                             </div>
 
                             <div className="text-right shrink-0">
-                              <p className="text-[calc(10.5*var(--u))] font-bold text-[#0F172A] tabular-nums leading-tight whitespace-nowrap">
+                              <p className="text-[calc(10.5*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC] tabular-nums leading-tight whitespace-nowrap">
                                 {formatIDR(seg.amount)}
                               </p>
-                              <p className="text-[calc(9.5*var(--u))] font-medium text-[#64748B] tabular-nums leading-tight mt-[calc(2*var(--u))]">
+                              <p className="text-[calc(9.5*var(--u))] font-medium text-[#64748B] dark:text-[#8D94A3] tabular-nums leading-tight mt-[calc(2*var(--u))]">
                                 {seg.pct}%
                               </p>
                             </div>
@@ -2782,7 +2786,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             {/* Kartu 3: Tren Keuangan 6 Bulan Terakhir */}
             <section className={`${CARD_CLS} space-y-[calc(12*var(--u))]`}>
               <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
-                <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
+                <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC] truncate">
                   {isID ? 'Tren Keuangan' : 'Financial Trend'}
                 </h2>
 
@@ -2915,10 +2919,10 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             {routineBudgetRows.length > 0 && (
               <section className={`${CARD_CLS} space-y-[calc(12*var(--u))]`}>
                 <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
-                  <h3 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
+                  <h3 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC] truncate">
                     {isID ? 'Anggaran Pos Rutin' : 'Routine Budget'}
                   </h3>
-                  <span className="text-[calc(11.5*var(--u))] font-semibold text-[#64748B] tabular-nums shrink-0">
+                  <span className="text-[calc(11.5*var(--u))] font-semibold text-[#64748B] dark:text-[#8D94A3] tabular-nums shrink-0">
                     {routineBudgetRows.length}{' '}
                     {isID
                       ? 'Kategori'
@@ -2943,15 +2947,15 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                       cat.spent > 0 ? Math.max(ratioPct / 100, 0.06) : 0;
                     const isOverLimit = cat.spent > cat.limit;
                     const accentBarCls = isOverLimit
-                      ? 'bg-[#BF0B2C]'
-                      : 'bg-[#730217]';
+                      ? 'bg-[#BF0B2C] dark:bg-[#F07178]'
+                      : 'bg-[#730217] dark:bg-[#BF0B2C]';
 
                     return (
                       <button
                         key={cat.key}
                         type="button"
                         onClick={() => openEditCategoryBudgetSheet(cat)}
-                        className="snap-start w-[calc(154*var(--u))] shrink-0 bg-white rounded-[calc(10*var(--u))] shadow-[0_2px_8px_rgba(15,23,42,0.06)] px-[calc(10*var(--u))] py-[calc(10*var(--u))] text-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
+                        className="snap-start w-[calc(154*var(--u))] shrink-0 bg-white dark:bg-[#202229] rounded-[calc(10*var(--u))] shadow-[0_2px_8px_rgba(15,23,42,0.06)] px-[calc(10*var(--u))] py-[calc(10*var(--u))] text-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
                       >
                         <div className="flex items-center gap-[calc(8*var(--u))] min-w-0">
                           {renderCategoryIcon(
@@ -2965,20 +2969,20 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                           )}
 
                           <div className="min-w-0 flex-1">
-                            <p className="text-[calc(12*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate leading-tight">
+                            <p className="text-[calc(12*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC] truncate leading-tight">
                               {cat.label[language]}
                             </p>
                             <p className="text-[calc(9.5*var(--u))] tabular-nums truncate leading-tight mt-[calc(2.5*var(--u))]">
                               <span
                                 className={`font-bold ${
                                   isOverLimit
-                                    ? 'text-[#BF0B2C]'
-                                    : 'text-[#0F172A]'
+                                    ? 'text-[#BF0B2C] dark:text-[#F07178]'
+                                    : 'text-[#0F172A] dark:text-[#E7E8EC]'
                                 }`}
                               >
                                 {formatIDR(cat.spent)}
                               </span>
-                              <span className="font-medium text-[#64748B]">
+                              <span className="font-medium text-[#64748B] dark:text-[#8D94A3]">
                                 {' '}
                                 / {formatIDR(cat.limit)}
                               </span>
@@ -2987,7 +2991,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                         </div>
 
                         <div className="mt-[calc(10*var(--u))] flex items-center gap-[calc(8*var(--u))]">
-                          <div className="relative flex-1 h-[calc(5.5*var(--u))] rounded-full bg-[#F1F5F9] overflow-hidden">
+                          <div className="relative flex-1 h-[calc(5.5*var(--u))] rounded-full bg-[#F1F5F9] dark:bg-[#292B34] overflow-hidden">
                             <div
                               style={{ transform: `scaleX(${barScale})` }}
                               className={`absolute inset-y-0 left-0 w-full rounded-full origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${accentBarCls}`}
@@ -3001,8 +3005,8 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                           <span
                             className={`min-w-[calc(36*var(--u))] h-[calc(20*var(--u))] px-[calc(7*var(--u))] rounded-full text-[calc(10*var(--u))] font-bold tabular-nums flex items-center justify-center shrink-0 ${
                               isOverLimit
-                                ? 'bg-[#BF0B2C]/15 text-[#BF0B2C]'
-                                : 'bg-[#FCECEF] text-[#730217]'
+                                ? 'bg-[#BF0B2C]/15 dark:bg-[#3B1720] text-[#BF0B2C] dark:text-[#F07178]'
+                                : 'bg-[#FCECEF] dark:bg-[#3B1720] text-[#730217] dark:text-[#E06A7D]'
                             }`}
                           >
                             {ratioPct}%
@@ -3025,7 +3029,9 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                         <span
                           key={item.key}
                           className={`w-[calc(5.5*var(--u))] h-[calc(5.5*var(--u))] rounded-full transition-colors duration-[260ms] ${
-                            active ? 'bg-[#730217]' : 'bg-[#CBD5E1]'
+                            active
+                              ? 'bg-[#730217] dark:bg-[#E06A7D]'
+                              : 'bg-[#CBD5E1] dark:bg-[#323540]'
                           }`}
                         />
                       );
@@ -3038,7 +3044,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             {/* Kartu Anggaran per Kategori (Khusus Kategori Budget Kustom) */}
             <section className={`${CARD_CLS} space-y-[calc(14*var(--u))]`}>
               <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
-                <h3 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
+                <h3 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC] truncate">
                   {isID ? 'Anggaran per Kategori' : 'Budget by Category'}
                 </h3>
 
@@ -3049,7 +3055,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                     aria-label={
                       isID ? 'Tambah Kategori Budget' : 'Add Category Budget'
                     }
-                    className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] -mr-[calc(4*var(--u))] rounded-[calc(8*var(--u))] active:bg-[#730217]/[0.08] text-[#730217] flex items-center justify-center shrink-0 transition-transform duration-200 active:scale-90"
+                    className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] -mr-[calc(4*var(--u))] rounded-[calc(8*var(--u))] active:bg-[#730217]/[0.08] text-[#730217] dark:text-[#E06A7D] flex items-center justify-center shrink-0 transition-transform duration-200 active:scale-90"
                   >
                     <Plus
                       className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
@@ -3061,13 +3067,13 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
               {manualCategoryBudgetRows.length === 0 ? (
                 <div className="py-[calc(18*var(--u))] text-center space-y-[calc(7*var(--u))]">
-                  <span className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center mx-auto">
+                  <span className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-[#FCECEF] dark:bg-[#3B1720] text-[#730217] dark:text-[#E06A7D] flex items-center justify-center mx-auto">
                     <Target
                       className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
                       strokeWidth={2}
                     />
                   </span>
-                  <p className="text-[calc(13*var(--u))] font-semibold text-[#0F172A]">
+                  <p className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]">
                     {routineBudgetRows.length > 0
                       ? isID
                         ? 'Belum Ada Kategori Tambahan'
@@ -3076,7 +3082,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                         ? 'Belum Ada Alokasi Kategori'
                         : 'No Category Budgets Yet'}
                   </p>
-                  <p className="text-[calc(11*var(--u))] text-[#64748B] max-w-[calc(240*var(--u))] mx-auto leading-snug">
+                  <p className="text-[calc(11*var(--u))] text-[#64748B] dark:text-[#8D94A3] max-w-[calc(240*var(--u))] mx-auto leading-snug">
                     {routineBudgetRows.length > 0
                       ? isID
                         ? 'Tambahkan batas anggaran kategori lain di luar Pos Rutin.'
@@ -3088,7 +3094,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   <button
                     type="button"
                     onClick={openAddCategoryBudgetSheet}
-                    className="mt-[calc(4*var(--u))] h-[calc(36*var(--u))] px-[calc(15*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12*var(--u))] font-semibold transition-transform active:scale-95"
+                    className="mt-[calc(4*var(--u))] h-[calc(36*var(--u))] px-[calc(15*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] dark:bg-[#BF0B2C] active:bg-[#BF0B2C] text-white text-[calc(12*var(--u))] font-semibold transition-transform active:scale-95"
                   >
                     {isID ? '+ Tambah Kategori Budget' : '+ Add Category Budget'}
                   </button>
@@ -3121,7 +3127,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
                         <div className="min-w-0 flex-1 space-y-[calc(6*var(--u))]">
                           <div className="flex items-baseline justify-between gap-[calc(6*var(--u))] min-w-0">
-                            <p className="text-[calc(13*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate leading-tight">
+                            <p className="text-[calc(13*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC] truncate leading-tight">
                               {cat.label[language]}
                             </p>
 
@@ -3129,24 +3135,26 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                               <span
                                 className={`font-bold ${
                                   isOverLimit
-                                    ? 'text-[#BF0B2C]'
-                                    : 'text-[#0F172A]'
+                                    ? 'text-[#BF0B2C] dark:text-[#F07178]'
+                                    : 'text-[#0F172A] dark:text-[#E7E8EC]'
                                 }`}
                               >
                                 {formatIDR(cat.spent)}
                               </span>
-                              <span className="font-medium text-[#64748B]">
+                              <span className="font-medium text-[#64748B] dark:text-[#8D94A3]">
                                 {' '}
                                 / {formatIDR(cat.limit)}
                               </span>
                             </p>
                           </div>
 
-                          <div className="relative h-[calc(6.5*var(--u))] rounded-full bg-[#F1F5F9] overflow-hidden">
+                          <div className="relative h-[calc(6.5*var(--u))] rounded-full bg-[#F1F5F9] dark:bg-[#292B34] overflow-hidden">
                             <div
                               style={{ transform: `scaleX(${barScale})` }}
                               className={`absolute inset-y-0 left-0 w-full rounded-full origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
-                                isOverLimit ? 'bg-[#BF0B2C]' : 'bg-[#730217]'
+                                isOverLimit
+                                  ? 'bg-[#BF0B2C] dark:bg-[#F07178]'
+                                  : 'bg-[#730217] dark:bg-[#BF0B2C]'
                               }`}
                             />
                           </div>
@@ -3155,8 +3163,8 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                         <span
                           className={`min-w-[calc(42*var(--u))] h-[calc(24*var(--u))] px-[calc(8*var(--u))] rounded-full text-[calc(11*var(--u))] font-bold tabular-nums flex items-center justify-center shrink-0 ${
                             isOverLimit
-                              ? 'bg-[#BF0B2C]/12 text-[#BF0B2C]'
-                              : 'bg-[#F1F5F9] text-[#730217]'
+                              ? 'bg-[#BF0B2C]/12 dark:bg-[#3B1720] text-[#BF0B2C] dark:text-[#F07178]'
+                              : 'bg-[#F1F5F9] dark:bg-[#3B1720] text-[#730217] dark:text-[#E06A7D]'
                           }`}
                         >
                           {ratioPct}%
@@ -3180,36 +3188,36 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
           >
             {/* Kartu 1: Ringkasan Tujuan (Judul Tanpa Ikon) */}
             <section className={`${CARD_CLS} space-y-[calc(12*var(--u))]`}>
-              <h2 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
+              <h2 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC] truncate">
                 {isID ? 'Ringkasan Tujuan' : 'Goals Summary'}
               </h2>
 
               <div className="flex items-center gap-[calc(14*var(--u))]">
                 <div className="w-[37%] shrink-0">
-                  <p className="text-[calc(32*var(--u))] font-bold tracking-[-0.03em] text-[#730217] leading-none tabular-nums">
+                  <p className="text-[calc(32*var(--u))] font-bold tracking-[-0.03em] text-[#730217] dark:text-[#E06A7D] leading-none tabular-nums">
                     {goalsSummary.overallPct}%
                   </p>
-                  <p className="text-[calc(11*var(--u))] font-medium text-[#64748B] leading-snug mt-[calc(6*var(--u))]">
+                  <p className="text-[calc(11*var(--u))] font-medium text-[#64748B] dark:text-[#8D94A3] leading-snug mt-[calc(6*var(--u))]">
                     {isID ? 'Progres Keseluruhan' : 'Overall Progress'}
                   </p>
                 </div>
 
                 <span
                   aria-hidden="true"
-                  className="w-px self-stretch bg-[#E2E8F0]/80 shrink-0"
+                  className="w-px self-stretch bg-[#E2E8F0]/80 dark:bg-[#292B33] shrink-0"
                 />
 
                 <div className="flex-1 min-w-0 space-y-[calc(8.5*var(--u))]">
                   <div className="flex items-center gap-[calc(8*var(--u))] min-w-0">
                     <Target
-                      className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] text-[#730217] shrink-0"
+                      className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] text-[#730217] dark:text-[#E06A7D] shrink-0"
                       strokeWidth={2.1}
                     />
                     <p className="text-[calc(12*var(--u))] leading-tight truncate tabular-nums">
-                      <span className="font-bold text-[#0F172A]">
+                      <span className="font-bold text-[#0F172A] dark:text-[#E7E8EC]">
                         {goalsSummary.count}
                       </span>{' '}
-                      <span className="font-medium text-[#64748B]">
+                      <span className="font-medium text-[#64748B] dark:text-[#8D94A3]">
                         {isID ? 'Tujuan Aktif' : 'Active Goals'}
                       </span>
                     </p>
@@ -3217,14 +3225,14 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
                   <div className="flex items-center gap-[calc(8*var(--u))] min-w-0">
                     <Layers
-                      className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] text-[#730217] shrink-0"
+                      className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] text-[#730217] dark:text-[#E06A7D] shrink-0"
                       strokeWidth={2.1}
                     />
                     <p className="text-[calc(12*var(--u))] leading-tight truncate tabular-nums">
-                      <span className="font-bold text-[#0F172A]">
+                      <span className="font-bold text-[#0F172A] dark:text-[#E7E8EC]">
                         {formatIDR(goalsSummary.totalSaved)}
                       </span>{' '}
-                      <span className="font-medium text-[#64748B]">
+                      <span className="font-medium text-[#64748B] dark:text-[#8D94A3]">
                         {isID ? 'Terkumpul' : 'Saved'}
                       </span>
                     </p>
@@ -3232,14 +3240,14 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
                   <div className="flex items-center gap-[calc(8*var(--u))] min-w-0">
                     <Flag
-                      className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] text-[#730217] shrink-0"
+                      className="w-[calc(15*var(--u))] h-[calc(15*var(--u))] text-[#730217] dark:text-[#E06A7D] shrink-0"
                       strokeWidth={2.1}
                     />
                     <p className="text-[calc(12*var(--u))] leading-tight truncate tabular-nums">
-                      <span className="font-bold text-[#0F172A]">
+                      <span className="font-bold text-[#0F172A] dark:text-[#E7E8EC]">
                         {formatIDR(goalsSummary.totalTarget)}
                       </span>{' '}
-                      <span className="font-medium text-[#64748B]">
+                      <span className="font-medium text-[#64748B] dark:text-[#8D94A3]">
                         {isID ? 'Total Target' : 'Total Target'}
                       </span>
                     </p>
@@ -3249,9 +3257,9 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             </section>
 
             {/* Kartu 2: Daftar Tujuan (Judul Masuk di Dalam Kartu, Tanpa Chevron, Swipe Ubah/Hapus) */}
-            <section className="overflow-hidden bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+            <section className="overflow-hidden bg-white dark:bg-[#191A20] rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
               <div className="px-[calc(15*var(--u))] pt-[calc(13*var(--u))] pb-[calc(10*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
-                <h2 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A]">
+                <h2 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC]">
                   {isID ? 'Daftar Tujuan' : 'Goals List'}
                 </h2>
 
@@ -3260,7 +3268,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                     type="button"
                     onClick={openCreateGoalSheet}
                     aria-label={isID ? 'Tambah Tujuan' : 'Add Goal'}
-                    className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] -mr-[calc(4*var(--u))] rounded-[calc(8*var(--u))] active:bg-[#730217]/[0.08] text-[#730217] flex items-center justify-center shrink-0 transition-transform duration-200 active:scale-90"
+                    className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] -mr-[calc(4*var(--u))] rounded-[calc(8*var(--u))] active:bg-[#730217]/[0.08] text-[#730217] dark:text-[#E06A7D] flex items-center justify-center shrink-0 transition-transform duration-200 active:scale-90"
                   >
                     <Plus
                       className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
@@ -3272,16 +3280,16 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
               {activeGoals.length === 0 ? (
                 <div className="px-[calc(15*var(--u))] pb-[calc(20*var(--u))] pt-[calc(6*var(--u))] text-center space-y-[calc(7*var(--u))]">
-                  <span className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center mx-auto">
+                  <span className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-full bg-[#FCECEF] dark:bg-[#3B1720] text-[#730217] dark:text-[#E06A7D] flex items-center justify-center mx-auto">
                     <PiggyBank
                       className="w-[calc(21*var(--u))] h-[calc(21*var(--u))]"
                       strokeWidth={2}
                     />
                   </span>
-                  <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
+                  <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]">
                     {isID ? 'Belum Ada Tujuan Finansial' : 'No Financial Goals Yet'}
                   </p>
-                  <p className="text-[calc(11.5*var(--u))] text-[#64748B] max-w-[calc(240*var(--u))] mx-auto leading-snug">
+                  <p className="text-[calc(11.5*var(--u))] text-[#64748B] dark:text-[#8D94A3] max-w-[calc(240*var(--u))] mx-auto leading-snug">
                     {isID
                       ? 'Buat target tabungan seperti Dana Darurat, Liburan, atau Laptop Baru.'
                       : 'Create savings targets like Emergency Fund, Vacation, or New Laptop.'}
@@ -3289,13 +3297,13 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   <button
                     type="button"
                     onClick={openCreateGoalSheet}
-                    className="mt-[calc(4*var(--u))] h-[calc(36*var(--u))] px-[calc(15*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(12*var(--u))] font-semibold transition-transform active:scale-95"
+                    className="mt-[calc(4*var(--u))] h-[calc(36*var(--u))] px-[calc(15*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] dark:bg-[#BF0B2C] active:bg-[#BF0B2C] text-white text-[calc(12*var(--u))] font-semibold transition-transform active:scale-95"
                   >
                     {isID ? '+ Tambah Tujuan' : '+ Add Goal'}
                   </button>
                 </div>
               ) : (
-                <div className="border-t border-[#F1F5F9] divide-y divide-[#F1F5F9]">
+                <div className="border-t border-[#F1F5F9] dark:border-[#292B33] divide-y divide-[#F1F5F9] dark:divide-[#292B33]">
                   {activeGoals.map((goal) => (
                     <SwipeableGoalRow
                       key={goal.id}
@@ -3316,8 +3324,8 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             </section>
 
             {/* Kartu 3: Insight Tujuan (Compact, Judul Tanpa Ikon & Ilustrasi Tanpa Padding) */}
-            <section className="overflow-hidden rounded-[calc(10*var(--u))] bg-[#F3F5F8] px-[calc(14*var(--u))] py-[calc(11*var(--u))] space-y-[calc(6*var(--u))]">
-              <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] truncate">
+            <section className="overflow-hidden rounded-[calc(10*var(--u))] bg-[#F3F5F8] dark:bg-[#191A20] px-[calc(14*var(--u))] py-[calc(11*var(--u))] space-y-[calc(6*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+              <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC] truncate">
                 {isID ? 'Insight Tujuan' : 'Goals Insight'}
               </h2>
 
@@ -3333,7 +3341,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                     className="w-[calc(110*var(--u))] h-[calc(88*var(--u))] -my-[calc(11*var(--u))] -ml-[calc(6*var(--u))] object-contain scale-[1.06] shrink-0 block pointer-events-none select-none"
                   />
                 ) : (
-                  <span className="w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] flex items-center justify-center shrink-0">
+                  <span className="w-[calc(52*var(--u))] h-[calc(52*var(--u))] rounded-full bg-[#FCECEF] dark:bg-[#3B1720] text-[#730217] dark:text-[#E06A7D] flex items-center justify-center shrink-0">
                     <Target
                       className="w-[calc(25*var(--u))] h-[calc(25*var(--u))]"
                       strokeWidth={2}
@@ -3343,14 +3351,14 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
                 <span
                   aria-hidden="true"
-                  className="w-px h-[calc(44*var(--u))] bg-[#E2E8F0] shrink-0"
+                  className="w-px h-[calc(44*var(--u))] bg-[#E2E8F0] dark:bg-[#292B33] shrink-0"
                 />
 
                 <div className="min-w-0 flex-1">
-                  <p className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#730217] leading-snug">
+                  <p className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#730217] dark:text-[#E06A7D] leading-snug">
                     {goalInsightHeadline}
                   </p>
-                  <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] leading-snug mt-[calc(2*var(--u))]">
+                  <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] dark:text-[#8D94A3] leading-snug mt-[calc(2*var(--u))]">
                     {goalInsightSubtext}
                   </p>
                 </div>
@@ -3381,23 +3389,33 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                     handleSelectPeriod(item.key);
                     setPeriodSheetOpen(false);
                   }}
-                  className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] capitalize text-left transition-colors active:opacity-80 ${
+                  className={`w-full px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] capitalize text-left transition-colors ${
                     active
-                      ? 'bg-[#F1F5F9] text-[#730217] font-semibold'
-                      : 'bg-[#FAFAFA] text-[#0F172A] font-medium'
+                      ? 'bg-[#FCECEF] dark:bg-[#3B1720]'
+                      : 'bg-[#FAFAFA] dark:bg-[#202229] active:bg-[#F1F5F9] dark:active:bg-[#292B34]'
                   }`}
                 >
-                  <span className="text-[calc(13.5*var(--u))] leading-snug">
+                  <span
+                    className={`text-[calc(14*var(--u))] leading-snug text-[#0F172A] dark:text-[#E7E8EC] ${
+                      active ? 'font-bold' : 'font-medium'
+                    }`}
+                  >
                     {item.label}
                   </span>
-                  {active && (
-                    <span className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center shrink-0">
+                  <span
+                    className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                      active
+                        ? 'bg-[#730217] text-white'
+                        : 'border-[1.75px] border-[#CBD5E1] dark:border-[#656B78]'
+                    }`}
+                  >
+                    {active && (
                       <Check
                         className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
-                        strokeWidth={2.6}
+                        strokeWidth={2.8}
                       />
-                    </span>
-                  )}
+                    )}
+                  </span>
                 </button>
               );
             })}
@@ -3417,19 +3435,19 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             <button
               type="button"
               onClick={handleDownloadCsv}
-              className="w-full px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center gap-[calc(11*var(--u))] text-left active:bg-[#F1F5F9]"
+              className="w-full px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center gap-[calc(11*var(--u))] text-left active:bg-[#F1F5F9] dark:active:bg-[#292B34]"
             >
-              <span className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-[calc(8*var(--u))] bg-white text-[#730217] flex items-center justify-center shrink-0">
+              <span className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-[calc(8*var(--u))] bg-white dark:bg-[#292B34] text-[#730217] dark:text-[#E06A7D] flex items-center justify-center shrink-0">
                 <FileSpreadsheet
                   className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
                   strokeWidth={2}
                 />
               </span>
               <div className="min-w-0">
-                <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
+                <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]">
                   {isID ? 'Unduh File CSV' : 'Download CSV File'}
                 </p>
-                <p className="text-[calc(11*var(--u))] text-[#64748B]">
+                <p className="text-[calc(11*var(--u))] text-[#64748B] dark:text-[#8D94A3]">
                   {isID
                     ? 'Cocok dibuka di Excel atau Google Sheets.'
                     : 'Ready for Excel or Google Sheets.'}
@@ -3440,19 +3458,19 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             <button
               type="button"
               onClick={() => void handleCopyReportSummary()}
-              className="w-full px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center gap-[calc(11*var(--u))] text-left active:bg-[#F1F5F9]"
+              className="w-full px-[calc(14*var(--u))] py-[calc(13*var(--u))] flex items-center gap-[calc(11*var(--u))] text-left active:bg-[#F1F5F9] dark:active:bg-[#292B34]"
             >
-              <span className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-[calc(8*var(--u))] bg-white text-[#730217] flex items-center justify-center shrink-0">
+              <span className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-[calc(8*var(--u))] bg-white dark:bg-[#292B34] text-[#730217] dark:text-[#E06A7D] flex items-center justify-center shrink-0">
                 <Copy
                   className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
                   strokeWidth={2}
                 />
               </span>
               <div className="min-w-0">
-                <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
+                <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]">
                   {isID ? 'Salin Ringkasan Teks' : 'Copy Text Summary'}
                 </p>
-                <p className="text-[calc(11*var(--u))] text-[#64748B]">
+                <p className="text-[calc(11*var(--u))] text-[#64748B] dark:text-[#8D94A3]">
                   {isID
                     ? 'Salin laporan ringkas untuk dibagikan.'
                     : 'Copy concise summary to share.'}
@@ -3462,7 +3480,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
           </div>
 
           {exportFeedback && (
-            <p className="text-[calc(12*var(--u))] font-medium text-[#065F46] text-center">
+            <p className="text-[calc(12*var(--u))] font-medium text-[#065F46] dark:text-[#4CCB82] text-center">
               {exportFeedback}
             </p>
           )}
@@ -3483,8 +3501,8 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       >
         <form onSubmit={handleSaveBudget} className="space-y-[calc(14*var(--u))]">
           <div className="space-y-[calc(6*var(--u))]">
-            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(14*var(--u))] h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white transition-colors">
-              <span className="text-[calc(17*var(--u))] font-bold text-[#0F172A] shrink-0">
+            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(14*var(--u))] h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] dark:bg-[#292B34] border border-transparent focus-within:border-[#730217] dark:focus-within:border-[#E06A7D] focus-within:bg-white dark:focus-within:bg-[#292B34] transition-colors">
+              <span className="text-[calc(17*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC] shrink-0">
                 Rp
               </span>
               <input
@@ -3499,7 +3517,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   if (num <= 999_999_999_999) setBudgetLimitInput(num);
                 }}
                 placeholder="0"
-                className="w-full bg-transparent text-[calc(18*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] placeholder:text-[#94A3B8] tabular-nums outline-none focus:outline-none select-text"
+                className="w-full bg-transparent text-[calc(18*var(--u))] font-bold tracking-[-0.02em] text-[#0F172A] dark:text-[#E7E8EC] placeholder:text-[#94A3B8] dark:placeholder:text-[#8D94A3] tabular-nums outline-none focus:outline-none select-text"
               />
               {budgetLimitInput > 0 && (
                 <button
@@ -3509,7 +3527,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                     setBudgetLimitInput(0);
                   }}
                   aria-label={isID ? 'Batalkan nominal' : 'Clear amount'}
-                  className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-white text-[#64748B] flex items-center justify-center shrink-0"
+                  className="w-[calc(24*var(--u))] h-[calc(24*var(--u))] rounded-[calc(6*var(--u))] bg-white dark:bg-[#323540] text-[#64748B] dark:text-[#B8BDC8] flex items-center justify-center shrink-0"
                 >
                   <X className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]" />
                 </button>
@@ -3519,7 +3537,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             {autoAllocatedTotalBudget > 0 &&
               budgetLimitInput > 0 &&
               budgetLimitInput < autoAllocatedTotalBudget && (
-                <p className="text-[calc(11*var(--u))] text-[#B45309] leading-snug">
+                <p className="text-[calc(11*var(--u))] text-[#B45309] dark:text-[#F2B84B] leading-snug">
                   {isID
                     ? `Minimal mengikuti total alokasi Pos Rutin & kategori (${formatIDR(autoAllocatedTotalBudget)}).`
                     : `Minimum follows total Routine & category allocations (${formatIDR(autoAllocatedTotalBudget)}).`}
@@ -3532,7 +3550,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               type="button"
               disabled={savingBudget}
               onClick={() => void handleResetBudgetToAuto()}
-              className="w-full px-[calc(12*var(--u))] py-[calc(10*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] active:bg-[#FCECEF] text-[#730217] text-[calc(12*var(--u))] font-semibold flex items-center justify-between gap-[calc(8*var(--u))] transition-colors"
+              className="w-full px-[calc(12*var(--u))] py-[calc(10*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] dark:bg-[#3B1720] active:bg-[#FCECEF] dark:active:bg-[#46101D] text-[#730217] dark:text-[#E06A7D] text-[calc(12*var(--u))] font-semibold flex items-center justify-between gap-[calc(8*var(--u))] transition-colors"
             >
               <span className="flex items-center gap-[calc(6*var(--u))] min-w-0">
                 <RotateCcw className="w-[calc(14*var(--u))] h-[calc(14*var(--u))] shrink-0" />
@@ -3559,7 +3577,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             <button
               type="submit"
               disabled={budgetLimitInput <= 0 || savingBudget}
-              className={`${PRIMARY_BTN_CLS} disabled:bg-[#CBD5E1] disabled:cursor-not-allowed`}
+              className={`${PRIMARY_BTN_CLS} disabled:bg-[#CBD5E1] dark:disabled:bg-[#323540] dark:disabled:text-[#656B78] disabled:cursor-not-allowed`}
             >
               {savingBudget ? t.common.loading : t.common.save}
             </button>
@@ -3593,11 +3611,11 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               <div className="space-y-[calc(6*var(--u))]">
                 <label
                   htmlFor="mk-cat-budget-name"
-                  className="block text-[calc(11.5*var(--u))] font-semibold text-[#0F172A]"
+                  className="block text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]"
                 >
                   {isID ? 'Nama Kategori' : 'Category Name'}
                 </label>
-                <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus-within:border-[#730217] focus-within:bg-white transition-colors">
+                <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] dark:bg-[#292B34] border border-[#E2E8F0] dark:border-[#30333D] focus-within:border-[#730217] dark:focus-within:border-[#E06A7D] focus-within:bg-white dark:focus-within:bg-[#292B34] transition-colors">
                   <input
                     id="mk-cat-budget-name"
                     type="text"
@@ -3609,7 +3627,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                         ? 'Contoh: Belanja Dapur, Jajan Kopi'
                         : 'e.g. Groceries, Coffee Budget'
                     }
-                    className="w-full bg-transparent text-[calc(13.5*var(--u))] font-medium text-[#0F172A] placeholder:text-[#94A3B8] outline-none focus:outline-none select-text"
+                    className="w-full bg-transparent text-[calc(13.5*var(--u))] font-medium text-[#0F172A] dark:text-[#E7E8EC] placeholder:text-[#94A3B8] dark:placeholder:text-[#8D94A3] outline-none focus:outline-none select-text"
                   />
                   {categoryBudgetNameInput.length > 0 && (
                     <button
@@ -3619,7 +3637,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                         setCategoryBudgetNameInput('');
                       }}
                       aria-label={isID ? 'Hapus nama' : 'Clear name'}
-                      className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] bg-white text-[#64748B] flex items-center justify-center shrink-0"
+                      className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] bg-white dark:bg-[#323540] text-[#64748B] dark:text-[#B8BDC8] flex items-center justify-center shrink-0"
                     >
                       <X className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]" />
                     </button>
@@ -3628,7 +3646,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               </div>
 
               <div className="space-y-[calc(6*var(--u))]">
-                <p className="text-[calc(11.5*var(--u))] font-semibold text-[#0F172A]">
+                <p className="text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]">
                   {isID
                     ? 'Pilih Kategori (Utama & Kustom)'
                     : 'Select Category (System & Custom)'}
@@ -3646,8 +3664,8 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                         }}
                         className={`rounded-[calc(8*var(--u))] py-[calc(7*var(--u))] px-[calc(4*var(--u))] flex flex-col items-center gap-[calc(4*var(--u))] transition-colors active:scale-95 ${
                           selected
-                            ? 'bg-[#FCECEF] ring-1 ring-[#730217]'
-                            : 'bg-[#FAFAFA]'
+                            ? 'bg-[#FCECEF] dark:bg-[#3B1720] ring-1 ring-[#730217] dark:ring-[#E06A7D]'
+                            : 'bg-[#FAFAFA] dark:bg-[#202229]'
                         }`}
                       >
                         {renderCategoryIcon(
@@ -3659,7 +3677,9 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                         )}
                         <span
                           className={`text-[calc(10*var(--u))] font-semibold leading-tight text-center line-clamp-1 ${
-                            selected ? 'text-[#730217]' : 'text-[#475569]'
+                            selected
+                              ? 'text-[#730217] dark:text-[#E06A7D]'
+                              : 'text-[#475569] dark:text-[#B8BDC8]'
                           }`}
                         >
                           {cat.label[language]}
@@ -3675,16 +3695,16 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
           {/* Info Pos Rutin (Hanya muncul saat mengedit kartu dari Anggaran Pos Rutin) */}
           {categoryBudgetMode === 'edit_routine' &&
             activeEditingRow.routineNames.length > 0 && (
-              <div className="rounded-[calc(8*var(--u))] bg-[#FAFAFA] px-[calc(12*var(--u))] py-[calc(9*var(--u))] space-y-[calc(3*var(--u))]">
+              <div className="rounded-[calc(8*var(--u))] bg-[#FAFAFA] dark:bg-[#202229] px-[calc(12*var(--u))] py-[calc(9*var(--u))] space-y-[calc(3*var(--u))]">
                 <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
-                  <p className="text-[calc(10.5*var(--u))] font-semibold text-[#730217]">
+                  <p className="text-[calc(10.5*var(--u))] font-semibold text-[#730217] dark:text-[#E06A7D]">
                     {isID ? 'Termasuk Pos Rutin:' : 'Includes Routine Items:'}
                   </p>
-                  <span className="text-[calc(11*var(--u))] font-bold text-[#730217] tabular-nums shrink-0">
+                  <span className="text-[calc(11*var(--u))] font-bold text-[#730217] dark:text-[#E06A7D] tabular-nums shrink-0">
                     {formatIDR(activeEditingRow.routineEstimate)}
                   </span>
                 </div>
-                <p className="text-[calc(11.5*var(--u))] text-[#475569] leading-snug">
+                <p className="text-[calc(11.5*var(--u))] text-[#475569] dark:text-[#B8BDC8] leading-snug">
                   {activeEditingRow.routineNames.join(', ')}
                 </p>
               </div>
@@ -3693,12 +3713,12 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
           <div className="space-y-[calc(6*var(--u))]">
             <label
               htmlFor="mk-cat-budget-limit"
-              className="block text-[calc(11.5*var(--u))] font-semibold text-[#0F172A]"
+              className="block text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]"
             >
               {isID ? 'Batas Anggaran Bulanan' : 'Monthly Budget Limit'}
             </label>
-            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(14*var(--u))] h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus-within:border-[#730217] focus-within:bg-white transition-colors">
-              <span className="text-[calc(17*var(--u))] font-bold text-[#0F172A] shrink-0">
+            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(14*var(--u))] h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] dark:bg-[#292B34] border border-[#E2E8F0] dark:border-[#30333D] focus-within:border-[#730217] dark:focus-within:border-[#E06A7D] focus-within:bg-white dark:focus-within:bg-[#292B34] transition-colors">
+              <span className="text-[calc(17*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC] shrink-0">
                 Rp
               </span>
               <input
@@ -3711,14 +3731,14 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   if (num <= 999_999_999_999) setCategoryBudgetInput(num);
                 }}
                 placeholder="0"
-                className="w-full bg-transparent text-[calc(18*var(--u))] font-bold text-[#0F172A] placeholder:text-[#94A3B8] tabular-nums outline-none focus:outline-none select-text"
+                className="w-full bg-transparent text-[calc(18*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC] placeholder:text-[#94A3B8] dark:placeholder:text-[#8D94A3] tabular-nums outline-none focus:outline-none select-text"
               />
             </div>
 
             {categoryBudgetMode === 'edit_routine' &&
               activeEditingRow.routineEstimate > 0 &&
               categoryBudgetInput < activeEditingRow.routineEstimate && (
-                <p className="text-[calc(11*var(--u))] text-[#B45309] leading-snug">
+                <p className="text-[calc(11*var(--u))] text-[#B45309] dark:text-[#F2B84B] leading-snug">
                   {isID
                     ? `Batas minimal otomatis mengikuti total Pos Rutin (${formatIDR(activeEditingRow.routineEstimate)}).`
                     : `Minimum limit automatically follows Routine total (${formatIDR(activeEditingRow.routineEstimate)}).`}
@@ -3732,7 +3752,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               <button
                 type="button"
                 onClick={() => void handleSyncCategoryToRoutine()}
-                className="w-full px-[calc(12*var(--u))] py-[calc(9.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] active:bg-[#FCECEF] text-[#730217] text-[calc(12*var(--u))] font-semibold flex items-center justify-between gap-[calc(8*var(--u))] transition-colors"
+                className="w-full px-[calc(12*var(--u))] py-[calc(9.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] dark:bg-[#3B1720] active:bg-[#FCECEF] dark:active:bg-[#46101D] text-[#730217] dark:text-[#E06A7D] text-[calc(12*var(--u))] font-semibold flex items-center justify-between gap-[calc(8*var(--u))] transition-colors"
               >
                 <span className="flex items-center gap-[calc(6*var(--u))] min-w-0">
                   <Repeat className="w-[calc(14*var(--u))] h-[calc(14*var(--u))] shrink-0" />
@@ -3759,7 +3779,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             <button
               type="submit"
               disabled={isCategoryBudgetSaveDisabled}
-              className={`${PRIMARY_BTN_CLS} disabled:bg-[#CBD5E1] disabled:cursor-not-allowed`}
+              className={`${PRIMARY_BTN_CLS} disabled:bg-[#CBD5E1] dark:disabled:bg-[#323540] dark:disabled:text-[#656B78] disabled:cursor-not-allowed`}
             >
               {t.common.save}
             </button>
@@ -3769,7 +3789,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             <button
               type="button"
               onClick={() => void handleRemoveCategoryLimit()}
-              className="w-full h-[calc(40*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] text-[#BF0B2C] text-[calc(12.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))]"
+              className="w-full h-[calc(40*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] dark:bg-[#3B1720] text-[#BF0B2C] dark:text-[#F07178] text-[calc(12.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))]"
             >
               <Trash2 className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]" />
               <span>
@@ -3799,7 +3819,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
           className="space-y-[calc(12*var(--u))]"
         >
           <div className="space-y-[calc(6*var(--u))]">
-            <label className="text-[calc(12*var(--u))] font-semibold text-[#0F172A]">
+            <label className="text-[calc(12*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]">
               {isID ? 'Nama Tujuan' : 'Goal Name'}
             </label>
             <input
@@ -3815,16 +3835,16 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   ? 'Contoh: Dana Darurat, Liburan'
                   : 'e.g. Emergency Fund, Vacation'
               }
-              className="w-full h-[calc(44*var(--u))] px-[calc(12*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus:border-[#730217] focus:bg-white text-[calc(13.5*var(--u))] text-[#0F172A] outline-none focus:outline-none select-text"
+              className="w-full h-[calc(44*var(--u))] px-[calc(12*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] dark:bg-[#292B34] border border-[#E2E8F0] dark:border-[#30333D] focus:border-[#730217] dark:focus:border-[#E06A7D] focus:bg-white dark:focus:bg-[#292B34] text-[calc(13.5*var(--u))] text-[#0F172A] dark:text-[#E7E8EC] outline-none focus:outline-none select-text"
             />
           </div>
 
           <div className="space-y-[calc(6*var(--u))]">
-            <label className="text-[calc(12*var(--u))] font-semibold text-[#0F172A]">
+            <label className="text-[calc(12*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]">
               {isID ? 'Target Nominal' : 'Target Amount'}
             </label>
-            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus-within:border-[#730217] focus-within:bg-white">
-              <span className="text-[calc(14*var(--u))] font-bold text-[#0F172A]">
+            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] dark:bg-[#292B34] border border-[#E2E8F0] dark:border-[#30333D] focus-within:border-[#730217] dark:focus-within:border-[#E06A7D] focus-within:bg-white dark:focus-within:bg-[#292B34]">
+              <span className="text-[calc(14*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC]">
                 Rp
               </span>
               <input
@@ -3836,17 +3856,17 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   if (num <= 999_999_999_999) setGoalTargetInput(num);
                 }}
                 placeholder="0"
-                className="w-full bg-transparent text-[calc(15*var(--u))] font-bold text-[#0F172A] tabular-nums outline-none focus:outline-none select-text"
+                className="w-full bg-transparent text-[calc(15*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC] tabular-nums outline-none focus:outline-none select-text"
               />
             </div>
           </div>
 
           <div className="space-y-[calc(6*var(--u))]">
-            <label className="text-[calc(12*var(--u))] font-semibold text-[#0F172A]">
+            <label className="text-[calc(12*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]">
               {isID ? 'Dana Terkumpul' : 'Saved Amount'}
             </label>
-            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-[#E2E8F0] focus-within:border-[#730217] focus-within:bg-white">
-              <span className="text-[calc(14*var(--u))] font-bold text-[#0F172A]">
+            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] dark:bg-[#292B34] border border-[#E2E8F0] dark:border-[#30333D] focus-within:border-[#730217] dark:focus-within:border-[#E06A7D] focus-within:bg-white dark:focus-within:bg-[#292B34]">
+              <span className="text-[calc(14*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC]">
                 Rp
               </span>
               <input
@@ -3858,7 +3878,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   if (num <= 999_999_999_999) setGoalSavedInput(num);
                 }}
                 placeholder="0"
-                className="w-full bg-transparent text-[calc(15*var(--u))] font-bold text-[#0F172A] tabular-nums outline-none focus:outline-none select-text"
+                className="w-full bg-transparent text-[calc(15*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC] tabular-nums outline-none focus:outline-none select-text"
               />
             </div>
           </div>
@@ -3874,7 +3894,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             <button
               type="submit"
               disabled={!goalTitleInput.trim() || goalTargetInput <= 0}
-              className={`${PRIMARY_BTN_CLS} disabled:bg-[#CBD5E1] disabled:cursor-not-allowed`}
+              className={`${PRIMARY_BTN_CLS} disabled:bg-[#CBD5E1] disabled:dark:bg-[#323540] disabled:dark:text-[#656B78] disabled:cursor-not-allowed`}
             >
               {t.common.save}
             </button>
@@ -3884,7 +3904,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             <button
               type="button"
               onClick={() => void handleDeleteGoalAction(editingGoalId)}
-              className="w-full h-[calc(42*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] text-[#BF0B2C] text-[calc(13*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))]"
+              className="w-full h-[calc(42*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] dark:bg-[#3B1720] text-[#BF0B2C] dark:text-[#F07178] text-[calc(13*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))]"
             >
               <Trash2 className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" />
               <span>{isID ? 'Hapus Tujuan' : 'Delete Goal'}</span>
@@ -3913,11 +3933,11 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
           className="space-y-[calc(14*var(--u))]"
         >
           <div className="space-y-[calc(6*var(--u))]">
-            <label className="text-[calc(12*var(--u))] font-semibold text-[#0F172A]">
+            <label className="text-[calc(12*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]">
               {isID ? 'Nominal Setoran' : 'Deposit Amount'}
             </label>
-            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(14*var(--u))] h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] border border-transparent focus-within:border-[#730217] focus-within:bg-white">
-              <span className="text-[calc(17*var(--u))] font-bold text-[#0F172A]">
+            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(14*var(--u))] h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] dark:bg-[#292B34] border border-transparent focus-within:border-[#730217] dark:focus-within:border-[#E06A7D] focus-within:bg-white dark:focus-within:bg-[#292B34]">
+              <span className="text-[calc(17*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC]">
                 Rp
               </span>
               <input
@@ -3929,14 +3949,14 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                   if (num <= 999_999_999_999) setDepositAmountInput(num);
                 }}
                 placeholder="0"
-                className="w-full bg-transparent text-[calc(18*var(--u))] font-bold text-[#0F172A] tabular-nums outline-none focus:outline-none select-text"
+                className="w-full bg-transparent text-[calc(18*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC] tabular-nums outline-none focus:outline-none select-text"
               />
             </div>
           </div>
 
           {sortedWallets.length > 0 && (
             <div className="space-y-[calc(6*var(--u))]">
-              <p className="text-[calc(12*var(--u))] font-semibold text-[#0F172A]">
+              <p className="text-[calc(12*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]">
                 {isID ? 'Sumber Dana (Wallet)' : 'Funding Source (Wallet)'}
               </p>
               <div className={`${SHEET_LIST_CLS} max-h-[calc(156*var(--u))] overflow-y-auto`}>
@@ -3951,24 +3971,26 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                         setDepositWalletId(w.id);
                       }}
                       className={`w-full px-[calc(12*var(--u))] py-[calc(10*var(--u))] flex items-center justify-between gap-[calc(8*var(--u))] text-left ${
-                        selected ? 'bg-[#F1F5F9]' : 'bg-[#FAFAFA]'
+                        selected
+                          ? 'bg-[#FCECEF] dark:bg-[#3B1720]'
+                          : 'bg-[#FAFAFA] dark:bg-[#202229]'
                       }`}
                     >
                       <div className="flex items-center gap-[calc(8*var(--u))] min-w-0">
                         <Wallet
                           className={`w-[calc(15*var(--u))] h-[calc(15*var(--u))] shrink-0 ${
-                            selected ? 'text-[#730217]' : 'text-[#64748B]'
+                            selected
+                              ? 'text-[#730217] dark:text-[#E06A7D]'
+                              : 'text-[#64748B] dark:text-[#8D94A3]'
                           }`}
                         />
                         <span
-                          className={`text-[calc(13*var(--u))] font-semibold truncate ${
-                            selected ? 'text-[#730217]' : 'text-[#0F172A]'
-                          }`}
+                          className={`text-[calc(13*var(--u))] font-semibold truncate text-[#0F172A] dark:text-[#E7E8EC]`}
                         >
                           {w.name}
                         </span>
                       </div>
-                      <span className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] tabular-nums shrink-0">
+                      <span className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] dark:text-[#8D94A3] tabular-nums shrink-0">
                         {formatIDR(w.balance)}
                       </span>
                     </button>
@@ -3989,7 +4011,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             <button
               type="submit"
               disabled={depositAmountInput <= 0 || savingDeposit}
-              className={`${PRIMARY_BTN_CLS} disabled:bg-[#CBD5E1] disabled:cursor-not-allowed`}
+              className={`${PRIMARY_BTN_CLS} disabled:bg-[#CBD5E1] disabled:dark:bg-[#323540] disabled:dark:text-[#656B78] disabled:cursor-not-allowed`}
             >
               {savingDeposit
                 ? t.common.loading
@@ -4009,17 +4031,17 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       >
         {deletingGoal && (
           <div className="space-y-[calc(14*var(--u))]">
-            <div className="rounded-[calc(10*var(--u))] bg-[#FAFAFA] px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
+            <div className="rounded-[calc(10*var(--u))] bg-[#FAFAFA] dark:bg-[#202229] px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
               <div className="min-w-0">
-                <p className="text-[calc(13.5*var(--u))] font-bold text-[#0F172A] truncate">
+                <p className="text-[calc(13.5*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC] truncate">
                   {formatGoalTitleCase(deletingGoal.title)}
                 </p>
-                <p className="text-[calc(11.5*var(--u))] text-[#64748B] tabular-nums truncate mt-[calc(2*var(--u))]">
+                <p className="text-[calc(11.5*var(--u))] text-[#64748B] dark:text-[#8D94A3] tabular-nums truncate mt-[calc(2*var(--u))]">
                   {formatIDR(deletingGoal.savedAmount)} /{' '}
                   {formatIDR(deletingGoal.targetAmount)}
                 </p>
               </div>
-              <span className="px-[calc(8*var(--u))] py-[calc(3*var(--u))] rounded-full bg-[#FCECEF] text-[#730217] text-[calc(11*var(--u))] font-bold tabular-nums shrink-0">
+              <span className="px-[calc(8*var(--u))] py-[calc(3*var(--u))] rounded-full bg-[#FCECEF] dark:bg-[#3B1720] text-[#730217] dark:text-[#E06A7D] text-[calc(11*var(--u))] font-bold tabular-nums shrink-0">
                 {deletingGoal.targetAmount > 0
                   ? Math.min(
                       100,
@@ -4033,7 +4055,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               </span>
             </div>
 
-            <p className="text-[calc(12*var(--u))] text-[#64748B] leading-snug">
+            <p className="text-[calc(12*var(--u))] text-[#64748B] dark:text-[#8D94A3] leading-snug">
               {isID
                 ? 'Tujuan finansial ini akan dihapus dari daftar. Saldo wallet kamu tidak berubah.'
                 : 'This financial goal will be removed from your list. Your wallet balances remain unchanged.'}
