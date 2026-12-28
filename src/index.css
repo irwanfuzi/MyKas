@@ -55,7 +55,7 @@ header.sticky {
   backface-visibility: hidden;
 }
 
-/* Sembunyikan garis scroll, seragamkan Toggle Native, & Transisi iOS (Mobile + PWA) */
+/* Sembunyikan garis scroll, seragamkan Toggle Native, & Transisi Android M3 (Mobile + PWA) */
 @media (max-width: 1024px) {
   html,
   body,
@@ -124,37 +124,29 @@ header.sticky {
     transform: translate3d(calc(18 * var(--u)), 0, 0) !important;
   }
 
-  /* Transisi Sub-Halaman Gaya iOS: Push Horizontal + Parallax (GPU-Only 60fps) */
-  .mk-ios-push-in {
-    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.18);
-    animation: mk-ios-push-in 320ms cubic-bezier(0.32, 0.72, 0, 1) backwards;
-    will-change: transform;
+  /* Transisi Sub-Halaman Gaya Android Material 3: Shared Axis X (Halus, GPU-Only 60fps) */
+  .mk-m3-enter-forward {
+    animation: mk-m3-enter-forward 420ms cubic-bezier(0.05, 0.7, 0.1, 1) backwards;
+    backface-visibility: hidden;
+    will-change: transform, opacity;
   }
 
-  .mk-ios-push-out {
-    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.18);
-    animation: mk-ios-push-out 280ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
-    will-change: transform;
+  .mk-m3-exit-forward {
+    animation: mk-m3-exit-forward 420ms cubic-bezier(0.2, 0, 0, 1) forwards;
+    backface-visibility: hidden;
+    will-change: transform, opacity;
   }
 
-  .mk-ios-bg-push {
-    animation: mk-ios-bg-push 320ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
-    will-change: transform;
+  .mk-m3-enter-backward {
+    animation: mk-m3-enter-backward 380ms cubic-bezier(0.05, 0.7, 0.1, 1) backwards;
+    backface-visibility: hidden;
+    will-change: transform, opacity;
   }
 
-  .mk-ios-bg-pop {
-    animation: mk-ios-bg-pop 280ms cubic-bezier(0.32, 0.72, 0, 1) backwards;
-    will-change: transform;
-  }
-
-  .mk-ios-scrim-in {
-    animation: mk-ios-scrim-in 320ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
-    will-change: opacity;
-  }
-
-  .mk-ios-scrim-out {
-    animation: mk-ios-scrim-out 280ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
-    will-change: opacity;
+  .mk-m3-exit-backward {
+    animation: mk-m3-exit-backward 380ms cubic-bezier(0.2, 0, 0, 1) forwards;
+    backface-visibility: hidden;
+    will-change: transform, opacity;
   }
 }
 
@@ -649,57 +641,53 @@ html[data-theme='dark'] .mk-skeleton::after {
   }
 }
 
-@keyframes mk-ios-push-in {
-  0% {
-    transform: translate3d(100%, 0, 0);
-  }
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes mk-ios-push-out {
-  0% {
-    transform: translate3d(0, 0, 0);
-  }
-  100% {
-    transform: translate3d(100%, 0, 0);
-  }
-}
-
-@keyframes mk-ios-bg-push {
-  0% {
-    transform: translate3d(0, 0, 0);
-  }
-  100% {
-    transform: translate3d(-26%, 0, 0);
-  }
-}
-
-@keyframes mk-ios-bg-pop {
-  0% {
-    transform: translate3d(-26%, 0, 0);
-  }
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes mk-ios-scrim-in {
+@keyframes mk-m3-enter-forward {
   0% {
     opacity: 0;
+    transform: translate3d(44px, 0, 0);
   }
-  100% {
-    opacity: 1;
-  }
-}
-
-@keyframes mk-ios-scrim-out {
-  0% {
+  30% {
     opacity: 1;
   }
   100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes mk-m3-exit-forward {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0.45;
+    transform: translate3d(-32px, 0, 0);
+  }
+}
+
+@keyframes mk-m3-enter-backward {
+  0% {
+    opacity: 0.45;
+    transform: translate3d(-32px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes mk-m3-exit-backward {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  75% {
     opacity: 0;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(44px, 0, 0);
   }
 }
 
@@ -739,12 +727,10 @@ html[data-theme='dark'] .mk-skeleton::after {
   .animate-mk-breathe,
   .animate-mk-indeterminate,
   .mk-skeleton::after,
-  .mk-ios-push-in,
-  .mk-ios-push-out,
-  .mk-ios-bg-push,
-  .mk-ios-bg-pop,
-  .mk-ios-scrim-in,
-  .mk-ios-scrim-out {
+  .mk-m3-enter-forward,
+  .mk-m3-exit-forward,
+  .mk-m3-enter-backward,
+  .mk-m3-exit-backward {
     animation: none !important;
     transition: none !important;
   }
