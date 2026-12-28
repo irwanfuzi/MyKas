@@ -155,6 +155,8 @@ export type SubpageRoute =
   | { id: 'notifications' }
   | null;
 
+type FullSubpagePhase = 'idle' | 'entering' | 'settled' | 'exiting';
+
 interface MyKasNativeWindow extends Window {
   MyKasNative?: {
     syncSystemBars?: (statusHex: string, darkTheme: boolean) => void;
@@ -169,6 +171,8 @@ const AUTH_READY_WITH_SESSION_TIMEOUT_MS = 8000;
 const NOTIF_EVAL_DEBOUNCE_MS = 450;
 const SMART_SCHEDULE_DEBOUNCE_MS = 800;
 const MAX_TRAY_DISPATCH_PER_BATCH = 3;
+const IOS_PUSH_MS = 320;
+const IOS_POP_MS = 280;
 
 const ROUTINE_FREQ_MULTIPLIER: Record<RoutineFrequency, number> = {
   daily: 30,
@@ -206,6 +210,10 @@ const LOCAL_DEFAULT_PROFILE: UserProfileData = {
 
 const HEADER_TITLE_BASE_CLS =
   'text-[calc(19*var(--u))] font-bold tracking-[-0.02em] leading-none truncate';
+
+function isFullScreenRoute(route: SubpageRoute): route is Exclude<SubpageRoute, null> {
+  return Boolean(route && FULL_SCREEN_SUBPAGE_IDS.has(route.id));
+}
 
 function readLastAuthUid(): string | null {
   if (typeof window === 'undefined') return null;
@@ -537,6 +545,24 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<MainTabKey>('beranda');
   const [tabHistory, setTabHistory] = useState<MainTabKey[]>(['beranda']);
   const [subpage, setSubpage] = useState<SubpageRoute>(null);
+
+  // State transisi iOS Push + Parallax khusus Mobile + PWA
+  const [fullSubpagePhase, setFullSubpagePhase] =
+    useState<FullSubpagePhase>('idle');
+  const [exitingFullSubpage, setExitingFullSubpage] =
+    useState<Exclude<SubpageRoute, null> | null>(null);
+  const [underlayFullSubpage, setUnderlayFullSubpage] =
+    useState<Exclude<SubpageRoute, null> | null>(null);
+
+  const subpageRef = useRef<SubpageRoute>(subpage);
+  subpageRef.current = subpage;
+  const fullSubpageTimerRef = useRef<number | null>(null);
+  const exitingScrollYRef = useRef<number>(0);
+  const underlayScrollYRef = useRef<number>(0);
+  const primaryFullContainerRef = useRef<HTMLDivElement | null>(null);
+  const exitingOverlayRef = useRef<HTMLDivElement | null>(null);
+  const underlayOverlayRef = useRef<HTMLDivElement | null>(null);
+
   const [catatInitialType, setCatatInitialType] =
     useState<TransactionTypeKey>('expense');
   const [scannedReceiptPrefill, setScannedReceiptPrefill] =
@@ -559,13 +585,32 @@ export default function App() {
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
   );
 
+  const clearFullSubpageTransition = useCallback(() => {
+    if (fullSubpageTimerRef.current !== null) {
+      window.clearTimeout(fullSubpageTimerRef.current);
+      fullSubpageTimerRef.current = null;
+    }
+    setExitingFullSubpage(null);
+    setUnderlayFullSubpage(null);
+    setFullSubpagePhase('idle');
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (fullSubpageTimerRef.current !== null) {
+        window.clearTimeout(fullSubpageTimerRef.current);
+      }
+    };
+  }, []);
+
   const saveActiveTabScroll = useCallback(() => {
-    if (subpage === null) {
+    if (subpageRef.current === null) {
       tabScrollPositionsRef.current[activeTab] = getCurrentScrollY();
     }
-  }, [activeTab, subpage]);
+  }, [activeTab]);
 
   const resetNavigationToBeranda = useCallback(() => {
+    clearFullSubpageTransition();
     tabScrollPositionsRef.current = {};
     setActiveTab('beranda');
     setTabHistory(['beranda']);
@@ -575,7 +620,7 @@ export default function App() {
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     }
-  }, []);
+  }, [clearFullSubpageTransition]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -670,11 +715,9 @@ export default function App() {
   }, [wallets, scannedReceiptPrefill, scanSelectedWalletId]);
 
   const isNotificationsSubpage = subpage?.id === 'notifications';
-  const isWalletSubpage =
-    subpage?.id === 'wallets-all' || subpage?.id === 'wallet-detail';
-  const isFullScreenSubpage = Boolean(
-    subpage && FULL_SCREEN_SUBPAGE_IDS.has(subpage.id)
-  );
+  const isFullScreenSubpage = isFullScreenRoute(subpage);
+  const isFullSubpageSettled =
+    isFullScreenSubpage && fullSubpagePhase === 'settled';
   const isSubpageOpen = subpage !== null;
   const isAuthenticatedReady =
     authReady &&
@@ -704,16 +747,48 @@ export default function App() {
       ? '#111216'
       : '#FAFAFA';
 
-  // Pulihkan posisi scroll per tab atau mulai dari puncak saat masuk subpage (tanpa kedip)
+  // Pulihkan posisi scroll per tab & jaga posisi scroll subpage saat animasi push/pop iOS (tanpa lompat)
   useLayoutEffect(() => {
     if (!isAppShellReady || typeof window === 'undefined') return;
+
+    if (isFullScreenSubpage) {
+      if (fullSubpagePhase === 'entering') {
+        if (underlayOverlayRef.current) {
+          underlayOverlayRef.current.scrollTop = underlayScrollYRef.current;
+        }
+        return;
+      }
+      if (fullSubpagePhase === 'exiting' && exitingOverlayRef.current) {
+        exitingOverlayRef.current.scrollTop = exitingScrollYRef.current;
+        return;
+      }
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      return;
+    }
+
     if (subpage !== null) {
       window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
       return;
     }
+
     const savedY = tabScrollPositionsRef.current[activeTab] ?? 0;
     window.scrollTo({ top: savedY, left: 0, behavior: 'auto' });
-  }, [activeTab, subpage?.id, isAppShellReady]);
+
+    if (
+      fullSubpagePhase === 'exiting' &&
+      exitingFullSubpage &&
+      primaryFullContainerRef.current
+    ) {
+      primaryFullContainerRef.current.scrollTop = exitingScrollYRef.current;
+    }
+  }, [
+    activeTab,
+    subpage?.id,
+    isFullScreenSubpage,
+    fullSubpagePhase,
+    exitingFullSubpage?.id,
+    isAppShellReady
+  ]);
 
   // Kunci sinkronisasi warna status bar (termasuk direct bridge Android + pengaman transisi BottomSheet)
   useLayoutEffect(() => {
@@ -758,6 +833,56 @@ export default function App() {
       window.removeEventListener('pageshow', resyncStatusBar);
     };
   }, [expectedTopColor, darkModeEnabled]);
+
+  const openSubpage = useCallback(
+    (route: Exclude<SubpageRoute, null>, withHaptic = true) => {
+      const prevRoute = subpageRef.current;
+      if (prevRoute === null) {
+        saveActiveTabScroll();
+      }
+      if (withHaptic) triggerHaptic(10);
+      pushBackGuardNow();
+
+      if (fullSubpageTimerRef.current !== null) {
+        window.clearTimeout(fullSubpageTimerRef.current);
+        fullSubpageTimerRef.current = null;
+      }
+
+      if (isFullScreenRoute(route)) {
+        if (isDesktopViewport) {
+          setExitingFullSubpage(null);
+          setUnderlayFullSubpage(null);
+          setFullSubpagePhase('settled');
+          setSubpage(route);
+          return;
+        }
+
+        if (isFullScreenRoute(prevRoute) && prevRoute.id !== route.id) {
+          underlayScrollYRef.current = getCurrentScrollY();
+          setUnderlayFullSubpage(prevRoute);
+        } else {
+          setUnderlayFullSubpage(null);
+        }
+
+        setExitingFullSubpage(null);
+        setFullSubpagePhase('entering');
+        setSubpage(route);
+
+        fullSubpageTimerRef.current = window.setTimeout(() => {
+          setUnderlayFullSubpage(null);
+          setFullSubpagePhase('settled');
+          fullSubpageTimerRef.current = null;
+        }, IOS_PUSH_MS);
+        return;
+      }
+
+      setExitingFullSubpage(null);
+      setUnderlayFullSubpage(null);
+      setFullSubpagePhase('idle');
+      setSubpage(route);
+    },
+    [isDesktopViewport, saveActiveTabScroll]
+  );
 
   const ingestDeliveredPushItems = useCallback(
     (items: CreateNotificationInput[]) => {
@@ -873,11 +998,9 @@ export default function App() {
   useEffect(() => {
     if (!isAppShellReady) return;
     return registerLocalNotificationTapListener(() => {
-      saveActiveTabScroll();
-      pushBackGuardNow();
-      setSubpage({ id: 'notifications' });
+      openSubpage({ id: 'notifications' }, false);
     });
-  }, [isAppShellReady, saveActiveTabScroll]);
+  }, [isAppShellReady, openSubpage]);
 
   useEffect(() => {
     if (!isAppShellReady) return;
@@ -911,12 +1034,10 @@ export default function App() {
         if (payload.incoming) {
           ingestDeliveredPushItems([payload.incoming]);
         }
-        saveActiveTabScroll();
-        pushBackGuardNow();
-        setSubpage({ id: 'notifications' });
+        openSubpage({ id: 'notifications' }, false);
       }
     });
-  }, [isAppShellReady, ingestDeliveredPushItems, saveActiveTabScroll]);
+  }, [isAppShellReady, ingestDeliveredPushItems, openSubpage]);
 
   useEffect(() => {
     if (!isAppShellReady || !firebaseUser || !isOnline) return;
@@ -1961,14 +2082,39 @@ export default function App() {
   );
 
   const stepBackSubpage = useCallback(() => {
-    setSubpage((prev) => {
-      if (!prev) return null;
-      if (prev.id === 'transfer-dana' && prev.returnTo === 'wallets-all') {
-        return { id: 'wallets-all' };
-      }
-      return null;
-    });
-  }, []);
+    const prev = subpageRef.current;
+    if (!prev) return;
+
+    const nextRoute: SubpageRoute =
+      prev.id === 'transfer-dana' && prev.returnTo === 'wallets-all'
+        ? { id: 'wallets-all' }
+        : null;
+
+    if (fullSubpageTimerRef.current !== null) {
+      window.clearTimeout(fullSubpageTimerRef.current);
+      fullSubpageTimerRef.current = null;
+    }
+
+    if (isFullScreenRoute(prev) && !isDesktopViewport) {
+      exitingScrollYRef.current = getCurrentScrollY();
+      setUnderlayFullSubpage(null);
+      setExitingFullSubpage(prev);
+      setFullSubpagePhase('exiting');
+      setSubpage(nextRoute);
+
+      fullSubpageTimerRef.current = window.setTimeout(() => {
+        setExitingFullSubpage(null);
+        setFullSubpagePhase(isFullScreenRoute(nextRoute) ? 'settled' : 'idle');
+        fullSubpageTimerRef.current = null;
+      }, IOS_POP_MS);
+      return;
+    }
+
+    setUnderlayFullSubpage(null);
+    setExitingFullSubpage(null);
+    setFullSubpagePhase(isFullScreenRoute(nextRoute) ? 'settled' : 'idle');
+    setSubpage(nextRoute);
+  }, [isDesktopViewport]);
 
   const isAppManagedSubpage =
     isAppShellReady && subpage !== null && !isNotificationsSubpage;
@@ -1997,7 +2143,7 @@ export default function App() {
   const handleHeaderBack = useCallback(() => {
     if (hasActiveBackAction()) return;
 
-    if (subpage !== null) {
+    if (subpageRef.current !== null) {
       triggerHaptic(10);
       stepBackSubpage();
       return;
@@ -2007,7 +2153,7 @@ export default function App() {
       triggerHaptic(10);
       stepBackTab();
     }
-  }, [subpage, stepBackSubpage, tabHistory.length, stepBackTab]);
+  }, [stepBackSubpage, tabHistory.length, stepBackTab]);
 
   const resetCatatDraft = useCallback((type: TransactionTypeKey) => {
     setCatatInitialType(type);
@@ -2017,7 +2163,8 @@ export default function App() {
 
   const handleSelectTab = useCallback(
     (nextTab: MainTabKey) => {
-      if (subpage !== null) {
+      if (subpageRef.current !== null) {
+        clearFullSubpageTransition();
         setSubpage(null);
         if (nextTab === activeTab) return;
         setActiveTab(nextTab);
@@ -2037,28 +2184,117 @@ export default function App() {
       setActiveTab(nextTab);
       setTabHistory((prev) => [...prev, nextTab]);
     },
-    [activeTab, subpage, saveActiveTabScroll]
-  );
-
-  const openSubpage = useCallback(
-    (route: Exclude<SubpageRoute, null>) => {
-      saveActiveTabScroll();
-      triggerHaptic(10);
-      pushBackGuardNow();
-      setSubpage(route);
-    },
-    [saveActiveTabScroll]
+    [activeTab, clearFullSubpageTransition, saveActiveTabScroll]
   );
 
   const handleOpenScanReceiptFlow = useCallback(
     (returnTo: 'beranda' | 'catat') => {
-      saveActiveTabScroll();
       triggerHaptic(12);
-      pushBackGuardNow();
-      setSubpage({ id: 'scan-receipt', returnTo });
+      openSubpage({ id: 'scan-receipt', returnTo }, false);
     },
-    [saveActiveTabScroll]
+    [openSubpage]
   );
+
+  const renderFullScreenRoute = (route: Exclude<SubpageRoute, null>) => {
+    switch (route.id) {
+      case 'scan-receipt':
+        return (
+          <ScanStrukPage
+            wallets={wallets}
+            transactions={transactions}
+            routineItems={routineItems}
+            customCategories={customCategories}
+            hiddenCategoryKeys={hiddenCategoryKeys}
+            initialSelectedWalletId={scanSelectedWalletId}
+            onBack={stepBackSubpage}
+            onDoneNavigate={() => handleSelectTab('beranda')}
+            onSubmitTransaction={handleCreateTransaction}
+            onApplyReceipt={(result, selectedWalletId) => {
+              clearFullSubpageTransition();
+              tabScrollPositionsRef.current.catat = 0;
+              setScanSelectedWalletId(selectedWalletId ?? null);
+              setScannedReceiptPrefill(result);
+              setCatatInitialType('expense');
+              setSubpage(null);
+              setActiveTab('catat');
+              setTabHistory((prev) =>
+                prev[prev.length - 1] === 'catat' ? prev : [...prev, 'catat']
+              );
+            }}
+          />
+        );
+      case 'pos-rutin':
+        return (
+          <PosRutinPage
+            items={routineItems}
+            wallets={wallets}
+            transactions={transactions}
+            customCategories={customCategories}
+            hiddenCategoryKeys={hiddenCategoryKeys}
+            onBack={stepBackSubpage}
+            onSaveItem={handleSaveRoutineItem}
+            onDeleteItem={handleDeleteRoutineItem}
+            onRecordRoutineTx={handleRecordRoutineTransaction}
+            onDeleteHistoryEntry={handleDeleteTransaction}
+          />
+        );
+      case 'kelola-kategori':
+        return (
+          <KelolaKategoriPage
+            customCategories={customCategories}
+            hiddenCategoryKeys={hiddenCategoryKeys}
+            onBack={stepBackSubpage}
+            onToggleHiddenKey={handleToggleHiddenCategoryKey}
+            onSaveCustomCategory={handleSaveCustomCategory}
+            onDeleteCustomCategory={handleDeleteCustomCategory}
+          />
+        );
+      case 'notifications':
+        return (
+          <NotifikasiPage
+            notifications={notifications}
+            isDesktop={isDesktopViewport}
+            onBack={stepBackSubpage}
+            onMarkAsRead={handleMarkNotificationAsRead}
+            onMarkAllAsRead={handleMarkAllNotificationsAsRead}
+            onMarkAsUnread={handleMarkNotificationsAsUnread}
+            onDeleteNotifications={handleDeleteNotifications}
+            onRestoreNotifications={handleRestoreNotifications}
+          />
+        );
+      case 'transfer-dana':
+        return (
+          <TransferDanaPage
+            wallets={wallets}
+            initialFromWalletId={route.fromWalletId ?? null}
+            onBack={stepBackSubpage}
+            onSubmitTransfer={handleCreateTransaction}
+          />
+        );
+      case 'wallets-all':
+      case 'wallet-detail':
+        return (
+          <RincianWalletPage
+            wallets={wallets}
+            highlightedWalletId={
+              route.id === 'wallet-detail' ? route.walletId : null
+            }
+            onBack={stepBackSubpage}
+            onSaveWallet={handleSaveWallet}
+            onDeleteWallet={handleDeleteWallet}
+            onTransferWallet={(walletId) => {
+              openSubpage({
+                id: 'transfer-dana',
+                fromWalletId: walletId,
+                returnTo: 'wallets-all'
+              });
+            }}
+          />
+        );
+      default:
+        return null;
+    }
+  };
 
   if (!authReady || !assetsReady) {
     return (
@@ -2132,105 +2368,113 @@ export default function App() {
     isBerandaRoot || isAnalisisRoot || isRiwayatRoot || isProfilRoot;
   const shellBgClass = darkModeEnabled ? 'bg-[#111216]' : 'bg-[#FAFAFA]';
 
+  // Slot utama sub-halaman penuh (tetap mempertahankan instance React saat entering -> settled -> exiting)
+  const primaryFullRoute: Exclude<SubpageRoute, null> | null =
+    isFullScreenSubpage
+      ? subpage
+      : fullSubpagePhase === 'exiting'
+        ? exitingFullSubpage
+        : null;
+
+  const isPrimaryExitingToShell =
+    !isFullScreenSubpage &&
+    fullSubpagePhase === 'exiting' &&
+    Boolean(exitingFullSubpage);
+
+  const isPoppingBetweenFullSubpages =
+    isFullScreenSubpage &&
+    fullSubpagePhase === 'exiting' &&
+    Boolean(exitingFullSubpage);
+
+  const isPushingFromShell =
+    !isDesktopViewport &&
+    isFullScreenSubpage &&
+    fullSubpagePhase === 'entering' &&
+    !underlayFullSubpage;
+
+  const isPoppingToShell = !isDesktopViewport && isPrimaryExitingToShell;
+
+  const primaryFullWrapperClass = isPrimaryExitingToShell
+    ? `fixed inset-0 z-[65] overflow-y-auto overscroll-y-none pointer-events-none ${shellBgClass} mk-ios-push-out`
+    : isPoppingBetweenFullSubpages
+      ? `fixed inset-0 z-[58] overflow-y-auto overscroll-y-none pointer-events-none ${shellBgClass} mk-ios-bg-pop`
+      : fullSubpagePhase === 'entering' && !isDesktopViewport
+        ? `fixed inset-0 z-[65] overflow-y-auto overscroll-y-none ${shellBgClass} mk-ios-push-in`
+        : 'w-full min-h-dvh';
+
+  const showTransitionScrim =
+    !isDesktopViewport &&
+    (isPushingFromShell ||
+      isPoppingToShell ||
+      Boolean(underlayFullSubpage && fullSubpagePhase === 'entering') ||
+      isPoppingBetweenFullSubpages);
+
+  const isScrimEntering =
+    isPushingFromShell ||
+    Boolean(underlayFullSubpage && fullSubpagePhase === 'entering');
+
+  const mainColumnParallaxClass = isPushingFromShell
+    ? 'mk-ios-bg-push pointer-events-none'
+    : isPoppingToShell
+      ? 'mk-ios-bg-pop pointer-events-none'
+      : '';
+
   return (
     <>
-      {subpage?.id === 'scan-receipt' && (
-        <ScanStrukPage
-          wallets={wallets}
-          transactions={transactions}
-          routineItems={routineItems}
-          customCategories={customCategories}
-          hiddenCategoryKeys={hiddenCategoryKeys}
-          initialSelectedWalletId={scanSelectedWalletId}
-          onBack={stepBackSubpage}
-          onDoneNavigate={() => handleSelectTab('beranda')}
-          onSubmitTransaction={handleCreateTransaction}
-          onApplyReceipt={(result, selectedWalletId) => {
-            tabScrollPositionsRef.current.catat = 0;
-            setScanSelectedWalletId(selectedWalletId ?? null);
-            setScannedReceiptPrefill(result);
-            setCatatInitialType('expense');
-            setSubpage(null);
-            setActiveTab('catat');
-            setTabHistory((prev) =>
-              prev[prev.length - 1] === 'catat' ? prev : [...prev, 'catat']
-            );
-          }}
+      {/* Underlay saat push antar sub-halaman penuh (contoh: Rincian Wallet -> Transfer Dana) */}
+      {!isDesktopViewport &&
+        underlayFullSubpage &&
+        fullSubpagePhase === 'entering' && (
+          <div
+            ref={underlayOverlayRef}
+            aria-hidden="true"
+            className={`fixed inset-0 z-[58] overflow-y-auto overscroll-y-none pointer-events-none ${shellBgClass} mk-ios-bg-push`}
+          >
+            {renderFullScreenRoute(underlayFullSubpage)}
+          </div>
+        )}
+
+      {/* Scrim redup tipis khas iOS di antara layar belakang dan layar depan */}
+      {showTransitionScrim && (
+        <div
+          aria-hidden="true"
+          className={`fixed inset-0 z-[60] bg-black/22 pointer-events-none ${
+            isScrimEntering ? 'mk-ios-scrim-in' : 'mk-ios-scrim-out'
+          }`}
         />
       )}
 
-      {subpage?.id === 'pos-rutin' && (
-        <PosRutinPage
-          items={routineItems}
-          wallets={wallets}
-          transactions={transactions}
-          customCategories={customCategories}
-          hiddenCategoryKeys={hiddenCategoryKeys}
-          onBack={stepBackSubpage}
-          onSaveItem={handleSaveRoutineItem}
-          onDeleteItem={handleDeleteRoutineItem}
-          onRecordRoutineTx={handleRecordRoutineTransaction}
-          onDeleteHistoryEntry={handleDeleteTransaction}
-        />
+      {/* Slot sub-halaman penuh aktif / sedang menutup ke layar utama */}
+      {primaryFullRoute && (
+        <div
+          key={primaryFullRoute.id}
+          ref={primaryFullContainerRef}
+          aria-hidden={isPrimaryExitingToShell}
+          className={primaryFullWrapperClass}
+        >
+          {renderFullScreenRoute(primaryFullRoute)}
+        </div>
       )}
 
-      {subpage?.id === 'kelola-kategori' && (
-        <KelolaKategoriPage
-          customCategories={customCategories}
-          hiddenCategoryKeys={hiddenCategoryKeys}
-          onBack={stepBackSubpage}
-          onToggleHiddenKey={handleToggleHiddenCategoryKey}
-          onSaveCustomCategory={handleSaveCustomCategory}
-          onDeleteCustomCategory={handleDeleteCustomCategory}
-        />
-      )}
-
-      {isNotificationsSubpage && (
-        <NotifikasiPage
-          notifications={notifications}
-          isDesktop={isDesktopViewport}
-          onBack={stepBackSubpage}
-          onMarkAsRead={handleMarkNotificationAsRead}
-          onMarkAllAsRead={handleMarkAllNotificationsAsRead}
-          onMarkAsUnread={handleMarkNotificationsAsUnread}
-          onDeleteNotifications={handleDeleteNotifications}
-          onRestoreNotifications={handleRestoreNotifications}
-        />
-      )}
-
-      {subpage?.id === 'transfer-dana' && (
-        <TransferDanaPage
-          wallets={wallets}
-          initialFromWalletId={subpage.fromWalletId ?? null}
-          onBack={stepBackSubpage}
-          onSubmitTransfer={handleCreateTransaction}
-        />
-      )}
-
-      {isWalletSubpage && subpage && (
-        <RincianWalletPage
-          wallets={wallets}
-          highlightedWalletId={
-            subpage.id === 'wallet-detail' ? subpage.walletId : null
-          }
-          onBack={stepBackSubpage}
-          onSaveWallet={handleSaveWallet}
-          onDeleteWallet={handleDeleteWallet}
-          onTransferWallet={(walletId) => {
-            openSubpage({
-              id: 'transfer-dana',
-              fromWalletId: walletId,
-              returnTo: 'wallets-all'
-            });
-          }}
-        />
-      )}
+      {/* Overlay keluar saat kembali antar sub-halaman penuh (contoh: Transfer Dana -> Rincian Wallet) */}
+      {!isDesktopViewport &&
+        isPoppingBetweenFullSubpages &&
+        exitingFullSubpage && (
+          <div
+            key={`exit-${exitingFullSubpage.id}`}
+            ref={exitingOverlayRef}
+            aria-hidden="true"
+            className={`fixed inset-0 z-[65] overflow-y-auto overscroll-y-none pointer-events-none ${shellBgClass} mk-ios-push-out`}
+          >
+            {renderFullScreenRoute(exitingFullSubpage)}
+          </div>
+        )}
 
       <div
         onContextMenu={(e) => e.preventDefault()}
-        aria-hidden={isFullScreenSubpage}
+        aria-hidden={isFullSubpageSettled}
         className={`relative min-h-dvh w-full text-[#0F172A] justify-center overscroll-y-none overflow-x-clip ${shellBgClass} ${
-          isFullScreenSubpage ? 'hidden' : 'flex'
+          isFullSubpageSettled ? 'hidden' : 'flex'
         }`}
       >
         {isEdgeToEdgeMaroonTab && (
@@ -2245,13 +2489,14 @@ export default function App() {
             paddingTop: isEdgeToEdgeMaroonTab
               ? '0px'
               : 'calc(16 * var(--u) + var(--sat))',
-            paddingBottom: isSubpageOpen
-              ? 'calc(24 * var(--u) + var(--sab))'
-              : 'calc(88 * var(--u) + var(--sab))'
+            paddingBottom:
+              isSubpageOpen && !isPushingFromShell
+                ? 'calc(24 * var(--u) + var(--sab))'
+                : 'calc(88 * var(--u) + var(--sab))'
           }}
           className={`w-full max-w-[680px] flex flex-col ${
             isEdgeToEdgeMaroonTab ? '' : 'px-[calc(16*var(--u))]'
-          }`}
+          } ${mainColumnParallaxClass}`}
         >
           {isAnalisisRoot && (
             <header
@@ -2360,9 +2605,13 @@ export default function App() {
 
           <main className="flex-1">
             <div
-              aria-hidden={isSubpageOpen || activeTab !== 'beranda'}
+              aria-hidden={
+                (isSubpageOpen && !isPushingFromShell) ||
+                activeTab !== 'beranda'
+              }
               className={
-                !isSubpageOpen && activeTab === 'beranda'
+                (!isSubpageOpen || isPushingFromShell) &&
+                activeTab === 'beranda'
                   ? ''
                   : 'invisible fixed inset-x-0 top-0 h-dvh overflow-hidden opacity-0 pointer-events-none -z-10'
               }
@@ -2414,7 +2663,7 @@ export default function App() {
               />
             </div>
 
-            {isSubpageOpen ? (
+            {isSubpageOpen && !isFullScreenSubpage ? (
               <SubpageView
                 subpage={subpage}
                 transactions={transactions}
@@ -2525,7 +2774,7 @@ export default function App() {
             if (tab === 'catat') resetCatatDraft('expense');
             handleSelectTab(tab);
           }}
-          hidden={isSubpageOpen}
+          hidden={isSubpageOpen && !isPushingFromShell}
         />
 
         <UpdateSnackbar hasBottomNav={!isSubpageOpen} />
@@ -2683,7 +2932,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
     : [];
 
   return (
-    <section className="bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(18*var(--u))] space-y-[calc(14*var(--u))]">
+    <section className="mk-ios-push-in bg-white rounded-[calc(10*var(--u))] !shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(18*var(--u))] space-y-[calc(14*var(--u))]">
       <div className="flex items-center gap-[calc(10*var(--u))] text-[#059669]">
         <CheckCircle2 className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]" />
         <span className="text-[calc(14.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A]">
