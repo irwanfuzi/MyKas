@@ -69,155 +69,170 @@ const NOTIFICATION_VISUAL_MAP: Record<
 > = {
   recurring_reminder: [
     'pengingat-transaksi-berulang.png',
-    'bg-[#F28C0F]/[0.12]',
-    'text-[#D97706]',
+    'bg-[#F28C0F]/[0.12] dark:bg-[#F2B84B]/15',
+    'text-[#D97706] dark:text-[#F2B84B]',
     CalendarClock
   ],
   bill_due_soon: [
     'tagihan-segera-jatuh-tempo.png',
-    'bg-[#F28C0F]/[0.12]',
-    'text-[#D97706]',
+    'bg-[#F28C0F]/[0.12] dark:bg-[#F2B84B]/15',
+    'text-[#D97706] dark:text-[#F2B84B]',
     CalendarClock
   ],
   recurring_failed: [
     'transaksi-berulang-gagal.png',
-    'bg-[#BF0B2C]/[0.10]',
-    'text-[#BF0B2C]',
+    'bg-[#BF0B2C]/[0.10] dark:bg-[#3B1720]',
+    'text-[#BF0B2C] dark:text-[#F07178]',
     CalendarClock
   ],
   routine_warning: [
     'pengingat-transaksi-berulang.png',
-    'bg-[#F28C0F]/[0.12]',
-    'text-[#D97706]',
+    'bg-[#F28C0F]/[0.12] dark:bg-[#F2B84B]/15',
+    'text-[#D97706] dark:text-[#F2B84B]',
     CalendarClock
   ],
   routine_exceeded: [
     'anggaran-terlampaui.png',
-    'bg-[#BF0B2C]/[0.10]',
-    'text-[#BF0B2C]',
+    'bg-[#BF0B2C]/[0.10] dark:bg-[#3B1720]',
+    'text-[#BF0B2C] dark:text-[#F07178]',
     AlertTriangle
   ],
   routine_unrecorded: [
     'pengingat-transaksi-berulang.png',
-    'bg-[#F28C0F]/[0.12]',
-    'text-[#D97706]',
+    'bg-[#F28C0F]/[0.12] dark:bg-[#F2B84B]/15',
+    'text-[#D97706] dark:text-[#F2B84B]',
     CalendarClock
   ],
   budget_warning: [
     'anggaran-hampir-habis.png',
-    'bg-[#F28C0F]/[0.12]',
-    'text-[#D97706]',
+    'bg-[#F28C0F]/[0.12] dark:bg-[#F2B84B]/15',
+    'text-[#D97706] dark:text-[#F2B84B]',
     AlertTriangle
   ],
   budget_critical: [
     'anggaran-kritis.png',
-    'bg-[#F28C0F]/[0.12]',
-    'text-[#D97706]',
+    'bg-[#F28C0F]/[0.12] dark:bg-[#F2B84B]/15',
+    'text-[#D97706] dark:text-[#F2B84B]',
     AlertTriangle
   ],
   budget_depleted: [
     'anggaran-telah-habis.png',
-    'bg-[#BF0B2C]/[0.10]',
-    'text-[#BF0B2C]',
+    'bg-[#BF0B2C]/[0.10] dark:bg-[#3B1720]',
+    'text-[#BF0B2C] dark:text-[#F07178]',
     Wallet
   ],
   budget_exceeded: [
     'anggaran-terlampaui.png',
-    'bg-[#BF0B2C]/[0.10]',
-    'text-[#BF0B2C]',
+    'bg-[#BF0B2C]/[0.10] dark:bg-[#3B1720]',
+    'text-[#BF0B2C] dark:text-[#F07178]',
     Wallet
   ],
   budget_burn_rate: [
     'pengeluaran-bulan-ini-meningkat.png',
-    'bg-[#F28C0F]/[0.12]',
-    'text-[#D97706]',
+    'bg-[#F28C0F]/[0.12] dark:bg-[#F2B84B]/15',
+    'text-[#D97706] dark:text-[#F2B84B]',
     TrendingUp
   ],
   budget_evaluation_reminder: [
     'pengingat-evaluasi-anggaran-bulanan.png',
-    'bg-[#730217]/[0.08]',
-    'text-[#730217]',
+    'bg-[#730217]/[0.08] dark:bg-[#3B1720]',
+    'text-[#730217] dark:text-[#E06A7D]',
     CalendarClock
   ],
   monthly_spending_increase: [
     'pengeluaran-bulan-ini-meningkat.png',
-    'bg-[#F28C0F]/[0.12]',
-    'text-[#D97706]',
+    'bg-[#F28C0F]/[0.12] dark:bg-[#F2B84B]/15',
+    'text-[#D97706] dark:text-[#F2B84B]',
     TrendingUp
   ],
   weekly_spending_spike: [
     'pengeluaran-bulan-ini-meningkat.png',
-    'bg-[#F28C0F]/[0.12]',
-    'text-[#D97706]',
+    'bg-[#F28C0F]/[0.12] dark:bg-[#F2B84B]/15',
+    'text-[#D97706] dark:text-[#F2B84B]',
     TrendingUp
   ],
-  wallet_low: [null, 'bg-[#F28C0F]/[0.12]', 'text-[#D97706]', Wallet],
-  wallet_empty: [null, 'bg-[#BF0B2C]/[0.10]', 'text-[#BF0B2C]', Wallet],
-  financial_surplus: [null, 'bg-[#059669]/[0.12]', 'text-[#059669]', Sparkles],
+  wallet_low: [
+    null,
+    'bg-[#F28C0F]/[0.12] dark:bg-[#F2B84B]/15',
+    'text-[#D97706] dark:text-[#F2B84B]',
+    Wallet
+  ],
+  wallet_empty: [
+    null,
+    'bg-[#BF0B2C]/[0.10] dark:bg-[#3B1720]',
+    'text-[#BF0B2C] dark:text-[#F07178]',
+    Wallet
+  ],
+  financial_surplus: [
+    null,
+    'bg-[#059669]/[0.12] dark:bg-[#4CCB82]/15',
+    'text-[#059669] dark:text-[#4CCB82]',
+    Sparkles
+  ],
   daily_expense_reminder: [
     'belum-mencatat-pengeluaran.png',
-    'bg-[#730217]/[0.08]',
-    'text-[#730217]',
+    'bg-[#730217]/[0.08] dark:bg-[#3B1720]',
+    'text-[#730217] dark:text-[#E06A7D]',
     Bell
   ],
   goal_achieved: [
     'target-keuangan-tercapai.png',
-    'bg-[#F28C0F]/[0.14]',
-    'text-[#D97706]',
+    'bg-[#F28C0F]/[0.14] dark:bg-[#F2B84B]/15',
+    'text-[#D97706] dark:text-[#F2B84B]',
     Trophy
   ],
   goal_approaching: [
     'target-keuangan-mendekati.png',
-    'bg-[#BF0B2C]/[0.10]',
-    'text-[#BF0B2C]',
+    'bg-[#BF0B2C]/[0.10] dark:bg-[#3B1720]',
+    'text-[#BF0B2C] dark:text-[#F07178]',
     Target
   ],
   goal_near_complete: [
     'target-hampir-tercapai.png',
-    'bg-[#BF0B2C]/[0.10]',
-    'text-[#BF0B2C]',
+    'bg-[#BF0B2C]/[0.10] dark:bg-[#3B1720]',
+    'text-[#BF0B2C] dark:text-[#F07178]',
     Target
   ],
   goal_schedule_reminder: [
     'jangan-lupa-sisihkan-dana.png',
-    'bg-[#F28C0F]/[0.12]',
-    'text-[#D97706]',
+    'bg-[#F28C0F]/[0.12] dark:bg-[#F2B84B]/15',
+    'text-[#D97706] dark:text-[#F2B84B]',
     Target
   ],
   goal_at_risk: [
     'target-berpotensi-terlambat.png',
-    'bg-[#BF0B2C]/[0.10]',
-    'text-[#BF0B2C]',
+    'bg-[#BF0B2C]/[0.10] dark:bg-[#3B1720]',
+    'text-[#BF0B2C] dark:text-[#F07178]',
     Target
   ],
   monthly_report_available: [
     'laporan-bulanan-tersedia.png',
-    'bg-[#730217]/[0.08]',
-    'text-[#730217]',
+    'bg-[#730217]/[0.08] dark:bg-[#3B1720]',
+    'text-[#730217] dark:text-[#E06A7D]',
     FileBarChart2
   ],
   new_device_login: [
     'login-dari-perangkat-baru.png',
-    'bg-[#730217]/[0.08]',
-    'text-[#730217]',
+    'bg-[#730217]/[0.08] dark:bg-[#3B1720]',
+    'text-[#730217] dark:text-[#E06A7D]',
     Laptop
   ],
   security_alert: [
     'peringatan-keamanan-akun.png',
-    'bg-[#BF0B2C]/[0.10]',
-    'text-[#BF0B2C]',
+    'bg-[#BF0B2C]/[0.10] dark:bg-[#3B1720]',
+    'text-[#BF0B2C] dark:text-[#F07178]',
     ShieldAlert
   ],
   sync_success: [
     'sinkronisasi-berhasil.png',
-    'bg-[#059669]/[0.10]',
-    'text-[#059669]',
+    'bg-[#059669]/[0.10] dark:bg-[#4CCB82]/15',
+    'text-[#059669] dark:text-[#4CCB82]',
     CloudUpload
   ],
   sync_failed: [
     'sinkronisasi-gagal.png',
-    'bg-[#BF0B2C]/[0.10]',
-    'text-[#BF0B2C]',
+    'bg-[#BF0B2C]/[0.10] dark:bg-[#3B1720]',
+    'text-[#BF0B2C] dark:text-[#F07178]',
     CloudOff
   ]
 };
@@ -227,8 +242,8 @@ function getNotificationVisual(kind: MyKasNotificationKind) {
   if (!entry) {
     return {
       imageSrc: `${NOTIF_IMG_DIR}pengingat-pencatatan-pengeluaran.png`,
-      badgeBg: 'bg-[#730217]/[0.08]',
-      badgeText: 'text-[#730217]',
+      badgeBg: 'bg-[#730217]/[0.08] dark:bg-[#3B1720]',
+      badgeText: 'text-[#730217] dark:text-[#E06A7D]',
       Icon: Bell
     };
   }
@@ -941,7 +956,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="relative min-h-dvh bg-[#FAFAFA] text-[#0F172A] select-none flex flex-col overscroll-y-none"
+      className="relative min-h-dvh bg-[#FAFAFA] dark:bg-[#111216] text-[#0F172A] dark:text-[#E7E8EC] select-none flex flex-col overscroll-y-none"
     >
       {/* Top Bleed Maroon Solid Anti Garis Putih Status Bar (Mobile + PWA) */}
       {!isDesktop && (
@@ -1081,13 +1096,13 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
         {groupedSections.length === 0 ? (
           isDesktop ? (
             <div className="py-16 px-6 text-center space-y-2 opacity-80">
-              <div className="w-12 h-12 rounded-full bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[#94A3B8] flex items-center justify-center mx-auto">
+              <div className="w-12 h-12 rounded-full bg-white dark:bg-[#191A20] shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[#94A3B8] dark:text-[#656B78] flex items-center justify-center mx-auto">
                 <CheckCheck className="w-5 h-5" />
               </div>
-              <p className="text-sm font-semibold text-[#64748B]">
+              <p className="text-sm font-semibold text-[#64748B] dark:text-[#B8BDC8]">
                 {language === 'id' ? 'Belum Ada Notifikasi' : 'No Notifications'}
               </p>
-              <p className="text-xs text-[#94A3B8]">
+              <p className="text-xs text-[#94A3B8] dark:text-[#8D94A3]">
                 {language === 'id'
                   ? 'Notifikasi penting terkait anggaran, target, dan akun akan muncul di sini.'
                   : 'Important notifications for budgets, goals, and account will appear here.'}
@@ -1106,14 +1121,14 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                   className="w-[calc(178*var(--u))] h-auto p-0 object-contain pointer-events-none select-none"
                 />
               ) : (
-                <div className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-full bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[#94A3B8] flex items-center justify-center">
+                <div className="w-[calc(42*var(--u))] h-[calc(42*var(--u))] rounded-full bg-white dark:bg-[#191A20] shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[#94A3B8] dark:text-[#656B78] flex items-center justify-center">
                   <Bell className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]" />
                 </div>
               )}
-              <p className="mt-[calc(8*var(--u))] text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#64748B] leading-snug">
+              <p className="mt-[calc(8*var(--u))] text-[calc(14*var(--u))] font-semibold tracking-[-0.015em] text-[#64748B] dark:text-[#B8BDC8] leading-snug">
                 {language === 'id' ? 'Belum Ada Notifikasi' : 'No Notifications'}
               </p>
-              <p className="mt-[calc(6*var(--u))] text-[calc(11.5*var(--u))] font-normal text-[#94A3B8] max-w-[calc(250*var(--u))] leading-relaxed">
+              <p className="mt-[calc(6*var(--u))] text-[calc(11.5*var(--u))] font-normal text-[#94A3B8] dark:text-[#8D94A3] max-w-[calc(250*var(--u))] leading-relaxed">
                 {language === 'id'
                   ? 'Kami akan memberi tahu jika ada informasi penting.'
                   : 'We will notify you when there is important information.'}
@@ -1132,8 +1147,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                 <h2
                   className={
                     isDesktop
-                      ? 'text-xs font-semibold text-[#64748B] px-6'
-                      : 'text-[calc(12*var(--u))] font-semibold text-[#64748B] px-[calc(16*var(--u))]'
+                      ? 'text-xs font-semibold text-[#64748B] dark:text-[#8D94A3] px-6'
+                      : 'text-[calc(12*var(--u))] font-semibold text-[#64748B] dark:text-[#8D94A3] px-[calc(16*var(--u))]'
                   }
                 >
                   {group.dateLabel}
@@ -1186,10 +1201,10 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                           transition:
                             'grid-template-rows 440ms cubic-bezier(0.22, 1, 0.36, 1), opacity 360ms cubic-bezier(0.22, 1, 0.36, 1)'
                         }}
-                        className="grid overflow-hidden bg-white"
+                        className="grid overflow-hidden bg-white dark:bg-[#191A20]"
                       >
                         <div className="min-h-0">
-                          <div className="relative overflow-hidden bg-white">
+                          <div className="relative overflow-hidden bg-white dark:bg-[#191A20]">
                             {/* Latar Merah Dibatasi Hanya pada Area Terbuka di Kanan (Anti Bocor Garis Bawah) */}
                             {shouldShowDeleteTrack && (
                               <div
@@ -1241,21 +1256,21 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                                 isDesktop
                                   ? `relative z-10 w-full px-6 py-3 flex items-start justify-between gap-4 text-left cursor-pointer will-change-transform ${
                                       isChecked
-                                        ? 'bg-[#730217]/[0.06]'
+                                        ? 'bg-[#730217]/[0.06] dark:bg-[#3B1720]'
                                         : isMarkingRead
-                                          ? 'bg-[#730217]/[0.05]'
+                                          ? 'bg-[#730217]/[0.05] dark:bg-[#3B1720]/70'
                                           : isUnread
-                                            ? 'bg-[#730217]/[0.03]'
-                                            : 'bg-white hover:bg-[#FAFAFA]'
+                                            ? 'bg-[#730217]/[0.03] dark:bg-[#202229]'
+                                            : 'bg-white dark:bg-[#191A20] hover:bg-[#FAFAFA] dark:hover:bg-[#202229]'
                                     }`
                                   : `relative z-10 w-full px-[calc(16*var(--u))] py-[calc(10.5*var(--u))] flex items-start justify-between gap-[calc(10*var(--u))] text-left will-change-transform ${
                                       isChecked
-                                        ? 'bg-[#F7EFF1]'
+                                        ? 'bg-[#F7EFF1] dark:bg-[#3B1720]'
                                         : isMarkingRead
-                                          ? 'bg-[#F8F2F3]'
+                                          ? 'bg-[#F8F2F3] dark:bg-[#3B1720]/70'
                                           : isUnread
-                                            ? 'bg-[#FBF7F8]'
-                                            : 'bg-white active:bg-[#FAFAFA]'
+                                            ? 'bg-[#FBF7F8] dark:bg-[#202229]'
+                                            : 'bg-white dark:bg-[#191A20] active:bg-[#FAFAFA] dark:active:bg-[#202229]'
                                     }`
                               }
                             >
@@ -1335,7 +1350,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                                         backfaceVisibility: 'hidden',
                                         transform: 'rotateY(180deg)'
                                       }}
-                                      className="absolute inset-0 rounded-full bg-[#730217] text-white flex items-center justify-center"
+                                      className="absolute inset-0 rounded-full bg-[#730217] dark:bg-[#BF0B2C] text-white flex items-center justify-center"
                                     >
                                       <Check
                                         className={
@@ -1353,8 +1368,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                                   <p
                                     className={
                                       isDesktop
-                                        ? 'text-[13.5px] font-semibold text-[#0F172A] leading-snug'
-                                        : 'text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] leading-snug'
+                                        ? 'text-[13.5px] font-semibold text-[#0F172A] dark:text-[#E7E8EC] leading-snug'
+                                        : 'text-[calc(13.5*var(--u))] font-semibold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC] leading-snug'
                                     }
                                   >
                                     {item.title[language]}
@@ -1362,8 +1377,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                                   <p
                                     className={
                                       isDesktop
-                                        ? 'text-xs text-[#64748B] mt-1 leading-relaxed'
-                                        : 'text-[calc(11.5*var(--u))] text-[#64748B] mt-[calc(2*var(--u))] leading-[1.35]'
+                                        ? 'text-xs text-[#64748B] dark:text-[#8D94A3] mt-1 leading-relaxed'
+                                        : 'text-[calc(11.5*var(--u))] text-[#64748B] dark:text-[#8D94A3] mt-[calc(2*var(--u))] leading-[1.35]'
                                     }
                                   >
                                     {item.body[language]}
@@ -1381,8 +1396,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                                 <span
                                   className={
                                     isDesktop
-                                      ? 'text-xs text-[#64748B]'
-                                      : 'text-[calc(11*var(--u))] text-[#64748B]'
+                                      ? 'text-xs text-[#64748B] dark:text-[#8D94A3]'
+                                      : 'text-[calc(11*var(--u))] text-[#64748B] dark:text-[#8D94A3]'
                                   }
                                 >
                                   {item.timeLabel}
@@ -1391,12 +1406,12 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                                   aria-hidden="true"
                                   className={
                                     isDesktop
-                                      ? `w-2 h-2 rounded-full bg-[#BF0B2C] shrink-0 transition-[transform,opacity] duration-260 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                                      ? `w-2 h-2 rounded-full bg-[#BF0B2C] dark:bg-[#F07178] shrink-0 transition-[transform,opacity] duration-260 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                                           isUnread
                                             ? 'opacity-100 scale-100'
                                             : 'opacity-0 scale-50'
                                         }`
-                                      : `w-[calc(7.5*var(--u))] h-[calc(7.5*var(--u))] rounded-full bg-[#BF0B2C] shrink-0 transition-[transform,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                                      : `w-[calc(7.5*var(--u))] h-[calc(7.5*var(--u))] rounded-full bg-[#BF0B2C] dark:bg-[#F07178] shrink-0 transition-[transform,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
                                           isUnread
                                             ? 'opacity-100 scale-100'
                                             : 'opacity-0 scale-50'
@@ -1410,7 +1425,7 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                           {showDivider && (
                             <div
                               aria-hidden="true"
-                              className="h-px w-full bg-[#F1F5F9]"
+                              className="h-px w-full bg-[#F1F5F9] dark:bg-[#292B33]"
                             />
                           )}
                         </div>
@@ -1436,12 +1451,12 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
           }
           className={
             isDesktop
-              ? `fixed bottom-6 left-1/2 -translate-x-1/2 z-40 rounded-full bg-white shadow-[0_8px_24px_rgba(15,23,42,0.12)] px-4 py-2 flex items-center gap-4 transition-[transform,opacity] duration-280 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              ? `fixed bottom-6 left-1/2 -translate-x-1/2 z-40 rounded-full bg-white dark:bg-[#191A20] shadow-[0_8px_24px_rgba(15,23,42,0.12)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.4)] px-4 py-2 flex items-center gap-4 transition-[transform,opacity] duration-280 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   isBarClosing
                     ? 'opacity-0 translate-y-4'
                     : 'opacity-100 translate-y-0 animate-mk-enter'
                 }`
-              : `fixed inset-x-[calc(16*var(--u))] z-40 max-w-[648px] mx-auto rounded-full bg-white shadow-[0_8px_24px_rgba(15,23,42,0.12)] px-[calc(14*var(--u))] py-[calc(8*var(--u))] flex items-center justify-between gap-[calc(8*var(--u))] transition-[transform,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              : `fixed inset-x-[calc(16*var(--u))] z-40 max-w-[648px] mx-auto rounded-full bg-white dark:bg-[#191A20] shadow-[0_8px_24px_rgba(15,23,42,0.12)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.4)] px-[calc(14*var(--u))] py-[calc(8*var(--u))] flex items-center justify-between gap-[calc(8*var(--u))] transition-[transform,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   isBarClosing
                     ? 'opacity-0 translate-y-[calc(16*var(--u))]'
                     : 'opacity-100 translate-y-0 animate-mk-enter'
@@ -1452,8 +1467,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
             <span
               className={
                 isDesktop
-                  ? 'text-xs font-bold text-[#0F172A] tabular-nums shrink-0'
-                  : 'text-[calc(12*var(--u))] font-bold text-[#0F172A] tabular-nums shrink-0'
+                  ? 'text-xs font-bold text-[#0F172A] dark:text-[#E7E8EC] tabular-nums shrink-0'
+                  : 'text-[calc(12*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC] tabular-nums shrink-0'
               }
             >
               {language === 'id'
@@ -1466,8 +1481,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
               onClick={toggleSelectAll}
               className={
                 isDesktop
-                  ? 'text-xs font-semibold text-[#730217] px-2.5 py-1 rounded-full hover:bg-[#730217]/[0.06] transition-[transform,background-color] duration-240 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 cursor-pointer shrink-0'
-                  : 'text-[calc(11*var(--u))] font-semibold text-[#730217] px-[calc(8*var(--u))] py-[calc(4*var(--u))] rounded-full active:bg-[#730217]/[0.06] transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 shrink-0'
+                  ? 'text-xs font-semibold text-[#730217] dark:text-[#E06A7D] px-2.5 py-1 rounded-full hover:bg-[#730217]/[0.06] dark:hover:bg-[#3B1720] transition-[transform,background-color] duration-240 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 cursor-pointer shrink-0'
+                  : 'text-[calc(11*var(--u))] font-semibold text-[#730217] dark:text-[#E06A7D] px-[calc(8*var(--u))] py-[calc(4*var(--u))] rounded-full active:bg-[#730217]/[0.06] dark:active:bg-[#3B1720] transition-[transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 shrink-0'
               }
             >
               {allSelected
@@ -1489,8 +1504,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
               }
               className={
                 isDesktop
-                  ? 'w-9 h-9 rounded-full bg-[#FAFAFA] text-[#730217] flex items-center justify-center hover:bg-[#730217]/[0.08] transition-transform duration-240 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 cursor-pointer'
-                  : 'w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-[#FAFAFA] text-[#730217] flex items-center justify-center transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90'
+                  ? 'w-9 h-9 rounded-full bg-[#FAFAFA] dark:bg-[#202229] text-[#730217] dark:text-[#E06A7D] flex items-center justify-center hover:bg-[#730217]/[0.08] dark:hover:bg-[#3B1720] transition-transform duration-240 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 cursor-pointer'
+                  : 'w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-[#FAFAFA] dark:bg-[#202229] text-[#730217] dark:text-[#E06A7D] flex items-center justify-center transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90'
               }
             >
               <CheckCheck
@@ -1513,8 +1528,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
                 }
                 className={
                   isDesktop
-                    ? 'w-9 h-9 rounded-full bg-[#730217] text-white flex items-center justify-center hover:bg-[#BF0B2C] transition-transform duration-240 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 cursor-pointer'
-                    : 'w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-[#730217] text-white flex items-center justify-center active:bg-[#BF0B2C] transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90'
+                    ? 'w-9 h-9 rounded-full bg-[#730217] dark:bg-[#BF0B2C] text-white flex items-center justify-center hover:bg-[#BF0B2C] transition-transform duration-240 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 cursor-pointer'
+                    : 'w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-[#730217] dark:bg-[#BF0B2C] text-white flex items-center justify-center active:bg-[#BF0B2C] transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90'
                 }
               >
                 <Trash2
@@ -1581,8 +1596,8 @@ export const NotifikasiPage: React.FC<NotifikasiPageProps> = ({
           }
           className={
             isDesktop
-              ? 'fixed bottom-6 right-6 z-50 max-w-sm w-[calc(100%-3rem)] rounded-[10px] bg-[#0F172A] text-white overflow-hidden shadow-[0_6px_20px_rgba(15,23,42,0.16)] will-change-[transform,opacity]'
-              : 'fixed inset-x-[calc(16*var(--u))] z-50 max-w-[648px] mx-auto rounded-[calc(8*var(--u))] bg-[#0F172A] text-white overflow-hidden shadow-[0_6px_20px_rgba(15,23,42,0.16)] will-change-[transform,opacity]'
+              ? 'fixed bottom-6 right-6 z-50 max-w-sm w-[calc(100%-3rem)] rounded-[10px] bg-[#0F172A] dark:bg-[#202229] text-white overflow-hidden shadow-[0_6px_20px_rgba(15,23,42,0.16)] will-change-[transform,opacity]'
+              : 'fixed inset-x-[calc(16*var(--u))] z-50 max-w-[648px] mx-auto rounded-[calc(8*var(--u))] bg-[#0F172A] dark:bg-[#202229] text-white overflow-hidden shadow-[0_6px_20px_rgba(15,23,42,0.16)] will-change-[transform,opacity]'
           }
         >
           <div
