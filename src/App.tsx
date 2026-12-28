@@ -3,7 +3,7 @@ import React, {
   useEffect,
   useLayoutEffect,
   useMemo,
-  useRef,    
+  useRef,
   useState
 } from 'react';
 import { Capacitor } from '@capacitor/core';
@@ -171,8 +171,8 @@ const AUTH_READY_WITH_SESSION_TIMEOUT_MS = 8000;
 const NOTIF_EVAL_DEBOUNCE_MS = 450;
 const SMART_SCHEDULE_DEBOUNCE_MS = 800;
 const MAX_TRAY_DISPATCH_PER_BATCH = 3;
-const IOS_PUSH_MS = 320;
-const IOS_POP_MS = 280;
+const M3_ENTER_MS = 420;
+const M3_EXIT_MS = 380;
 
 const ROUTINE_FREQ_MULTIPLIER: Record<RoutineFrequency, number> = {
   daily: 30,
@@ -546,7 +546,7 @@ export default function App() {
   const [tabHistory, setTabHistory] = useState<MainTabKey[]>(['beranda']);
   const [subpage, setSubpage] = useState<SubpageRoute>(null);
 
-  // State transisi iOS Push + Parallax khusus Mobile + PWA
+  // State transisi Android Material 3 (Shared Axis X) khusus Mobile + PWA
   const [fullSubpagePhase, setFullSubpagePhase] =
     useState<FullSubpagePhase>('idle');
   const [exitingFullSubpage, setExitingFullSubpage] =
@@ -747,7 +747,7 @@ export default function App() {
       ? '#111216'
       : '#FAFAFA';
 
-  // Pulihkan posisi scroll per tab & jaga posisi scroll subpage saat animasi push/pop iOS (tanpa lompat)
+  // Pulihkan posisi scroll per tab & jaga posisi scroll subpage saat animasi Shared Axis X (tanpa lompat)
   useLayoutEffect(() => {
     if (!isAppShellReady || typeof window === 'undefined') return;
 
@@ -872,7 +872,7 @@ export default function App() {
           setUnderlayFullSubpage(null);
           setFullSubpagePhase('settled');
           fullSubpageTimerRef.current = null;
-        }, IOS_PUSH_MS);
+        }, M3_ENTER_MS);
         return;
       }
 
@@ -2106,7 +2106,7 @@ export default function App() {
         setExitingFullSubpage(null);
         setFullSubpagePhase(isFullScreenRoute(nextRoute) ? 'settled' : 'idle');
         fullSubpageTimerRef.current = null;
-      }, IOS_POP_MS);
+      }, M3_EXIT_MS);
       return;
     }
 
@@ -2368,7 +2368,7 @@ export default function App() {
     isBerandaRoot || isAnalisisRoot || isRiwayatRoot || isProfilRoot;
   const shellBgClass = darkModeEnabled ? 'bg-[#111216]' : 'bg-[#FAFAFA]';
 
-  // Slot utama sub-halaman penuh (tetap mempertahankan instance React saat entering -> settled -> exiting)
+  // Slot utama sub-halaman penuh (mempertahankan instance React saat entering -> settled -> exiting)
   const primaryFullRoute: Exclude<SubpageRoute, null> | null =
     isFullScreenSubpage
       ? subpage
@@ -2395,54 +2395,33 @@ export default function App() {
   const isPoppingToShell = !isDesktopViewport && isPrimaryExitingToShell;
 
   const primaryFullWrapperClass = isPrimaryExitingToShell
-    ? `fixed inset-0 z-[65] overflow-y-auto overscroll-y-none pointer-events-none ${shellBgClass} mk-ios-push-out`
+    ? `fixed inset-0 z-[65] overflow-y-auto overscroll-y-none pointer-events-none ${shellBgClass} mk-m3-exit-backward`
     : isPoppingBetweenFullSubpages
-      ? `fixed inset-0 z-[58] overflow-y-auto overscroll-y-none pointer-events-none ${shellBgClass} mk-ios-bg-pop`
+      ? `fixed inset-0 z-[58] overflow-y-auto overscroll-y-none pointer-events-none ${shellBgClass} mk-m3-enter-backward`
       : fullSubpagePhase === 'entering' && !isDesktopViewport
-        ? `fixed inset-0 z-[65] overflow-y-auto overscroll-y-none ${shellBgClass} mk-ios-push-in`
+        ? `fixed inset-0 z-[65] overflow-y-auto overscroll-y-none ${shellBgClass} mk-m3-enter-forward`
         : 'w-full min-h-dvh';
 
-  const showTransitionScrim =
-    !isDesktopViewport &&
-    (isPushingFromShell ||
-      isPoppingToShell ||
-      Boolean(underlayFullSubpage && fullSubpagePhase === 'entering') ||
-      isPoppingBetweenFullSubpages);
-
-  const isScrimEntering =
-    isPushingFromShell ||
-    Boolean(underlayFullSubpage && fullSubpagePhase === 'entering');
-
-  const mainColumnParallaxClass = isPushingFromShell
-    ? 'mk-ios-bg-push pointer-events-none'
+  const mainColumnTransitionClass = isPushingFromShell
+    ? 'mk-m3-exit-forward pointer-events-none'
     : isPoppingToShell
-      ? 'mk-ios-bg-pop pointer-events-none'
+      ? 'mk-m3-enter-backward pointer-events-none'
       : '';
 
   return (
     <>
-      {/* Underlay saat push antar sub-halaman penuh (contoh: Rincian Wallet -> Transfer Dana) */}
+      {/* Underlay saat masuk antar sub-halaman penuh (contoh: Rincian Wallet -> Transfer Dana) */}
       {!isDesktopViewport &&
         underlayFullSubpage &&
         fullSubpagePhase === 'entering' && (
           <div
             ref={underlayOverlayRef}
             aria-hidden="true"
-            className={`fixed inset-0 z-[58] overflow-y-auto overscroll-y-none pointer-events-none ${shellBgClass} mk-ios-bg-push`}
+            className={`fixed inset-0 z-[58] overflow-y-auto overscroll-y-none pointer-events-none ${shellBgClass} mk-m3-exit-forward`}
           >
             {renderFullScreenRoute(underlayFullSubpage)}
           </div>
         )}
-
-      {/* Scrim redup tipis khas iOS di antara layar belakang dan layar depan */}
-      {showTransitionScrim && (
-        <div
-          aria-hidden="true"
-          className={`fixed inset-0 z-[60] bg-black/22 pointer-events-none ${
-            isScrimEntering ? 'mk-ios-scrim-in' : 'mk-ios-scrim-out'
-          }`}
-        />
-      )}
 
       {/* Slot sub-halaman penuh aktif / sedang menutup ke layar utama */}
       {primaryFullRoute && (
@@ -2464,7 +2443,7 @@ export default function App() {
             key={`exit-${exitingFullSubpage.id}`}
             ref={exitingOverlayRef}
             aria-hidden="true"
-            className={`fixed inset-0 z-[65] overflow-y-auto overscroll-y-none pointer-events-none ${shellBgClass} mk-ios-push-out`}
+            className={`fixed inset-0 z-[65] overflow-y-auto overscroll-y-none pointer-events-none ${shellBgClass} mk-m3-exit-backward`}
           >
             {renderFullScreenRoute(exitingFullSubpage)}
           </div>
@@ -2496,7 +2475,7 @@ export default function App() {
           }}
           className={`w-full max-w-[680px] flex flex-col ${
             isEdgeToEdgeMaroonTab ? '' : 'px-[calc(16*var(--u))]'
-          } ${mainColumnParallaxClass}`}
+          } ${mainColumnTransitionClass}`}
         >
           {isAnalisisRoot && (
             <header
@@ -2932,7 +2911,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
     : [];
 
   return (
-    <section className="mk-ios-push-in bg-white rounded-[calc(10*var(--u))] !shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(18*var(--u))] space-y-[calc(14*var(--u))]">
+    <section className="mk-m3-enter-forward bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(18*var(--u))] space-y-[calc(14*var(--u))]">
       <div className="flex items-center gap-[calc(10*var(--u))] text-[#059669]">
         <CheckCircle2 className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]" />
         <span className="text-[calc(14.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A]">
