@@ -18,7 +18,10 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
@@ -33,6 +36,9 @@ import java.util.Map;
 public class MainActivity extends BridgeActivity {
 
     private boolean webViewBridgeConfigured = false;
+    private boolean insetsMeasured = false;
+    private float lastTopInsetDp = 0f;
+    private float lastBottomInsetDp = 0f;
     private String lastStatusBarHex = "#730217";
     private boolean lastDarkTheme = false;
 
@@ -70,6 +76,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         applySystemBars(lastStatusBarHex, lastDarkTheme);
+        setupEdgeToEdgeInsets();
         configureWebViewAndBridge();
         registerNativeBackHandler();
         createMyKasNotificationChannels();
@@ -95,9 +102,72 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         applySystemBars(lastStatusBarHex, lastDarkTheme);
+        injectSafeAreaInsetsToWebView();
         if (this.bridge != null && this.bridge.getWebView() != null) {
             this.bridge.getWebView().evaluateJavascript(SYSTEM_BAR_OBSERVER_JS, null);
         }
+    }
+
+    private void setupEdgeToEdgeInsets() {
+        try {
+            Window window = getWindow();
+            if (window == null) return;
+            View contentView = window.findViewById(android.R.id.content);
+            if (contentView == null) return;
+
+            ViewCompat.setOnApplyWindowInsetsListener(contentView, (view, windowInsets) -> {
+                Insets topBarInsets = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.displayCutout()
+                );
+                Insets navBarInsets = windowInsets.getInsets(WindowInsetsCompat.Type.navigationBars());
+                Insets imeInsets = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+
+                float density = getResources().getDisplayMetrics().density;
+                if (density <= 0f) density = 1f;
+
+                boolean imeVisible = imeInsets.bottom > navBarInsets.bottom;
+                int contentBottomPadding = imeVisible ? imeInsets.bottom : 0;
+                if (view.getPaddingBottom() != contentBottomPadding || view.getPaddingTop() != 0) {
+                    view.setPadding(0, 0, 0, contentBottomPadding);
+                }
+
+                lastTopInsetDp = topBarInsets.top / density;
+                lastBottomInsetDp = imeVisible ? 0f : (navBarInsets.bottom / density);
+                insetsMeasured = true;
+
+                injectSafeAreaInsetsToWebView();
+                return WindowInsetsCompat.CONSUMED;
+            });
+
+            ViewCompat.requestApplyInsets(contentView);
+        } catch (Throwable ignored) {}
+    }
+
+    private float getFallbackStatusBarDp() {
+        try {
+            int resId = getResources().getIdentifier("status_bar_height", "dimen", "android");
+            if (resId > 0) {
+                float density = getResources().getDisplayMetrics().density;
+                if (density <= 0f) density = 1f;
+                return getResources().getDimensionPixelSize(resId) / density;
+            }
+        } catch (Throwable ignored) {}
+        return 0f;
+    }
+
+    private void injectSafeAreaInsetsToWebView() {
+        try {
+            if (this.bridge == null || this.bridge.getWebView() == null) return;
+            float topDp = insetsMeasured ? lastTopInsetDp : getFallbackStatusBarDp();
+            float bottomDp = insetsMeasured ? lastBottomInsetDp : 0f;
+            String js = String.format(
+                Locale.US,
+                "(function(){try{var r=document.documentElement;if(!r)return;r.style.setProperty('--sat','%.2fpx');r.style.setProperty('--sab','%.2fpx');}catch(e){}})();",
+                topDp,
+                bottomDp
+            );
+            this.bridge.getWebView().evaluateJavascript(js, null);
+        } catch (Throwable ignored) {}
     }
 
     private void registerNativeBackHandler() {
@@ -152,6 +222,7 @@ public class MainActivity extends BridgeActivity {
                     @Override
                     public void onPageFinished(WebView view, String url) {
                         super.onPageFinished(view, url);
+                        injectSafeAreaInsetsToWebView();
                         view.evaluateJavascript(SYSTEM_BAR_OBSERVER_JS, null);
                     }
                 });
@@ -232,20 +303,31 @@ public class MainActivity extends BridgeActivity {
             int b = Color.blue(parsedStatusColor);
             double luminance = (0.299 * r) + (0.587 * g) + (0.114 * b);
             boolean useLightStatusBarIcons = luminance > 186.0;
-
-            int navBarColor = darkTheme ? Color.parseColor("#0B1120") : Color.WHITE;
             boolean useLightNavBarIcons = !darkTheme;
 
             Window window = getWindow();
             if (window != null) {
-                WindowCompat.setDecorFitsSystemWindows(window, true);
+                // Edge-to-Edge penuh agar latar belakang status bar digambar oleh tiap halaman & ikut meluncur saat transisi
+                WindowCompat.setDecorFitsSystemWindows(window, false);
                 window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
                 window.clearFlags(
                     WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS |
                     WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION
                 );
-                window.setStatusBarColor(parsedStatusColor);
-                window.setNavigationBarColor(navBarColor);
+                window.setStatusBarColor(Color.TRANSPARENT);
+                window.setNavigationBarColor(Color.TRANSPARENT);
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    WindowManager.LayoutParams lp = window.getAttributes();
+                    lp.layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                    window.setAttributes(lp);
+                }
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    window.setStatusBarContrastEnforced(false);
+                    window.setNavigationBarContrastEnforced(false);
+                }
 
                 WindowInsetsControllerCompat insetsController =
                     WindowCompat.getInsetsController(window, window.getDecorView());
