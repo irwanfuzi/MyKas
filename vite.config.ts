@@ -73,7 +73,7 @@ export default defineConfig({
           }
           return undefined;
         }
-      }   
+      }
     }
   },
   plugins: [
@@ -119,11 +119,29 @@ export default defineConfig({
         // sementara skipWaiting: false menjaga pembaruan tetap 100% manual via tombol Perbarui.
         clientsClaim: true,
         skipWaiting: false,
+        dontCacheBustURLsMatching: /\/assets\//,
+        ignoreURLParametersMatching: [
+          /^utm_/,
+          /^fbclid$/,
+          /^_mk_upd$/,
+          /^_mk_recover$/
+        ],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/version\.json/],
+        navigateFallbackDenylist: [
+          /^\/version\.json/,
+          /^\/assets\//,
+          /^\/images\//,
+          /^\/sounds\//,
+          /^\/sw\.js/,
+          /^\/manifest\.webmanifest/
+        ],
         globPatterns: ['**/*.{js,css,html,ico,woff2}'],
-        globIgnores: ['**/version.json', '**/images/mykas/**'],
+        globIgnores: ['**/version.json', '**/images/mykas/**', '**/_headers'],
         runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname === '/version.json',
+            handler: 'NetworkOnly'
+          },
           {
             urlPattern: ({ url }) => url.pathname.startsWith('/images/mykas/'),
             handler: 'CacheFirst',
