@@ -577,7 +577,7 @@ export default function App() {
   const [tabHistory, setTabHistory] = useState<MainTabKey[]>(['beranda']);
   const [subpage, setSubpage] = useState<SubpageRoute>(null);
 
-  // Persistent Native Stack + Slide Up Modal (Compositor WAAPI 60fps — Mobile + PWA)
+  // Persistent Native Stack + Slide Up Modal (Deterministik Compositor WAAPI 60fps — Mobile + PWA)
   const [fullStack, setFullStack] = useState<FullStackEntry[]>([]);
   const [fullSubpagePhase, setFullSubpagePhase] =
     useState<FullSubpagePhase>('idle');
@@ -591,6 +591,7 @@ export default function App() {
 
   const stackCounterRef = useRef(0);
   const animSessionRef = useRef(0);
+  const animRafRef = useRef<number | null>(null);
   const fullSubpageTimerRef = useRef<number | null>(null);
   const activeAnimationsRef = useRef<Animation[]>([]);
 
@@ -624,6 +625,10 @@ export default function App() {
 
   const cancelRunningAnimations = useCallback(() => {
     animSessionRef.current += 1;
+    if (animRafRef.current !== null) {
+      window.cancelAnimationFrame(animRafRef.current);
+      animRafRef.current = null;
+    }
     if (fullSubpageTimerRef.current !== null) {
       window.clearTimeout(fullSubpageTimerRef.current);
       fullSubpageTimerRef.current = null;
@@ -863,7 +868,7 @@ export default function App() {
     };
   }, [expectedTopColor, darkModeEnabled]);
 
-  // Eksekusi animasi Web Animations API (WAAPI) langsung di GPU compositor agar keyframe awal tidak pernah terlewat
+  // Pengontrol tunggal WAAPI di GPU compositor: beri 1 frame paint awal agar rasterize selesai sebelum meluncur 60fps
   useLayoutEffect(() => {
     if (isDesktopViewport || fullStack.length === 0) {
       cancelRunningAnimations();
@@ -897,57 +902,38 @@ export default function App() {
         ? NAV_ENTER_MS
         : NAV_EXIT_MS;
     const easing = isEnter ? NAV_ENTER_EASING : NAV_EXIT_EASING;
-    const opts: KeyframeAnimationOptions = {
-      duration,
-      easing,
-      fill: 'forwards'
-    };
 
-    const anims: Animation[] = [];
-    const runAnim = (el: HTMLElement | null, keyframes: Keyframe[]) => {
-      if (!el || typeof el.animate !== 'function') return;
-      try {
-        anims.push(el.animate(keyframes, opts));
-      } catch {
-        // Abaikan jika browser lama tidak mendukung WAAPI
-      }
-    };
+    const topEl = topLayerRef.current;
+    const scrimEl = scrimRef.current;
+    const backMainEl = mainColumnRef.current;
+    const backNavEl = bottomNavWrapRef.current;
+    const backUnderEl = underLayerRef.current;
 
-    runAnim(topLayerRef.current, [
-      { transform: isEnter ? offscreenTransform : 'translate3d(0, 0, 0)' },
-      { transform: isEnter ? 'translate3d(0, 0, 0)' : offscreenTransform }
-    ]);
-
-    runAnim(scrimRef.current, [
-      { opacity: isEnter ? 0 : 1 },
-      { opacity: isEnter ? 1 : 0 }
-    ]);
-
+    // Kunci posisi frame-0 secara sinkron sebelum browser menggambar frame pertama
+    if (topEl) {
+      topEl.style.transform = isEnter
+        ? offscreenTransform
+        : 'translate3d(0, 0, 0)';
+    }
+    if (scrimEl) {
+      scrimEl.style.opacity = isEnter ? '0' : '1';
+    }
     if (!entryIsModal) {
+      const startBack = isEnter ? 'translate3d(0, 0, 0)' : backRest;
       if (fullStack.length === 1) {
-        const backKeyframes = [
-          { transform: isEnter ? 'translate3d(0, 0, 0)' : backRest },
-          { transform: isEnter ? backRest : 'translate3d(0, 0, 0)' }
-        ];
-        runAnim(mainColumnRef.current, backKeyframes);
-        runAnim(bottomNavWrapRef.current, backKeyframes);
-      } else {
-        runAnim(underLayerRef.current, [
-          { transform: isEnter ? 'translate3d(0, 0, 0)' : backRest },
-          { transform: isEnter ? backRest : 'translate3d(0, 0, 0)' }
-        ]);
+        if (backMainEl) backMainEl.style.transform = startBack;
+        if (backNavEl) backNavEl.style.transform = startBack;
+      } else if (backUnderEl) {
+        backUnderEl.style.transform = startBack;
       }
     }
 
-    activeAnimationsRef.current = anims;
-
-    const finalize = () => {
+    const commitSettledState = () => {
       if (animSessionRef.current !== sessionId) return;
-      if (fullSubpageTimerRef.current !== null) {
-        window.clearTimeout(fullSubpageTimerRef.current);
-        fullSubpageTimerRef.current = null;
-      }
-      anims.forEach((a) => {
+      animRafRef.current = null;
+      fullSubpageTimerRef.current = null;
+
+      activeAnimationsRef.current.forEach((a) => {
         try {
           a.cancel();
         } catch {
@@ -957,6 +943,16 @@ export default function App() {
       activeAnimationsRef.current = [];
 
       if (isEnter) {
+        if (topEl) topEl.style.transform = 'translate3d(0, 0, 0)';
+        if (scrimEl) scrimEl.style.opacity = '1';
+        if (!entryIsModal) {
+          if (fullStackRef.current.length === 1) {
+            if (backMainEl) backMainEl.style.transform = backRest;
+            if (backNavEl) backNavEl.style.transform = backRest;
+          } else if (backUnderEl) {
+            backUnderEl.style.transform = backRest;
+          }
+        }
         fullSubpagePhaseRef.current = 'settled';
         setFullSubpagePhase('settled');
       } else {
@@ -970,12 +966,60 @@ export default function App() {
       }
     };
 
-    fullSubpageTimerRef.current = window.setTimeout(finalize, duration + 24);
-    if (anims.length > 0 && duration > 0) {
-      void Promise.all(anims.map((a) => a.finished))
-        .then(finalize)
-        .catch(() => {});
+    if (duration <= 0) {
+      commitSettledState();
+      return;
     }
+
+    // Mulai di rAF berikutnya supaya lapisan baru selesai di-rasterize di luar layar terlebih dahulu
+    animRafRef.current = window.requestAnimationFrame(() => {
+      animRafRef.current = null;
+      if (animSessionRef.current !== sessionId) return;
+
+      const opts: KeyframeAnimationOptions = {
+        duration,
+        easing,
+        fill: 'both'
+      };
+      const anims: Animation[] = [];
+      const startAnim = (el: HTMLElement | null, keyframes: Keyframe[]) => {
+        if (!el || typeof el.animate !== 'function') return;
+        try {
+          anims.push(el.animate(keyframes, opts));
+        } catch {
+          // Abaikan
+        }
+      };
+
+      startAnim(topEl, [
+        { transform: isEnter ? offscreenTransform : 'translate3d(0, 0, 0)' },
+        { transform: isEnter ? 'translate3d(0, 0, 0)' : offscreenTransform }
+      ]);
+
+      startAnim(scrimEl, [
+        { opacity: isEnter ? 0 : 1 },
+        { opacity: isEnter ? 1 : 0 }
+      ]);
+
+      if (!entryIsModal) {
+        const backKeyframes = [
+          { transform: isEnter ? 'translate3d(0, 0, 0)' : backRest },
+          { transform: isEnter ? backRest : 'translate3d(0, 0, 0)' }
+        ];
+        if (fullStackRef.current.length === 1) {
+          startAnim(backMainEl, backKeyframes);
+          startAnim(backNavEl, backKeyframes);
+        } else {
+          startAnim(backUnderEl, backKeyframes);
+        }
+      }
+
+      activeAnimationsRef.current = anims;
+      fullSubpageTimerRef.current = window.setTimeout(
+        commitSettledState,
+        duration
+      );
+    });
   }, [fullSubpagePhase, fullStack, isDesktopViewport, cancelRunningAnimations]);
 
   const openSubpage = useCallback(
