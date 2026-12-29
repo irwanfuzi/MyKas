@@ -6,11 +6,18 @@ import { preloadMyKasImages } from './lib/context';
 
 declare const __APP_BUILD_ID__: string;
 
+interface MyKasBootWindow extends Window {
+  __MYKAS_BOOTED__?: boolean;
+}
+
 const BUILD_VERSION_KEY = 'mykas_active_build_id';
 const CHUNK_RECOVERY_KEY = 'mykas_chunk_recovery_build_v1';
-const PRESERVED_CACHE_PREFIXES = [
+const USER_ASSET_CACHE_PREFIXES = [
   'mykas-static-images-',
-  'mykas-google-fonts-',
+  'mykas-google-fonts-'
+];
+const NORMAL_SYNC_PRESERVED_PREFIXES = [
+  ...USER_ASSET_CACHE_PREFIXES,
   'workbox-precache'
 ];
 
@@ -20,12 +27,20 @@ function getBuildId(): string {
   return trimmed || 'dev';
 }
 
-function cleanUpdateQueryParam(): void {
+function cleanUpdateQueryParams(): void {
   if (typeof window === 'undefined') return;
   try {
     const url = new URL(window.location.href);
+    let mutated = false;
     if (url.searchParams.has('_mk_upd')) {
       url.searchParams.delete('_mk_upd');
+      mutated = true;
+    }
+    if (url.searchParams.has('_mk_recover')) {
+      url.searchParams.delete('_mk_recover');
+      mutated = true;
+    }
+    if (mutated) {
       const next = `${url.pathname}${url.search}${url.hash}`;
       window.history.replaceState(null, '', next || '/');
     }
@@ -62,6 +77,24 @@ async function ensureServiceWorkerRegistered(): Promise<void> {
   }
 }
 
+async function clearStaleCodeCachesOnly(preserveWorkboxPrecache: boolean): Promise<void> {
+  if (typeof window === 'undefined' || !('caches' in window)) return;
+  const keepPrefixes = preserveWorkboxPrecache
+    ? NORMAL_SYNC_PRESERVED_PREFIXES
+    : USER_ASSET_CACHE_PREFIXES;
+
+  try {
+    const cacheNames = await window.caches.keys();
+    await Promise.all(
+      cacheNames
+        .filter((name) => !keepPrefixes.some((prefix) => name.startsWith(prefix)))
+        .map((name) => window.caches.delete(name))
+    );
+  } catch {
+    // Abaikan jika browser membatasi Cache API
+  }
+}
+
 async function syncBuildCacheMetadata(): Promise<void> {
   if (typeof window === 'undefined') return;
 
@@ -77,24 +110,7 @@ async function syncBuildCacheMetadata(): Promise<void> {
   // workbox-precache, cache gambar & font, serta sesi akun tetap dipertahankan.
   if (storedBuildId !== currentBuildId) {
     window.localStorage.setItem(BUILD_VERSION_KEY, currentBuildId);
-
-    if ('caches' in window) {
-      try {
-        const cacheNames = await window.caches.keys();
-        await Promise.all(
-          cacheNames
-            .filter(
-              (name) =>
-                !PRESERVED_CACHE_PREFIXES.some((prefix) =>
-                  name.startsWith(prefix)
-                )
-            )
-            .map((name) => window.caches.delete(name))
-        );
-      } catch {
-        // Abaikan jika browser membatasi Cache API
-      }
-    }
+    await clearStaleCodeCachesOnly(true);
   }
 
   try {
@@ -106,11 +122,13 @@ async function syncBuildCacheMetadata(): Promise<void> {
   }
 }
 
-function reloadCleanRoot(): void {
+function reloadCleanRoot(withCacheBuster = false): void {
   try {
-    const cleanRoot = `${window.location.origin}/`;
-    if (window.location.href !== cleanRoot) {
-      window.location.replace(cleanRoot);
+    const target = withCacheBuster
+      ? `${window.location.origin}/?_mk_recover=${Date.now()}`
+      : `${window.location.origin}/`;
+    if (window.location.href !== target) {
+      window.location.replace(target);
     } else {
       window.location.reload();
     }
@@ -119,8 +137,22 @@ function reloadCleanRoot(): void {
   }
 }
 
+function isChunkLoadErrorMessage(msg: string): boolean {
+  const lower = msg.toLowerCase();
+  return (
+    lower.includes('failed to fetch dynamically imported module') ||
+    lower.includes('importing a module script failed') ||
+    lower.includes('error loading dynamically imported module') ||
+    lower.includes('loading css chunk')
+  );
+}
+
+let isRecoveringChunk = false;
+
 function triggerChunkRecoveryOnce(): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || isRecoveringChunk) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
   const buildId = getBuildId();
   try {
     if (window.sessionStorage.getItem(CHUNK_RECOVERY_KEY) === buildId) {
@@ -128,14 +160,37 @@ function triggerChunkRecoveryOnce(): void {
     }
     window.sessionStorage.setItem(CHUNK_RECOVERY_KEY, buildId);
   } catch {
-    // Lanjut coba reload satu kali
+    // Lanjut coba pemulihan satu kali
   }
 
-  reloadCleanRoot();
+  isRecoveringChunk = true;
+
+  const tasks: Promise<unknown>[] = [clearStaleCodeCachesOnly(false)];
+  if ('serviceWorker' in navigator) {
+    tasks.push(
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) =>
+          Promise.all(regs.map((reg) => reg.unregister().catch(() => {})))
+        )
+        .catch(() => {})
+    );
+  }
+
+  let finished = false;
+  const goFresh = () => {
+    if (finished) return;
+    finished = true;
+    reloadCleanRoot(true);
+  };
+
+  void Promise.all(tasks).then(goFresh, goFresh);
+  window.setTimeout(goFresh, 1200);
 }
 
 if (typeof window !== 'undefined') {
-  cleanUpdateQueryParam();
+  (window as MyKasBootWindow).__MYKAS_BOOTED__ = true;
+  cleanUpdateQueryParams();
 
   window.addEventListener('vite:preloadError', (event) => {
     event.preventDefault();
@@ -144,10 +199,18 @@ if (typeof window !== 'undefined') {
 
   window.addEventListener('error', (event) => {
     const msg = String(event?.message || '');
-    if (
-      msg.includes('Failed to fetch dynamically imported module') ||
-      msg.includes('Importing a module script failed')
-    ) {
+    if (isChunkLoadErrorMessage(msg)) {
+      triggerChunkRecoveryOnce();
+    }
+  });
+
+  window.addEventListener('unhandledrejection', (event) => {
+    const reason = event?.reason;
+    const msg = String(
+      typeof reason === 'string' ? reason : reason?.message || ''
+    );
+    if (isChunkLoadErrorMessage(msg)) {
+      event.preventDefault();
       triggerChunkRecoveryOnce();
     }
   });
@@ -168,18 +231,20 @@ class MyKasErrorBoundary extends Component<
   }
 
   private handleReload = () => {
-    reloadCleanRoot();
+    void clearStaleCodeCachesOnly(false).finally(() => {
+      reloadCleanRoot(true);
+    });
   };
 
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-dvh w-full bg-[#FAFAFA] flex items-center justify-center px-[calc(20*var(--u))] select-none">
-          <div className="w-full max-w-[360px] bg-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(20*var(--u))] text-center space-y-[calc(12*var(--u))]">
-            <h1 className="text-[calc(16*var(--u))] font-bold text-[#0F172A]">
+        <div className="min-h-dvh w-full bg-[#FAFAFA] dark:bg-[#111216] flex items-center justify-center px-[calc(20*var(--u))] select-none">
+          <div className="w-full max-w-[360px] bg-white dark:bg-[#191A20] rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(20*var(--u))] text-center space-y-[calc(12*var(--u))]">
+            <h1 className="text-[calc(16*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC]">
               Tampilan perlu dimuat ulang
             </h1>
-            <p className="text-[calc(12.5*var(--u))] text-[#64748B] leading-relaxed">
+            <p className="text-[calc(12.5*var(--u))] text-[#64748B] dark:text-[#8D94A3] leading-relaxed">
               Data akun dan catatanmu tetap aman. Muat ulang aplikasi untuk
               menyelaraskan versi terbaru MyKas.
             </p>
