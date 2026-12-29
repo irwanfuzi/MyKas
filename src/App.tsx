@@ -163,6 +163,11 @@ type FullSubpagePhase =
   | 'exit-prep'
   | 'exiting';
 
+interface FullStackEntry {
+  key: string;
+  route: Exclude<SubpageRoute, null>;
+}
+
 interface MyKasNativeWindow extends Window {
   MyKasNative?: {
     syncSystemBars?: (statusHex: string, darkTheme: boolean) => void;
@@ -177,8 +182,8 @@ const AUTH_READY_WITH_SESSION_TIMEOUT_MS = 8000;
 const NOTIF_EVAL_DEBOUNCE_MS = 450;
 const SMART_SCHEDULE_DEBOUNCE_MS = 800;
 const MAX_TRAY_DISPATCH_PER_BATCH = 3;
-const NAV_ENTER_MS = 380;
-const NAV_EXIT_MS = 360;
+const NAV_ENTER_MS = 400;
+const NAV_EXIT_MS = 380;
 
 const ROUTINE_FREQ_MULTIPLIER: Record<RoutineFrequency, number> = {
   daily: 30,
@@ -216,6 +221,8 @@ const LOCAL_DEFAULT_PROFILE: UserProfileData = {
 
 const HEADER_TITLE_BASE_CLS =
   'text-[calc(19*var(--u))] font-bold tracking-[-0.02em] leading-none truncate';
+
+let lastAppliedStatusBarKey = '';
 
 function isFullScreenRoute(
   route: SubpageRoute
@@ -256,8 +263,16 @@ function getCurrentScrollY(): number {
   );
 }
 
-function applyAppStatusBarColor(topColor: string, darkTheme: boolean): void {
+function applyAppStatusBarColor(
+  topColor: string,
+  darkTheme: boolean,
+  force = false
+): void {
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
+
+  const nextKey = `${topColor}|${darkTheme ? '1' : '0'}`;
+  if (!force && lastAppliedStatusBarKey === nextKey) return;
+  lastAppliedStatusBarKey = nextKey;
 
   let metaTheme = document.querySelector<HTMLMetaElement>(
     'meta[name="theme-color"]'
@@ -270,8 +285,12 @@ function applyAppStatusBarColor(topColor: string, darkTheme: boolean): void {
   if (metaTheme.getAttribute('content') !== topColor) {
     metaTheme.setAttribute('content', topColor);
   }
-  document.documentElement.style.backgroundColor = topColor;
-  document.body.style.backgroundColor = topColor;
+  if (document.documentElement.style.backgroundColor !== topColor) {
+    document.documentElement.style.backgroundColor = topColor;
+  }
+  if (document.body.style.backgroundColor !== topColor) {
+    document.body.style.backgroundColor = topColor;
+  }
 
   try {
     const nativeWin = window as MyKasNativeWindow;
@@ -554,24 +573,25 @@ export default function App() {
   const [tabHistory, setTabHistory] = useState<MainTabKey[]>(['beranda']);
   const [subpage, setSubpage] = useState<SubpageRoute>(null);
 
-  // State Native Stack Transition (Double-rAF GPU Transition — Mobile + PWA)
+  // Persistent Native Stack (0 remount antar sub-halaman penuh di Mobile + PWA)
+  const [fullStack, setFullStack] = useState<FullStackEntry[]>([]);
   const [fullSubpagePhase, setFullSubpagePhase] =
     useState<FullSubpagePhase>('idle');
-  const [exitingFullSubpage, setExitingFullSubpage] =
-    useState<Exclude<SubpageRoute, null> | null>(null);
-  const [underlayFullSubpage, setUnderlayFullSubpage] =
-    useState<Exclude<SubpageRoute, null> | null>(null);
 
   const subpageRef = useRef<SubpageRoute>(subpage);
   subpageRef.current = subpage;
+  const fullStackRef = useRef<FullStackEntry[]>(fullStack);
+  fullStackRef.current = fullStack;
+  const fullSubpagePhaseRef = useRef<FullSubpagePhase>(fullSubpagePhase);
+  fullSubpagePhaseRef.current = fullSubpagePhase;
+
+  const stackCounterRef = useRef(0);
   const fullSubpageTimerRef = useRef<number | null>(null);
   const transitionRaf1Ref = useRef<number | null>(null);
   const transitionRaf2Ref = useRef<number | null>(null);
-  const exitingScrollYRef = useRef<number>(0);
-  const underlayScrollYRef = useRef<number>(0);
-  const primaryFullContainerRef = useRef<HTMLDivElement | null>(null);
-  const exitingOverlayRef = useRef<HTMLDivElement | null>(null);
-  const underlayOverlayRef = useRef<HTMLDivElement | null>(null);
+  const topStackLayerRef = useRef<HTMLDivElement | null>(null);
+  const underStackLayerRef = useRef<HTMLDivElement | null>(null);
+  const mainShellColumnRef = useRef<HTMLDivElement | null>(null);
 
   const [catatInitialType, setCatatInitialType] =
     useState<TransactionTypeKey>('expense');
@@ -612,8 +632,9 @@ export default function App() {
 
   const clearFullSubpageTransition = useCallback(() => {
     cancelTransitionSchedulers();
-    setExitingFullSubpage(null);
-    setUnderlayFullSubpage(null);
+    fullStackRef.current = [];
+    setFullStack([]);
+    fullSubpagePhaseRef.current = 'idle';
     setFullSubpagePhase('idle');
   }, [cancelTransitionSchedulers]);
 
@@ -624,7 +645,7 @@ export default function App() {
   }, [cancelTransitionSchedulers]);
 
   const saveActiveTabScroll = useCallback(() => {
-    if (subpageRef.current === null) {
+    if (subpageRef.current === null && fullStackRef.current.length === 0) {
       tabScrollPositionsRef.current[activeTab] = getCurrentScrollY();
     }
   }, [activeTab]);
@@ -736,22 +757,19 @@ export default function App() {
 
   const isNotificationsSubpage = subpage?.id === 'notifications';
   const isFullScreenSubpage = isFullScreenRoute(subpage);
+  const isInlineSubpageOpen = subpage !== null && !isFullScreenSubpage;
   const isEnteringPhase =
     fullSubpagePhase === 'enter-prep' || fullSubpagePhase === 'entering';
   const isExitingPhase =
     fullSubpagePhase === 'exit-prep' || fullSubpagePhase === 'exiting';
-  const isFullSubpageSettled =
-    isFullScreenSubpage && fullSubpagePhase === 'settled';
+  const hasFullStack = fullStack.length > 0;
   const isSubpageOpen = subpage !== null;
 
-  const isPushingFromShell =
+  const isMainShellInTransition =
     !isDesktopViewport &&
-    isFullScreenSubpage &&
-    isEnteringPhase &&
-    !underlayFullSubpage;
-  const isPrimaryExitingToShell =
-    !isFullScreenSubpage && isExitingPhase && Boolean(exitingFullSubpage);
-  const isPoppingToShell = !isDesktopViewport && isPrimaryExitingToShell;
+    fullStack.length === 1 &&
+    (isEnteringPhase || isExitingPhase);
+  const isMainShellCovered = hasFullStack && !isMainShellInTransition;
 
   const isAuthenticatedReady =
     authReady &&
@@ -760,18 +778,12 @@ export default function App() {
   const isLockedScreenActive = isAuthenticatedReady && isLocked;
   const isAppShellReady = isAuthenticatedReady && !isLocked;
 
-  // Jaga header maroon & tata letak tab utama tetap utuh (anti-kedip & anti-reflow) selama siklus subpage penuh
-  const isMainShellShowingRootTab =
-    isAppShellReady && (!isSubpageOpen || isFullScreenSubpage);
-
-  const isBerandaRoot =
-    isMainShellShowingRootTab && activeTab === 'beranda';
-  const isAnalisisRoot =
-    isMainShellShowingRootTab && activeTab === 'analisis';
-  const isRiwayatRoot =
-    isMainShellShowingRootTab && activeTab === 'riwayat';
-  const isProfilRoot =
-    isMainShellShowingRootTab && activeTab === 'profil';
+  // Jaga header maroon & tata letak tab utama tetap utuh selama seluruh siklus Persistent Stack
+  const isMainShellShowingRootTab = isAppShellReady && !isInlineSubpageOpen;
+  const isBerandaRoot = isMainShellShowingRootTab && activeTab === 'beranda';
+  const isAnalisisRoot = isMainShellShowingRootTab && activeTab === 'analisis';
+  const isRiwayatRoot = isMainShellShowingRootTab && activeTab === 'riwayat';
+  const isProfilRoot = isMainShellShowingRootTab && activeTab === 'profil';
   const isMaroonTopShell =
     isLockedScreenActive ||
     isFullScreenSubpage ||
@@ -784,7 +796,7 @@ export default function App() {
       ? '#111216'
       : '#FAFAFA';
 
-  // Pulihkan posisi scroll tab utama (tanpa menyentuh window.scrollY saat subpage Mobile + PWA aktif)
+  // Pulihkan posisi scroll tab utama (tanpa menyentuh window.scrollY selama Persistent Stack Mobile + PWA)
   useLayoutEffect(() => {
     if (!isAppShellReady || typeof window === 'undefined') return;
 
@@ -795,15 +807,12 @@ export default function App() {
       return;
     }
 
-    if (subpage !== null) {
+    if (isInlineSubpageOpen) {
       window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
       return;
     }
 
-    if (
-      !isDesktopViewport &&
-      (fullSubpagePhase === 'exit-prep' || fullSubpagePhase === 'exiting')
-    ) {
+    if (!isDesktopViewport && fullStackRef.current.length > 0) {
       return;
     }
 
@@ -811,60 +820,16 @@ export default function App() {
     window.scrollTo({ top: savedY, left: 0, behavior: 'auto' });
   }, [
     activeTab,
-    subpage?.id,
+    isInlineSubpageOpen,
     isFullScreenSubpage,
     isDesktopViewport,
     isAppShellReady
   ]);
 
-  // Sinkronisasi posisi scroll container subpage saat transisi antar sub-halaman penuh
-  useLayoutEffect(() => {
-    if (isDesktopViewport) return;
-
-    if (
-      (fullSubpagePhase === 'enter-prep' || fullSubpagePhase === 'entering') &&
-      underlayOverlayRef.current
-    ) {
-      underlayOverlayRef.current.scrollTop = underlayScrollYRef.current;
-    }
-
-    if (
-      (fullSubpagePhase === 'exit-prep' || fullSubpagePhase === 'exiting') &&
-      exitingOverlayRef.current
-    ) {
-      exitingOverlayRef.current.scrollTop = exitingScrollYRef.current;
-    }
-  }, [
-    fullSubpagePhase,
-    underlayFullSubpage?.id,
-    exitingFullSubpage?.id,
-    isDesktopViewport
-  ]);
-
-  // Kunci sinkronisasi warna status bar (termasuk direct bridge Android + pengaman transisi BottomSheet)
+  // Sinkronisasi warna status bar (skip IPC berulang jika warna & tema tidak berubah agar bebas stutter)
   useLayoutEffect(() => {
     applyAppStatusBarColor(expectedTopColor, darkModeEnabled);
-
-    if (typeof window === 'undefined') return;
-    const rafId = window.requestAnimationFrame(() => {
-      applyAppStatusBarColor(expectedTopColor, darkModeEnabled);
-    });
-    const settleTimer = window.setTimeout(() => {
-      applyAppStatusBarColor(expectedTopColor, darkModeEnabled);
-    }, 420);
-
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      window.clearTimeout(settleTimer);
-    };
-  }, [
-    expectedTopColor,
-    darkModeEnabled,
-    activeTab,
-    subpage?.id,
-    isAppShellReady,
-    isLockedScreenActive
-  ]);
+  }, [expectedTopColor, darkModeEnabled, isAppShellReady, isLockedScreenActive]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') {
@@ -872,7 +837,7 @@ export default function App() {
     }
     const resyncStatusBar = () => {
       if (document.visibilityState === 'visible' && !hasActiveBackAction()) {
-        applyAppStatusBarColor(expectedTopColor, darkModeEnabled);
+        applyAppStatusBarColor(expectedTopColor, darkModeEnabled, true);
       }
     };
     document.addEventListener('visibilitychange', resyncStatusBar);
@@ -887,8 +852,7 @@ export default function App() {
 
   const openSubpage = useCallback(
     (route: Exclude<SubpageRoute, null>, withHaptic = true) => {
-      const prevRoute = subpageRef.current;
-      if (prevRoute === null) {
+      if (subpageRef.current === null && fullStackRef.current.length === 0) {
         saveActiveTabScroll();
       }
       if (withHaptic) triggerHaptic(10);
@@ -896,34 +860,66 @@ export default function App() {
       cancelTransitionSchedulers();
 
       if (isFullScreenRoute(route)) {
+        const wasExiting =
+          fullSubpagePhaseRef.current === 'exit-prep' ||
+          fullSubpagePhaseRef.current === 'exiting';
+        const baseStack = wasExiting
+          ? fullStackRef.current.slice(0, -1)
+          : fullStackRef.current;
+
+        const newEntry: FullStackEntry = {
+          key: `mk-stack-${++stackCounterRef.current}`,
+          route
+        };
+
         if (isDesktopViewport) {
-          setExitingFullSubpage(null);
-          setUnderlayFullSubpage(null);
+          const nextStack = [newEntry];
+          fullStackRef.current = nextStack;
+          setFullStack(nextStack);
+          fullSubpagePhaseRef.current = 'settled';
           setFullSubpagePhase('settled');
           setSubpage(route);
           return;
         }
 
-        if (isFullScreenRoute(prevRoute) && prevRoute.id !== route.id) {
-          underlayScrollYRef.current =
-            primaryFullContainerRef.current?.scrollTop ?? 0;
-          setUnderlayFullSubpage(prevRoute);
-        } else {
-          setUnderlayFullSubpage(null);
+        // Jika mendorong rute dengan id yang sama di puncak, ganti datanya; selain itu tumpuk di atas (0 remount halaman belakang)
+        const topEntry = baseStack[baseStack.length - 1];
+        if (topEntry && topEntry.route.id === route.id) {
+          const replaced = [
+            ...baseStack.slice(0, -1),
+            { key: topEntry.key, route }
+          ];
+          fullStackRef.current = replaced;
+          setFullStack(replaced);
+          fullSubpagePhaseRef.current = 'settled';
+          setFullSubpagePhase('settled');
+          setSubpage(route);
+          return;
         }
 
-        setExitingFullSubpage(null);
+        const nextStack = [...baseStack, newEntry];
+        fullStackRef.current = nextStack;
+        setFullStack(nextStack);
+        fullSubpagePhaseRef.current = 'enter-prep';
         setFullSubpagePhase('enter-prep');
         setSubpage(route);
 
-        // Double-rAF: tunggu mount + paint subpage di luar layar kanan (100%) selesai sebelum meluncur 60fps
+        // Double-rAF + layout flush: tunggu mount & rasterize layar baru di kanan (100%) selesai sebelum meluncur 60fps
         transitionRaf1Ref.current = window.requestAnimationFrame(() => {
           transitionRaf1Ref.current = null;
+          void topStackLayerRef.current?.offsetWidth;
+          void (
+            nextStack.length === 1
+              ? mainShellColumnRef.current
+              : underStackLayerRef.current
+          )?.offsetWidth;
+
           transitionRaf2Ref.current = window.requestAnimationFrame(() => {
             transitionRaf2Ref.current = null;
+            fullSubpagePhaseRef.current = 'entering';
             setFullSubpagePhase('entering');
             fullSubpageTimerRef.current = window.setTimeout(() => {
-              setUnderlayFullSubpage(null);
+              fullSubpagePhaseRef.current = 'settled';
               setFullSubpagePhase('settled');
               fullSubpageTimerRef.current = null;
             }, NAV_ENTER_MS);
@@ -932,12 +928,15 @@ export default function App() {
         return;
       }
 
-      setExitingFullSubpage(null);
-      setUnderlayFullSubpage(null);
-      setFullSubpagePhase('idle');
+      clearFullSubpageTransition();
       setSubpage(route);
     },
-    [cancelTransitionSchedulers, isDesktopViewport, saveActiveTabScroll]
+    [
+      cancelTransitionSchedulers,
+      clearFullSubpageTransition,
+      isDesktopViewport,
+      saveActiveTabScroll
+    ]
   );
 
   const ingestDeliveredPushItems = useCallback(
@@ -2141,32 +2140,75 @@ export default function App() {
     const prev = subpageRef.current;
     if (!prev) return;
 
-    const nextRoute: SubpageRoute =
-      prev.id === 'transfer-dana' && prev.returnTo === 'wallets-all'
-        ? { id: 'wallets-all' }
-        : null;
-
     cancelTransitionSchedulers();
 
-    if (isFullScreenRoute(prev) && !isDesktopViewport) {
-      exitingScrollYRef.current =
-        primaryFullContainerRef.current?.scrollTop ?? 0;
-      setUnderlayFullSubpage(null);
-      setExitingFullSubpage(prev);
+    if (isFullScreenRoute(prev)) {
+      const wasExiting =
+        fullSubpagePhaseRef.current === 'exit-prep' ||
+        fullSubpagePhaseRef.current === 'exiting';
+      const activeStack = wasExiting
+        ? fullStackRef.current.slice(0, -1)
+        : fullStackRef.current;
+
+      const underEntry =
+        activeStack.length > 1 ? activeStack[activeStack.length - 2] : null;
+      const nextRoute: SubpageRoute = underEntry
+        ? underEntry.route
+        : prev.id === 'transfer-dana' && prev.returnTo === 'wallets-all'
+          ? { id: 'wallets-all' }
+          : null;
+
+      if (isDesktopViewport || activeStack.length === 0) {
+        const nextStack = nextRoute
+          ? [
+              {
+                key: underEntry?.key || `mk-stack-${++stackCounterRef.current}`,
+                route: nextRoute
+              }
+            ]
+          : [];
+        fullStackRef.current = nextStack;
+        setFullStack(nextStack);
+        const settledPhase: FullSubpagePhase =
+          nextStack.length > 0 ? 'settled' : 'idle';
+        fullSubpagePhaseRef.current = settledPhase;
+        setFullSubpagePhase(settledPhase);
+        setSubpage(nextRoute);
+        return;
+      }
+
+      // Pastikan stack tidak masih membawa item exiting lama jika Back ditekan cepat beruntun
+      if (wasExiting) {
+        fullStackRef.current = activeStack;
+        setFullStack(activeStack);
+      }
+
+      fullSubpagePhaseRef.current = 'exit-prep';
       setFullSubpagePhase('exit-prep');
       setSubpage(nextRoute);
 
-      // Double-rAF: munculkan layar belakang di -16% dulu sebelum layar depan meluncur keluar 60fps
+      // Persistent Stack Back: halaman belakang sudah ter-mount (0 remount) -> cukup geser GPU 60fps
       transitionRaf1Ref.current = window.requestAnimationFrame(() => {
         transitionRaf1Ref.current = null;
+        void topStackLayerRef.current?.offsetWidth;
+        void (
+          activeStack.length === 1
+            ? mainShellColumnRef.current
+            : underStackLayerRef.current
+        )?.offsetWidth;
+
         transitionRaf2Ref.current = window.requestAnimationFrame(() => {
           transitionRaf2Ref.current = null;
+          fullSubpagePhaseRef.current = 'exiting';
           setFullSubpagePhase('exiting');
           fullSubpageTimerRef.current = window.setTimeout(() => {
-            setExitingFullSubpage(null);
-            setFullSubpagePhase(
-              isFullScreenRoute(nextRoute) ? 'settled' : 'idle'
-            );
+            const poppedStack = activeStack.slice(0, -1);
+            fullStackRef.current = poppedStack;
+            setFullStack(poppedStack);
+            const settledPhase: FullSubpagePhase =
+              poppedStack.length > 0 ? 'settled' : 'idle';
+            fullSubpagePhaseRef.current = settledPhase;
+            setFullSubpagePhase(settledPhase);
             fullSubpageTimerRef.current = null;
           }, NAV_EXIT_MS);
         });
@@ -2174,11 +2216,9 @@ export default function App() {
       return;
     }
 
-    setUnderlayFullSubpage(null);
-    setExitingFullSubpage(null);
-    setFullSubpagePhase(isFullScreenRoute(nextRoute) ? 'settled' : 'idle');
-    setSubpage(nextRoute);
-  }, [cancelTransitionSchedulers, isDesktopViewport]);
+    clearFullSubpageTransition();
+    setSubpage(null);
+  }, [cancelTransitionSchedulers, clearFullSubpageTransition, isDesktopViewport]);
 
   const isAppManagedSubpage =
     isAppShellReady && subpage !== null && !isNotificationsSubpage;
@@ -2227,7 +2267,7 @@ export default function App() {
 
   const handleSelectTab = useCallback(
     (nextTab: MainTabKey) => {
-      if (subpageRef.current !== null) {
+      if (subpageRef.current !== null || fullStackRef.current.length > 0) {
         clearFullSubpageTransition();
         setSubpage(null);
         if (nextTab === activeTab) return;
@@ -2432,99 +2472,30 @@ export default function App() {
     isBerandaRoot || isAnalisisRoot || isRiwayatRoot || isProfilRoot;
   const shellBgClass = darkModeEnabled ? 'bg-[#111216]' : 'bg-[#FAFAFA]';
 
-  // Slot utama sub-halaman penuh (instance React tetap terjaga dari enter-prep -> settled -> exiting)
-  const primaryFullRoute: Exclude<SubpageRoute, null> | null =
-    isFullScreenSubpage
-      ? subpage
-      : isExitingPhase
-        ? exitingFullSubpage
-        : null;
-
-  const isPoppingBetweenFullSubpages =
-    isFullScreenSubpage && isExitingPhase && Boolean(exitingFullSubpage);
-
-  const isPushingBetweenFullSubpages =
-    !isDesktopViewport &&
-    isFullScreenSubpage &&
-    isEnteringPhase &&
-    Boolean(underlayFullSubpage);
-
-  // Hitung kelas & transform GPU-only untuk slot subpage utama
-  let primaryFullWrapperClass = 'w-full min-h-dvh';
-  let primaryFullStyle: React.CSSProperties | undefined;
-
-  if (!isDesktopViewport && primaryFullRoute) {
-    const fixedBase = `fixed inset-0 overflow-y-auto overscroll-y-none ${shellBgClass}`;
-
-    if (isPrimaryExitingToShell) {
-      primaryFullWrapperClass = `${fixedBase} z-[48] pointer-events-none ${
-        fullSubpagePhase === 'exiting' ? 'mk-nav-front-out' : ''
-      }`;
-      primaryFullStyle = {
-        transform:
-          fullSubpagePhase === 'exiting'
-            ? 'translate3d(100%, 0, 0)'
-            : 'translate3d(0, 0, 0)'
-      };
-    } else if (isPoppingBetweenFullSubpages) {
-      primaryFullWrapperClass = `${fixedBase} z-[46] pointer-events-none ${
-        fullSubpagePhase === 'exiting' ? 'mk-nav-back-out' : ''
-      }`;
-      primaryFullStyle = {
-        transform:
-          fullSubpagePhase === 'exiting'
-            ? 'translate3d(0, 0, 0)'
-            : 'translate3d(-16%, 0, 0)'
-      };
-    } else if (isEnteringPhase) {
-      primaryFullWrapperClass = `${fixedBase} z-[48] ${
-        fullSubpagePhase === 'entering' ? 'mk-nav-front-in' : ''
-      }`;
-      primaryFullStyle = {
-        transform:
-          fullSubpagePhase === 'entering'
-            ? 'translate3d(0, 0, 0)'
-            : 'translate3d(100%, 0, 0)'
-      };
-    } else {
-      primaryFullWrapperClass = `${fixedBase} z-[48]`;
-    }
-  }
-
-  // Hitung kelas & transform parallax layar utama & bottom nav di belakang subpage
+  // Kelas & transform parallax layar utama & bottom nav saat stack level 1 masuk/keluar
   let mainColumnTransitionClass = '';
   let mainColumnStyle: React.CSSProperties | undefined;
 
-  if (isPushingFromShell) {
-    mainColumnTransitionClass = `pointer-events-none ${
-      fullSubpagePhase === 'entering' ? 'mk-nav-back-in' : ''
-    }`;
-    mainColumnStyle = {
-      transform:
-        fullSubpagePhase === 'entering'
-          ? 'translate3d(-16%, 0, 0)'
-          : 'translate3d(0, 0, 0)'
-    };
-  } else if (isPoppingToShell) {
-    mainColumnTransitionClass = `pointer-events-none ${
-      fullSubpagePhase === 'exiting' ? 'mk-nav-back-out' : ''
-    }`;
-    mainColumnStyle = {
-      transform:
-        fullSubpagePhase === 'exiting'
-          ? 'translate3d(0, 0, 0)'
-          : 'translate3d(-16%, 0, 0)'
-    };
+  if (isMainShellInTransition) {
+    if (fullSubpagePhase === 'enter-prep') {
+      mainColumnTransitionClass = 'mk-nav-layer pointer-events-none';
+      mainColumnStyle = { transform: 'translate3d(0, 0, 0)' };
+    } else if (fullSubpagePhase === 'entering') {
+      mainColumnTransitionClass = 'mk-nav-back-in pointer-events-none';
+      mainColumnStyle = { transform: 'translate3d(-16%, 0, 0)' };
+    } else if (fullSubpagePhase === 'exit-prep') {
+      mainColumnTransitionClass = 'mk-nav-layer pointer-events-none';
+      mainColumnStyle = { transform: 'translate3d(-16%, 0, 0)' };
+    } else if (fullSubpagePhase === 'exiting') {
+      mainColumnTransitionClass = 'mk-nav-back-out pointer-events-none';
+      mainColumnStyle = { transform: 'translate3d(0, 0, 0)' };
+    }
   }
-
-  const isShellParallaxActive = isPushingFromShell || isPoppingToShell;
 
   const showTransitionScrim =
     !isDesktopViewport &&
-    (isPushingFromShell ||
-      isPoppingToShell ||
-      isPushingBetweenFullSubpages ||
-      isPoppingBetweenFullSubpages);
+    hasFullStack &&
+    (isEnteringPhase || isExitingPhase);
 
   const scrimClass =
     fullSubpagePhase === 'entering'
@@ -2536,8 +2507,8 @@ export default function App() {
   const scrimOpacity =
     fullSubpagePhase === 'entering' || fullSubpagePhase === 'exit-prep' ? 1 : 0;
 
-  // Pada Mobile + PWA, layar utama cukup visibility:hidden (bukan display:none) agar bebas reflow saat Back
-  const mainShellVisibilityClass = isFullSubpageSettled
+  // Pada Mobile + PWA, layar utama memakai visibility:hidden (bukan display:none) agar bebas reflow saat Back
+  const mainShellVisibilityClass = isMainShellCovered
     ? isDesktopViewport
       ? 'hidden'
       : 'flex invisible pointer-events-none'
@@ -2545,26 +2516,7 @@ export default function App() {
 
   return (
     <>
-      {/* Underlay saat push antar sub-halaman penuh (contoh: Rincian Wallet -> Transfer Dana) */}
-      {isPushingBetweenFullSubpages && underlayFullSubpage && (
-        <div
-          ref={underlayOverlayRef}
-          aria-hidden="true"
-          style={{
-            transform:
-              fullSubpagePhase === 'entering'
-                ? 'translate3d(-16%, 0, 0)'
-                : 'translate3d(0, 0, 0)'
-          }}
-          className={`fixed inset-0 z-[46] overflow-y-auto overscroll-y-none pointer-events-none ${shellBgClass} ${
-            fullSubpagePhase === 'entering' ? 'mk-nav-back-in' : ''
-          }`}
-        >
-          {renderFullScreenRoute(underlayFullSubpage)}
-        </div>
-      )}
-
-      {/* Scrim redup halus di antara layar belakang dan layar depan (penuh hingga ujung status bar) */}
+      {/* Scrim redup halus di antara layar belakang (z-46) dan layar depan (z-48) */}
       {showTransitionScrim && (
         <div
           aria-hidden="true"
@@ -2573,47 +2525,84 @@ export default function App() {
         />
       )}
 
-      {/* Slot sub-halaman penuh aktif / sedang menutup ke layar utama */}
-      {primaryFullRoute && (
-        <div
-          key={primaryFullRoute.id}
-          ref={primaryFullContainerRef}
-          aria-hidden={isPrimaryExitingToShell}
-          style={primaryFullStyle}
-          className={primaryFullWrapperClass}
-        >
-          {renderFullScreenRoute(primaryFullRoute)}
-        </div>
-      )}
+      {/* Persistent Native Stack untuk seluruh sub-halaman penuh */}
+      {fullStack.map((entry, idx) => {
+        const isTop = idx === fullStack.length - 1;
+        const isUnder = idx === fullStack.length - 2;
 
-      {/* Overlay keluar saat kembali antar sub-halaman penuh (contoh: Transfer Dana -> Rincian Wallet) */}
-      {!isDesktopViewport &&
-        isPoppingBetweenFullSubpages &&
-        exitingFullSubpage && (
+        if (isDesktopViewport) {
+          if (!isTop) return null;
+          return (
+            <div key={entry.key} className="w-full min-h-dvh">
+              {renderFullScreenRoute(entry.route)}
+            </div>
+          );
+        }
+
+        const fixedBase = `fixed inset-0 overflow-y-auto overscroll-y-none ${shellBgClass}`;
+        let layerClass = `${fixedBase} z-[45] invisible pointer-events-none`;
+        let layerStyle: React.CSSProperties | undefined;
+        let layerAriaHidden = true;
+
+        if (isTop) {
+          if (fullSubpagePhase === 'enter-prep') {
+            layerClass = `${fixedBase} z-[48] mk-nav-layer`;
+            layerStyle = { transform: 'translate3d(100%, 0, 0)' };
+            layerAriaHidden = false;
+          } else if (fullSubpagePhase === 'entering') {
+            layerClass = `${fixedBase} z-[48] mk-nav-front-in`;
+            layerStyle = { transform: 'translate3d(0, 0, 0)' };
+            layerAriaHidden = false;
+          } else if (fullSubpagePhase === 'exit-prep') {
+            layerClass = `${fixedBase} z-[48] mk-nav-layer pointer-events-none`;
+            layerStyle = { transform: 'translate3d(0, 0, 0)' };
+            layerAriaHidden = true;
+          } else if (fullSubpagePhase === 'exiting') {
+            layerClass = `${fixedBase} z-[48] mk-nav-front-out pointer-events-none`;
+            layerStyle = { transform: 'translate3d(100%, 0, 0)' };
+            layerAriaHidden = true;
+          } else {
+            layerClass = `${fixedBase} z-[48]`;
+            layerAriaHidden = false;
+          }
+        } else if (isUnder) {
+          if (fullSubpagePhase === 'enter-prep') {
+            layerClass = `${fixedBase} z-[46] mk-nav-layer pointer-events-none`;
+            layerStyle = { transform: 'translate3d(0, 0, 0)' };
+          } else if (fullSubpagePhase === 'entering') {
+            layerClass = `${fixedBase} z-[46] mk-nav-back-in pointer-events-none`;
+            layerStyle = { transform: 'translate3d(-16%, 0, 0)' };
+          } else if (fullSubpagePhase === 'exit-prep') {
+            layerClass = `${fixedBase} z-[46] mk-nav-layer pointer-events-none`;
+            layerStyle = { transform: 'translate3d(-16%, 0, 0)' };
+            layerAriaHidden = false;
+          } else if (fullSubpagePhase === 'exiting') {
+            layerClass = `${fixedBase} z-[46] mk-nav-back-out pointer-events-none`;
+            layerStyle = { transform: 'translate3d(0, 0, 0)' };
+            layerAriaHidden = false;
+          }
+        }
+
+        return (
           <div
-            key={`exit-${exitingFullSubpage.id}`}
-            ref={exitingOverlayRef}
-            aria-hidden="true"
-            style={{
-              transform:
-                fullSubpagePhase === 'exiting'
-                  ? 'translate3d(100%, 0, 0)'
-                  : 'translate3d(0, 0, 0)'
-            }}
-            className={`fixed inset-0 z-[49] overflow-y-auto overscroll-y-none pointer-events-none ${shellBgClass} ${
-              fullSubpagePhase === 'exiting' ? 'mk-nav-front-out' : ''
-            }`}
+            key={entry.key}
+            ref={isTop ? topStackLayerRef : isUnder ? underStackLayerRef : undefined}
+            aria-hidden={layerAriaHidden}
+            style={layerStyle}
+            className={layerClass}
           >
-            {renderFullScreenRoute(exitingFullSubpage)}
+            {renderFullScreenRoute(entry.route)}
           </div>
-        )}
+        );
+      })}
 
       <div
         onContextMenu={(e) => e.preventDefault()}
-        aria-hidden={isFullSubpageSettled}
+        aria-hidden={isMainShellCovered}
         className={`relative min-h-dvh w-full text-[#0F172A] justify-center overscroll-y-none overflow-x-clip ${shellBgClass} ${mainShellVisibilityClass}`}
       >
         <div
+          ref={mainShellColumnRef}
           style={{
             paddingTop: isEdgeToEdgeMaroonTab
               ? '0px'
@@ -2797,7 +2786,7 @@ export default function App() {
               />
             </div>
 
-            {isSubpageOpen && !isFullScreenSubpage ? (
+            {isInlineSubpageOpen && subpage ? (
               <SubpageView
                 subpage={subpage}
                 transactions={transactions}
@@ -2902,11 +2891,11 @@ export default function App() {
           </main>
         </div>
 
-        {/* Bottom Navbar ikut parallax -16% bersama layar utama saat push/pop subpage */}
+        {/* Bottom Navbar ikut parallax -16% bersama layar utama saat push/pop stack level 1 */}
         <div
           style={mainColumnStyle}
           className={
-            isShellParallaxActive
+            isMainShellInTransition
               ? `fixed inset-0 z-[40] pointer-events-none ${mainColumnTransitionClass}`
               : 'contents'
           }
@@ -2917,11 +2906,11 @@ export default function App() {
               if (tab === 'catat') resetCatatDraft('expense');
               handleSelectTab(tab);
             }}
-            hidden={isSubpageOpen && !isPushingFromShell}
+            hidden={isInlineSubpageOpen || isMainShellCovered}
           />
         </div>
 
-        <UpdateSnackbar hasBottomNav={!isSubpageOpen} />
+        <UpdateSnackbar hasBottomNav={!isSubpageOpen && !hasFullStack} />
 
         <BottomSheet
           open={languageSheetOpen}
