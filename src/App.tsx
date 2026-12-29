@@ -736,30 +736,47 @@ export default function App() {
 
   const isNotificationsSubpage = subpage?.id === 'notifications';
   const isFullScreenSubpage = isFullScreenRoute(subpage);
+  const isEnteringPhase =
+    fullSubpagePhase === 'enter-prep' || fullSubpagePhase === 'entering';
+  const isExitingPhase =
+    fullSubpagePhase === 'exit-prep' || fullSubpagePhase === 'exiting';
   const isFullSubpageSettled =
     isFullScreenSubpage && fullSubpagePhase === 'settled';
   const isSubpageOpen = subpage !== null;
+
+  const isPushingFromShell =
+    !isDesktopViewport &&
+    isFullScreenSubpage &&
+    isEnteringPhase &&
+    !underlayFullSubpage;
+  const isPrimaryExitingToShell =
+    !isFullScreenSubpage && isExitingPhase && Boolean(exitingFullSubpage);
+  const isPoppingToShell = !isDesktopViewport && isPrimaryExitingToShell;
+
   const isAuthenticatedReady =
     authReady &&
     assetsReady &&
     !(isFirebaseConfigured && !firebaseUser && !offlineDemoMode);
   const isLockedScreenActive = isAuthenticatedReady && isLocked;
   const isAppShellReady = isAuthenticatedReady && !isLocked;
+
+  // Jaga header maroon & tata letak tab utama tetap utuh (anti-kedip & anti-reflow) selama siklus subpage penuh
+  const isMainShellShowingRootTab =
+    isAppShellReady && (!isSubpageOpen || isFullScreenSubpage);
+
   const isBerandaRoot =
-    isAppShellReady && !isSubpageOpen && activeTab === 'beranda';
+    isMainShellShowingRootTab && activeTab === 'beranda';
   const isAnalisisRoot =
-    isAppShellReady && !isSubpageOpen && activeTab === 'analisis';
+    isMainShellShowingRootTab && activeTab === 'analisis';
   const isRiwayatRoot =
-    isAppShellReady && !isSubpageOpen && activeTab === 'riwayat';
+    isMainShellShowingRootTab && activeTab === 'riwayat';
   const isProfilRoot =
-    isAppShellReady && !isSubpageOpen && activeTab === 'profil';
+    isMainShellShowingRootTab && activeTab === 'profil';
   const isMaroonTopShell =
     isLockedScreenActive ||
-    isBerandaRoot ||
-    isAnalisisRoot ||
-    isRiwayatRoot ||
-    isProfilRoot ||
-    isFullScreenSubpage;
+    isFullScreenSubpage ||
+    (!isSubpageOpen &&
+      (isBerandaRoot || isAnalisisRoot || isRiwayatRoot || isProfilRoot));
 
   const expectedTopColor = isMaroonTopShell
     ? '#730217'
@@ -792,7 +809,13 @@ export default function App() {
 
     const savedY = tabScrollPositionsRef.current[activeTab] ?? 0;
     window.scrollTo({ top: savedY, left: 0, behavior: 'auto' });
-  }, [activeTab, subpage?.id, isFullScreenSubpage, isDesktopViewport, isAppShellReady]);
+  }, [
+    activeTab,
+    subpage?.id,
+    isFullScreenSubpage,
+    isDesktopViewport,
+    isAppShellReady
+  ]);
 
   // Sinkronisasi posisi scroll container subpage saat transisi antar sub-halaman penuh
   useLayoutEffect(() => {
@@ -2409,11 +2432,6 @@ export default function App() {
     isBerandaRoot || isAnalisisRoot || isRiwayatRoot || isProfilRoot;
   const shellBgClass = darkModeEnabled ? 'bg-[#111216]' : 'bg-[#FAFAFA]';
 
-  const isEnteringPhase =
-    fullSubpagePhase === 'enter-prep' || fullSubpagePhase === 'entering';
-  const isExitingPhase =
-    fullSubpagePhase === 'exit-prep' || fullSubpagePhase === 'exiting';
-
   // Slot utama sub-halaman penuh (instance React tetap terjaga dari enter-prep -> settled -> exiting)
   const primaryFullRoute: Exclude<SubpageRoute, null> | null =
     isFullScreenSubpage
@@ -2421,9 +2439,6 @@ export default function App() {
       : isExitingPhase
         ? exitingFullSubpage
         : null;
-
-  const isPrimaryExitingToShell =
-    !isFullScreenSubpage && isExitingPhase && Boolean(exitingFullSubpage);
 
   const isPoppingBetweenFullSubpages =
     isFullScreenSubpage && isExitingPhase && Boolean(exitingFullSubpage);
@@ -2433,14 +2448,6 @@ export default function App() {
     isFullScreenSubpage &&
     isEnteringPhase &&
     Boolean(underlayFullSubpage);
-
-  const isPushingFromShell =
-    !isDesktopViewport &&
-    isFullScreenSubpage &&
-    isEnteringPhase &&
-    !underlayFullSubpage;
-
-  const isPoppingToShell = !isDesktopViewport && isPrimaryExitingToShell;
 
   // Hitung kelas & transform GPU-only untuk slot subpage utama
   let primaryFullWrapperClass = 'w-full min-h-dvh';
@@ -2484,7 +2491,7 @@ export default function App() {
     }
   }
 
-  // Hitung kelas & transform parallax layar utama di belakang subpage
+  // Hitung kelas & transform parallax layar utama & bottom nav di belakang subpage
   let mainColumnTransitionClass = '';
   let mainColumnStyle: React.CSSProperties | undefined;
 
@@ -2509,6 +2516,8 @@ export default function App() {
           : 'translate3d(-16%, 0, 0)'
     };
   }
+
+  const isShellParallaxActive = isPushingFromShell || isPoppingToShell;
 
   const showTransitionScrim =
     !isDesktopViewport &&
@@ -2555,7 +2564,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Scrim redup halus di antara layar belakang dan layar depan */}
+      {/* Scrim redup halus di antara layar belakang dan layar depan (penuh hingga ujung status bar) */}
       {showTransitionScrim && (
         <div
           aria-hidden="true"
@@ -2604,28 +2613,27 @@ export default function App() {
         aria-hidden={isFullSubpageSettled}
         className={`relative min-h-dvh w-full text-[#0F172A] justify-center overscroll-y-none overflow-x-clip ${shellBgClass} ${mainShellVisibilityClass}`}
       >
-        {isEdgeToEdgeMaroonTab && (
-          <div
-            aria-hidden="true"
-            className="absolute inset-x-0 -top-[120px] h-[122px] bg-[#730217] pointer-events-none z-20"
-          />
-        )}
-
         <div
           style={{
             paddingTop: isEdgeToEdgeMaroonTab
               ? '0px'
               : 'calc(16 * var(--u) + var(--sat))',
-            paddingBottom:
-              isSubpageOpen && !isPushingFromShell
-                ? 'calc(24 * var(--u) + var(--sab))'
-                : 'calc(88 * var(--u) + var(--sab))',
+            paddingBottom: !isMainShellShowingRootTab
+              ? 'calc(24 * var(--u) + var(--sab))'
+              : 'calc(88 * var(--u) + var(--sab))',
             ...mainColumnStyle
           }}
-          className={`w-full max-w-[680px] flex flex-col ${
+          className={`relative w-full max-w-[680px] flex flex-col ${
             isEdgeToEdgeMaroonTab ? '' : 'px-[calc(16*var(--u))]'
           } ${mainColumnTransitionClass}`}
         >
+          {isEdgeToEdgeMaroonTab && (
+            <div
+              aria-hidden="true"
+              className="absolute inset-x-0 -top-[120px] h-[122px] bg-[#730217] pointer-events-none z-20"
+            />
+          )}
+
           {isAnalisisRoot && (
             <header
               style={{ paddingTop: 'calc(14 * var(--u) + var(--sat))' }}
@@ -2677,7 +2685,7 @@ export default function App() {
           {!isEdgeToEdgeMaroonTab && (
             <header className="flex items-center justify-between gap-[calc(12*var(--u))] pb-[calc(14*var(--u))]">
               <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
-                {isSubpageOpen ? (
+                {!isMainShellShowingRootTab ? (
                   <button
                     type="button"
                     onClick={handleHeaderBack}
@@ -2734,12 +2742,10 @@ export default function App() {
           <main className="flex-1">
             <div
               aria-hidden={
-                (isSubpageOpen && !isPushingFromShell) ||
-                activeTab !== 'beranda'
+                !isMainShellShowingRootTab || activeTab !== 'beranda'
               }
               className={
-                (!isSubpageOpen || isPushingFromShell) &&
-                activeTab === 'beranda'
+                isMainShellShowingRootTab && activeTab === 'beranda'
                   ? ''
                   : 'invisible fixed inset-x-0 top-0 h-dvh overflow-hidden opacity-0 pointer-events-none -z-10'
               }
@@ -2896,14 +2902,24 @@ export default function App() {
           </main>
         </div>
 
-        <MkBottomNavBar
-          activeTab={activeTab}
-          onSelectTab={(tab) => {
-            if (tab === 'catat') resetCatatDraft('expense');
-            handleSelectTab(tab);
-          }}
-          hidden={isSubpageOpen && !isPushingFromShell}
-        />
+        {/* Bottom Navbar ikut parallax -16% bersama layar utama saat push/pop subpage */}
+        <div
+          style={mainColumnStyle}
+          className={
+            isShellParallaxActive
+              ? `fixed inset-0 z-[40] pointer-events-none ${mainColumnTransitionClass}`
+              : 'contents'
+          }
+        >
+          <MkBottomNavBar
+            activeTab={activeTab}
+            onSelectTab={(tab) => {
+              if (tab === 'catat') resetCatatDraft('expense');
+              handleSelectTab(tab);
+            }}
+            hidden={isSubpageOpen && !isPushingFromShell}
+          />
+        </div>
 
         <UpdateSnackbar hasBottomNav={!isSubpageOpen} />
 
