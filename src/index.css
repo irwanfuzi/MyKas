@@ -55,7 +55,7 @@ header.sticky {
   backface-visibility: hidden;
 }
 
-/* Sembunyikan garis scroll, seragamkan Toggle Native, & Transisi Native Stack + Tab Fade Through (Mobile + PWA) */
+/* Sembunyikan garis scroll, seragamkan Toggle Native, & Transisi Native Stack (Mobile + PWA) */
 @media (max-width: 1024px) {
   html,
   body,
@@ -178,14 +178,6 @@ header.sticky {
 
   .mk-nav-detail-in {
     animation: mk-nav-detail-in 380ms cubic-bezier(0.22, 0.61, 0.36, 1) backwards;
-    -webkit-backface-visibility: hidden;
-    backface-visibility: hidden;
-    will-change: transform, opacity;
-  }
-
-  /* Transisi Fade Through Ringan Antar Tab Utama Bottom Navbar */
-  .mk-tab-fade-in {
-    animation: mk-tab-fade-in 260ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
     -webkit-backface-visibility: hidden;
     backface-visibility: hidden;
     will-change: transform, opacity;
@@ -694,17 +686,6 @@ html[data-theme='dark'] .mk-skeleton::after {
   }
 }
 
-@keyframes mk-tab-fade-in {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 5px, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
 .animate-mk-enter {
   animation: mk-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -748,8 +729,7 @@ html[data-theme='dark'] .mk-skeleton::after {
   .mk-nav-back-out,
   .mk-nav-scrim-in,
   .mk-nav-scrim-out,
-  .mk-nav-detail-in,
-  .mk-tab-fade-in {
+  .mk-nav-detail-in {
     animation: none !important;
     transition: none !important;
   }
