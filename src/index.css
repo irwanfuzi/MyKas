@@ -124,45 +124,61 @@ header.sticky {
     transform: translate3d(calc(18 * var(--u)), 0, 0) !important;
   }
 
-  /* Transisi Native Stack (Double-rAF GPU Transition — Anti Frame Drop) */
+  /* Transisi Native Stack (Persistent Stack + Double-rAF GPU Transition — 60fps Android WebView) */
+  .mk-nav-layer {
+    contain: layout style paint;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+    will-change: transform;
+  }
+
   .mk-nav-front-in {
-    box-shadow: -6px 0 20px rgba(0, 0, 0, 0.16);
-    transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow: -3px 0 10px rgba(0, 0, 0, 0.12);
+    transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+    contain: layout style paint;
+    -webkit-backface-visibility: hidden;
     backface-visibility: hidden;
     will-change: transform;
   }
 
   .mk-nav-front-out {
-    box-shadow: -6px 0 20px rgba(0, 0, 0, 0.16);
-    transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow: -3px 0 10px rgba(0, 0, 0, 0.12);
+    transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+    contain: layout style paint;
+    -webkit-backface-visibility: hidden;
     backface-visibility: hidden;
     will-change: transform;
   }
 
   .mk-nav-back-in {
-    transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+    contain: layout style paint;
+    -webkit-backface-visibility: hidden;
     backface-visibility: hidden;
     will-change: transform;
   }
 
   .mk-nav-back-out {
-    transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+    contain: layout style paint;
+    -webkit-backface-visibility: hidden;
     backface-visibility: hidden;
     will-change: transform;
   }
 
   .mk-nav-scrim-in {
-    transition: opacity 360ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: opacity 380ms cubic-bezier(0.22, 1, 0.36, 1);
     will-change: opacity;
   }
 
   .mk-nav-scrim-out {
-    transition: opacity 340ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: opacity 360ms cubic-bezier(0.22, 1, 0.36, 1);
     will-change: opacity;
   }
 
   .mk-nav-detail-in {
     animation: mk-nav-detail-in 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    -webkit-backface-visibility: hidden;
     backface-visibility: hidden;
     will-change: transform, opacity;
   }
@@ -706,6 +722,7 @@ html[data-theme='dark'] .mk-skeleton::after {
   .animate-mk-breathe,
   .animate-mk-indeterminate,
   .mk-skeleton::after,
+  .mk-nav-layer,
   .mk-nav-front-in,
   .mk-nav-front-out,
   .mk-nav-back-in,
