@@ -176,10 +176,10 @@ const AUTH_READY_WITH_SESSION_TIMEOUT_MS = 8000;
 const NOTIF_EVAL_DEBOUNCE_MS = 450;
 const SMART_SCHEDULE_DEBOUNCE_MS = 800;
 const MAX_TRAY_DISPATCH_PER_BATCH = 3;
-const NAV_ENTER_MS = 340;
-const NAV_EXIT_MS = 320;
-const NAV_ENTER_EASING = 'cubic-bezier(0.22, 0.88, 0.32, 1)';
-const NAV_EXIT_EASING = 'cubic-bezier(0.25, 0.85, 0.35, 1)';
+const NAV_ENTER_MS = 320;
+const NAV_EXIT_MS = 280;
+const NAV_EASING = 'cubic-bezier(0.32, 0.72, 0, 1)';
+const BACK_PARALLAX_REST = 'translate3d(-20%, 0, 0)';
 
 const ROUTINE_FREQ_MULTIPLIER: Record<RoutineFrequency, number> = {
   daily: 30,
@@ -197,8 +197,6 @@ const FULL_SCREEN_SUBPAGE_IDS = new Set([
   'wallets-all',
   'wallet-detail'
 ]);
-
-const MODAL_SUBPAGE_IDS = new Set(['scan-receipt', 'transfer-dana']);
 
 const QUICK_ACTION_EXPENSE_KEYS = new Set([
   'record_transaction',
@@ -226,12 +224,6 @@ function isFullScreenRoute(
   route: SubpageRoute
 ): route is Exclude<SubpageRoute, null> {
   return Boolean(route && FULL_SCREEN_SUBPAGE_IDS.has(route.id));
-}
-
-function isModalRoute(
-  route: SubpageRoute
-): route is Exclude<SubpageRoute, null> {
-  return Boolean(route && MODAL_SUBPAGE_IDS.has(route.id));
 }
 
 function readLastAuthUid(): string | null {
@@ -577,7 +569,7 @@ export default function App() {
   const [tabHistory, setTabHistory] = useState<MainTabKey[]>(['beranda']);
   const [subpage, setSubpage] = useState<SubpageRoute>(null);
 
-  // Persistent Native Stack + Slide Up Modal (Deterministik Compositor WAAPI 60fps — Mobile + PWA)
+  // Persistent Native Stack Seragam (Geser Horizontal Kanan <-> Kiri + Parallax -20%, 60fps WAAPI — Mobile + PWA)
   const [fullStack, setFullStack] = useState<FullStackEntry[]>([]);
   const [fullSubpagePhase, setFullSubpagePhase] =
     useState<FullSubpagePhase>('idle');
@@ -591,7 +583,8 @@ export default function App() {
 
   const stackCounterRef = useRef(0);
   const animSessionRef = useRef(0);
-  const animRafRef = useRef<number | null>(null);
+  const animRaf1Ref = useRef<number | null>(null);
+  const animRaf2Ref = useRef<number | null>(null);
   const fullSubpageTimerRef = useRef<number | null>(null);
   const activeAnimationsRef = useRef<Animation[]>([]);
 
@@ -625,9 +618,13 @@ export default function App() {
 
   const cancelRunningAnimations = useCallback(() => {
     animSessionRef.current += 1;
-    if (animRafRef.current !== null) {
-      window.cancelAnimationFrame(animRafRef.current);
-      animRafRef.current = null;
+    if (animRaf1Ref.current !== null) {
+      window.cancelAnimationFrame(animRaf1Ref.current);
+      animRaf1Ref.current = null;
+    }
+    if (animRaf2Ref.current !== null) {
+      window.cancelAnimationFrame(animRaf2Ref.current);
+      animRaf2Ref.current = null;
     }
     if (fullSubpageTimerRef.current !== null) {
       window.clearTimeout(fullSubpageTimerRef.current);
@@ -776,12 +773,6 @@ export default function App() {
   const hasFullStack = fullStack.length > 0;
   const isSubpageOpen = subpage !== null;
 
-  const topStackEntry =
-    fullStack.length > 0 ? fullStack[fullStack.length - 1] : null;
-  const isTopEntryModal = Boolean(
-    topStackEntry && isModalRoute(topStackEntry.route)
-  );
-
   const isMainShellWarmUnderlay = !isDesktopViewport && fullStack.length === 1;
   const isMainShellInTransition =
     isMainShellWarmUnderlay && (isEnteringPhase || isExitingPhase);
@@ -868,7 +859,9 @@ export default function App() {
     };
   }, [expectedTopColor, darkModeEnabled]);
 
-  // Pengontrol tunggal WAAPI di GPU compositor: beri 1 frame paint awal agar rasterize selesai sebelum meluncur 60fps
+  // Pengontrol tunggal WAAPI Native Stack (Kanan <-> Kiri + Parallax -20% + Scrim Halus):
+  // - Masuk: Double-rAF agar halaman baru selesai layout & rasterize di kanan (100%) sebelum meluncur 320ms.
+  // - Keluar: Mulai langsung di GPU compositor (layer sudah GPU-warm), 280ms tanpa delay.
   useLayoutEffect(() => {
     if (isDesktopViewport || fullStack.length === 0) {
       cancelRunningAnimations();
@@ -886,22 +879,12 @@ export default function App() {
       typeof window !== 'undefined' &&
       Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
-    const topEntry = fullStack[fullStack.length - 1];
-    const entryIsModal = isModalRoute(topEntry.route);
-    const offscreenTransform = entryIsModal
-      ? 'translate3d(0, 100%, 0)'
-      : 'translate3d(100%, 0, 0)';
-    const backRest = entryIsModal
-      ? 'translate3d(0, 0, 0)'
-      : 'translate3d(-12%, 0, 0)';
-
     const isEnter = fullSubpagePhase === 'entering';
     const duration = prefersReducedMotion
       ? 0
       : isEnter
         ? NAV_ENTER_MS
         : NAV_EXIT_MS;
-    const easing = isEnter ? NAV_ENTER_EASING : NAV_EXIT_EASING;
 
     const topEl = topLayerRef.current;
     const scrimEl = scrimRef.current;
@@ -909,28 +892,27 @@ export default function App() {
     const backNavEl = bottomNavWrapRef.current;
     const backUnderEl = underLayerRef.current;
 
-    // Kunci posisi frame-0 secara sinkron sebelum browser menggambar frame pertama
+    const offscreen = 'translate3d(100%, 0, 0)';
+    const origin = 'translate3d(0, 0, 0)';
+
     if (topEl) {
-      topEl.style.transform = isEnter
-        ? offscreenTransform
-        : 'translate3d(0, 0, 0)';
+      topEl.style.transform = isEnter ? offscreen : origin;
     }
     if (scrimEl) {
       scrimEl.style.opacity = isEnter ? '0' : '1';
     }
-    if (!entryIsModal) {
-      const startBack = isEnter ? 'translate3d(0, 0, 0)' : backRest;
-      if (fullStack.length === 1) {
-        if (backMainEl) backMainEl.style.transform = startBack;
-        if (backNavEl) backNavEl.style.transform = startBack;
-      } else if (backUnderEl) {
-        backUnderEl.style.transform = startBack;
-      }
+    const startBack = isEnter ? origin : BACK_PARALLAX_REST;
+    if (fullStack.length === 1) {
+      if (backMainEl) backMainEl.style.transform = startBack;
+      if (backNavEl) backNavEl.style.transform = startBack;
+    } else if (backUnderEl) {
+      backUnderEl.style.transform = startBack;
     }
 
     const commitSettledState = () => {
       if (animSessionRef.current !== sessionId) return;
-      animRafRef.current = null;
+      animRaf1Ref.current = null;
+      animRaf2Ref.current = null;
       fullSubpageTimerRef.current = null;
 
       activeAnimationsRef.current.forEach((a) => {
@@ -943,15 +925,13 @@ export default function App() {
       activeAnimationsRef.current = [];
 
       if (isEnter) {
-        if (topEl) topEl.style.transform = 'translate3d(0, 0, 0)';
+        if (topEl) topEl.style.transform = origin;
         if (scrimEl) scrimEl.style.opacity = '1';
-        if (!entryIsModal) {
-          if (fullStackRef.current.length === 1) {
-            if (backMainEl) backMainEl.style.transform = backRest;
-            if (backNavEl) backNavEl.style.transform = backRest;
-          } else if (backUnderEl) {
-            backUnderEl.style.transform = backRest;
-          }
+        if (fullStackRef.current.length === 1) {
+          if (backMainEl) backMainEl.style.transform = BACK_PARALLAX_REST;
+          if (backNavEl) backNavEl.style.transform = BACK_PARALLAX_REST;
+        } else if (backUnderEl) {
+          backUnderEl.style.transform = BACK_PARALLAX_REST;
         }
         fullSubpagePhaseRef.current = 'settled';
         setFullSubpagePhase('settled');
@@ -971,14 +951,12 @@ export default function App() {
       return;
     }
 
-    // Mulai di rAF berikutnya supaya lapisan baru selesai di-rasterize di luar layar terlebih dahulu
-    animRafRef.current = window.requestAnimationFrame(() => {
-      animRafRef.current = null;
+    const launchAnimations = () => {
       if (animSessionRef.current !== sessionId) return;
 
       const opts: KeyframeAnimationOptions = {
         duration,
-        easing,
+        easing: NAV_EASING,
         fill: 'both'
       };
       const anims: Animation[] = [];
@@ -992,8 +970,8 @@ export default function App() {
       };
 
       startAnim(topEl, [
-        { transform: isEnter ? offscreenTransform : 'translate3d(0, 0, 0)' },
-        { transform: isEnter ? 'translate3d(0, 0, 0)' : offscreenTransform }
+        { transform: isEnter ? offscreen : origin },
+        { transform: isEnter ? origin : offscreen }
       ]);
 
       startAnim(scrimEl, [
@@ -1001,17 +979,15 @@ export default function App() {
         { opacity: isEnter ? 1 : 0 }
       ]);
 
-      if (!entryIsModal) {
-        const backKeyframes = [
-          { transform: isEnter ? 'translate3d(0, 0, 0)' : backRest },
-          { transform: isEnter ? backRest : 'translate3d(0, 0, 0)' }
-        ];
-        if (fullStackRef.current.length === 1) {
-          startAnim(backMainEl, backKeyframes);
-          startAnim(backNavEl, backKeyframes);
-        } else {
-          startAnim(backUnderEl, backKeyframes);
-        }
+      const backKeyframes = [
+        { transform: isEnter ? origin : BACK_PARALLAX_REST },
+        { transform: isEnter ? BACK_PARALLAX_REST : origin }
+      ];
+      if (fullStackRef.current.length === 1) {
+        startAnim(backMainEl, backKeyframes);
+        startAnim(backNavEl, backKeyframes);
+      } else {
+        startAnim(backUnderEl, backKeyframes);
       }
 
       activeAnimationsRef.current = anims;
@@ -1019,7 +995,20 @@ export default function App() {
         commitSettledState,
         duration
       );
-    });
+    };
+
+    if (isEnter) {
+      animRaf1Ref.current = window.requestAnimationFrame(() => {
+        animRaf1Ref.current = null;
+        if (animSessionRef.current !== sessionId) return;
+        animRaf2Ref.current = window.requestAnimationFrame(() => {
+          animRaf2Ref.current = null;
+          launchAnimations();
+        });
+      });
+    } else {
+      launchAnimations();
+    }
   }, [fullSubpagePhase, fullStack, isDesktopViewport, cancelRunningAnimations]);
 
   const openSubpage = useCallback(
@@ -2289,12 +2278,6 @@ export default function App() {
     const prev = subpageRef.current;
     if (!prev) return;
 
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(
-        new CustomEvent('mykas:subpage-closing', { detail: { id: prev.id } })
-      );
-    }
-
     const wasExiting = fullSubpagePhaseRef.current === 'exiting';
     cancelRunningAnimations();
 
@@ -2597,18 +2580,13 @@ export default function App() {
     isBerandaRoot || isAnalisisRoot || isRiwayatRoot || isProfilRoot;
   const shellBgClass = darkModeEnabled ? 'bg-[#111216]' : 'bg-[#FAFAFA]';
 
-  // Jaga layar utama tetap GPU-warm saat berada tepat di bawah sub-halaman level 1 (0 re-rasterize saat Back)
-  const backRestTransform = isTopEntryModal
-    ? 'translate3d(0, 0, 0)'
-    : 'translate3d(-12%, 0, 0)';
-
   let mainColumnTransitionClass = '';
   let mainColumnStyle: React.CSSProperties | undefined;
 
   if (isMainShellWarmUnderlay) {
     mainColumnTransitionClass = 'z-0 mk-nav-layer pointer-events-none';
     if (fullSubpagePhase === 'settled') {
-      mainColumnStyle = { transform: backRestTransform };
+      mainColumnStyle = { transform: BACK_PARALLAX_REST };
     } else if (fullSubpagePhase === 'exiting') {
       mainColumnStyle = { transform: 'translate3d(0, 0, 0)' };
     }
@@ -2639,7 +2617,7 @@ export default function App() {
         />
       )}
 
-      {/* Persistent Native Stack + Slide Up Modal untuk seluruh sub-halaman penuh */}
+      {/* Persistent Native Stack Horizontal untuk seluruh sub-halaman penuh */}
       {fullStack.map((entry, idx) => {
         const isTop = idx === fullStack.length - 1;
         const isUnder = idx === fullStack.length - 2;
@@ -2659,18 +2637,18 @@ export default function App() {
         let layerAriaHidden = true;
 
         if (isTop) {
-          const entryIsModal = isModalRoute(entry.route);
-          const offscreenTransform = entryIsModal
-            ? 'translate3d(0, 100%, 0)'
-            : 'translate3d(100%, 0, 0)';
+          const edgeShadow =
+            isEnteringPhase || isExitingPhase
+              ? 'shadow-[-4px_0_18px_rgba(0,0,0,0.16)]'
+              : '';
 
           if (fullSubpagePhase === 'entering') {
-            layerClass = `${fixedBase} z-[48]`;
-            layerStyle = { transform: 'translate3d(0, 0, 0)' };
+            layerClass = `${fixedBase} z-[48] ${edgeShadow}`;
+            layerStyle = { transform: 'translate3d(100%, 0, 0)' };
             layerAriaHidden = false;
           } else if (fullSubpagePhase === 'exiting') {
-            layerClass = `${fixedBase} z-[48] pointer-events-none`;
-            layerStyle = { transform: offscreenTransform };
+            layerClass = `${fixedBase} z-[48] ${edgeShadow} pointer-events-none`;
+            layerStyle = { transform: 'translate3d(0, 0, 0)' };
             layerAriaHidden = true;
           } else {
             layerClass = `${fixedBase} z-[48]`;
@@ -2680,15 +2658,15 @@ export default function App() {
         } else if (isUnder) {
           if (fullSubpagePhase === 'settled') {
             layerClass = `${fixedBase} z-[46] pointer-events-none`;
-            layerStyle = { transform: backRestTransform };
+            layerStyle = { transform: BACK_PARALLAX_REST };
             layerAriaHidden = true;
           } else if (fullSubpagePhase === 'entering') {
             layerClass = `${fixedBase} z-[46] pointer-events-none`;
-            layerStyle = { transform: backRestTransform };
+            layerStyle = { transform: 'translate3d(0, 0, 0)' };
             layerAriaHidden = false;
           } else if (fullSubpagePhase === 'exiting') {
             layerClass = `${fixedBase} z-[46] pointer-events-none`;
-            layerStyle = { transform: 'translate3d(0, 0, 0)' };
+            layerStyle = { transform: BACK_PARALLAX_REST };
             layerAriaHidden = false;
           }
         }
@@ -3001,7 +2979,7 @@ export default function App() {
           </main>
         </div>
 
-        {/* Bottom Navbar tetap GPU-warm & sinkron dengan layar utama saat stack level 1 */}
+        {/* Bottom Navbar tetap GPU-warm & ikut parallax -20% bersama layar utama */}
         <div
           ref={bottomNavWrapRef}
           style={mainColumnStyle}
