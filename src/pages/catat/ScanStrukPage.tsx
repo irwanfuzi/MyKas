@@ -242,6 +242,7 @@ const TIPS_SCAN_MASCOT_URL = '/images/mykas/Scan/tips-scan.png';
 const CASH_WALLET_LOGO_SRC = '/images/mykas/wallets/wallet-tunai.png';
 const EXPENSE_ICON_DIR = '/images/mykas/transaksi/pengeluaran/';
 const DEVICE_GALLERY_STORAGE_KEY = 'mykas_device_gallery_items_v1';
+const MOBILE_TRANSITION_SETTLE_MS = 370;
 
 const DEFAULT_CROP_RECT: CropRect = { x: 0.06, y: 0.04, width: 0.88, height: 0.92 };
 const DEFAULT_ADJUSTMENTS: PhotoAdjustmentValues = {
@@ -777,6 +778,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const streamRef = useRef<MediaStream | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const mountedRef = useRef(true);
+  const closingRef = useRef(false);
   const streamRequestIdRef = useRef(0);
   const focusTimerRef = useRef<number | null>(null);
   const continuousRestoreTimerRef = useRef<number | null>(null);
@@ -1125,29 +1127,39 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     return () => ro.disconnect();
   }, [cropModeOpen]);
 
-  // Pre-decode ikon dompet tunai, maskot tips, 18 kategori utama & 22 ikon PNG kategori kustom
+  // Tunda dekode ikon kategori hingga animasi slide-up selesai agar transisi tetap 60fps
   useEffect(() => {
     let active = true;
-    if (!isImagePredecoded(CASH_WALLET_LOGO_SRC)) {
-      void preloadAndDecodeImage(CASH_WALLET_LOGO_SRC);
-    }
-    if (!tipsMascotReady) {
-      void preloadAndDecodeImage(TIPS_SCAN_MASCOT_URL).then(() => {
-        if (active) setTipsMascotReady(true);
-      });
-    }
-    [
-      ...MYKAS_TRANSACTION_CATEGORY_ASSETS,
-      ...MYKAS_CUSTOM_CATEGORY_PNG_ASSETS
-    ].forEach((src) => {
-      if (!isImagePredecoded(src)) {
-        void preloadAndDecodeImage(src).then(() => {
-          if (active) setCategoryAssetTick((n) => n + 1);
+    const isMobileModal =
+      typeof window !== 'undefined' && window.innerWidth < 1024;
+    const timer = window.setTimeout(
+      () => {
+        if (!active || closingRef.current) return;
+        if (!isImagePredecoded(CASH_WALLET_LOGO_SRC)) {
+          void preloadAndDecodeImage(CASH_WALLET_LOGO_SRC);
+        }
+        if (!tipsMascotReady) {
+          void preloadAndDecodeImage(TIPS_SCAN_MASCOT_URL).then(() => {
+            if (active) setTipsMascotReady(true);
+          });
+        }
+        [
+          ...MYKAS_TRANSACTION_CATEGORY_ASSETS,
+          ...MYKAS_CUSTOM_CATEGORY_PNG_ASSETS
+        ].forEach((src) => {
+          if (!isImagePredecoded(src)) {
+            void preloadAndDecodeImage(src).then(() => {
+              if (active) setCategoryAssetTick((n) => n + 1);
+            });
+          }
         });
-      }
-    });
+      },
+      isMobileModal ? MOBILE_TRANSITION_SETTLE_MS : 0
+    );
+
     return () => {
       active = false;
+      window.clearTimeout(timer);
     };
   }, [tipsMascotReady]);
 
@@ -1159,6 +1171,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     const rootEl = document.getElementById('root');
     const isTransparentLive =
       nativeCameraActive &&
+      cameraReady &&
       !isPreviewMode &&
       !isResultMode &&
       !isSavedMode &&
@@ -1180,7 +1193,14 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       document.body.style.backgroundColor = '#FAFAFA';
       if (rootEl) rootEl.style.backgroundColor = '';
     };
-  }, [isPreviewMode, isResultMode, isSavedMode, nativeCameraActive, photoViewerOpen]);
+  }, [
+    cameraReady,
+    isPreviewMode,
+    isResultMode,
+    isSavedMode,
+    nativeCameraActive,
+    photoViewerOpen
+  ]);
 
   const resetPhotoEditState = useCallback(() => {
     setRotationDeg(0);
@@ -1250,6 +1270,21 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     setSupportsHardwareWideZoom(false);
   }, [clearLongPressTimer]);
 
+  // Matikan kamera seketika begitu sinyal tutup subpage dikirim agar animasi slide-down 100% mulus 60fps
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onSubpageClosing = (event: Event) => {
+      const customEvent = event as CustomEvent<{ id?: string }>;
+      if (customEvent.detail?.id === 'scan-receipt') {
+        closingRef.current = true;
+        stopCameraStream();
+      }
+    };
+    window.addEventListener('mykas:subpage-closing', onSubpageClosing);
+    return () =>
+      window.removeEventListener('mykas:subpage-closing', onSubpageClosing);
+  }, [stopCameraStream]);
+
   const configureTrackCapabilities = useCallback(
     async (stream: MediaStream, targetZoom = 1) => {
       const videoTrack = stream.getVideoTracks()[0];
@@ -1296,10 +1331,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const attachStreamAndPlay = useCallback(
     async (stream: MediaStream): Promise<boolean> => {
       const videoEl = videoRef.current;
-      if (!videoEl || !isStreamLive(stream)) return false;
+      if (!videoEl || !isStreamLive(stream) || closingRef.current) return false;
       if (videoEl.srcObject !== stream) videoEl.srcObject = stream;
       await videoEl.play().catch(() => {});
-      if (!mountedRef.current) return false;
+      if (!mountedRef.current || closingRef.current) return false;
       setCameraError(false);
       setCameraReady(true);
       return true;
@@ -1310,7 +1345,9 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const startWebFallbackCamera = useCallback(
     async (reqId: number) => {
       const isStale = () =>
-        !mountedRef.current || reqId !== streamRequestIdRef.current;
+        !mountedRef.current ||
+        closingRef.current ||
+        reqId !== streamRequestIdRef.current;
 
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
         if (!isStale()) {
@@ -1375,6 +1412,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   const startCameraStream = useCallback(
     async (settleDelayMs = 40) => {
+      if (closingRef.current) return;
       stopCameraStream();
       const reqId = streamRequestIdRef.current;
       if (mountedRef.current) {
@@ -1383,12 +1421,25 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         setDigitalZoomScale(1);
       }
 
+      if (settleDelayMs > 0) {
+        await waitMs(settleDelayMs);
+        if (
+          !mountedRef.current ||
+          closingRef.current ||
+          reqId !== streamRequestIdRef.current
+        ) {
+          return;
+        }
+      }
+
       if (isNativeAndroid) {
         try {
-          await waitMs(settleDelayMs);
-          if (!mountedRef.current || reqId !== streamRequestIdRef.current) return;
           const nativeRes = await MyKasCamera.start(getViewfinderBounds(1));
-          if (!mountedRef.current || reqId !== streamRequestIdRef.current) {
+          if (
+            !mountedRef.current ||
+            closingRef.current ||
+            reqId !== streamRequestIdRef.current
+          ) {
             void MyKasCamera.stop().catch(() => {});
             return;
           }
@@ -1402,6 +1453,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           window.setTimeout(() => {
             if (
               mountedRef.current &&
+              !closingRef.current &&
               nativeCameraActiveRef.current &&
               reqId === streamRequestIdRef.current
             ) {
@@ -1420,11 +1472,16 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     [getViewfinderBounds, isNativeAndroid, startWebFallbackCamera, stopCameraStream]
   );
 
+  // Tunda pembukaan kamera pada Mobile + PWA hingga transisi slide-up selesai agar layar naik 60fps tanpa tersendat
   useEffect(() => {
     mountedRef.current = true;
-    void startCameraStream();
+    closingRef.current = false;
+    const isMobileModal =
+      typeof window !== 'undefined' && window.innerWidth < 1024;
+    void startCameraStream(isMobileModal ? MOBILE_TRANSITION_SETTLE_MS : 40);
     return () => {
       mountedRef.current = false;
+      closingRef.current = true;
       stopCameraStream();
     };
   }, [startCameraStream, stopCameraStream]);
@@ -1443,7 +1500,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       return;
     }
     const ro = new ResizeObserver(() => {
-      if (nativeCameraActiveRef.current) {
+      if (nativeCameraActiveRef.current && !closingRef.current) {
         void MyKasCamera.updateBounds(getViewfinderBounds()).catch(() => {});
       }
     });
@@ -1459,7 +1516,14 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   ]);
 
   const scheduleCameraResumeReinit = useCallback(() => {
-    if (pendingPhoto || scanResult || savedTransaction || isScanning || gallerySheetOpen) {
+    if (
+      closingRef.current ||
+      pendingPhoto ||
+      scanResult ||
+      savedTransaction ||
+      isScanning ||
+      gallerySheetOpen
+    ) {
       return;
     }
     if (resumeTimerRef.current !== null) window.clearTimeout(resumeTimerRef.current);
@@ -1467,6 +1531,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       resumeTimerRef.current = null;
       if (
         !mountedRef.current ||
+        closingRef.current ||
         pendingPhoto ||
         scanResult ||
         savedTransaction ||
@@ -1852,6 +1917,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const resetToLiveCamera = useCallback(() => {
     if (isScanning || submittingSave) return;
     triggerHaptic(8);
+    closingRef.current = false;
     setPhotoViewerOpen(false);
     setPhotoViewerZoomed(false);
     setResultSheetDragY(0);
@@ -1871,6 +1937,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   const handleExitAfterSave = useCallback(() => {
     triggerHaptic(8);
+    closingRef.current = true;
     stopCameraStream();
     if (onDoneNavigate) {
       onDoneNavigate();
@@ -2406,6 +2473,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       note: cleanMerchant
     };
     const chosenWalletId = selectedWallet.id;
+    closingRef.current = true;
     setPhotoViewerOpen(false);
     setResultEditSheet(null);
     setScanResult(null);
@@ -2428,6 +2496,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       return setAdjustModeOpen(false);
     }
     triggerHaptic(10);
+    closingRef.current = true;
     stopCameraStream();
     onBack?.();
   };
@@ -2816,6 +2885,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   const isTransparentCameraBg =
     nativeCameraActive &&
+    cameraReady &&
     !isPreviewMode &&
     !isResultMode &&
     !isSavedMode &&
@@ -2859,7 +2929,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         className={`relative w-full max-w-[680px] h-dvh overflow-hidden flex flex-col ${
           isPreviewMode || isResultMode || isSavedMode || photoViewerOpen
             ? 'bg-[#FAFAFA] text-[#0F172A]'
-            : nativeCameraActive
+            : isTransparentCameraBg
               ? 'bg-transparent text-white'
               : 'bg-[#161210] text-white'
         }`}
@@ -3694,7 +3764,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
             onPointerCancel={clearLongPressTimer}
             onClick={(e) => void handleViewfinderTap(e)}
             className={`relative flex-1 min-h-0 w-full overflow-hidden flex flex-col justify-between ${
-              nativeCameraActive ? 'bg-transparent' : 'bg-[#161210]'
+              isTransparentCameraBg ? 'bg-transparent' : 'bg-[#161210]'
             }`}
           >
             <div
