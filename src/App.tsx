@@ -162,6 +162,16 @@ interface FullStackEntry {
   route: Exclude<SubpageRoute, null>;
 }
 
+interface SwipeBackState {
+  tracking: boolean;
+  locked: boolean;
+  startX: number;
+  startY: number;
+  startTime: number;
+  lastX: number;
+  viewportW: number;
+}
+
 interface MyKasNativeWindow extends Window {
   MyKasNative?: {
     syncSystemBars?: (statusHex: string, darkTheme: boolean) => void;
@@ -178,9 +188,15 @@ const SMART_SCHEDULE_DEBOUNCE_MS = 800;
 const MAX_TRAY_DISPATCH_PER_BATCH = 3;
 const NAV_ENTER_MS = 420;
 const NAV_EXIT_MS = 380;
+const SWIPE_SNAP_BACK_MS = 260;
 const TAB_DISSOLVE_MS = 150;
 const NAV_EASING = 'cubic-bezier(0.22, 0.61, 0.36, 1)';
 const BACK_PARALLAX_REST = 'translate3d(-20%, 0, 0)';
+const SWIPE_EDGE_PX = 28;
+const SWIPE_LOCK_DX_PX = 10;
+const SWIPE_DISMISS_RATIO = 0.35;
+const SWIPE_DISMISS_VELOCITY_PX_MS = 0.45;
+const SWIPE_EDGE_SHADOW = '-4px 0 18px rgba(0, 0, 0, 0.16)';
 
 const ROUTINE_FREQ_MULTIPLIER: Record<RoutineFrequency, number> = {
   daily: 30,
@@ -603,6 +619,17 @@ export default function App() {
   const bottomNavWrapRef = useRef<HTMLDivElement | null>(null);
   const scrimRef = useRef<HTMLDivElement | null>(null);
 
+  // Interactive Swipe-Back (Geser Tepi Kiri — 0 React re-render selama menarik)
+  const swipeStateRef = useRef<SwipeBackState>({
+    tracking: false,
+    locked: false,
+    startX: 0,
+    startY: 0,
+    startTime: 0,
+    lastX: 0,
+    viewportW: 390
+  });
+
   // Micro-Dissolve Native antar tab Bottom Navbar (opacity 0.92 -> 1, tanpa blank frame)
   const prevActiveTabRef = useRef<MainTabKey>('beranda');
   const tabPanelRefs = useRef<Partial<Record<MainTabKey, HTMLDivElement | null>>>(
@@ -658,6 +685,8 @@ export default function App() {
 
   const clearFullSubpageTransition = useCallback(() => {
     cancelRunningAnimations();
+    swipeStateRef.current.tracking = false;
+    swipeStateRef.current.locked = false;
     fullStackRef.current = [];
     setFullStack([]);
     fullSubpagePhaseRef.current = 'idle';
@@ -992,7 +1021,7 @@ export default function App() {
 
       if (isEnter) {
         if (topEl) topEl.style.transform = origin;
-        if (scrimEl) scrimEl.style.opacity = '1';
+        if (scrimEl) scrimEl.style.opacity = '0';
         if (fullStackRef.current.length === 1) {
           if (backMainEl) backMainEl.style.transform = BACK_PARALLAX_REST;
           if (backNavEl) backNavEl.style.transform = BACK_PARALLAX_REST;
@@ -1002,6 +1031,7 @@ export default function App() {
         fullSubpagePhaseRef.current = 'settled';
         setFullSubpagePhase('settled');
       } else {
+        if (scrimEl) scrimEl.style.opacity = '0';
         const poppedStack = fullStackRef.current.slice(0, -1);
         fullStackRef.current = poppedStack;
         setFullStack(poppedStack);
@@ -1076,6 +1106,236 @@ export default function App() {
       launchAnimations();
     }
   }, [fullSubpagePhase, fullStack, isDesktopViewport, cancelRunningAnimations]);
+
+  // Interactive Swipe-Back (Geser Tepi Kiri 60fps — 0 React re-render selama menarik)
+  const handleTopLayerTouchStart = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      if (
+        isDesktopViewport ||
+        fullSubpagePhaseRef.current !== 'settled' ||
+        fullStackRef.current.length === 0 ||
+        e.touches.length !== 1 ||
+        hasActiveBackAction()
+      ) {
+        return;
+      }
+
+      const touch = e.touches[0];
+      if (touch.clientX > SWIPE_EDGE_PX) return;
+
+      swipeStateRef.current = {
+        tracking: true,
+        locked: false,
+        startX: touch.clientX,
+        startY: touch.clientY,
+        startTime: performance.now(),
+        lastX: touch.clientX,
+        viewportW: Math.max(280, window.innerWidth || 390)
+      };
+    },
+    [isDesktopViewport]
+  );
+
+  const handleTopLayerTouchMove = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      const s = swipeStateRef.current;
+      if (!s.tracking || e.touches.length !== 1) return;
+
+      const touch = e.touches[0];
+      const dx = touch.clientX - s.startX;
+      const dy = touch.clientY - s.startY;
+
+      if (!s.locked) {
+        if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > SWIPE_LOCK_DX_PX) {
+          s.tracking = false;
+          return;
+        }
+        if (dx > SWIPE_LOCK_DX_PX && dx > Math.abs(dy) * 1.25) {
+          s.locked = true;
+          if (topLayerRef.current) {
+            topLayerRef.current.style.boxShadow = SWIPE_EDGE_SHADOW;
+          }
+        } else {
+          return;
+        }
+      }
+
+      const clampedDx = Math.max(0, Math.min(s.viewportW, dx));
+      s.lastX = touch.clientX;
+      const progress = clampedDx / s.viewportW;
+      const backShiftPct = -20 * (1 - progress);
+      const backTransform = `translate3d(${backShiftPct.toFixed(3)}%, 0, 0)`;
+
+      if (topLayerRef.current) {
+        topLayerRef.current.style.transform = `translate3d(${clampedDx.toFixed(1)}px, 0, 0)`;
+      }
+      if (scrimRef.current) {
+        scrimRef.current.style.opacity = String(
+          Math.max(0, Math.min(1, 1 - progress))
+        );
+      }
+      if (fullStackRef.current.length === 1) {
+        if (mainColumnRef.current) {
+          mainColumnRef.current.style.transform = backTransform;
+        }
+        if (bottomNavWrapRef.current) {
+          bottomNavWrapRef.current.style.transform = backTransform;
+        }
+      } else if (underLayerRef.current) {
+        underLayerRef.current.style.transform = backTransform;
+      }
+    },
+    []
+  );
+
+  const finishSwipeBackGesture = useCallback(
+    (cancelled = false) => {
+      const s = swipeStateRef.current;
+      if (!s.tracking) return;
+      const wasLocked = s.locked;
+      s.tracking = false;
+      s.locked = false;
+
+      if (!wasLocked) return;
+
+      const dx = Math.max(0, Math.min(s.viewportW, s.lastX - s.startX));
+      const elapsed = Math.max(1, performance.now() - s.startTime);
+      const velocity = dx / elapsed;
+      const progress = dx / s.viewportW;
+      const shouldDismiss =
+        !cancelled &&
+        (progress >= SWIPE_DISMISS_RATIO ||
+          (dx > 48 && velocity > SWIPE_DISMISS_VELOCITY_PX_MS));
+
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
+      cancelRunningAnimations();
+      const sessionId = animSessionRef.current;
+
+      const topEl = topLayerRef.current;
+      const scrimEl = scrimRef.current;
+      const backMainEl = mainColumnRef.current;
+      const backNavEl = bottomNavWrapRef.current;
+      const backUnderEl = underLayerRef.current;
+
+      const currentTopTransform = `translate3d(${dx.toFixed(1)}px, 0, 0)`;
+      const currentBackTransform = `translate3d(${(-20 * (1 - progress)).toFixed(3)}%, 0, 0)`;
+      const currentScrimOpacity = Math.max(0, Math.min(1, 1 - progress));
+
+      const duration = prefersReducedMotion
+        ? 0
+        : shouldDismiss
+          ? Math.max(180, Math.round(NAV_EXIT_MS * (1 - progress * 0.55)))
+          : SWIPE_SNAP_BACK_MS;
+
+      const commitSwipeResult = () => {
+        if (animSessionRef.current !== sessionId) return;
+        fullSubpageTimerRef.current = null;
+        activeAnimationsRef.current.forEach((a) => {
+          try {
+            a.cancel();
+          } catch {
+            // Abaikan
+          }
+        });
+        activeAnimationsRef.current = [];
+
+        if (topEl) topEl.style.boxShadow = '';
+        if (scrimEl) scrimEl.style.opacity = '0';
+
+        if (shouldDismiss) {
+          const activeStack = fullStackRef.current;
+          const prevRoute = subpageRef.current;
+          const underEntry =
+            activeStack.length > 1 ? activeStack[activeStack.length - 2] : null;
+          const nextRoute: SubpageRoute = underEntry
+            ? underEntry.route
+            : prevRoute?.id === 'transfer-dana' &&
+                prevRoute.returnTo === 'wallets-all'
+              ? { id: 'wallets-all' }
+              : null;
+
+          const poppedStack = activeStack.slice(0, -1);
+          fullStackRef.current = poppedStack;
+          setFullStack(poppedStack);
+          const nextPhase: FullSubpagePhase =
+            poppedStack.length > 0 ? 'settled' : 'idle';
+          fullSubpagePhaseRef.current = nextPhase;
+          setFullSubpagePhase(nextPhase);
+          setSubpage(nextRoute);
+        } else {
+          if (topEl) topEl.style.transform = 'translate3d(0, 0, 0)';
+          if (fullStackRef.current.length === 1) {
+            if (backMainEl) backMainEl.style.transform = BACK_PARALLAX_REST;
+            if (backNavEl) backNavEl.style.transform = BACK_PARALLAX_REST;
+          } else if (backUnderEl) {
+            backUnderEl.style.transform = BACK_PARALLAX_REST;
+          }
+        }
+      };
+
+      if (shouldDismiss) {
+        triggerHaptic(8);
+      }
+
+      if (duration <= 0) {
+        commitSwipeResult();
+        return;
+      }
+
+      const opts: KeyframeAnimationOptions = {
+        duration,
+        easing: NAV_EASING,
+        fill: 'both'
+      };
+      const anims: Animation[] = [];
+      const startAnim = (el: HTMLElement | null, keyframes: Keyframe[]) => {
+        if (!el || typeof el.animate !== 'function') return;
+        try {
+          anims.push(el.animate(keyframes, opts));
+        } catch {
+          // Abaikan
+        }
+      };
+
+      startAnim(topEl, [
+        { transform: currentTopTransform },
+        {
+          transform: shouldDismiss
+            ? 'translate3d(100%, 0, 0)'
+            : 'translate3d(0, 0, 0)'
+        }
+      ]);
+
+      startAnim(scrimEl, [
+        { opacity: currentScrimOpacity },
+        { opacity: shouldDismiss ? 0 : 1 }
+      ]);
+
+      const backTarget = shouldDismiss
+        ? 'translate3d(0, 0, 0)'
+        : BACK_PARALLAX_REST;
+      const backKeyframes = [
+        { transform: currentBackTransform },
+        { transform: backTarget }
+      ];
+      if (fullStackRef.current.length === 1) {
+        startAnim(backMainEl, backKeyframes);
+        startAnim(backNavEl, backKeyframes);
+      } else {
+        startAnim(backUnderEl, backKeyframes);
+      }
+
+      activeAnimationsRef.current = anims;
+      fullSubpageTimerRef.current = window.setTimeout(
+        commitSwipeResult,
+        duration
+      );
+    },
+    [cancelRunningAnimations]
+  );
 
   const openSubpage = useCallback(
     (route: Exclude<SubpageRoute, null>, withHaptic = true) => {
@@ -2344,6 +2604,9 @@ export default function App() {
     const prev = subpageRef.current;
     if (!prev) return;
 
+    swipeStateRef.current.tracking = false;
+    swipeStateRef.current.locked = false;
+
     const wasExiting = fullSubpagePhaseRef.current === 'exiting';
     cancelRunningAnimations();
 
@@ -2658,10 +2921,8 @@ export default function App() {
     }
   }
 
-  const showTransitionScrim =
-    !isDesktopViewport &&
-    hasFullStack &&
-    (isEnteringPhase || isExitingPhase);
+  // Scrim tetap ter-mount (opacity: 0 saat diam) agar Interactive Swipe-Back langsung mulus tanpa mount DOM
+  const mountTransitionScrim = !isDesktopViewport && hasFullStack;
 
   // Pada Mobile + PWA: saat stack level 1 layar utama tetap GPU-warm (tanpa visibility:hidden), baru hidden saat >= 2 atau Desktop
   const mainShellVisibilityClass = hasFullStack
@@ -2679,15 +2940,16 @@ export default function App() {
   return (
     <>
       {/* Scrim redup halus di antara layar belakang (z-46) dan layar depan (z-48) */}
-      {showTransitionScrim && (
+      {mountTransitionScrim && (
         <div
           ref={scrimRef}
           aria-hidden="true"
+          style={{ opacity: 0 }}
           className="fixed inset-0 z-[47] bg-black/22 pointer-events-none will-change-[opacity]"
         />
       )}
 
-      {/* Persistent Native Stack Horizontal untuk seluruh sub-halaman penuh */}
+      {/* Persistent Native Stack Horizontal + Interactive Swipe-Back untuk seluruh sub-halaman penuh */}
       {fullStack.map((entry, idx) => {
         const isTop = idx === fullStack.length - 1;
         const isUnder = idx === fullStack.length - 2;
@@ -2748,6 +3010,12 @@ export default function App() {
             aria-hidden={layerAriaHidden}
             style={layerStyle}
             className={layerClass}
+            onTouchStart={isTop ? handleTopLayerTouchStart : undefined}
+            onTouchMove={isTop ? handleTopLayerTouchMove : undefined}
+            onTouchEnd={isTop ? () => finishSwipeBackGesture(false) : undefined}
+            onTouchCancel={
+              isTop ? () => finishSwipeBackGesture(true) : undefined
+            }
           >
             {renderFullScreenRoute(entry.route)}
           </div>
