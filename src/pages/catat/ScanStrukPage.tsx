@@ -235,6 +235,8 @@ interface ExtendedMediaTrackConstraintSet extends MediaTrackConstraintSet {
 const MyKasGallery = registerPlugin<MyKasGalleryPlugin>('MyKasGallery');
 const MyKasCamera = registerPlugin<MyKasCameraPlugin>('MyKasCamera');
 
+const TRANSPARENT_PIXEL_POSTER =
+  'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const NON_ROUTINE_CHOICE = 'non_routine' as const;
 const CUSTOM_CATEGORIES_PREF_KEY = 'mykas_custom_categories_v1';
 const HIDDEN_CATEGORIES_PREF_KEY = 'mykas_hidden_category_keys_v1';
@@ -243,6 +245,7 @@ const CASH_WALLET_LOGO_SRC = '/images/mykas/wallets/wallet-tunai.png';
 const EXPENSE_ICON_DIR = '/images/mykas/transaksi/pengeluaran/';
 const DEVICE_GALLERY_STORAGE_KEY = 'mykas_device_gallery_items_v1';
 const MOBILE_TRANSITION_SETTLE_MS = 370;
+const MODAL_EXIT_SETTLE_MS = 340;
 
 const DEFAULT_CROP_RECT: CropRect = { x: 0.06, y: 0.04, width: 0.88, height: 0.92 };
 const DEFAULT_ADJUSTMENTS: PhotoAdjustmentValues = {
@@ -788,8 +791,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const focusLockedRef = useRef(false);
   const nativeCameraActiveRef = useRef(false);
   const resumeTimerRef = useRef<number | null>(null);
+  const deferredStopTimerRef = useRef<number | null>(null);
   const consumedCaptureIdRef = useRef<number | null>(null);
 
+  const [isClosing, setIsClosing] = useState(false);
   const [nativeCameraActive, setNativeCameraActive] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState(false);
@@ -1172,6 +1177,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     const isTransparentLive =
       nativeCameraActive &&
       cameraReady &&
+      !isClosing &&
       !isPreviewMode &&
       !isResultMode &&
       !isSavedMode &&
@@ -1195,6 +1201,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     };
   }, [
     cameraReady,
+    isClosing,
     isPreviewMode,
     isResultMode,
     isSavedMode,
@@ -1246,7 +1253,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const stopCameraStream = useCallback(() => {
     streamRequestIdRef.current += 1;
     clearLongPressTimer();
-    [resumeTimerRef, focusTimerRef, continuousRestoreTimerRef].forEach((ref) => {
+    [
+      resumeTimerRef,
+      focusTimerRef,
+      continuousRestoreTimerRef,
+      deferredStopTimerRef
+    ].forEach((ref) => {
       if (ref.current !== null) {
         window.clearTimeout(ref.current);
         ref.current = null;
@@ -1259,9 +1271,21 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       void MyKasCamera.stop().catch(() => {});
     }
 
+    // Sembunyikan <video> secara sinkron sebelum srcObject dikosongkan agar Android WebView tidak merender ikon MediaPlayer
+    const videoEl = videoRef.current;
+    if (videoEl) {
+      videoEl.style.opacity = '0';
+      videoEl.style.visibility = 'hidden';
+      try {
+        videoEl.pause();
+      } catch {
+        // Abaikan
+      }
+      videoEl.srcObject = null;
+    }
+
     stopMediaStreamTracks(streamRef.current);
     streamRef.current = null;
-    if (videoRef.current) videoRef.current.srcObject = null;
     setCameraReady(false);
     setFlashOn(false);
     setFocusLocked(false);
@@ -1270,20 +1294,52 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     setSupportsHardwareWideZoom(false);
   }, [clearLongPressTimer]);
 
-  // Matikan kamera seketika begitu sinyal tutup subpage dikirim agar animasi slide-down 100% mulus 60fps
+  // Tunda stop hardware kamera sampai animasi slide-down selesai (340ms) agar geseran turun 60fps tanpa tersendat
+  const deferStopCameraDuringExit = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    streamRequestIdRef.current += 1;
+    clearLongPressTimer();
+    [resumeTimerRef, focusTimerRef, continuousRestoreTimerRef].forEach((ref) => {
+      if (ref.current !== null) {
+        window.clearTimeout(ref.current);
+        ref.current = null;
+      }
+    });
+
+    const videoEl = videoRef.current;
+    if (videoEl) {
+      videoEl.style.opacity = '0';
+      videoEl.style.visibility = 'hidden';
+    }
+
+    setIsClosing(true);
+    setFlashOn(false);
+    setFocusLocked(false);
+    setFocusReticle(null);
+
+    if (deferredStopTimerRef.current !== null) {
+      window.clearTimeout(deferredStopTimerRef.current);
+    }
+    deferredStopTimerRef.current = window.setTimeout(() => {
+      deferredStopTimerRef.current = null;
+      stopCameraStream();
+    }, MODAL_EXIT_SETTLE_MS);
+  }, [clearLongPressTimer, stopCameraStream]);
+
+  // Tangkap sinyal tutup subpage (baik dari tombol Back Android maupun tombol header) sebelum animasi turun dimulai
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onSubpageClosing = (event: Event) => {
       const customEvent = event as CustomEvent<{ id?: string }>;
       if (customEvent.detail?.id === 'scan-receipt') {
-        closingRef.current = true;
-        stopCameraStream();
+        deferStopCameraDuringExit();
       }
     };
     window.addEventListener('mykas:subpage-closing', onSubpageClosing);
     return () =>
       window.removeEventListener('mykas:subpage-closing', onSubpageClosing);
-  }, [stopCameraStream]);
+  }, [deferStopCameraDuringExit]);
 
   const configureTrackCapabilities = useCallback(
     async (stream: MediaStream, targetZoom = 1) => {
@@ -1335,6 +1391,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       if (videoEl.srcObject !== stream) videoEl.srcObject = stream;
       await videoEl.play().catch(() => {});
       if (!mountedRef.current || closingRef.current) return false;
+      videoEl.style.visibility = '';
+      videoEl.style.opacity = '';
       setCameraError(false);
       setCameraReady(true);
       return true;
@@ -1476,6 +1534,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   useEffect(() => {
     mountedRef.current = true;
     closingRef.current = false;
+    setIsClosing(false);
     const isMobileModal =
       typeof window !== 'undefined' && window.innerWidth < 1024;
     void startCameraStream(isMobileModal ? MOBILE_TRANSITION_SETTLE_MS : 40);
@@ -1656,6 +1715,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   const isCameraInteractive =
     cameraReady &&
+    !isClosing &&
     !pendingPhoto &&
     !isScanning &&
     !scanResult &&
@@ -1918,6 +1978,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     if (isScanning || submittingSave) return;
     triggerHaptic(8);
     closingRef.current = false;
+    setIsClosing(false);
     setPhotoViewerOpen(false);
     setPhotoViewerZoomed(false);
     setResultSheetDragY(0);
@@ -1937,14 +1998,13 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   const handleExitAfterSave = useCallback(() => {
     triggerHaptic(8);
-    closingRef.current = true;
-    stopCameraStream();
+    deferStopCameraDuringExit();
     if (onDoneNavigate) {
       onDoneNavigate();
     } else {
       onBack?.();
     }
-  }, [onBack, onDoneNavigate, stopCameraStream]);
+  }, [deferStopCameraDuringExit, onBack, onDoneNavigate]);
 
   // Global Back Handler Prioritas 1 (LIFO bertingkat)
   useBackAction(photoViewerOpen, closePhotoViewerSmooth);
@@ -2473,11 +2533,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       note: cleanMerchant
     };
     const chosenWalletId = selectedWallet.id;
-    closingRef.current = true;
+    deferStopCameraDuringExit();
     setPhotoViewerOpen(false);
     setResultEditSheet(null);
     setScanResult(null);
-    stopCameraStream();
     onApplyReceipt?.(finalResult, chosenWalletId);
   };
 
@@ -2496,8 +2555,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       return setAdjustModeOpen(false);
     }
     triggerHaptic(10);
-    closingRef.current = true;
-    stopCameraStream();
+    deferStopCameraDuringExit();
     onBack?.();
   };
 
@@ -2886,10 +2944,13 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const isTransparentCameraBg =
     nativeCameraActive &&
     cameraReady &&
+    !isClosing &&
     !isPreviewMode &&
     !isResultMode &&
     !isSavedMode &&
     !photoViewerOpen;
+
+  const isVideoVisible = cameraReady && !isClosing;
 
   return (
     <div
@@ -2913,6 +2974,17 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
         }
         .mykas-focus-ring { animation: mykasFocusPulse 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
         .mykas-dot-wave { animation: mykasDotWave 1.15s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+        video::-webkit-media-controls,
+        video::-webkit-media-controls-panel,
+        video::-webkit-media-controls-play-button,
+        video::-webkit-media-controls-start-playback-button,
+        video::-webkit-media-controls-overlay-play-button,
+        video::-webkit-media-controls-enclosure {
+          display: none !important;
+          opacity: 0 !important;
+          -webkit-appearance: none !important;
+          pointer-events: none !important;
+        }
         @media (prefers-reduced-motion: reduce) {
           .mykas-focus-ring { animation: none; transform: translate3d(-50%, -50%, 0) scale(1); opacity: 0.9; }
           .mykas-dot-wave { animation: none; transform: none; opacity: 0.95; }
@@ -3777,9 +3849,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   playsInline
                   muted
                   autoPlay
+                  controls={false}
+                  disablePictureInPicture
+                  poster={TRANSPARENT_PIXEL_POSTER}
                   style={{ transform: `scale(${digitalZoomScale > 1 ? digitalZoomScale : 1})` }}
-                  className={`absolute inset-0 w-full h-full object-cover transition-[opacity,transform] duration-[200ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] ${
-                    cameraReady ? 'opacity-100' : 'opacity-0'
+                  className={`absolute inset-0 w-full h-full object-cover will-change-transform ${
+                    isVideoVisible ? 'opacity-100 visible' : 'opacity-0 invisible pointer-events-none'
                   }`}
                 />
               )}
@@ -3847,7 +3922,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   </div>
                 )}
 
-                {cameraReady && !cameraError && (
+                {cameraReady && !cameraError && !isClosing && (
                   <div
                     aria-hidden={walletPickerOpen}
                     style={{
