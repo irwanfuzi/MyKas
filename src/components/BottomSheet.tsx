@@ -27,12 +27,11 @@ export interface BottomSheetProps {
 type CubicBezierTuple = readonly [number, number, number, number];
 
 const SHEET_ENTER_DURATION_MS = 420;
-const SHEET_EXIT_DURATION_MS = 400;
-const SHEET_UNMOUNT_DELAY_MS = 440;
-const SHEET_ENTER_BEZIER: CubicBezierTuple = [0.22, 1, 0.36, 1];
-const SHEET_EXIT_BEZIER: CubicBezierTuple = [0.32, 0.72, 0, 1];
-const SHEET_ENTER_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
-const SHEET_EXIT_EASING = 'cubic-bezier(0.32, 0.72, 0, 1)';
+const SHEET_EXIT_DURATION_MS = 380;
+const SHEET_SNAP_BACK_MS = 320;
+const SHEET_UNMOUNT_DELAY_MS = 420;
+const SHEET_BEZIER: CubicBezierTuple = [0.22, 0.61, 0.36, 1];
+const SHEET_EASING = 'cubic-bezier(0.22, 0.61, 0.36, 1)';
 
 const DISMISS_THRESHOLD_PX = 96;
 const DISMISS_VELOCITY_PX_MS = 0.55;
@@ -297,7 +296,7 @@ function releaseStatusBarSlot(exitDurationMs: number): void {
   if (activeSheetThemeCount === 0) {
     if (syncExternalBaseThemeIfChanged()) return;
 
-    animateStatusBarTo(0, exitDurationMs, SHEET_EXIT_BEZIER, () => {
+    animateStatusBarTo(0, exitDurationMs, SHEET_BEZIER, () => {
       if (activeSheetThemeCount === 0) {
         restoreSavedStatusBarTheme();
       }
@@ -334,10 +333,9 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 
   const [rendered, setRendered] = useState(open);
   const [visible, setVisible] = useState(false);
-  const [dragY, setDragY] = useState(0);
-  const [isDragging, setIsDragging] = useState(false);
 
   const sheetRef = useRef<HTMLDivElement | null>(null);
+  const backdropRef = useRef<HTMLDivElement | null>(null);
   const touchStartYRef = useRef<number | null>(null);
   const touchStartTimeRef = useRef<number>(0);
   const canDragRef = useRef<boolean>(false);
@@ -387,17 +385,17 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       }
       setRendered(true);
       dragYRef.current = 0;
-      setDragY(0);
-      setIsDragging(false);
+      canDragRef.current = false;
+      touchStartYRef.current = null;
 
       if (prefersReducedMotion) {
         setVisible(true);
-        animateStatusBarTo(1, 0, SHEET_ENTER_BEZIER);
+        animateStatusBarTo(1, 0, SHEET_BEZIER);
       } else {
         raf1 = requestAnimationFrame(() => {
           raf2 = requestAnimationFrame(() => {
             setVisible(true);
-            animateStatusBarTo(1, SHEET_ENTER_DURATION_MS, SHEET_ENTER_BEZIER);
+            animateStatusBarTo(1, SHEET_ENTER_DURATION_MS, SHEET_BEZIER);
           });
         });
       }
@@ -411,14 +409,10 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       if (prefersReducedMotion) {
         setRendered(false);
         dragYRef.current = 0;
-        setDragY(0);
-        setIsDragging(false);
       } else {
         unmountTimer = setTimeout(() => {
           setRendered(false);
           dragYRef.current = 0;
-          setDragY(0);
-          setIsDragging(false);
         }, SHEET_UNMOUNT_DELAY_MS);
       }
     }
@@ -456,15 +450,30 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 
   const isExcludedFromDrag = (target: EventTarget | null): boolean => {
     if (!(target instanceof HTMLElement)) return false;
-    if (
+    return Boolean(
       target.closest(
         'input, textarea, select, button, [data-no-sheet-drag="true"], [data-sheet-scroll="true"]'
       )
-    ) {
-      return true;
-    }
-    return false;
+    );
   };
+
+  const applySnapBackToDom = useCallback(() => {
+    const snapTransition = prefersReducedMotion
+      ? 'none'
+      : `transform ${SHEET_SNAP_BACK_MS}ms ${SHEET_EASING}`;
+    const backdropSnapTransition = prefersReducedMotion
+      ? 'none'
+      : `opacity ${SHEET_SNAP_BACK_MS}ms ${SHEET_EASING}`;
+
+    if (sheetRef.current) {
+      sheetRef.current.style.transition = snapTransition;
+      sheetRef.current.style.transform = 'translate3d(0, 0, 0)';
+    }
+    if (backdropRef.current) {
+      backdropRef.current.style.transition = backdropSnapTransition;
+      backdropRef.current.style.opacity = '1';
+    }
+  }, [prefersReducedMotion]);
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     e.stopPropagation();
@@ -477,24 +486,34 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     touchStartYRef.current = e.touches[0].clientY;
     touchStartTimeRef.current = performance.now();
     dragYRef.current = 0;
-    setDragY(0);
-    setIsDragging(true);
+
+    if (sheetRef.current) {
+      sheetRef.current.style.transition = 'none';
+    }
+    if (backdropRef.current) {
+      backdropRef.current.style.transition = 'none';
+    }
   };
 
+  // Update langsung di GPU compositor (0 React re-render selama menarik sheet)
   const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
     e.stopPropagation();
     if (!canDragRef.current || touchStartYRef.current === null) return;
-    const currentY = e.touches[0].clientY;
-    const delta = currentY - touchStartYRef.current;
-
-    // Cegah sheet ikut ketarik ke atas saat delta < 0
+    const delta = e.touches[0].clientY - touchStartYRef.current;
     const nextY = delta > 0 ? delta : 0;
     dragYRef.current = nextY;
-    setDragY(nextY);
+
+    const nextOpacity = Math.max(0, 1 - nextY / 380);
+    if (sheetRef.current) {
+      sheetRef.current.style.transform = `translate3d(0, ${nextY}px, 0)`;
+    }
+    if (backdropRef.current) {
+      backdropRef.current.style.opacity = String(nextOpacity);
+    }
 
     if (hasThemeSlotRef.current) {
       cancelStatusBarAnimation();
-      applyStatusBarDimFactor(Math.max(0, 1 - nextY / 380), false);
+      applyStatusBarDimFactor(nextOpacity, false);
     }
   };
 
@@ -508,18 +527,29 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     canDragRef.current = false;
     touchStartYRef.current = null;
     dragYRef.current = 0;
-    setIsDragging(false);
 
     if (finalY > DISMISS_THRESHOLD_PX || velocity > DISMISS_VELOCITY_PX_MS) {
-      setDragY(0);
+      const exitTransition = prefersReducedMotion
+        ? 'none'
+        : `transform ${SHEET_EXIT_DURATION_MS}ms ${SHEET_EASING}`;
+      const backdropExitTransition = prefersReducedMotion
+        ? 'none'
+        : `opacity ${SHEET_EXIT_DURATION_MS}ms ${SHEET_EASING}`;
+
+      if (sheetRef.current) {
+        sheetRef.current.style.transition = exitTransition;
+      }
+      if (backdropRef.current) {
+        backdropRef.current.style.transition = backdropExitTransition;
+      }
       requestDismiss();
     } else {
-      setDragY(0);
+      applySnapBackToDom();
       if (hasThemeSlotRef.current) {
         animateStatusBarTo(
           1,
-          prefersReducedMotion ? 0 : SHEET_ENTER_DURATION_MS,
-          SHEET_ENTER_BEZIER
+          prefersReducedMotion ? 0 : SHEET_SNAP_BACK_MS,
+          SHEET_BEZIER
         );
       }
     }
@@ -530,13 +560,12 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     canDragRef.current = false;
     touchStartYRef.current = null;
     dragYRef.current = 0;
-    setIsDragging(false);
-    setDragY(0);
+    applySnapBackToDom();
     if (hasThemeSlotRef.current && open) {
       animateStatusBarTo(
         1,
-        prefersReducedMotion ? 0 : SHEET_ENTER_DURATION_MS,
-        SHEET_ENTER_BEZIER
+        prefersReducedMotion ? 0 : SHEET_SNAP_BACK_MS,
+        SHEET_BEZIER
       );
     }
   };
@@ -544,22 +573,20 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   if (!rendered || typeof document === 'undefined') return null;
 
   const translateStyle = visible
-    ? `translate3d(0, ${dragY}px, 0)`
+    ? 'translate3d(0, 0, 0)'
     : 'translate3d(0, 100%, 0)';
 
-  const transitionStyle =
-    isDragging || prefersReducedMotion
-      ? 'none'
-      : visible
-        ? `transform ${SHEET_ENTER_DURATION_MS}ms ${SHEET_ENTER_EASING}`
-        : `transform ${SHEET_EXIT_DURATION_MS}ms ${SHEET_EXIT_EASING}`;
+  const transitionStyle = prefersReducedMotion
+    ? 'none'
+    : visible
+      ? `transform ${SHEET_ENTER_DURATION_MS}ms ${SHEET_EASING}`
+      : `transform ${SHEET_EXIT_DURATION_MS}ms ${SHEET_EASING}`;
 
-  const backdropTransitionStyle =
-    isDragging || prefersReducedMotion
-      ? 'none'
-      : visible
-        ? `opacity ${SHEET_ENTER_DURATION_MS}ms ${SHEET_ENTER_EASING}`
-        : `opacity ${SHEET_EXIT_DURATION_MS}ms ${SHEET_EXIT_EASING}`;
+  const backdropTransitionStyle = prefersReducedMotion
+    ? 'none'
+    : visible
+      ? `opacity ${SHEET_ENTER_DURATION_MS}ms ${SHEET_EASING}`
+      : `opacity ${SHEET_EXIT_DURATION_MS}ms ${SHEET_EASING}`;
 
   const resolvedAriaLabel =
     typeof title === 'string' && title.trim()
@@ -580,9 +607,10 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     >
       {/* Backdrop Flat & GPU-Only */}
       <div
+        ref={backdropRef}
         onClick={requestDismiss}
         style={{
-          opacity: visible ? Math.max(0, 1 - dragY / 380) : 0,
+          opacity: visible ? 1 : 0,
           transition: backdropTransitionStyle
         }}
         className="absolute inset-0 bg-[#0F172A]/45 will-change-[opacity]"
@@ -600,9 +628,10 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
           transition: transitionStyle,
           height: fixedHeight ? heightValue : undefined,
           maxHeight: fixedHeight ? heightValue : '88dvh',
-          paddingBottom: 'calc(16 * var(--u) + var(--sab))'
+          paddingBottom: 'calc(16 * var(--u) + var(--sab))',
+          contain: 'layout style paint'
         }}
-        className="will-change-transform relative z-10 w-full max-w-[680px] bg-white rounded-t-[calc(14*var(--u))] shadow-[0_-8px_28px_rgba(15,23,42,0.10)] flex flex-col overflow-hidden"
+        className="will-change-transform backface-hidden relative z-10 w-full max-w-[680px] bg-white rounded-t-[calc(14*var(--u))] shadow-[0_-8px_28px_rgba(15,23,42,0.10)] flex flex-col overflow-hidden"
       >
         {/* Drag Handle Pill */}
         <div className="w-full pt-[calc(10*var(--u))] pb-[calc(6*var(--u))] flex justify-center shrink-0 cursor-grab active:cursor-grabbing select-none">
@@ -628,7 +657,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
                   type="button"
                   onClick={requestDismiss}
                   aria-label={language === 'id' ? 'Tutup' : 'Close'}
-                  className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#64748B] hover:text-[#730217] active:bg-[#730217]/10 active:text-[#730217] flex items-center justify-center shrink-0 transition-[transform,color,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90"
+                  className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] text-[#64748B] hover:text-[#730217] active:bg-[#730217]/10 active:text-[#730217] flex items-center justify-center shrink-0 transition-[transform,color,background-color] duration-[240ms] ease-[cubic-bezier(0.22,0.61,0.36,1)] active:scale-90"
                 >
                   <X className="w-[calc(15.5*var(--u))] h-[calc(15.5*var(--u))]" />
                 </button>
