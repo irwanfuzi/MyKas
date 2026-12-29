@@ -182,8 +182,8 @@ const AUTH_READY_WITH_SESSION_TIMEOUT_MS = 8000;
 const NOTIF_EVAL_DEBOUNCE_MS = 450;
 const SMART_SCHEDULE_DEBOUNCE_MS = 800;
 const MAX_TRAY_DISPATCH_PER_BATCH = 3;
-const NAV_ENTER_MS = 400;
-const NAV_EXIT_MS = 380;
+const NAV_ENTER_MS = 420;
+const NAV_EXIT_MS = 400;
 
 const ROUTINE_FREQ_MULTIPLIER: Record<RoutineFrequency, number> = {
   daily: 30,
@@ -573,7 +573,7 @@ export default function App() {
   const [tabHistory, setTabHistory] = useState<MainTabKey[]>(['beranda']);
   const [subpage, setSubpage] = useState<SubpageRoute>(null);
 
-  // Persistent Native Stack (0 remount antar sub-halaman penuh di Mobile + PWA)
+  // Persistent Native Stack + GPU Warm Underlay (0 remount & 0 forced reflow di Mobile + PWA)
   const [fullStack, setFullStack] = useState<FullStackEntry[]>([]);
   const [fullSubpagePhase, setFullSubpagePhase] =
     useState<FullSubpagePhase>('idle');
@@ -589,9 +589,6 @@ export default function App() {
   const fullSubpageTimerRef = useRef<number | null>(null);
   const transitionRaf1Ref = useRef<number | null>(null);
   const transitionRaf2Ref = useRef<number | null>(null);
-  const topStackLayerRef = useRef<HTMLDivElement | null>(null);
-  const underStackLayerRef = useRef<HTMLDivElement | null>(null);
-  const mainShellColumnRef = useRef<HTMLDivElement | null>(null);
 
   const [catatInitialType, setCatatInitialType] =
     useState<TransactionTypeKey>('expense');
@@ -765,10 +762,9 @@ export default function App() {
   const hasFullStack = fullStack.length > 0;
   const isSubpageOpen = subpage !== null;
 
+  const isMainShellWarmUnderlay = !isDesktopViewport && fullStack.length === 1;
   const isMainShellInTransition =
-    !isDesktopViewport &&
-    fullStack.length === 1 &&
-    (isEnteringPhase || isExitingPhase);
+    isMainShellWarmUnderlay && (isEnteringPhase || isExitingPhase);
   const isMainShellCovered = hasFullStack && !isMainShellInTransition;
 
   const isAuthenticatedReady =
@@ -904,16 +900,9 @@ export default function App() {
         setFullSubpagePhase('enter-prep');
         setSubpage(route);
 
-        // Double-rAF + layout flush: tunggu mount & rasterize layar baru di kanan (100%) selesai sebelum meluncur 60fps
+        // Double-rAF murni (tanpa forced reflow): beri 1 frame paint untuk rasterize layar baru di kanan (100%) lalu meluncur 60fps
         transitionRaf1Ref.current = window.requestAnimationFrame(() => {
           transitionRaf1Ref.current = null;
-          void topStackLayerRef.current?.offsetWidth;
-          void (
-            nextStack.length === 1
-              ? mainShellColumnRef.current
-              : underStackLayerRef.current
-          )?.offsetWidth;
-
           transitionRaf2Ref.current = window.requestAnimationFrame(() => {
             transitionRaf2Ref.current = null;
             fullSubpagePhaseRef.current = 'entering';
@@ -2187,16 +2176,9 @@ export default function App() {
       setFullSubpagePhase('exit-prep');
       setSubpage(nextRoute);
 
-      // Persistent Stack Back: halaman belakang sudah ter-mount (0 remount) -> cukup geser GPU 60fps
+      // Persistent Stack Back: halaman belakang sudah GPU-warm di -16% (0 remount & 0 forced reflow) -> langsung meluncur 60fps
       transitionRaf1Ref.current = window.requestAnimationFrame(() => {
         transitionRaf1Ref.current = null;
-        void topStackLayerRef.current?.offsetWidth;
-        void (
-          activeStack.length === 1
-            ? mainShellColumnRef.current
-            : underStackLayerRef.current
-        )?.offsetWidth;
-
         transitionRaf2Ref.current = window.requestAnimationFrame(() => {
           transitionRaf2Ref.current = null;
           fullSubpagePhaseRef.current = 'exiting';
@@ -2472,22 +2454,25 @@ export default function App() {
     isBerandaRoot || isAnalisisRoot || isRiwayatRoot || isProfilRoot;
   const shellBgClass = darkModeEnabled ? 'bg-[#111216]' : 'bg-[#FAFAFA]';
 
-  // Kelas & transform parallax layar utama & bottom nav saat stack level 1 masuk/keluar
+  // Jaga layar utama tetap GPU-warm di -16% saat berada tepat di bawah sub-halaman level 1 (0 re-rasterize saat Back)
   let mainColumnTransitionClass = '';
   let mainColumnStyle: React.CSSProperties | undefined;
 
-  if (isMainShellInTransition) {
+  if (isMainShellWarmUnderlay) {
     if (fullSubpagePhase === 'enter-prep') {
-      mainColumnTransitionClass = 'mk-nav-layer pointer-events-none';
+      mainColumnTransitionClass = 'z-0 mk-nav-layer pointer-events-none';
       mainColumnStyle = { transform: 'translate3d(0, 0, 0)' };
     } else if (fullSubpagePhase === 'entering') {
-      mainColumnTransitionClass = 'mk-nav-back-in pointer-events-none';
+      mainColumnTransitionClass = 'z-0 mk-nav-back-in pointer-events-none';
       mainColumnStyle = { transform: 'translate3d(-16%, 0, 0)' };
-    } else if (fullSubpagePhase === 'exit-prep') {
-      mainColumnTransitionClass = 'mk-nav-layer pointer-events-none';
+    } else if (
+      fullSubpagePhase === 'settled' ||
+      fullSubpagePhase === 'exit-prep'
+    ) {
+      mainColumnTransitionClass = 'z-0 mk-nav-layer pointer-events-none';
       mainColumnStyle = { transform: 'translate3d(-16%, 0, 0)' };
     } else if (fullSubpagePhase === 'exiting') {
-      mainColumnTransitionClass = 'mk-nav-back-out pointer-events-none';
+      mainColumnTransitionClass = 'z-0 mk-nav-back-out pointer-events-none';
       mainColumnStyle = { transform: 'translate3d(0, 0, 0)' };
     }
   }
@@ -2507,12 +2492,21 @@ export default function App() {
   const scrimOpacity =
     fullSubpagePhase === 'entering' || fullSubpagePhase === 'exit-prep' ? 1 : 0;
 
-  // Pada Mobile + PWA, layar utama memakai visibility:hidden (bukan display:none) agar bebas reflow saat Back
-  const mainShellVisibilityClass = isMainShellCovered
+  // Pada Mobile + PWA: saat stack level 1 layar utama tetap GPU-warm (tanpa visibility:hidden), baru hidden saat >= 2 atau Desktop
+  const mainShellVisibilityClass = hasFullStack
     ? isDesktopViewport
       ? 'hidden'
-      : 'flex invisible pointer-events-none'
+      : fullStack.length >= 2
+        ? 'flex invisible pointer-events-none'
+        : 'flex'
     : 'flex';
+
+  const bottomNavParallaxClass =
+    fullSubpagePhase === 'entering'
+      ? 'mk-nav-back-in'
+      : fullSubpagePhase === 'exiting'
+        ? 'mk-nav-back-out'
+        : 'mk-nav-layer';
 
   return (
     <>
@@ -2525,7 +2519,7 @@ export default function App() {
         />
       )}
 
-      {/* Persistent Native Stack untuk seluruh sub-halaman penuh */}
+      {/* Persistent Native Stack + GPU Warm Underlay untuk seluruh sub-halaman penuh */}
       {fullStack.map((entry, idx) => {
         const isTop = idx === fullStack.length - 1;
         const isUnder = idx === fullStack.length - 2;
@@ -2572,10 +2566,14 @@ export default function App() {
           } else if (fullSubpagePhase === 'entering') {
             layerClass = `${fixedBase} z-[46] mk-nav-back-in pointer-events-none`;
             layerStyle = { transform: 'translate3d(-16%, 0, 0)' };
-          } else if (fullSubpagePhase === 'exit-prep') {
+          } else if (
+            fullSubpagePhase === 'settled' ||
+            fullSubpagePhase === 'exit-prep'
+          ) {
+            // Tetap GPU-warm di -16% di belakang layar z-[48] agar saat Back langsung meluncur 60fps tanpa re-rasterize
             layerClass = `${fixedBase} z-[46] mk-nav-layer pointer-events-none`;
             layerStyle = { transform: 'translate3d(-16%, 0, 0)' };
-            layerAriaHidden = false;
+            layerAriaHidden = fullSubpagePhase === 'settled';
           } else if (fullSubpagePhase === 'exiting') {
             layerClass = `${fixedBase} z-[46] mk-nav-back-out pointer-events-none`;
             layerStyle = { transform: 'translate3d(0, 0, 0)' };
@@ -2586,7 +2584,6 @@ export default function App() {
         return (
           <div
             key={entry.key}
-            ref={isTop ? topStackLayerRef : isUnder ? underStackLayerRef : undefined}
             aria-hidden={layerAriaHidden}
             style={layerStyle}
             className={layerClass}
@@ -2602,7 +2599,6 @@ export default function App() {
         className={`relative min-h-dvh w-full text-[#0F172A] justify-center overscroll-y-none overflow-x-clip ${shellBgClass} ${mainShellVisibilityClass}`}
       >
         <div
-          ref={mainShellColumnRef}
           style={{
             paddingTop: isEdgeToEdgeMaroonTab
               ? '0px'
@@ -2891,12 +2887,12 @@ export default function App() {
           </main>
         </div>
 
-        {/* Bottom Navbar ikut parallax -16% bersama layar utama saat push/pop stack level 1 */}
+        {/* Bottom Navbar tetap GPU-warm & ikut parallax -16% bersama layar utama saat stack level 1 */}
         <div
           style={mainColumnStyle}
           className={
-            isMainShellInTransition
-              ? `fixed inset-0 z-[40] pointer-events-none ${mainColumnTransitionClass}`
+            isMainShellWarmUnderlay
+              ? `fixed inset-0 z-[40] pointer-events-none ${bottomNavParallaxClass}`
               : 'contents'
           }
         >
@@ -2906,7 +2902,10 @@ export default function App() {
               if (tab === 'catat') resetCatatDraft('expense');
               handleSelectTab(tab);
             }}
-            hidden={isInlineSubpageOpen || isMainShellCovered}
+            hidden={
+              isInlineSubpageOpen ||
+              (hasFullStack && (isDesktopViewport || fullStack.length >= 2))
+            }
           />
         </div>
 
