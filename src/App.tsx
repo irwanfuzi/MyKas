@@ -178,7 +178,7 @@ const SMART_SCHEDULE_DEBOUNCE_MS = 800;
 const MAX_TRAY_DISPATCH_PER_BATCH = 3;
 const NAV_ENTER_MS = 420;
 const NAV_EXIT_MS = 380;
-const TAB_FADE_MS = 260;
+const TAB_DISSOLVE_MS = 150;
 const NAV_EASING = 'cubic-bezier(0.22, 0.61, 0.36, 1)';
 const BACK_PARALLAX_REST = 'translate3d(-20%, 0, 0)';
 
@@ -567,8 +567,16 @@ export default function App() {
   }, []);
 
   const [activeTab, setActiveTab] = useState<MainTabKey>('beranda');
+  const [visitedTabs, setVisitedTabs] = useState<MainTabKey[]>(['beranda']);
   const [tabHistory, setTabHistory] = useState<MainTabKey[]>(['beranda']);
   const [subpage, setSubpage] = useState<SubpageRoute>(null);
+
+  // Lazy-mount & Keep-Alive tab utama (0 remount saat pindah antar tab)
+  useEffect(() => {
+    setVisitedTabs((prev) =>
+      prev.includes(activeTab) ? prev : [...prev, activeTab]
+    );
+  }, [activeTab]);
 
   // Persistent Native Stack Seragam (Geser Horizontal Kanan <-> Kiri + Parallax -20%, 60fps WAAPI — Mobile + PWA)
   const [fullStack, setFullStack] = useState<FullStackEntry[]>([]);
@@ -595,10 +603,11 @@ export default function App() {
   const bottomNavWrapRef = useRef<HTMLDivElement | null>(null);
   const scrimRef = useRef<HTMLDivElement | null>(null);
 
-  // Fade Through antar tab utama Bottom Navbar (Mobile + PWA, 0 remount Beranda)
+  // Micro-Dissolve Native antar tab Bottom Navbar (opacity 0.92 -> 1, tanpa blank frame)
   const prevActiveTabRef = useRef<MainTabKey>('beranda');
-  const berandaTabRef = useRef<HTMLDivElement | null>(null);
-  const activeTabPanelRef = useRef<HTMLDivElement | null>(null);
+  const tabPanelRefs = useRef<Partial<Record<MainTabKey, HTMLDivElement | null>>>(
+    {}
+  );
   const tabFadeAnimRef = useRef<Animation | null>(null);
 
   const [catatInitialType, setCatatInitialType] =
@@ -677,6 +686,7 @@ export default function App() {
     tabScrollPositionsRef.current = {};
     prevActiveTabRef.current = 'beranda';
     setActiveTab('beranda');
+    setVisitedTabs(['beranda']);
     setTabHistory(['beranda']);
     setSubpage(null);
     setScannedReceiptPrefill(null);
@@ -846,7 +856,7 @@ export default function App() {
     isAppShellReady
   ]);
 
-  // Transisi Fade Through ringan antar tab Bottom Navbar di Mobile + PWA (GPU-only WAAPI, 0 remount Beranda)
+  // Micro-Dissolve Native antar tab Bottom Navbar (opacity 0.92 -> 1 dalam 150ms, 0 blank flash & tanpa geser vertikal)
   useLayoutEffect(() => {
     const prevTab = prevActiveTabRef.current;
     prevActiveTabRef.current = activeTab;
@@ -866,21 +876,15 @@ export default function App() {
       Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
     if (prefersReducedMotion) return;
 
-    const targetEl =
-      activeTab === 'beranda'
-        ? berandaTabRef.current
-        : activeTabPanelRef.current;
+    const targetEl = tabPanelRefs.current[activeTab];
     if (!targetEl || typeof targetEl.animate !== 'function') return;
 
     try {
       tabFadeAnimRef.current?.cancel();
       tabFadeAnimRef.current = targetEl.animate(
-        [
-          { opacity: 0, transform: 'translate3d(0, 5px, 0)' },
-          { opacity: 1, transform: 'translate3d(0, 0, 0)' }
-        ],
+        [{ opacity: 0.92 }, { opacity: 1 }],
         {
-          duration: TAB_FADE_MS,
+          duration: TAB_DISSOLVE_MS,
           easing: NAV_EASING
         }
       );
@@ -2668,6 +2672,10 @@ export default function App() {
         : 'flex'
     : 'flex';
 
+  const hasVisitedAnalisis = visitedTabs.includes('analisis');
+  const hasVisitedRiwayat = visitedTabs.includes('riwayat');
+  const hasVisitedProfil = visitedTabs.includes('profil');
+
   return (
     <>
       {/* Scrim redup halus di antara layar belakang (z-46) dan layar depan (z-48) */}
@@ -2773,7 +2781,7 @@ export default function App() {
             />
           )}
 
-          {/* Backdrop maroon anti-kedip di belakang area header Beranda saat Fade Through antar tab */}
+          {/* Backdrop maroon solid anti-kedip di belakang area header Beranda */}
           {isBerandaRoot && (
             <div
               aria-hidden="true"
@@ -2888,8 +2896,11 @@ export default function App() {
           )}
 
           <main className="relative z-10 flex-1">
+            {/* Keep-Alive Tab 1: Beranda */}
             <div
-              ref={berandaTabRef}
+              ref={(el) => {
+                tabPanelRefs.current.beranda = el;
+              }}
               aria-hidden={
                 !isMainShellShowingRootTab || activeTab !== 'beranda'
               }
@@ -2946,6 +2957,133 @@ export default function App() {
               />
             </div>
 
+            {/* Keep-Alive Tab 2: Analisis */}
+            {hasVisitedAnalisis && (
+              <div
+                ref={(el) => {
+                  tabPanelRefs.current.analisis = el;
+                }}
+                aria-hidden={
+                  !isMainShellShowingRootTab || activeTab !== 'analisis'
+                }
+                className={
+                  isMainShellShowingRootTab && activeTab === 'analisis'
+                    ? ''
+                    : 'hidden'
+                }
+              >
+                <MkPullToRefresh>
+                  {({ isRefreshing }) => (
+                    <AnalisisPage
+                      transactions={transactions}
+                      wallets={wallets}
+                      routineItems={routineItems}
+                      customCategories={customCategories}
+                      hiddenCategoryKeys={hiddenCategoryKeys}
+                      monthlyBudget={effectiveMonthlyBudget}
+                      goals={goals}
+                      isRefreshing={isRefreshing}
+                      selectedPeriodKey={analisisPeriodKey}
+                      onSelectedPeriodChange={setAnalisisPeriodKey}
+                      periodTriggerSignal={analisisPeriodSignal}
+                      onSaveBudgetLimit={handleSaveBudgetLimit}
+                      onSaveCategoryBudget={handleSaveCategoryBudget}
+                      onSaveGoal={handleSaveGoal}
+                      onDeleteGoal={handleDeleteGoal}
+                      onDepositGoal={handleDepositGoal}
+                    />
+                  )}
+                </MkPullToRefresh>
+              </div>
+            )}
+
+            {/* Keep-Alive Tab 3: Riwayat */}
+            {hasVisitedRiwayat && (
+              <div
+                ref={(el) => {
+                  tabPanelRefs.current.riwayat = el;
+                }}
+                aria-hidden={
+                  !isMainShellShowingRootTab || activeTab !== 'riwayat'
+                }
+                className={
+                  isMainShellShowingRootTab && activeTab === 'riwayat'
+                    ? ''
+                    : 'hidden'
+                }
+              >
+                <MkPullToRefresh>
+                  {({ isRefreshing }) => (
+                    <RiwayatPage
+                      transactions={transactions}
+                      wallets={wallets}
+                      customCategories={customCategories}
+                      hiddenCategoryKeys={hiddenCategoryKeys}
+                      isRefreshing={isRefreshing}
+                      onUpdateTransaction={handleUpdateTransaction}
+                      onDeleteTransaction={handleDeleteTransaction}
+                      onSelectTransaction={(transactionId) =>
+                        openSubpage({ id: 'transaction-detail', transactionId })
+                      }
+                    />
+                  )}
+                </MkPullToRefresh>
+              </div>
+            )}
+
+            {/* Keep-Alive Tab 4: Profil */}
+            {hasVisitedProfil && (
+              <div
+                ref={(el) => {
+                  tabPanelRefs.current.profil = el;
+                }}
+                aria-hidden={
+                  !isMainShellShowingRootTab || activeTab !== 'profil'
+                }
+                className={
+                  isMainShellShowingRootTab && activeTab === 'profil'
+                    ? ''
+                    : 'hidden'
+                }
+              >
+                <ProfilPage
+                  profileData={profileData}
+                  isCloudAuthenticated={Boolean(firebaseUser)}
+                  onSaveProfile={handleSaveProfile}
+                  onLockNow={() => setIsLocked(true)}
+                  onLogout={async () => {
+                    if (firebaseUser && fcmToken) {
+                      await removeUserFcmToken(
+                        firebaseUser.uid,
+                        fcmToken
+                      ).catch(() => {});
+                    }
+                    writeLastAuthUid(null);
+                    await logoutMyKas();
+                    resetNavigationToBeranda();
+                    setAnalisisPeriodKey(currentPeriodKey);
+                    setWallets([]);
+                    setTransactions([]);
+                    setRoutineItems([]);
+                    setCustomCategories([]);
+                    setHiddenCategoryKeys([]);
+                    setGoals([]);
+                    setMonthlyBudget(null);
+                    setNotifications([]);
+                    writeContextPreference('mykas_notifications_v1', []);
+                    writeContextPreference('mykas_monthly_budget_v1', null);
+                    setOfflineDemoMode(false);
+                    writeContextPreference('offline_demo_mode', false);
+                  }}
+                  onRequestLogin={() => {
+                    resetNavigationToBeranda();
+                    setOfflineDemoMode(false);
+                    writeContextPreference('offline_demo_mode', false);
+                  }}
+                />
+              </div>
+            )}
+
             {isInlineSubpageOpen && subpage ? (
               <SubpageView
                 subpage={subpage}
@@ -2954,103 +3092,29 @@ export default function App() {
                 language={language}
                 onBack={handleHeaderBack}
               />
-            ) : activeTab !== 'beranda' ? (
-              <div ref={activeTabPanelRef}>
-                {activeTab === 'catat' ? (
-                  <CatatPage
-                    initialType={catatInitialType}
-                    wallets={catatWallets}
-                    transactions={transactions}
-                    routineItems={routineItems}
-                    monthlyBudget={effectiveMonthlyBudget}
-                    customCategories={customCategories}
-                    hiddenCategoryKeys={hiddenCategoryKeys}
-                    prefillReceipt={scannedReceiptPrefill}
-                    onClearPrefillReceipt={() => {
-                      setScannedReceiptPrefill(null);
-                      setScanSelectedWalletId(null);
-                    }}
-                    onOpenScanReceipt={() => handleOpenScanReceiptFlow('catat')}
-                    onSubmitTransaction={handleCreateTransaction}
-                    onDoneNavigate={() => handleSelectTab('beranda')}
-                  />
-                ) : activeTab === 'analisis' ? (
-                  <MkPullToRefresh>
-                    {({ isRefreshing }) => (
-                      <AnalisisPage
-                        transactions={transactions}
-                        wallets={wallets}
-                        routineItems={routineItems}
-                        customCategories={customCategories}
-                        hiddenCategoryKeys={hiddenCategoryKeys}
-                        monthlyBudget={effectiveMonthlyBudget}
-                        goals={goals}
-                        isRefreshing={isRefreshing}
-                        selectedPeriodKey={analisisPeriodKey}
-                        onSelectedPeriodChange={setAnalisisPeriodKey}
-                        periodTriggerSignal={analisisPeriodSignal}
-                        onSaveBudgetLimit={handleSaveBudgetLimit}
-                        onSaveCategoryBudget={handleSaveCategoryBudget}
-                        onSaveGoal={handleSaveGoal}
-                        onDeleteGoal={handleDeleteGoal}
-                        onDepositGoal={handleDepositGoal}
-                      />
-                    )}
-                  </MkPullToRefresh>
-                ) : activeTab === 'riwayat' ? (
-                  <MkPullToRefresh>
-                    {({ isRefreshing }) => (
-                      <RiwayatPage
-                        transactions={transactions}
-                        wallets={wallets}
-                        customCategories={customCategories}
-                        hiddenCategoryKeys={hiddenCategoryKeys}
-                        isRefreshing={isRefreshing}
-                        onUpdateTransaction={handleUpdateTransaction}
-                        onDeleteTransaction={handleDeleteTransaction}
-                        onSelectTransaction={(transactionId) =>
-                          openSubpage({ id: 'transaction-detail', transactionId })
-                        }
-                      />
-                    )}
-                  </MkPullToRefresh>
-                ) : activeTab === 'profil' ? (
-                  <ProfilPage
-                    profileData={profileData}
-                    isCloudAuthenticated={Boolean(firebaseUser)}
-                    onSaveProfile={handleSaveProfile}
-                    onLockNow={() => setIsLocked(true)}
-                    onLogout={async () => {
-                      if (firebaseUser && fcmToken) {
-                        await removeUserFcmToken(
-                          firebaseUser.uid,
-                          fcmToken
-                        ).catch(() => {});
-                      }
-                      writeLastAuthUid(null);
-                      await logoutMyKas();
-                      resetNavigationToBeranda();
-                      setAnalisisPeriodKey(currentPeriodKey);
-                      setWallets([]);
-                      setTransactions([]);
-                      setRoutineItems([]);
-                      setCustomCategories([]);
-                      setHiddenCategoryKeys([]);
-                      setGoals([]);
-                      setMonthlyBudget(null);
-                      setNotifications([]);
-                      writeContextPreference('mykas_notifications_v1', []);
-                      writeContextPreference('mykas_monthly_budget_v1', null);
-                      setOfflineDemoMode(false);
-                      writeContextPreference('offline_demo_mode', false);
-                    }}
-                    onRequestLogin={() => {
-                      resetNavigationToBeranda();
-                      setOfflineDemoMode(false);
-                      writeContextPreference('offline_demo_mode', false);
-                    }}
-                  />
-                ) : null}
+            ) : activeTab === 'catat' ? (
+              <div
+                ref={(el) => {
+                  tabPanelRefs.current.catat = el;
+                }}
+              >
+                <CatatPage
+                  initialType={catatInitialType}
+                  wallets={catatWallets}
+                  transactions={transactions}
+                  routineItems={routineItems}
+                  monthlyBudget={effectiveMonthlyBudget}
+                  customCategories={customCategories}
+                  hiddenCategoryKeys={hiddenCategoryKeys}
+                  prefillReceipt={scannedReceiptPrefill}
+                  onClearPrefillReceipt={() => {
+                    setScannedReceiptPrefill(null);
+                    setScanSelectedWalletId(null);
+                  }}
+                  onOpenScanReceipt={() => handleOpenScanReceiptFlow('catat')}
+                  onSubmitTransaction={handleCreateTransaction}
+                  onDoneNavigate={() => handleSelectTab('beranda')}
+                />
               </div>
             ) : null}
           </main>
