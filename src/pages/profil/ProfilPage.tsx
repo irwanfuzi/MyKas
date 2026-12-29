@@ -103,8 +103,8 @@ export interface ProfilPageProps {
 
 const APP_FALLBACK_VERSION = '1.0.0';
 const PIN_LENGTH = 6;
-const NAV_ENTER_MS = 380;
-const NAV_EXIT_MS = 360;
+const NAV_ENTER_MS = 400;
+const NAV_EXIT_MS = 380;
 const PIN_KEYPAD_KEYS = [
   '1',
   '2',
@@ -232,6 +232,9 @@ const MONTH_NAMES: Record<'id' | 'en', ReadonlyArray<string>> = {
   ]
 };
 
+const HEADER_BACK_BTN_CLS =
+  'p-[calc(3*var(--u))] -ml-[calc(3*var(--u))] text-white transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 active:opacity-75 shrink-0';
+
 function formatNameTitleCase(raw: string): string {
   if (!raw) return '';
   return raw.replace(
@@ -328,9 +331,9 @@ function emitNotifPrefChange(): void {
 }
 
 /**
- * Helper transisi Native Stack (Double-rAF GPU Transition) khusus Mobile + PWA
+ * Helper transisi Native Stack (Double-rAF + Layout Flush GPU Transition) khusus Mobile + PWA
  * agar portal sub-halaman penuh di Profil (Edit Profil & PIN Keamanan) meluncur 60fps
- * tanpa frame drop, sama persis dengan transisi sub-halaman di App.tsx.
+ * tanpa frame drop, seragam dengan transisi sub-halaman di App.tsx.
  */
 function useNativeStackTransition(open: boolean, enabled: boolean) {
   const [phase, setPhase] = useState<StackTransitionPhase>(
@@ -339,6 +342,7 @@ function useNativeStackTransition(open: boolean, enabled: boolean) {
   const phaseRef = useRef<StackTransitionPhase>(phase);
   phaseRef.current = phase;
 
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const raf1Ref = useRef<number | null>(null);
   const raf2Ref = useRef<number | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -373,6 +377,7 @@ function useNativeStackTransition(open: boolean, enabled: boolean) {
       setPhase('enter-prep');
       raf1Ref.current = window.requestAnimationFrame(() => {
         raf1Ref.current = null;
+        void panelRef.current?.offsetWidth;
         raf2Ref.current = window.requestAnimationFrame(() => {
           raf2Ref.current = null;
           setPhase('entering');
@@ -395,6 +400,7 @@ function useNativeStackTransition(open: boolean, enabled: boolean) {
     setPhase('exit-prep');
     raf1Ref.current = window.requestAnimationFrame(() => {
       raf1Ref.current = null;
+      void panelRef.current?.offsetWidth;
       raf2Ref.current = window.requestAnimationFrame(() => {
         raf2Ref.current = null;
         setPhase('exiting');
@@ -430,8 +436,16 @@ function useNativeStackTransition(open: boolean, enabled: boolean) {
   const panelStyle: React.CSSProperties | undefined = !enabled
     ? undefined
     : phase === 'enter-prep' || phase === 'exiting'
-      ? { transform: 'translate3d(100%, 0, 0)' }
-      : { transform: 'translate3d(0, 0, 0)' };
+      ? {
+          transform: 'translate3d(100%, 0, 0)',
+          contain: 'layout style paint'
+        }
+      : phase === 'entering' || phase === 'exit-prep'
+        ? {
+            transform: 'translate3d(0, 0, 0)',
+            contain: 'layout style paint'
+          }
+        : undefined;
 
   const scrimClass =
     phase === 'entering'
@@ -444,6 +458,7 @@ function useNativeStackTransition(open: boolean, enabled: boolean) {
     phase === 'entering' || phase === 'exit-prep' ? 1 : 0;
 
   return {
+    panelRef,
     isMounted,
     isExiting,
     showScrim,
@@ -1322,12 +1337,10 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             </div>
           </div>
 
-          <span className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] rounded-full bg-white/[0.16] flex items-center justify-center shrink-0">
-            <ChevronRight
-              className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-white"
-              strokeWidth={2.3}
-            />
-          </span>
+          <ChevronRight
+            className="w-[calc(20*var(--u))] h-[calc(20*var(--u))] text-white/90 shrink-0"
+            strokeWidth={2.1}
+          />
         </button>
       </section>
 
@@ -1550,6 +1563,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             )}
 
             <div
+              ref={pinStack.panelRef}
               onContextMenu={(e) => e.preventDefault()}
               aria-hidden={pinStack.isExiting}
               style={pinStack.panelStyle}
@@ -1562,12 +1576,12 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
               } ${pinStack.panelClass}`}
             >
               <div className="w-full max-w-[680px] h-dvh flex flex-col overflow-hidden">
-                {/* Header Maroon Seragam */}
+                {/* Header Maroon Seragam — Tombol Back Tanpa Wadah */}
                 <header
                   style={{ paddingTop: 'calc(14 * var(--u) + var(--sat))' }}
                   className="shrink-0 bg-[#730217] text-white px-[calc(16*var(--u))] pb-[calc(14*var(--u))]"
                 >
-                  <div className="flex items-center gap-[calc(12*var(--u))] h-[calc(32*var(--u))]">
+                  <div className="flex items-center gap-[calc(10*var(--u))] h-[calc(32*var(--u))]">
                     <button
                       type="button"
                       onClick={() => {
@@ -1575,10 +1589,10 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                         handlePinScreenBack();
                       }}
                       aria-label={isId ? 'Kembali' : 'Back'}
-                      className="w-[calc(32*var(--u))] h-[calc(32*var(--u))] -ml-[calc(4*var(--u))] rounded-full active:bg-white/15 flex items-center justify-center text-white shrink-0 transition-transform duration-200 active:scale-90"
+                      className={HEADER_BACK_BTN_CLS}
                     >
                       <ArrowLeft
-                        className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
+                        className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
                         strokeWidth={2.2}
                       />
                     </button>
@@ -1857,6 +1871,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             )}
 
             <div
+              ref={editStack.panelRef}
               onContextMenu={(e) => e.preventDefault()}
               aria-hidden={editStack.isExiting}
               style={editStack.panelStyle}
@@ -1865,12 +1880,12 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
               } ${editStack.panelClass}`}
             >
               <div className="w-full max-w-[680px] h-dvh flex flex-col overflow-hidden">
-                {/* Header Maroon Seragam */}
+                {/* Header Maroon Seragam — Tombol Back Tanpa Wadah */}
                 <header
                   style={{ paddingTop: 'calc(14 * var(--u) + var(--sat))' }}
                   className="shrink-0 bg-[#730217] text-white px-[calc(16*var(--u))] pb-[calc(14*var(--u))]"
                 >
-                  <div className="flex items-center gap-[calc(12*var(--u))] h-[calc(32*var(--u))]">
+                  <div className="flex items-center gap-[calc(10*var(--u))] h-[calc(32*var(--u))]">
                     <button
                       type="button"
                       onClick={() => {
@@ -1878,10 +1893,10 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                         closeEditProfil();
                       }}
                       aria-label={isId ? 'Kembali' : 'Back'}
-                      className="w-[calc(32*var(--u))] h-[calc(32*var(--u))] -ml-[calc(4*var(--u))] rounded-full active:bg-white/15 flex items-center justify-center text-white shrink-0 transition-transform duration-200 active:scale-90"
+                      className={HEADER_BACK_BTN_CLS}
                     >
                       <ArrowLeft
-                        className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
+                        className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
                         strokeWidth={2.2}
                       />
                     </button>
@@ -2300,12 +2315,12 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             onContextMenu={(e) => e.preventDefault()}
             className="fixed inset-0 z-[85] bg-black flex flex-col select-none"
           >
-            {/* Top Bar Viewer */}
+            {/* Top Bar Viewer — Tombol Back Tanpa Wadah */}
             <header
               style={{ paddingTop: 'calc(14 * var(--u) + var(--sat))' }}
               className="shrink-0 px-[calc(16*var(--u))] pb-[calc(14*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))] text-white"
             >
-              <div className="flex items-center gap-[calc(12*var(--u))] min-w-0">
+              <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -2313,10 +2328,10 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
                     setAvatarViewerOpen(false);
                   }}
                   aria-label={isId ? 'Kembali' : 'Back'}
-                  className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] -ml-[calc(4*var(--u))] rounded-full active:bg-white/15 flex items-center justify-center shrink-0 transition-transform active:scale-90"
+                  className={HEADER_BACK_BTN_CLS}
                 >
                   <ArrowLeft
-                    className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
+                    className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
                     strokeWidth={2.2}
                   />
                 </button>
