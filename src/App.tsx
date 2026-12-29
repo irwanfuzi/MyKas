@@ -176,9 +176,9 @@ const AUTH_READY_WITH_SESSION_TIMEOUT_MS = 8000;
 const NOTIF_EVAL_DEBOUNCE_MS = 450;
 const SMART_SCHEDULE_DEBOUNCE_MS = 800;
 const MAX_TRAY_DISPATCH_PER_BATCH = 3;
-const NAV_ENTER_MS = 320;
-const NAV_EXIT_MS = 280;
-const NAV_EASING = 'cubic-bezier(0.32, 0.72, 0, 1)';
+const NAV_ENTER_MS = 420;
+const NAV_EXIT_MS = 380;
+const NAV_EASING = 'cubic-bezier(0.22, 0.61, 0.36, 1)';
 const BACK_PARALLAX_REST = 'translate3d(-20%, 0, 0)';
 
 const ROUTINE_FREQ_MULTIPLIER: Record<RoutineFrequency, number> = {
@@ -860,8 +860,8 @@ export default function App() {
   }, [expectedTopColor, darkModeEnabled]);
 
   // Pengontrol tunggal WAAPI Native Stack (Kanan <-> Kiri + Parallax -20% + Scrim Halus):
-  // - Masuk: Double-rAF agar halaman baru selesai layout & rasterize di kanan (100%) sebelum meluncur 320ms.
-  // - Keluar: Mulai langsung di GPU compositor (layer sudah GPU-warm), 280ms tanpa delay.
+  // - Masuk: Double-rAF agar halaman baru selesai layout & rasterize di kanan (100%) sebelum meluncur 420ms.
+  // - Keluar: Mulai langsung di GPU compositor (layer sudah GPU-warm), 380ms tanpa delay.
   useLayoutEffect(() => {
     if (isDesktopViewport || fullStack.length === 0) {
       cancelRunningAnimations();
