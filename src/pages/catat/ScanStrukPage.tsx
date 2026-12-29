@@ -244,7 +244,7 @@ const TIPS_SCAN_MASCOT_URL = '/images/mykas/Scan/tips-scan.png';
 const CASH_WALLET_LOGO_SRC = '/images/mykas/wallets/wallet-tunai.png';
 const EXPENSE_ICON_DIR = '/images/mykas/transaksi/pengeluaran/';
 const DEVICE_GALLERY_STORAGE_KEY = 'mykas_device_gallery_items_v1';
-const MOBILE_TRANSITION_SETTLE_MS = 340;
+const MOBILE_TRANSITION_SETTLE_MS = 440;
 
 const DEFAULT_CROP_RECT: CropRect = { x: 0.06, y: 0.04, width: 0.88, height: 0.92 };
 const DEFAULT_ADJUSTMENTS: PhotoAdjustmentValues = {
@@ -1128,7 +1128,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     return () => ro.disconnect();
   }, [cropModeOpen]);
 
-  // Tunda dekode ikon kategori hingga animasi geser masuk selesai agar transisi terkunci 60fps
+  // Tunda dekode ikon kategori hingga animasi geser masuk selesai (440ms) agar transisi terkunci 60fps
   useEffect(() => {
     let active = true;
     const isMobileStack =
@@ -1462,7 +1462,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     [getViewfinderBounds, isNativeAndroid, startWebFallbackCamera, stopCameraStream]
   );
 
-  // Tunda pembukaan kamera hingga animasi geser masuk selesai (340ms), lalu lepas otomatis saat unmount (0 re-render saat keluar)
+  // Tunda pembukaan kamera hingga animasi geser masuk selesai (440ms), lalu lepas otomatis saat unmount (0 re-render saat keluar)
   useEffect(() => {
     mountedRef.current = true;
     const isMobileStack =
