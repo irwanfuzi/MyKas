@@ -244,8 +244,7 @@ const TIPS_SCAN_MASCOT_URL = '/images/mykas/Scan/tips-scan.png';
 const CASH_WALLET_LOGO_SRC = '/images/mykas/wallets/wallet-tunai.png';
 const EXPENSE_ICON_DIR = '/images/mykas/transaksi/pengeluaran/';
 const DEVICE_GALLERY_STORAGE_KEY = 'mykas_device_gallery_items_v1';
-const MOBILE_TRANSITION_SETTLE_MS = 370;
-const MODAL_EXIT_SETTLE_MS = 340;
+const MOBILE_TRANSITION_SETTLE_MS = 340;
 
 const DEFAULT_CROP_RECT: CropRect = { x: 0.06, y: 0.04, width: 0.88, height: 0.92 };
 const DEFAULT_ADJUSTMENTS: PhotoAdjustmentValues = {
@@ -781,7 +780,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const streamRef = useRef<MediaStream | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const mountedRef = useRef(true);
-  const closingRef = useRef(false);
   const streamRequestIdRef = useRef(0);
   const focusTimerRef = useRef<number | null>(null);
   const continuousRestoreTimerRef = useRef<number | null>(null);
@@ -791,10 +789,8 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const focusLockedRef = useRef(false);
   const nativeCameraActiveRef = useRef(false);
   const resumeTimerRef = useRef<number | null>(null);
-  const deferredStopTimerRef = useRef<number | null>(null);
   const consumedCaptureIdRef = useRef<number | null>(null);
 
-  const [isClosing, setIsClosing] = useState(false);
   const [nativeCameraActive, setNativeCameraActive] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState(false);
@@ -1132,14 +1128,14 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     return () => ro.disconnect();
   }, [cropModeOpen]);
 
-  // Tunda dekode ikon kategori hingga animasi slide-up selesai agar transisi tetap 60fps
+  // Tunda dekode ikon kategori hingga animasi geser masuk selesai agar transisi terkunci 60fps
   useEffect(() => {
     let active = true;
-    const isMobileModal =
+    const isMobileStack =
       typeof window !== 'undefined' && window.innerWidth < 1024;
     const timer = window.setTimeout(
       () => {
-        if (!active || closingRef.current) return;
+        if (!active || !mountedRef.current) return;
         if (!isImagePredecoded(CASH_WALLET_LOGO_SRC)) {
           void preloadAndDecodeImage(CASH_WALLET_LOGO_SRC);
         }
@@ -1159,7 +1155,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           }
         });
       },
-      isMobileModal ? MOBILE_TRANSITION_SETTLE_MS : 0
+      isMobileStack ? MOBILE_TRANSITION_SETTLE_MS : 0
     );
 
     return () => {
@@ -1177,7 +1173,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     const isTransparentLive =
       nativeCameraActive &&
       cameraReady &&
-      !isClosing &&
       !isPreviewMode &&
       !isResultMode &&
       !isSavedMode &&
@@ -1201,7 +1196,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     };
   }, [
     cameraReady,
-    isClosing,
     isPreviewMode,
     isResultMode,
     isSavedMode,
@@ -1253,12 +1247,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const stopCameraStream = useCallback(() => {
     streamRequestIdRef.current += 1;
     clearLongPressTimer();
-    [
-      resumeTimerRef,
-      focusTimerRef,
-      continuousRestoreTimerRef,
-      deferredStopTimerRef
-    ].forEach((ref) => {
+    [resumeTimerRef, focusTimerRef, continuousRestoreTimerRef].forEach((ref) => {
       if (ref.current !== null) {
         window.clearTimeout(ref.current);
         ref.current = null;
@@ -1267,11 +1256,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
     if (nativeCameraActiveRef.current) {
       nativeCameraActiveRef.current = false;
-      setNativeCameraActive(false);
+      if (mountedRef.current) setNativeCameraActive(false);
       void MyKasCamera.stop().catch(() => {});
     }
 
-    // Sembunyikan <video> secara sinkron sebelum srcObject dikosongkan agar Android WebView tidak merender ikon MediaPlayer
     const videoEl = videoRef.current;
     if (videoEl) {
       videoEl.style.opacity = '0';
@@ -1286,60 +1274,15 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
     stopMediaStreamTracks(streamRef.current);
     streamRef.current = null;
-    setCameraReady(false);
-    setFlashOn(false);
-    setFocusLocked(false);
-    setFocusReticle(null);
-    setTorchSupported(false);
-    setSupportsHardwareWideZoom(false);
+    if (mountedRef.current) {
+      setCameraReady(false);
+      setFlashOn(false);
+      setFocusLocked(false);
+      setFocusReticle(null);
+      setTorchSupported(false);
+      setSupportsHardwareWideZoom(false);
+    }
   }, [clearLongPressTimer]);
-
-  // Tunda stop hardware kamera sampai animasi slide-down selesai (340ms) agar geseran turun 60fps tanpa tersendat
-  const deferStopCameraDuringExit = useCallback(() => {
-    if (closingRef.current) return;
-    closingRef.current = true;
-    streamRequestIdRef.current += 1;
-    clearLongPressTimer();
-    [resumeTimerRef, focusTimerRef, continuousRestoreTimerRef].forEach((ref) => {
-      if (ref.current !== null) {
-        window.clearTimeout(ref.current);
-        ref.current = null;
-      }
-    });
-
-    const videoEl = videoRef.current;
-    if (videoEl) {
-      videoEl.style.opacity = '0';
-      videoEl.style.visibility = 'hidden';
-    }
-
-    setIsClosing(true);
-    setFlashOn(false);
-    setFocusLocked(false);
-    setFocusReticle(null);
-
-    if (deferredStopTimerRef.current !== null) {
-      window.clearTimeout(deferredStopTimerRef.current);
-    }
-    deferredStopTimerRef.current = window.setTimeout(() => {
-      deferredStopTimerRef.current = null;
-      stopCameraStream();
-    }, MODAL_EXIT_SETTLE_MS);
-  }, [clearLongPressTimer, stopCameraStream]);
-
-  // Tangkap sinyal tutup subpage (baik dari tombol Back Android maupun tombol header) sebelum animasi turun dimulai
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const onSubpageClosing = (event: Event) => {
-      const customEvent = event as CustomEvent<{ id?: string }>;
-      if (customEvent.detail?.id === 'scan-receipt') {
-        deferStopCameraDuringExit();
-      }
-    };
-    window.addEventListener('mykas:subpage-closing', onSubpageClosing);
-    return () =>
-      window.removeEventListener('mykas:subpage-closing', onSubpageClosing);
-  }, [deferStopCameraDuringExit]);
 
   const configureTrackCapabilities = useCallback(
     async (stream: MediaStream, targetZoom = 1) => {
@@ -1387,10 +1330,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const attachStreamAndPlay = useCallback(
     async (stream: MediaStream): Promise<boolean> => {
       const videoEl = videoRef.current;
-      if (!videoEl || !isStreamLive(stream) || closingRef.current) return false;
+      if (!videoEl || !isStreamLive(stream) || !mountedRef.current) return false;
       if (videoEl.srcObject !== stream) videoEl.srcObject = stream;
       await videoEl.play().catch(() => {});
-      if (!mountedRef.current || closingRef.current) return false;
+      if (!mountedRef.current) return false;
       videoEl.style.visibility = '';
       videoEl.style.opacity = '';
       setCameraError(false);
@@ -1403,9 +1346,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const startWebFallbackCamera = useCallback(
     async (reqId: number) => {
       const isStale = () =>
-        !mountedRef.current ||
-        closingRef.current ||
-        reqId !== streamRequestIdRef.current;
+        !mountedRef.current || reqId !== streamRequestIdRef.current;
 
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
         if (!isStale()) {
@@ -1470,7 +1411,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   const startCameraStream = useCallback(
     async (settleDelayMs = 40) => {
-      if (closingRef.current) return;
+      if (!mountedRef.current) return;
       stopCameraStream();
       const reqId = streamRequestIdRef.current;
       if (mountedRef.current) {
@@ -1481,11 +1422,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
       if (settleDelayMs > 0) {
         await waitMs(settleDelayMs);
-        if (
-          !mountedRef.current ||
-          closingRef.current ||
-          reqId !== streamRequestIdRef.current
-        ) {
+        if (!mountedRef.current || reqId !== streamRequestIdRef.current) {
           return;
         }
       }
@@ -1493,11 +1430,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       if (isNativeAndroid) {
         try {
           const nativeRes = await MyKasCamera.start(getViewfinderBounds(1));
-          if (
-            !mountedRef.current ||
-            closingRef.current ||
-            reqId !== streamRequestIdRef.current
-          ) {
+          if (!mountedRef.current || reqId !== streamRequestIdRef.current) {
             void MyKasCamera.stop().catch(() => {});
             return;
           }
@@ -1511,7 +1444,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
           window.setTimeout(() => {
             if (
               mountedRef.current &&
-              !closingRef.current &&
               nativeCameraActiveRef.current &&
               reqId === streamRequestIdRef.current
             ) {
@@ -1530,17 +1462,14 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
     [getViewfinderBounds, isNativeAndroid, startWebFallbackCamera, stopCameraStream]
   );
 
-  // Tunda pembukaan kamera pada Mobile + PWA hingga transisi slide-up selesai agar layar naik 60fps tanpa tersendat
+  // Tunda pembukaan kamera hingga animasi geser masuk selesai (340ms), lalu lepas otomatis saat unmount (0 re-render saat keluar)
   useEffect(() => {
     mountedRef.current = true;
-    closingRef.current = false;
-    setIsClosing(false);
-    const isMobileModal =
+    const isMobileStack =
       typeof window !== 'undefined' && window.innerWidth < 1024;
-    void startCameraStream(isMobileModal ? MOBILE_TRANSITION_SETTLE_MS : 40);
+    void startCameraStream(isMobileStack ? MOBILE_TRANSITION_SETTLE_MS : 40);
     return () => {
       mountedRef.current = false;
-      closingRef.current = true;
       stopCameraStream();
     };
   }, [startCameraStream, stopCameraStream]);
@@ -1559,7 +1488,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       return;
     }
     const ro = new ResizeObserver(() => {
-      if (nativeCameraActiveRef.current && !closingRef.current) {
+      if (nativeCameraActiveRef.current && mountedRef.current) {
         void MyKasCamera.updateBounds(getViewfinderBounds()).catch(() => {});
       }
     });
@@ -1576,7 +1505,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   const scheduleCameraResumeReinit = useCallback(() => {
     if (
-      closingRef.current ||
+      !mountedRef.current ||
       pendingPhoto ||
       scanResult ||
       savedTransaction ||
@@ -1590,7 +1519,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       resumeTimerRef.current = null;
       if (
         !mountedRef.current ||
-        closingRef.current ||
         pendingPhoto ||
         scanResult ||
         savedTransaction ||
@@ -1715,7 +1643,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   const isCameraInteractive =
     cameraReady &&
-    !isClosing &&
     !pendingPhoto &&
     !isScanning &&
     !scanResult &&
@@ -1977,8 +1904,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const resetToLiveCamera = useCallback(() => {
     if (isScanning || submittingSave) return;
     triggerHaptic(8);
-    closingRef.current = false;
-    setIsClosing(false);
     setPhotoViewerOpen(false);
     setPhotoViewerZoomed(false);
     setResultSheetDragY(0);
@@ -1998,13 +1923,12 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
 
   const handleExitAfterSave = useCallback(() => {
     triggerHaptic(8);
-    deferStopCameraDuringExit();
     if (onDoneNavigate) {
       onDoneNavigate();
     } else {
       onBack?.();
     }
-  }, [deferStopCameraDuringExit, onBack, onDoneNavigate]);
+  }, [onBack, onDoneNavigate]);
 
   // Global Back Handler Prioritas 1 (LIFO bertingkat)
   useBackAction(photoViewerOpen, closePhotoViewerSmooth);
@@ -2533,13 +2457,13 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       note: cleanMerchant
     };
     const chosenWalletId = selectedWallet.id;
-    deferStopCameraDuringExit();
     setPhotoViewerOpen(false);
     setResultEditSheet(null);
     setScanResult(null);
     onApplyReceipt?.(finalResult, chosenWalletId);
   };
 
+  // Saat keluar ke halaman sebelumnya: 0 re-render agar geser kanan 60fps, kamera dilepas otomatis saat unmount
   const handleHeaderBack = () => {
     if (photoViewerOpen) return closePhotoViewerSmooth();
     if (isSavedMode) return handleExitAfterSave();
@@ -2555,7 +2479,6 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
       return setAdjustModeOpen(false);
     }
     triggerHaptic(10);
-    deferStopCameraDuringExit();
     onBack?.();
   };
 
@@ -2944,13 +2867,10 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
   const isTransparentCameraBg =
     nativeCameraActive &&
     cameraReady &&
-    !isClosing &&
     !isPreviewMode &&
     !isResultMode &&
     !isSavedMode &&
     !photoViewerOpen;
-
-  const isVideoVisible = cameraReady && !isClosing;
 
   return (
     <div
@@ -3854,9 +3774,19 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   poster={TRANSPARENT_PIXEL_POSTER}
                   style={{ transform: `scale(${digitalZoomScale > 1 ? digitalZoomScale : 1})` }}
                   className={`absolute inset-0 w-full h-full object-cover will-change-transform ${
-                    isVideoVisible ? 'opacity-100 visible' : 'opacity-0 invisible pointer-events-none'
+                    cameraReady ? 'opacity-100 visible' : 'opacity-0 invisible pointer-events-none'
                   }`}
                 />
+              )}
+
+              {/* Spinner ringan saat transisi masuk & persiapan kamera */}
+              {!cameraReady && !cameraError && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
+                >
+                  <span className="w-[calc(28*var(--u))] h-[calc(28*var(--u))] rounded-full border-[2.5px] border-white/20 border-t-white/85 animate-spin" />
+                </div>
               )}
 
               {focusReticle && (
@@ -3922,7 +3852,7 @@ export const ScanStrukPage: React.FC<ScanStrukPageProps> = ({
                   </div>
                 )}
 
-                {cameraReady && !cameraError && !isClosing && (
+                {cameraReady && !cameraError && (
                   <div
                     aria-hidden={walletPickerOpen}
                     style={{
