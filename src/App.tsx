@@ -182,8 +182,8 @@ const AUTH_READY_WITH_SESSION_TIMEOUT_MS = 8000;
 const NOTIF_EVAL_DEBOUNCE_MS = 450;
 const SMART_SCHEDULE_DEBOUNCE_MS = 800;
 const MAX_TRAY_DISPATCH_PER_BATCH = 3;
-const NAV_ENTER_MS = 420;
-const NAV_EXIT_MS = 400;
+const NAV_ENTER_MS = 350;
+const NAV_EXIT_MS = 310;
 
 const ROUTINE_FREQ_MULTIPLIER: Record<RoutineFrequency, number> = {
   daily: 30,
@@ -2143,6 +2143,12 @@ export default function App() {
     const prev = subpageRef.current;
     if (!prev) return;
 
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('mykas:subpage-closing', { detail: { id: prev.id } })
+      );
+    }
+
     cancelTransitionSchedulers();
 
     if (isFullScreenRoute(prev)) {
@@ -2468,19 +2474,14 @@ export default function App() {
     isBerandaRoot || isAnalisisRoot || isRiwayatRoot || isProfilRoot;
   const shellBgClass = darkModeEnabled ? 'bg-[#111216]' : 'bg-[#FAFAFA]';
 
-  // Jaga layar utama tetap GPU-warm saat berada tepat di bawah sub-halaman level 1 (0 re-rasterize saat Back)
+  // Prinsip Smooth Transisi 60fps: Modal Slide Up tidak memakai scale() di layar belakang (0 re-rasterize WebView),
+  // sedangkan Native Stack memakai parallax halus -12% yang sinkron dengan layar depan.
   const backRestTransform = isTopEntryModal
-    ? 'translate3d(0, 0, 0) scale(0.97)'
-    : 'translate3d(-16%, 0, 0)';
-  const backActiveTransform = isTopEntryModal
-    ? 'translate3d(0, 0, 0) scale(1)'
-    : 'translate3d(0, 0, 0)';
-  const backInClass = isTopEntryModal
-    ? 'mk-nav-modal-back-in'
-    : 'mk-nav-back-in';
-  const backOutClass = isTopEntryModal
-    ? 'mk-nav-modal-back-out'
-    : 'mk-nav-back-out';
+    ? 'translate3d(0, 0, 0)'
+    : 'translate3d(-12%, 0, 0)';
+  const backActiveTransform = 'translate3d(0, 0, 0)';
+  const backInClass = isTopEntryModal ? 'mk-nav-layer' : 'mk-nav-back-in';
+  const backOutClass = isTopEntryModal ? 'mk-nav-layer' : 'mk-nav-back-out';
 
   let mainColumnTransitionClass = '';
   let mainColumnStyle: React.CSSProperties | undefined;
@@ -2925,7 +2926,7 @@ export default function App() {
           </main>
         </div>
 
-        {/* Bottom Navbar tetap GPU-warm & ikut mundur halus bersama layar utama saat stack level 1 */}
+        {/* Bottom Navbar tetap GPU-warm & sinkron dengan layar utama saat stack level 1 */}
         <div
           style={mainColumnStyle}
           className={
