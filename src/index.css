@@ -124,7 +124,7 @@ header.sticky {
     transform: translate3d(calc(18 * var(--u)), 0, 0) !important;
   }
 
-  /* Transisi Native Stack (Persistent Stack + Double-rAF GPU Transition — 60fps Android WebView) */
+  /* Transisi Native Stack (Persistent Stack + GPU Warm Layer — Kurva Native 60fps) */
   .mk-nav-layer {
     contain: layout style paint;
     -webkit-backface-visibility: hidden;
@@ -133,8 +133,8 @@ header.sticky {
   }
 
   .mk-nav-front-in {
-    box-shadow: -3px 0 10px rgba(0, 0, 0, 0.12);
-    transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow: -2px 0 10px rgba(0, 0, 0, 0.12);
+    transition: transform 400ms cubic-bezier(0.32, 0.72, 0, 1);
     contain: layout style paint;
     -webkit-backface-visibility: hidden;
     backface-visibility: hidden;
@@ -142,8 +142,8 @@ header.sticky {
   }
 
   .mk-nav-front-out {
-    box-shadow: -3px 0 10px rgba(0, 0, 0, 0.12);
-    transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow: -2px 0 10px rgba(0, 0, 0, 0.12);
+    transition: transform 380ms cubic-bezier(0.32, 0.72, 0, 1);
     contain: layout style paint;
     -webkit-backface-visibility: hidden;
     backface-visibility: hidden;
@@ -151,7 +151,7 @@ header.sticky {
   }
 
   .mk-nav-back-in {
-    transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 400ms cubic-bezier(0.32, 0.72, 0, 1);
     contain: layout style paint;
     -webkit-backface-visibility: hidden;
     backface-visibility: hidden;
@@ -159,7 +159,7 @@ header.sticky {
   }
 
   .mk-nav-back-out {
-    transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 380ms cubic-bezier(0.32, 0.72, 0, 1);
     contain: layout style paint;
     -webkit-backface-visibility: hidden;
     backface-visibility: hidden;
@@ -167,17 +167,17 @@ header.sticky {
   }
 
   .mk-nav-scrim-in {
-    transition: opacity 380ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: opacity 400ms cubic-bezier(0.32, 0.72, 0, 1);
     will-change: opacity;
   }
 
   .mk-nav-scrim-out {
-    transition: opacity 360ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: opacity 380ms cubic-bezier(0.32, 0.72, 0, 1);
     will-change: opacity;
   }
 
   .mk-nav-detail-in {
-    animation: mk-nav-detail-in 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: mk-nav-detail-in 320ms cubic-bezier(0.32, 0.72, 0, 1) backwards;
     -webkit-backface-visibility: hidden;
     backface-visibility: hidden;
     will-change: transform, opacity;
