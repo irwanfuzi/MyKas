@@ -1,4 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
@@ -53,6 +60,13 @@ import {
 
 export type UserGender = 'male' | 'female' | 'other';
 type PinFlowStep = 'verify' | 'create' | 'confirm' | 'success';
+type StackTransitionPhase =
+  | 'closed'
+  | 'enter-prep'
+  | 'entering'
+  | 'settled'
+  | 'exit-prep'
+  | 'exiting';
 
 export interface UserProfileData {
   fullName: string;
@@ -89,6 +103,8 @@ export interface ProfilPageProps {
 
 const APP_FALLBACK_VERSION = '1.0.0';
 const PIN_LENGTH = 6;
+const NAV_ENTER_MS = 380;
+const NAV_EXIT_MS = 360;
 const PIN_KEYPAD_KEYS = [
   '1',
   '2',
@@ -311,6 +327,133 @@ function emitNotifPrefChange(): void {
   }
 }
 
+/**
+ * Helper transisi Native Stack (Double-rAF GPU Transition) khusus Mobile + PWA
+ * agar portal sub-halaman penuh di Profil (Edit Profil & PIN Keamanan) meluncur 60fps
+ * tanpa frame drop, sama persis dengan transisi sub-halaman di App.tsx.
+ */
+function useNativeStackTransition(open: boolean, enabled: boolean) {
+  const [phase, setPhase] = useState<StackTransitionPhase>(
+    open ? 'settled' : 'closed'
+  );
+  const phaseRef = useRef<StackTransitionPhase>(phase);
+  phaseRef.current = phase;
+
+  const raf1Ref = useRef<number | null>(null);
+  const raf2Ref = useRef<number | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  const clearSchedulers = useCallback(() => {
+    if (raf1Ref.current !== null) {
+      window.cancelAnimationFrame(raf1Ref.current);
+      raf1Ref.current = null;
+    }
+    if (raf2Ref.current !== null) {
+      window.cancelAnimationFrame(raf2Ref.current);
+      raf2Ref.current = null;
+    }
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    clearSchedulers();
+
+    if (open) {
+      if (!enabled) {
+        setPhase('settled');
+        return;
+      }
+      if (phaseRef.current === 'settled' || phaseRef.current === 'entering') {
+        return;
+      }
+
+      setPhase('enter-prep');
+      raf1Ref.current = window.requestAnimationFrame(() => {
+        raf1Ref.current = null;
+        raf2Ref.current = window.requestAnimationFrame(() => {
+          raf2Ref.current = null;
+          setPhase('entering');
+          timerRef.current = window.setTimeout(() => {
+            setPhase('settled');
+            timerRef.current = null;
+          }, NAV_ENTER_MS);
+        });
+      });
+      return;
+    }
+
+    if (phaseRef.current === 'closed') return;
+
+    if (!enabled) {
+      setPhase('closed');
+      return;
+    }
+
+    setPhase('exit-prep');
+    raf1Ref.current = window.requestAnimationFrame(() => {
+      raf1Ref.current = null;
+      raf2Ref.current = window.requestAnimationFrame(() => {
+        raf2Ref.current = null;
+        setPhase('exiting');
+        timerRef.current = window.setTimeout(() => {
+          setPhase('closed');
+          timerRef.current = null;
+        }, NAV_EXIT_MS);
+      });
+    });
+  }, [open, enabled, clearSchedulers]);
+
+  useEffect(() => clearSchedulers, [clearSchedulers]);
+
+  const isMounted = phase !== 'closed';
+  const isExiting = phase === 'exit-prep' || phase === 'exiting';
+  const showScrim =
+    enabled &&
+    (phase === 'enter-prep' ||
+      phase === 'entering' ||
+      phase === 'exit-prep' ||
+      phase === 'exiting');
+
+  const panelClass = !enabled
+    ? ''
+    : phase === 'entering'
+      ? 'mk-nav-front-in'
+      : phase === 'exiting'
+        ? 'mk-nav-front-out pointer-events-none'
+        : phase === 'exit-prep'
+          ? 'pointer-events-none'
+          : '';
+
+  const panelStyle: React.CSSProperties | undefined = !enabled
+    ? undefined
+    : phase === 'enter-prep' || phase === 'exiting'
+      ? { transform: 'translate3d(100%, 0, 0)' }
+      : { transform: 'translate3d(0, 0, 0)' };
+
+  const scrimClass =
+    phase === 'entering'
+      ? 'mk-nav-scrim-in'
+      : phase === 'exiting'
+        ? 'mk-nav-scrim-out'
+        : '';
+
+  const scrimOpacity =
+    phase === 'entering' || phase === 'exit-prep' ? 1 : 0;
+
+  return {
+    isMounted,
+    isExiting,
+    showScrim,
+    panelClass,
+    panelStyle,
+    scrimClass,
+    scrimOpacity
+  };
+}
+
 interface ToggleSwitchProps {
   checked: boolean;
   onToggle: () => void;
@@ -485,6 +628,22 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
   const { context } = useDisplayContext();
   const isId = language === 'id';
 
+  const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => setIsDesktopViewport(window.innerWidth >= 1024);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const isMobileTransitionEnabled =
+    !isDesktopViewport &&
+    context !== 'desktop-web' &&
+    context !== 'mobile-desktop-mode';
+
   // Preferensi terisolasi per konteks tampilan (Mobile + PWA)
   const [pinEnabled, setPinEnabled] = useState<boolean>(() =>
     readContextPreference<boolean>('pin_lock_enabled', false)
@@ -532,6 +691,16 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
   const [firstPinDraft, setFirstPinDraft] = useState('');
   const [pinError, setPinError] = useState('');
   const [pinManageSheetOpen, setPinManageSheetOpen] = useState(false);
+
+  // Transisi Native Stack (Double-rAF) untuk Edit Profil & PIN Keamanan
+  const editStack = useNativeStackTransition(
+    editProfilOpen,
+    isMobileTransitionEnabled
+  );
+  const pinStack = useNativeStackTransition(
+    pinScreenOpen,
+    isMobileTransitionEnabled
+  );
 
   const [passwordSheetOpen, setPasswordSheetOpen] = useState(false);
   const [passwordResetSent, setPasswordResetSent] = useState(false);
@@ -593,9 +762,12 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
     }
   }, [darkModeEnabled]);
 
-  // Kunci scroll halaman belakang saat subpage penuh terbuka
+  // Kunci scroll halaman belakang selama subpage penuh terbuka maupun sedang animasi tutup
   useEffect(() => {
-    if ((!editProfilOpen && !pinScreenOpen) || typeof document === 'undefined') {
+    if (
+      (!editStack.isMounted && !pinStack.isMounted) ||
+      typeof document === 'undefined'
+    ) {
       return;
     }
     const prevOverflow = document.body.style.overflow;
@@ -603,7 +775,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
     return () => {
       document.body.style.overflow = prevOverflow;
     };
-  }, [editProfilOpen, pinScreenOpen]);
+  }, [editStack.isMounted, pinStack.isMounted]);
 
   const blurActiveInput = useCallback(() => {
     triggerHaptic(8);
@@ -633,7 +805,6 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
     setPinInput('');
     setFirstPinDraft('');
     setPinError('');
-    setPinIsChanging(false);
     setPinScreenOpen(false);
   }, []);
 
@@ -1365,734 +1536,758 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
         </div>
       </div>
 
-      {/* ================= FULL-SCREEN PIN KEAMANAN (PORTAL) ================= */}
-      {pinScreenOpen &&
+      {/* ================= FULL-SCREEN PIN KEAMANAN (PORTAL — NATIVE STACK) ================= */}
+      {pinStack.isMounted &&
         typeof document !== 'undefined' &&
         createPortal(
-          <div
-            onContextMenu={(e) => e.preventDefault()}
-            className={`fixed inset-0 z-[80] flex justify-center overflow-x-clip select-none ${
-              isDark
-                ? 'bg-[#111216]'
-                : pinStep === 'success'
-                  ? 'bg-white'
-                  : 'bg-[#FAFAFA]'
-            }`}
-          >
-            <div className="w-full max-w-[680px] h-dvh flex flex-col overflow-hidden">
-              {/* Header Maroon Seragam */}
-              <header
-                style={{ paddingTop: 'calc(14 * var(--u) + var(--sat))' }}
-                className="shrink-0 bg-[#730217] text-white px-[calc(16*var(--u))] pb-[calc(14*var(--u))]"
-              >
-                <div className="flex items-center gap-[calc(12*var(--u))] h-[calc(32*var(--u))]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(10);
-                      handlePinScreenBack();
-                    }}
-                    aria-label={isId ? 'Kembali' : 'Back'}
-                    className="w-[calc(32*var(--u))] h-[calc(32*var(--u))] -ml-[calc(4*var(--u))] rounded-full active:bg-white/15 flex items-center justify-center text-white shrink-0 transition-transform duration-200 active:scale-90"
-                  >
-                    <ArrowLeft
-                      className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
-                      strokeWidth={2.2}
-                    />
-                  </button>
-                  <h1 className="text-[calc(19*var(--u))] font-bold tracking-[-0.02em] leading-none truncate text-white">
-                    {isId ? 'PIN Keamanan' : 'Security PIN'}
-                  </h1>
-                </div>
-              </header>
+          <>
+            {pinStack.showScrim && (
+              <div
+                aria-hidden="true"
+                style={{ opacity: pinStack.scrimOpacity }}
+                className={`fixed inset-0 z-[79] bg-black/22 pointer-events-none ${pinStack.scrimClass}`}
+              />
+            )}
 
-              {pinStep === 'success' ? (
-                /* Tampilan Berhasil Buat / Ubah PIN */
-                <div
-                  style={{ paddingBottom: 'calc(22 * var(--u) + var(--sab))' }}
-                  className={`flex-1 min-h-0 flex flex-col justify-between px-[calc(24*var(--u))] pt-[calc(24*var(--u))] ${
-                    isDark ? 'bg-[#111216]' : 'bg-white'
-                  }`}
+            <div
+              onContextMenu={(e) => e.preventDefault()}
+              aria-hidden={pinStack.isExiting}
+              style={pinStack.panelStyle}
+              className={`fixed inset-0 z-[80] flex justify-center overflow-x-clip select-none ${
+                isDark
+                  ? 'bg-[#111216]'
+                  : pinStep === 'success'
+                    ? 'bg-white'
+                    : 'bg-[#FAFAFA]'
+              } ${pinStack.panelClass}`}
+            >
+              <div className="w-full max-w-[680px] h-dvh flex flex-col overflow-hidden">
+                {/* Header Maroon Seragam */}
+                <header
+                  style={{ paddingTop: 'calc(14 * var(--u) + var(--sat))' }}
+                  className="shrink-0 bg-[#730217] text-white px-[calc(16*var(--u))] pb-[calc(14*var(--u))]"
                 >
-                  <div className="flex-1 flex flex-col items-center justify-center text-center -mt-[calc(24*var(--u))]">
-                    {/* Ilustrasi Perisai + Gembok Maroon + Centang Hijau + Kilau */}
-                    <div className="relative w-[calc(118*var(--u))] h-[calc(118*var(--u))] flex items-center justify-center">
-                      {/* Aksen 3 Garis Kilau di Kanan Atas */}
-                      <svg
-                        viewBox="0 0 32 32"
-                        fill="none"
-                        aria-hidden="true"
-                        className="absolute -top-[calc(6*var(--u))] -right-[calc(4*var(--u))] w-[calc(30*var(--u))] h-[calc(30*var(--u))]"
-                      >
-                        <path
-                          d="M7 11L10 3"
-                          stroke={isDark ? '#E06A7D' : '#730217'}
-                          strokeWidth="3"
-                          strokeLinecap="round"
-                        />
-                        <path
-                          d="M15 15L22 9"
-                          stroke={isDark ? '#E06A7D' : '#730217'}
-                          strokeWidth="3"
-                          strokeLinecap="round"
-                        />
-                        <path
-                          d="M19 22L28 20"
-                          stroke={isDark ? '#E06A7D' : '#730217'}
-                          strokeWidth="3"
-                          strokeLinecap="round"
-                        />
-                      </svg>
-
-                      <svg
-                        viewBox="0 0 80 86"
-                        fill="none"
-                        aria-hidden="true"
-                        className="w-[calc(104*var(--u))] h-[calc(104*var(--u))]"
-                      >
-                        <path
-                          d="M40 4L10 16V40C10 59.5 23 75.5 40 82C57 75.5 70 59.5 70 40V16L40 4Z"
-                          fill={isDark ? '#3B1720' : '#FBE9ED'}
-                          stroke={isDark ? 'rgba(224,106,125,0.28)' : '#F5D4DC'}
-                          strokeWidth="1.5"
-                        />
-                      </svg>
-
-                      <Lock
-                        className={`absolute w-[calc(44*var(--u))] h-[calc(44*var(--u))] ${
-                          isDark ? 'text-[#E06A7D]' : 'text-[#730217]'
-                        }`}
+                  <div className="flex items-center gap-[calc(12*var(--u))] h-[calc(32*var(--u))]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(10);
+                        handlePinScreenBack();
+                      }}
+                      aria-label={isId ? 'Kembali' : 'Back'}
+                      className="w-[calc(32*var(--u))] h-[calc(32*var(--u))] -ml-[calc(4*var(--u))] rounded-full active:bg-white/15 flex items-center justify-center text-white shrink-0 transition-transform duration-200 active:scale-90"
+                    >
+                      <ArrowLeft
+                        className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
                         strokeWidth={2.2}
                       />
-
-                      {/* Lencana Centang Hijau di Kanan Bawah */}
-                      <span
-                        className={`absolute bottom-[calc(8*var(--u))] right-[calc(6*var(--u))] w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-full bg-[#4CCB82] text-white border-[3px] flex items-center justify-center ${
-                          isDark ? 'border-[#111216]' : 'border-white'
-                        }`}
-                      >
-                        <Check
-                          className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
-                          strokeWidth={3}
-                        />
-                      </span>
-                    </div>
-
-                    <h2
-                      className={`mt-[calc(18*var(--u))] text-[calc(21*var(--u))] font-bold tracking-[-0.02em] ${sheetTitleClass}`}
-                    >
-                      {pinIsChanging
-                        ? isId
-                          ? 'PIN Berhasil Diubah'
-                          : 'PIN Updated Successfully'
-                        : isId
-                          ? 'PIN Berhasil Diaktifkan'
-                          : 'PIN Activated Successfully'}
-                    </h2>
-
-                    <p
-                      className={`mt-[calc(8*var(--u))] text-[calc(13.5*var(--u))] leading-relaxed max-w-[calc(285*var(--u))] ${sheetSubClass}`}
-                    >
-                      {pinIsChanging
-                        ? isId
-                          ? 'PIN keamanan baru Anda telah tersimpan dan siap digunakan untuk melindungi akses ke MyKas.'
-                          : 'Your new security PIN has been saved and is ready to protect access to MyKas.'
-                        : isId
-                          ? 'PIN keamanan Anda telah dibuat dan siap digunakan untuk melindungi akses ke MyKas.'
-                          : 'Your security PIN has been created and is ready to protect access to MyKas.'}
-                    </p>
+                    </button>
+                    <h1 className="text-[calc(19*var(--u))] font-bold tracking-[-0.02em] leading-none truncate text-white">
+                      {isId ? 'PIN Keamanan' : 'Security PIN'}
+                    </h1>
                   </div>
+                </header>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(10);
-                      closePinScreen();
-                    }}
-                    className="w-full h-[calc(46*var(--u))] rounded-[calc(10*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] transition-[transform,background-color] duration-[220ms] active:scale-[0.985]"
-                  >
-                    <Check
-                      className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
-                      strokeWidth={2.6}
-                    />
-                    <span>{isId ? 'Selesai' : 'Done'}</span>
-                  </button>
-                </div>
-              ) : (
-                /* Konten Utama Input PIN & Keypad Numerik (Gaya LockScreen) */
-                <div
-                  style={{ paddingBottom: 'calc(28 * var(--u) + var(--sab))' }}
-                  className={`flex-1 min-h-0 flex flex-col items-center justify-between px-[calc(24*var(--u))] pt-[calc(28*var(--u))] ${
-                    isDark ? 'bg-[#111216]' : 'bg-[#FAFAFA]'
-                  }`}
-                >
-                  {/* Bagian Atas: Perisai Gembok + Judul + 6 Kotak PIN */}
-                  <div className="w-full flex flex-col items-center">
-                    {/* Ikon Perisai + Gembok Maroon */}
-                    <div className="relative w-[calc(92*var(--u))] h-[calc(92*var(--u))] flex items-center justify-center">
-                      <svg
-                        viewBox="0 0 80 86"
-                        fill="none"
-                        aria-hidden="true"
-                        className="w-full h-full"
-                      >
-                        <path
-                          d="M40 4L10 16V40C10 59.5 23 75.5 40 82C57 75.5 70 59.5 70 40V16L40 4Z"
-                          fill={isDark ? '#3B1720' : '#FBE9ED'}
-                          stroke={isDark ? 'rgba(224,106,125,0.28)' : '#F5D4DC'}
-                          strokeWidth="1.5"
-                        />
-                      </svg>
-                      <Lock
-                        className={`absolute w-[calc(38*var(--u))] h-[calc(38*var(--u))] ${
-                          isDark ? 'text-[#E06A7D]' : 'text-[#730217]'
-                        }`}
-                        strokeWidth={2.2}
-                      />
-                    </div>
-
-                    <h2
-                      className={`mt-[calc(12*var(--u))] text-[calc(20*var(--u))] font-bold tracking-[-0.02em] text-center ${sheetTitleClass}`}
-                    >
-                      {pinHeading}
-                    </h2>
-                    <p
-                      className={`mt-[calc(6*var(--u))] text-[calc(13*var(--u))] text-center leading-relaxed max-w-[calc(280*var(--u))] ${sheetSubClass}`}
-                    >
-                      {pinSubheading}
-                    </p>
-
-                    {/* 6 Kotak Input PIN */}
-                    <div className="mt-[calc(26*var(--u))] w-full max-w-[calc(336*var(--u))] grid grid-cols-6 gap-[calc(8*var(--u))]">
-                      {Array.from({ length: PIN_LENGTH }).map((_, idx) => {
-                        const isFilled = idx < pinInput.length;
-                        const isActive = idx === pinInput.length;
-                        const hasError = Boolean(pinError);
-
-                        return (
-                          <div
-                            key={idx}
-                            className={`aspect-square rounded-[calc(12*var(--u))] border-[1.75px] flex items-center justify-center transition-colors duration-200 ${
-                              hasError
-                                ? isDark
-                                  ? 'border-[#F07178] bg-[#191A20]'
-                                  : 'border-[#BF0B2C] bg-white'
-                                : isActive
-                                  ? isDark
-                                    ? 'border-[#E06A7D] bg-[#191A20]'
-                                    : 'border-[#730217] bg-white'
-                                  : isDark
-                                    ? 'border-[#30333D] bg-[#191A20]'
-                                    : 'border-[#CBD5E1] bg-white'
-                            }`}
-                          >
-                            {isFilled ? (
-                              <span
-                                className={`w-[calc(12*var(--u))] h-[calc(12*var(--u))] rounded-full ${
-                                  isDark ? 'bg-[#E7E8EC]' : 'bg-[#730217]'
-                                }`}
-                              />
-                            ) : isActive ? (
-                              <span
-                                className={`w-[2px] h-[calc(22*var(--u))] rounded-full animate-pulse ${
-                                  isDark ? 'bg-[#E06A7D]' : 'bg-[#730217]'
-                                }`}
-                              />
-                            ) : null}
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {/* Pesan Error */}
-                    <div className="min-h-[calc(22*var(--u))] mt-[calc(10*var(--u))] flex items-center justify-center">
-                      {pinError && (
-                        <p className="text-[calc(12.5*var(--u))] font-medium text-[#BF0B2C] dark:text-[#F07178] text-center">
-                          {pinError}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Keypad Numerik Seragam dengan LockScreen */}
-                  <div className="w-full max-w-[calc(296*var(--u))]">
-                    <div className="grid grid-cols-3 gap-[calc(10*var(--u))]">
-                      {PIN_KEYPAD_KEYS.map((key, idx) => {
-                        if (key === '') {
-                          return <div key={`empty-${idx}`} />;
-                        }
-
-                        if (key === 'DEL') {
-                          return (
-                            <button
-                              key="DEL"
-                              type="button"
-                              disabled={
-                                pinInput.length === 0 || pinManageSheetOpen
-                              }
-                              onClick={handlePinBackspace}
-                              aria-label={isId ? 'Hapus digit' : 'Delete digit'}
-                              className={pinKeypadBtnClass}
-                            >
-                              <Delete className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]" />
-                            </button>
-                          );
-                        }
-
-                        return (
-                          <button
-                            key={key}
-                            type="button"
-                            disabled={pinManageSheetOpen}
-                            onClick={() => handlePinDigitPress(key)}
-                            className={`${pinKeypadBtnClass} text-[calc(20*var(--u))] font-semibold tabular-nums`}
-                          >
-                            {key}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>,
-          document.body
-        )}
-
-      {/* ================= FULL-SCREEN EDIT PROFIL (PORTAL) ================= */}
-      {editProfilOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            onContextMenu={(e) => e.preventDefault()}
-            className={`fixed inset-0 z-[80] flex justify-center overflow-x-clip select-none ${
-              isDark ? 'bg-[#111216]' : 'bg-white'
-            }`}
-          >
-            <div className="w-full max-w-[680px] h-dvh flex flex-col overflow-hidden">
-              {/* Header Maroon Seragam */}
-              <header
-                style={{ paddingTop: 'calc(14 * var(--u) + var(--sat))' }}
-                className="shrink-0 bg-[#730217] text-white px-[calc(16*var(--u))] pb-[calc(14*var(--u))]"
-              >
-                <div className="flex items-center gap-[calc(12*var(--u))] h-[calc(32*var(--u))]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(10);
-                      closeEditProfil();
-                    }}
-                    aria-label={isId ? 'Kembali' : 'Back'}
-                    className="w-[calc(32*var(--u))] h-[calc(32*var(--u))] -ml-[calc(4*var(--u))] rounded-full active:bg-white/15 flex items-center justify-center text-white shrink-0 transition-transform duration-200 active:scale-90"
-                  >
-                    <ArrowLeft
-                      className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
-                      strokeWidth={2.2}
-                    />
-                  </button>
-                  <h1 className="text-[calc(19*var(--u))] font-bold tracking-[-0.02em] leading-none truncate text-white">
-                    {isId ? 'Edit Profil' : 'Edit Profile'}
-                  </h1>
-                </div>
-              </header>
-
-              {/* Bahu Lengkungan Kanvas */}
-              <div className="relative flex-1 min-h-0 flex flex-col -mt-[1px] pt-[1px]">
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 top-0 h-[calc(28*var(--u))] bg-[#730217]"
-                />
-
-                <form
-                  ref={editFormRef}
-                  onFocusCapture={() => setIsEditInputFocused(true)}
-                  onBlurCapture={(e) => {
-                    const nextTarget = e.relatedTarget as Node | null;
-                    if (
-                      !nextTarget ||
-                      !editFormRef.current?.contains(nextTarget)
-                    ) {
-                      setIsEditInputFocused(false);
-                    }
-                  }}
-                  onSubmit={handleSaveProfileForm}
-                  className={`relative flex-1 min-h-0 flex flex-col rounded-t-[calc(24*var(--u))] overflow-hidden ${
-                    isDark ? 'bg-[#111216]' : 'bg-white'
-                  }`}
-                >
-                  {/* Area Form Scrollable */}
-                  <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-[calc(18*var(--u))] pt-[calc(20*var(--u))] pb-[calc(16*var(--u))] space-y-[calc(18*var(--u))]">
-                    {/* Avatar Bergaya Native WhatsApp */}
-                    <div className="flex justify-center">
-                      <div className="relative">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic(10);
-                            if (isEditInputFocused) blurActiveInput();
-                            if (profileData.avatarDataUrl) {
-                              setAvatarViewerOpen(true);
-                            } else {
-                              setConfirmDeleteAvatarOpen(false);
-                              setAvatarSheetOpen(true);
-                            }
-                          }}
-                          aria-label={
-                            profileData.avatarDataUrl
-                              ? isId
-                                ? 'Lihat foto profil'
-                                : 'View profile photo'
-                              : isId
-                                ? 'Tambah foto profil'
-                                : 'Add profile photo'
-                          }
-                          className={`w-[calc(104*var(--u))] h-[calc(104*var(--u))] rounded-full overflow-hidden flex items-center justify-center transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
-                            isDark
-                              ? 'bg-[#3B1720] text-[#E06A7D]'
-                              : 'bg-[#FDF2F5] text-[#730217]'
-                          }`}
-                        >
-                          {profileData.avatarDataUrl ? (
-                            <img
-                              src={profileData.avatarDataUrl}
-                              alt={displayFullName}
-                              decoding="sync"
-                              draggable={false}
-                              className="w-full h-full object-cover pointer-events-none"
-                            />
-                          ) : (
-                            <UserRound
-                              className="w-[calc(46*var(--u))] h-[calc(46*var(--u))]"
-                              strokeWidth={1.7}
-                            />
-                          )}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic(10);
-                            if (isEditInputFocused) blurActiveInput();
-                            setConfirmDeleteAvatarOpen(false);
-                            setAvatarSheetOpen(true);
-                          }}
-                          aria-label={
-                            isId ? 'Ubah foto profil' : 'Change profile photo'
-                          }
-                          className={`absolute bottom-[calc(2*var(--u))] right-[calc(2*var(--u))] w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white border-[2.5px] flex items-center justify-center transition-transform duration-[220ms] active:scale-90 ${
-                            isDark ? 'border-[#111216]' : 'border-white'
-                          }`}
-                        >
-                          <Camera
-                            className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]"
-                            strokeWidth={2.2}
-                          />
-                        </button>
-                      </div>
-                    </div>
-
-                    {profileSaveError && (
-                      <div className="p-[calc(11*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C]/10 text-[#BF0B2C] dark:text-[#F07178] text-[calc(12.5*var(--u))] font-medium">
-                        {profileSaveError}
-                      </div>
-                    )}
-
-                    {/* Bagian 1: Informasi Akun */}
-                    <section className="space-y-[calc(13*var(--u))]">
-                      <h2
-                        className={`text-[calc(13*var(--u))] font-semibold tracking-[-0.01em] ${sheetSubClass}`}
-                      >
-                        {isId ? 'Informasi Akun' : 'Account Information'}
-                      </h2>
-
-                      {/* Nama Lengkap (Auto Kapital Awal Kata) */}
-                      <div className="flex items-start gap-[calc(12*var(--u))]">
-                        <UserRound
-                          className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] mt-[calc(1*var(--u))] shrink-0 ${
-                            isDark ? 'text-[#E06A7D]' : 'text-[#730217]'
-                          }`}
-                          strokeWidth={2}
-                        />
-                        <div className="flex-1 min-w-0 space-y-[calc(6*var(--u))]">
-                          <label
-                            htmlFor="mk-edit-fullname"
-                            className={`block text-[calc(13.5*var(--u))] font-semibold leading-none ${sheetTitleClass}`}
-                          >
-                            {isId ? 'Nama Lengkap' : 'Full Name'}{' '}
-                            <span className="text-[#BF0B2C] dark:text-[#F07178]">*</span>
-                          </label>
-                          <div
-                            className={`h-[calc(44*var(--u))] px-[calc(13*var(--u))] rounded-[calc(10*var(--u))] border transition-colors duration-[220ms] flex items-center gap-[calc(8*var(--u))] ${editFieldBoxClass}`}
-                          >
-                            <input
-                              id="mk-edit-fullname"
-                              type="text"
-                              autoCapitalize="words"
-                              value={draftName}
-                              onChange={(e) => {
-                                setProfileSaveError('');
-                                setDraftName(
-                                  formatNameTitleCase(e.target.value)
-                                );
-                              }}
-                              placeholder={
-                                isId ? 'Masukkan nama lengkap' : 'Enter full name'
-                              }
-                              className={`w-full bg-transparent text-[calc(14*var(--u))] font-medium outline-none select-text ${sheetTitleClass}`}
-                            />
-                            {draftName.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  triggerHaptic(8);
-                                  setDraftName('');
-                                }}
-                                aria-label={isId ? 'Hapus nama' : 'Clear name'}
-                                className={`w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] flex items-center justify-center shrink-0 active:scale-90 transition-transform ${clearBtnClass}`}
-                              >
-                                <X className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Email (Read-only) */}
-                      <div className="flex items-start gap-[calc(12*var(--u))]">
-                        <Mail
-                          className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] mt-[calc(1*var(--u))] shrink-0 ${
-                            isDark ? 'text-[#E06A7D]' : 'text-[#730217]'
-                          }`}
-                          strokeWidth={2}
-                        />
-                        <div className="flex-1 min-w-0 space-y-[calc(6*var(--u))]">
-                          <span
-                            className={`block text-[calc(13.5*var(--u))] font-semibold leading-none ${sheetTitleClass}`}
-                          >
-                            Email
-                          </span>
-                          <div
-                            className={`h-[calc(44*var(--u))] px-[calc(13*var(--u))] rounded-[calc(10*var(--u))] flex items-center ${
-                              isDark
-                                ? 'bg-[#202229] text-[#8D94A3]'
-                                : 'bg-[#EEF1F5] text-[#64748B]'
-                            }`}
-                          >
-                            <span className="text-[calc(14*var(--u))] font-medium truncate">
-                              {profileData.email || '-'}
-                            </span>
-                          </div>
-                          <p
-                            className={`flex items-center gap-[calc(6*var(--u))] text-[calc(11.5*var(--u))] leading-snug ${sheetSubClass}`}
-                          >
-                            <Info
-                              className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] shrink-0"
-                              strokeWidth={2}
-                            />
-                            <span>
-                              {isId
-                                ? 'Email tidak dapat diubah di sini.'
-                                : 'Email cannot be changed here.'}
-                            </span>
-                          </p>
-                        </div>
-                      </div>
-                    </section>
-
-                    <div
-                      className={`h-px ${
-                        isDark ? 'bg-[#292B33]' : 'bg-[#F1F5F9]'
-                      }`}
-                    />
-
-                    {/* Bagian 2: Informasi Tambahan */}
-                    <section className="space-y-[calc(13*var(--u))]">
-                      <h2
-                        className={`text-[calc(13*var(--u))] font-semibold tracking-[-0.01em] ${sheetSubClass}`}
-                      >
-                        {isId
-                          ? 'Informasi Tambahan'
-                          : 'Additional Information'}
-                      </h2>
-
-                      {/* Nomor Telepon */}
-                      <div className="flex items-start gap-[calc(12*var(--u))]">
-                        <Phone
-                          className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] mt-[calc(1*var(--u))] shrink-0 ${
-                            isDark ? 'text-[#E06A7D]' : 'text-[#730217]'
-                          }`}
-                          strokeWidth={2}
-                        />
-                        <div className="flex-1 min-w-0 space-y-[calc(6*var(--u))]">
-                          <label
-                            htmlFor="mk-edit-phone"
-                            className={`block text-[calc(13.5*var(--u))] font-semibold leading-none ${sheetTitleClass}`}
-                          >
-                            {isId ? 'Nomor Telepon' : 'Phone Number'}
-                          </label>
-                          <div
-                            className={`h-[calc(44*var(--u))] px-[calc(13*var(--u))] rounded-[calc(10*var(--u))] border transition-colors duration-[220ms] flex items-center gap-[calc(8*var(--u))] ${editFieldBoxClass}`}
-                          >
-                            <input
-                              id="mk-edit-phone"
-                              type="tel"
-                              inputMode="tel"
-                              maxLength={20}
-                              value={draftPhone}
-                              onChange={(e) => {
-                                setProfileSaveError('');
-                                setDraftPhone(
-                                  e.target.value.replace(/[^0-9+\-\s]/g, '')
-                                );
-                              }}
-                              placeholder="+62 812 3456 7890"
-                              className={`w-full bg-transparent text-[calc(14*var(--u))] font-medium tabular-nums outline-none select-text ${sheetTitleClass}`}
-                            />
-                            {draftPhone.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  triggerHaptic(8);
-                                  setDraftPhone('');
-                                }}
-                                aria-label={
-                                  isId ? 'Hapus nomor telepon' : 'Clear phone'
-                                }
-                                className={`w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] flex items-center justify-center shrink-0 active:scale-90 transition-transform ${clearBtnClass}`}
-                              >
-                                <X className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Tanggal Lahir (Kalender Kustom MyKas) */}
-                      <div className="flex items-start gap-[calc(12*var(--u))]">
-                        <Calendar
-                          className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] mt-[calc(1*var(--u))] shrink-0 ${
-                            isDark ? 'text-[#E06A7D]' : 'text-[#730217]'
-                          }`}
-                          strokeWidth={2}
-                        />
-                        <div className="flex-1 min-w-0 space-y-[calc(6*var(--u))]">
-                          <span
-                            className={`block text-[calc(13.5*var(--u))] font-semibold leading-none ${sheetTitleClass}`}
-                          >
-                            {isId ? 'Tanggal Lahir' : 'Date of Birth'}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={handleOpenBirthDatePicker}
-                            className={`w-full h-[calc(44*var(--u))] px-[calc(13*var(--u))] rounded-[calc(10*var(--u))] border transition-colors duration-[220ms] flex items-center justify-between gap-[calc(8*var(--u))] text-left ${editFieldBoxClass}`}
-                          >
-                            <span
-                              className={`text-[calc(14*var(--u))] font-medium truncate ${
-                                formattedBirthDate
-                                  ? sheetTitleClass
-                                  : isDark
-                                    ? 'text-[#8D94A3]'
-                                    : 'text-[#94A3B8]'
-                              }`}
-                            >
-                              {formattedBirthDate ||
-                                (isId
-                                  ? 'Pilih tanggal lahir'
-                                  : 'Select date of birth')}
-                            </span>
-                            <ChevronRight
-                              className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#94A3B8] dark:text-[#656B78] shrink-0"
-                              strokeWidth={2}
-                            />
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Jenis Kelamin */}
-                      <div className="flex items-start gap-[calc(12*var(--u))]">
-                        <Users
-                          className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] mt-[calc(1*var(--u))] shrink-0 ${
-                            isDark ? 'text-[#E06A7D]' : 'text-[#730217]'
-                          }`}
-                          strokeWidth={2}
-                        />
-                        <div className="flex-1 min-w-0 space-y-[calc(6*var(--u))]">
-                          <span
-                            className={`block text-[calc(13.5*var(--u))] font-semibold leading-none ${sheetTitleClass}`}
-                          >
-                            {isId ? 'Jenis Kelamin' : 'Gender'}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              triggerHaptic(8);
-                              if (isEditInputFocused) blurActiveInput();
-                              setGenderSheetOpen(true);
-                            }}
-                            className={`w-full h-[calc(44*var(--u))] px-[calc(13*var(--u))] rounded-[calc(10*var(--u))] border transition-colors duration-[220ms] flex items-center justify-between gap-[calc(8*var(--u))] text-left ${editFieldBoxClass}`}
-                          >
-                            <span
-                              className={`text-[calc(14*var(--u))] font-medium truncate ${
-                                activeGenderLabel
-                                  ? sheetTitleClass
-                                  : isDark
-                                    ? 'text-[#8D94A3]'
-                                    : 'text-[#94A3B8]'
-                              }`}
-                            >
-                              {activeGenderLabel ||
-                                (isId
-                                  ? 'Pilih jenis kelamin'
-                                  : 'Select gender')}
-                            </span>
-                            <ChevronDown
-                              className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#94A3B8] dark:text-[#656B78] shrink-0"
-                              strokeWidth={2}
-                            />
-                          </button>
-                        </div>
-                      </div>
-                    </section>
-                  </div>
-
-                  {/* Footer Tombol Simpan Perubahan */}
+                {pinStep === 'success' ? (
+                  /* Tampilan Berhasil Buat / Ubah PIN */
                   <div
-                    style={{
-                      paddingBottom: 'calc(16 * var(--u) + var(--sab))'
-                    }}
-                    className={`shrink-0 px-[calc(18*var(--u))] pt-[calc(10*var(--u))] ${
+                    style={{ paddingBottom: 'calc(22 * var(--u) + var(--sab))' }}
+                    className={`flex-1 min-h-0 flex flex-col justify-between px-[calc(24*var(--u))] pt-[calc(24*var(--u))] ${
                       isDark ? 'bg-[#111216]' : 'bg-white'
                     }`}
                   >
+                    <div className="flex-1 flex flex-col items-center justify-center text-center -mt-[calc(24*var(--u))]">
+                      {/* Ilustrasi Perisai + Gembok Maroon + Centang Hijau + Kilau */}
+                      <div className="relative w-[calc(118*var(--u))] h-[calc(118*var(--u))] flex items-center justify-center">
+                        {/* Aksen 3 Garis Kilau di Kanan Atas */}
+                        <svg
+                          viewBox="0 0 32 32"
+                          fill="none"
+                          aria-hidden="true"
+                          className="absolute -top-[calc(6*var(--u))] -right-[calc(4*var(--u))] w-[calc(30*var(--u))] h-[calc(30*var(--u))]"
+                        >
+                          <path
+                            d="M7 11L10 3"
+                            stroke={isDark ? '#E06A7D' : '#730217'}
+                            strokeWidth="3"
+                            strokeLinecap="round"
+                          />
+                          <path
+                            d="M15 15L22 9"
+                            stroke={isDark ? '#E06A7D' : '#730217'}
+                            strokeWidth="3"
+                            strokeLinecap="round"
+                          />
+                          <path
+                            d="M19 22L28 20"
+                            stroke={isDark ? '#E06A7D' : '#730217'}
+                            strokeWidth="3"
+                            strokeLinecap="round"
+                          />
+                        </svg>
+
+                        <svg
+                          viewBox="0 0 80 86"
+                          fill="none"
+                          aria-hidden="true"
+                          className="w-[calc(104*var(--u))] h-[calc(104*var(--u))]"
+                        >
+                          <path
+                            d="M40 4L10 16V40C10 59.5 23 75.5 40 82C57 75.5 70 59.5 70 40V16L40 4Z"
+                            fill={isDark ? '#3B1720' : '#FBE9ED'}
+                            stroke={isDark ? 'rgba(224,106,125,0.28)' : '#F5D4DC'}
+                            strokeWidth="1.5"
+                          />
+                        </svg>
+
+                        <Lock
+                          className={`absolute w-[calc(44*var(--u))] h-[calc(44*var(--u))] ${
+                            isDark ? 'text-[#E06A7D]' : 'text-[#730217]'
+                          }`}
+                          strokeWidth={2.2}
+                        />
+
+                        {/* Lencana Centang Hijau di Kanan Bawah */}
+                        <span
+                          className={`absolute bottom-[calc(8*var(--u))] right-[calc(6*var(--u))] w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-full bg-[#4CCB82] text-white border-[3px] flex items-center justify-center ${
+                            isDark ? 'border-[#111216]' : 'border-white'
+                          }`}
+                        >
+                          <Check
+                            className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
+                            strokeWidth={3}
+                          />
+                        </span>
+                      </div>
+
+                      <h2
+                        className={`mt-[calc(18*var(--u))] text-[calc(21*var(--u))] font-bold tracking-[-0.02em] ${sheetTitleClass}`}
+                      >
+                        {pinIsChanging
+                          ? isId
+                            ? 'PIN Berhasil Diubah'
+                            : 'PIN Updated Successfully'
+                          : isId
+                            ? 'PIN Berhasil Diaktifkan'
+                            : 'PIN Activated Successfully'}
+                      </h2>
+
+                      <p
+                        className={`mt-[calc(8*var(--u))] text-[calc(13.5*var(--u))] leading-relaxed max-w-[calc(285*var(--u))] ${sheetSubClass}`}
+                      >
+                        {pinIsChanging
+                          ? isId
+                            ? 'PIN keamanan baru Anda telah tersimpan dan siap digunakan untuk melindungi akses ke MyKas.'
+                            : 'Your new security PIN has been saved and is ready to protect access to MyKas.'
+                          : isId
+                            ? 'PIN keamanan Anda telah dibuat dan siap digunakan untuk melindungi akses ke MyKas.'
+                            : 'Your security PIN has been created and is ready to protect access to MyKas.'}
+                      </p>
+                    </div>
+
                     <button
-                      type="submit"
-                      disabled={!isProfileDraftValid || savingProfile}
-                      className={`w-full h-[calc(46*var(--u))] rounded-[calc(10*var(--u))] text-[calc(14.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] transition-[transform,background-color] duration-[220ms] ${
-                        isProfileDraftValid && !savingProfile
-                          ? 'bg-[#730217] active:bg-[#BF0B2C] text-white active:scale-[0.985]'
-                          : isDark
-                            ? 'bg-[#323540] text-[#656B78] cursor-not-allowed'
-                            : 'bg-[#CBD5E1] text-white cursor-not-allowed'
-                      }`}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(10);
+                        closePinScreen();
+                      }}
+                      className="w-full h-[calc(46*var(--u))] rounded-[calc(10*var(--u))] bg-[#730217] active:bg-[#BF0B2C] text-white text-[calc(14.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] transition-[transform,background-color] duration-[220ms] active:scale-[0.985]"
                     >
                       <Check
                         className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
                         strokeWidth={2.6}
                       />
-                      <span>
-                        {savingProfile
-                          ? t.common.loading
-                          : isId
-                            ? 'Simpan Perubahan'
-                            : 'Save Changes'}
-                      </span>
+                      <span>{isId ? 'Selesai' : 'Done'}</span>
                     </button>
                   </div>
-                </form>
+                ) : (
+                  /* Konten Utama Input PIN & Keypad Numerik (Gaya LockScreen) */
+                  <div
+                    style={{ paddingBottom: 'calc(28 * var(--u) + var(--sab))' }}
+                    className={`flex-1 min-h-0 flex flex-col items-center justify-between px-[calc(24*var(--u))] pt-[calc(28*var(--u))] ${
+                      isDark ? 'bg-[#111216]' : 'bg-[#FAFAFA]'
+                    }`}
+                  >
+                    {/* Bagian Atas: Perisai Gembok + Judul + 6 Kotak PIN */}
+                    <div className="w-full flex flex-col items-center">
+                      {/* Ikon Perisai + Gembok Maroon */}
+                      <div className="relative w-[calc(92*var(--u))] h-[calc(92*var(--u))] flex items-center justify-center">
+                        <svg
+                          viewBox="0 0 80 86"
+                          fill="none"
+                          aria-hidden="true"
+                          className="w-full h-full"
+                        >
+                          <path
+                            d="M40 4L10 16V40C10 59.5 23 75.5 40 82C57 75.5 70 59.5 70 40V16L40 4Z"
+                            fill={isDark ? '#3B1720' : '#FBE9ED'}
+                            stroke={isDark ? 'rgba(224,106,125,0.28)' : '#F5D4DC'}
+                            strokeWidth="1.5"
+                          />
+                        </svg>
+                        <Lock
+                          className={`absolute w-[calc(38*var(--u))] h-[calc(38*var(--u))] ${
+                            isDark ? 'text-[#E06A7D]' : 'text-[#730217]'
+                          }`}
+                          strokeWidth={2.2}
+                        />
+                      </div>
+
+                      <h2
+                        className={`mt-[calc(12*var(--u))] text-[calc(20*var(--u))] font-bold tracking-[-0.02em] text-center ${sheetTitleClass}`}
+                      >
+                        {pinHeading}
+                      </h2>
+                      <p
+                        className={`mt-[calc(6*var(--u))] text-[calc(13*var(--u))] text-center leading-relaxed max-w-[calc(280*var(--u))] ${sheetSubClass}`}
+                      >
+                        {pinSubheading}
+                      </p>
+
+                      {/* 6 Kotak Input PIN */}
+                      <div className="mt-[calc(26*var(--u))] w-full max-w-[calc(336*var(--u))] grid grid-cols-6 gap-[calc(8*var(--u))]">
+                        {Array.from({ length: PIN_LENGTH }).map((_, idx) => {
+                          const isFilled = idx < pinInput.length;
+                          const isActive = idx === pinInput.length;
+                          const hasError = Boolean(pinError);
+
+                          return (
+                            <div
+                              key={idx}
+                              className={`aspect-square rounded-[calc(12*var(--u))] border-[1.75px] flex items-center justify-center transition-colors duration-200 ${
+                                hasError
+                                  ? isDark
+                                    ? 'border-[#F07178] bg-[#191A20]'
+                                    : 'border-[#BF0B2C] bg-white'
+                                  : isActive
+                                    ? isDark
+                                      ? 'border-[#E06A7D] bg-[#191A20]'
+                                      : 'border-[#730217] bg-white'
+                                    : isDark
+                                      ? 'border-[#30333D] bg-[#191A20]'
+                                      : 'border-[#CBD5E1] bg-white'
+                              }`}
+                            >
+                              {isFilled ? (
+                                <span
+                                  className={`w-[calc(12*var(--u))] h-[calc(12*var(--u))] rounded-full ${
+                                    isDark ? 'bg-[#E7E8EC]' : 'bg-[#730217]'
+                                  }`}
+                                />
+                              ) : isActive ? (
+                                <span
+                                  className={`w-[2px] h-[calc(22*var(--u))] rounded-full animate-pulse ${
+                                    isDark ? 'bg-[#E06A7D]' : 'bg-[#730217]'
+                                  }`}
+                                />
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Pesan Error */}
+                      <div className="min-h-[calc(22*var(--u))] mt-[calc(10*var(--u))] flex items-center justify-center">
+                        {pinError && (
+                          <p className="text-[calc(12.5*var(--u))] font-medium text-[#BF0B2C] dark:text-[#F07178] text-center">
+                            {pinError}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Keypad Numerik Seragam dengan LockScreen */}
+                    <div className="w-full max-w-[calc(296*var(--u))]">
+                      <div className="grid grid-cols-3 gap-[calc(10*var(--u))]">
+                        {PIN_KEYPAD_KEYS.map((key, idx) => {
+                          if (key === '') {
+                            return <div key={`empty-${idx}`} />;
+                          }
+
+                          if (key === 'DEL') {
+                            return (
+                              <button
+                                key="DEL"
+                                type="button"
+                                disabled={
+                                  pinInput.length === 0 || pinManageSheetOpen
+                                }
+                                onClick={handlePinBackspace}
+                                aria-label={isId ? 'Hapus digit' : 'Delete digit'}
+                                className={pinKeypadBtnClass}
+                              >
+                                <Delete className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]" />
+                              </button>
+                            );
+                          }
+
+                          return (
+                            <button
+                              key={key}
+                              type="button"
+                              disabled={pinManageSheetOpen}
+                              onClick={() => handlePinDigitPress(key)}
+                              className={`${pinKeypadBtnClass} text-[calc(20*var(--u))] font-semibold tabular-nums`}
+                            >
+                              {key}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
-          </div>,
+          </>,
+          document.body
+        )}
+
+      {/* ================= FULL-SCREEN EDIT PROFIL (PORTAL — NATIVE STACK) ================= */}
+      {editStack.isMounted &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            {editStack.showScrim && (
+              <div
+                aria-hidden="true"
+                style={{ opacity: editStack.scrimOpacity }}
+                className={`fixed inset-0 z-[79] bg-black/22 pointer-events-none ${editStack.scrimClass}`}
+              />
+            )}
+
+            <div
+              onContextMenu={(e) => e.preventDefault()}
+              aria-hidden={editStack.isExiting}
+              style={editStack.panelStyle}
+              className={`fixed inset-0 z-[80] flex justify-center overflow-x-clip select-none ${
+                isDark ? 'bg-[#111216]' : 'bg-white'
+              } ${editStack.panelClass}`}
+            >
+              <div className="w-full max-w-[680px] h-dvh flex flex-col overflow-hidden">
+                {/* Header Maroon Seragam */}
+                <header
+                  style={{ paddingTop: 'calc(14 * var(--u) + var(--sat))' }}
+                  className="shrink-0 bg-[#730217] text-white px-[calc(16*var(--u))] pb-[calc(14*var(--u))]"
+                >
+                  <div className="flex items-center gap-[calc(12*var(--u))] h-[calc(32*var(--u))]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(10);
+                        closeEditProfil();
+                      }}
+                      aria-label={isId ? 'Kembali' : 'Back'}
+                      className="w-[calc(32*var(--u))] h-[calc(32*var(--u))] -ml-[calc(4*var(--u))] rounded-full active:bg-white/15 flex items-center justify-center text-white shrink-0 transition-transform duration-200 active:scale-90"
+                    >
+                      <ArrowLeft
+                        className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
+                        strokeWidth={2.2}
+                      />
+                    </button>
+                    <h1 className="text-[calc(19*var(--u))] font-bold tracking-[-0.02em] leading-none truncate text-white">
+                      {isId ? 'Edit Profil' : 'Edit Profile'}
+                    </h1>
+                  </div>
+                </header>
+
+                {/* Bahu Lengkungan Kanvas */}
+                <div className="relative flex-1 min-h-0 flex flex-col -mt-[1px] pt-[1px]">
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 top-0 h-[calc(28*var(--u))] bg-[#730217]"
+                  />
+
+                  <form
+                    ref={editFormRef}
+                    onFocusCapture={() => setIsEditInputFocused(true)}
+                    onBlurCapture={(e) => {
+                      const nextTarget = e.relatedTarget as Node | null;
+                      if (
+                        !nextTarget ||
+                        !editFormRef.current?.contains(nextTarget)
+                      ) {
+                        setIsEditInputFocused(false);
+                      }
+                    }}
+                    onSubmit={handleSaveProfileForm}
+                    className={`relative flex-1 min-h-0 flex flex-col rounded-t-[calc(24*var(--u))] overflow-hidden ${
+                      isDark ? 'bg-[#111216]' : 'bg-white'
+                    }`}
+                  >
+                    {/* Area Form Scrollable */}
+                    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-[calc(18*var(--u))] pt-[calc(20*var(--u))] pb-[calc(16*var(--u))] space-y-[calc(18*var(--u))]">
+                      {/* Avatar Bergaya Native WhatsApp */}
+                      <div className="flex justify-center">
+                        <div className="relative">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(10);
+                              if (isEditInputFocused) blurActiveInput();
+                              if (profileData.avatarDataUrl) {
+                                setAvatarViewerOpen(true);
+                              } else {
+                                setConfirmDeleteAvatarOpen(false);
+                                setAvatarSheetOpen(true);
+                              }
+                            }}
+                            aria-label={
+                              profileData.avatarDataUrl
+                                ? isId
+                                  ? 'Lihat foto profil'
+                                  : 'View profile photo'
+                                : isId
+                                  ? 'Tambah foto profil'
+                                  : 'Add profile photo'
+                            }
+                            className={`w-[calc(104*var(--u))] h-[calc(104*var(--u))] rounded-full overflow-hidden flex items-center justify-center transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
+                              isDark
+                                ? 'bg-[#3B1720] text-[#E06A7D]'
+                                : 'bg-[#FDF2F5] text-[#730217]'
+                            }`}
+                          >
+                            {profileData.avatarDataUrl ? (
+                              <img
+                                src={profileData.avatarDataUrl}
+                                alt={displayFullName}
+                                decoding="sync"
+                                draggable={false}
+                                className="w-full h-full object-cover pointer-events-none"
+                              />
+                            ) : (
+                              <UserRound
+                                className="w-[calc(46*var(--u))] h-[calc(46*var(--u))]"
+                                strokeWidth={1.7}
+                              />
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(10);
+                              if (isEditInputFocused) blurActiveInput();
+                              setConfirmDeleteAvatarOpen(false);
+                              setAvatarSheetOpen(true);
+                            }}
+                            aria-label={
+                              isId ? 'Ubah foto profil' : 'Change profile photo'
+                            }
+                            className={`absolute bottom-[calc(2*var(--u))] right-[calc(2*var(--u))] w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-full bg-[#730217] active:bg-[#BF0B2C] text-white border-[2.5px] flex items-center justify-center transition-transform duration-[220ms] active:scale-90 ${
+                              isDark ? 'border-[#111216]' : 'border-white'
+                            }`}
+                          >
+                            <Camera
+                              className="w-[calc(16*var(--u))] h-[calc(16*var(--u))]"
+                              strokeWidth={2.2}
+                            />
+                          </button>
+                        </div>
+                      </div>
+
+                      {profileSaveError && (
+                        <div className="p-[calc(11*var(--u))] rounded-[calc(8*var(--u))] bg-[#BF0B2C]/10 text-[#BF0B2C] dark:text-[#F07178] text-[calc(12.5*var(--u))] font-medium">
+                          {profileSaveError}
+                        </div>
+                      )}
+
+                      {/* Bagian 1: Informasi Akun */}
+                      <section className="space-y-[calc(13*var(--u))]">
+                        <h2
+                          className={`text-[calc(13*var(--u))] font-semibold tracking-[-0.01em] ${sheetSubClass}`}
+                        >
+                          {isId ? 'Informasi Akun' : 'Account Information'}
+                        </h2>
+
+                        {/* Nama Lengkap (Auto Kapital Awal Kata) */}
+                        <div className="flex items-start gap-[calc(12*var(--u))]">
+                          <UserRound
+                            className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] mt-[calc(1*var(--u))] shrink-0 ${
+                              isDark ? 'text-[#E06A7D]' : 'text-[#730217]'
+                            }`}
+                            strokeWidth={2}
+                          />
+                          <div className="flex-1 min-w-0 space-y-[calc(6*var(--u))]">
+                            <label
+                              htmlFor="mk-edit-fullname"
+                              className={`block text-[calc(13.5*var(--u))] font-semibold leading-none ${sheetTitleClass}`}
+                            >
+                              {isId ? 'Nama Lengkap' : 'Full Name'}{' '}
+                              <span className="text-[#BF0B2C] dark:text-[#F07178]">*</span>
+                            </label>
+                            <div
+                              className={`h-[calc(44*var(--u))] px-[calc(13*var(--u))] rounded-[calc(10*var(--u))] border transition-colors duration-[220ms] flex items-center gap-[calc(8*var(--u))] ${editFieldBoxClass}`}
+                            >
+                              <input
+                                id="mk-edit-fullname"
+                                type="text"
+                                autoCapitalize="words"
+                                value={draftName}
+                                onChange={(e) => {
+                                  setProfileSaveError('');
+                                  setDraftName(
+                                    formatNameTitleCase(e.target.value)
+                                  );
+                                }}
+                                placeholder={
+                                  isId ? 'Masukkan nama lengkap' : 'Enter full name'
+                                }
+                                className={`w-full bg-transparent text-[calc(14*var(--u))] font-medium outline-none select-text ${sheetTitleClass}`}
+                              />
+                              {draftName.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    triggerHaptic(8);
+                                    setDraftName('');
+                                  }}
+                                  aria-label={isId ? 'Hapus nama' : 'Clear name'}
+                                  className={`w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] flex items-center justify-center shrink-0 active:scale-90 transition-transform ${clearBtnClass}`}
+                                >
+                                  <X className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Email (Read-only) */}
+                        <div className="flex items-start gap-[calc(12*var(--u))]">
+                          <Mail
+                            className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] mt-[calc(1*var(--u))] shrink-0 ${
+                              isDark ? 'text-[#E06A7D]' : 'text-[#730217]'
+                            }`}
+                            strokeWidth={2}
+                          />
+                          <div className="flex-1 min-w-0 space-y-[calc(6*var(--u))]">
+                            <span
+                              className={`block text-[calc(13.5*var(--u))] font-semibold leading-none ${sheetTitleClass}`}
+                            >
+                              Email
+                            </span>
+                            <div
+                              className={`h-[calc(44*var(--u))] px-[calc(13*var(--u))] rounded-[calc(10*var(--u))] flex items-center ${
+                                isDark
+                                  ? 'bg-[#202229] text-[#8D94A3]'
+                                  : 'bg-[#EEF1F5] text-[#64748B]'
+                              }`}
+                            >
+                              <span className="text-[calc(14*var(--u))] font-medium truncate">
+                                {profileData.email || '-'}
+                              </span>
+                            </div>
+                            <p
+                              className={`flex items-center gap-[calc(6*var(--u))] text-[calc(11.5*var(--u))] leading-snug ${sheetSubClass}`}
+                            >
+                              <Info
+                                className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))] shrink-0"
+                                strokeWidth={2}
+                              />
+                              <span>
+                                {isId
+                                  ? 'Email tidak dapat diubah di sini.'
+                                  : 'Email cannot be changed here.'}
+                              </span>
+                            </p>
+                          </div>
+                        </div>
+                      </section>
+
+                      <div
+                        className={`h-px ${
+                          isDark ? 'bg-[#292B33]' : 'bg-[#F1F5F9]'
+                        }`}
+                      />
+
+                      {/* Bagian 2: Informasi Tambahan */}
+                      <section className="space-y-[calc(13*var(--u))]">
+                        <h2
+                          className={`text-[calc(13*var(--u))] font-semibold tracking-[-0.01em] ${sheetSubClass}`}
+                        >
+                          {isId
+                            ? 'Informasi Tambahan'
+                            : 'Additional Information'}
+                        </h2>
+
+                        {/* Nomor Telepon */}
+                        <div className="flex items-start gap-[calc(12*var(--u))]">
+                          <Phone
+                            className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] mt-[calc(1*var(--u))] shrink-0 ${
+                              isDark ? 'text-[#E06A7D]' : 'text-[#730217]'
+                            }`}
+                            strokeWidth={2}
+                          />
+                          <div className="flex-1 min-w-0 space-y-[calc(6*var(--u))]">
+                            <label
+                              htmlFor="mk-edit-phone"
+                              className={`block text-[calc(13.5*var(--u))] font-semibold leading-none ${sheetTitleClass}`}
+                            >
+                              {isId ? 'Nomor Telepon' : 'Phone Number'}
+                            </label>
+                            <div
+                              className={`h-[calc(44*var(--u))] px-[calc(13*var(--u))] rounded-[calc(10*var(--u))] border transition-colors duration-[220ms] flex items-center gap-[calc(8*var(--u))] ${editFieldBoxClass}`}
+                            >
+                              <input
+                                id="mk-edit-phone"
+                                type="tel"
+                                inputMode="tel"
+                                maxLength={20}
+                                value={draftPhone}
+                                onChange={(e) => {
+                                  setProfileSaveError('');
+                                  setDraftPhone(
+                                    e.target.value.replace(/[^0-9+\-\s]/g, '')
+                                  );
+                                }}
+                                placeholder="+62 812 3456 7890"
+                                className={`w-full bg-transparent text-[calc(14*var(--u))] font-medium tabular-nums outline-none select-text ${sheetTitleClass}`}
+                              />
+                              {draftPhone.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    triggerHaptic(8);
+                                    setDraftPhone('');
+                                  }}
+                                  aria-label={
+                                    isId ? 'Hapus nomor telepon' : 'Clear phone'
+                                  }
+                                  className={`w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] flex items-center justify-center shrink-0 active:scale-90 transition-transform ${clearBtnClass}`}
+                                >
+                                  <X className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Tanggal Lahir (Kalender Kustom MyKas) */}
+                        <div className="flex items-start gap-[calc(12*var(--u))]">
+                          <Calendar
+                            className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] mt-[calc(1*var(--u))] shrink-0 ${
+                              isDark ? 'text-[#E06A7D]' : 'text-[#730217]'
+                            }`}
+                            strokeWidth={2}
+                          />
+                          <div className="flex-1 min-w-0 space-y-[calc(6*var(--u))]">
+                            <span
+                              className={`block text-[calc(13.5*var(--u))] font-semibold leading-none ${sheetTitleClass}`}
+                            >
+                              {isId ? 'Tanggal Lahir' : 'Date of Birth'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={handleOpenBirthDatePicker}
+                              className={`w-full h-[calc(44*var(--u))] px-[calc(13*var(--u))] rounded-[calc(10*var(--u))] border transition-colors duration-[220ms] flex items-center justify-between gap-[calc(8*var(--u))] text-left ${editFieldBoxClass}`}
+                            >
+                              <span
+                                className={`text-[calc(14*var(--u))] font-medium truncate ${
+                                  formattedBirthDate
+                                    ? sheetTitleClass
+                                    : isDark
+                                      ? 'text-[#8D94A3]'
+                                      : 'text-[#94A3B8]'
+                                }`}
+                              >
+                                {formattedBirthDate ||
+                                  (isId
+                                    ? 'Pilih tanggal lahir'
+                                    : 'Select date of birth')}
+                              </span>
+                              <ChevronRight
+                                className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#94A3B8] dark:text-[#656B78] shrink-0"
+                                strokeWidth={2}
+                              />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Jenis Kelamin */}
+                        <div className="flex items-start gap-[calc(12*var(--u))]">
+                          <Users
+                            className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] mt-[calc(1*var(--u))] shrink-0 ${
+                              isDark ? 'text-[#E06A7D]' : 'text-[#730217]'
+                            }`}
+                            strokeWidth={2}
+                          />
+                          <div className="flex-1 min-w-0 space-y-[calc(6*var(--u))]">
+                            <span
+                              className={`block text-[calc(13.5*var(--u))] font-semibold leading-none ${sheetTitleClass}`}
+                            >
+                              {isId ? 'Jenis Kelamin' : 'Gender'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic(8);
+                                if (isEditInputFocused) blurActiveInput();
+                                setGenderSheetOpen(true);
+                              }}
+                              className={`w-full h-[calc(44*var(--u))] px-[calc(13*var(--u))] rounded-[calc(10*var(--u))] border transition-colors duration-[220ms] flex items-center justify-between gap-[calc(8*var(--u))] text-left ${editFieldBoxClass}`}
+                            >
+                              <span
+                                className={`text-[calc(14*var(--u))] font-medium truncate ${
+                                  activeGenderLabel
+                                    ? sheetTitleClass
+                                    : isDark
+                                      ? 'text-[#8D94A3]'
+                                      : 'text-[#94A3B8]'
+                                }`}
+                              >
+                                {activeGenderLabel ||
+                                  (isId
+                                    ? 'Pilih jenis kelamin'
+                                    : 'Select gender')}
+                              </span>
+                              <ChevronDown
+                                className="w-[calc(17*var(--u))] h-[calc(17*var(--u))] text-[#94A3B8] dark:text-[#656B78] shrink-0"
+                                strokeWidth={2}
+                              />
+                            </button>
+                          </div>
+                        </div>
+                      </section>
+                    </div>
+
+                    {/* Footer Tombol Simpan Perubahan */}
+                    <div
+                      style={{
+                        paddingBottom: 'calc(16 * var(--u) + var(--sab))'
+                      }}
+                      className={`shrink-0 px-[calc(18*var(--u))] pt-[calc(10*var(--u))] ${
+                        isDark ? 'bg-[#111216]' : 'bg-white'
+                      }`}
+                    >
+                      <button
+                        type="submit"
+                        disabled={!isProfileDraftValid || savingProfile}
+                        className={`w-full h-[calc(46*var(--u))] rounded-[calc(10*var(--u))] text-[calc(14.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(8*var(--u))] transition-[transform,background-color] duration-[220ms] ${
+                          isProfileDraftValid && !savingProfile
+                            ? 'bg-[#730217] active:bg-[#BF0B2C] text-white active:scale-[0.985]'
+                            : isDark
+                              ? 'bg-[#323540] text-[#656B78] cursor-not-allowed'
+                              : 'bg-[#CBD5E1] text-white cursor-not-allowed'
+                        }`}
+                      >
+                        <Check
+                          className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]"
+                          strokeWidth={2.6}
+                        />
+                        <span>
+                          {savingProfile
+                            ? t.common.loading
+                            : isId
+                              ? 'Simpan Perubahan'
+                              : 'Save Changes'}
+                        </span>
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            </div>
+          </>,
           document.body
         )}
 
