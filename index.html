@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id" class="bg-[#730217]">
+<html lang="id" class="bg-[#730217]" style="background-color: #730217">
   <head>
     <meta charset="UTF-8" />
     <meta
@@ -28,8 +28,121 @@
     <link rel="manifest" href="/manifest.webmanifest" />
 
     <title>MyKas</title>
+
+    <script>
+      (function () {
+        var GUARD_KEY = 'mykas_boot_recover_ts_v1';
+        var PRESERVED = ['mykas-static-images-', 'mykas-google-fonts-'];
+        var recovering = false;
+
+        function canRecover() {
+          if (recovering) return false;
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            return false;
+          }
+          try {
+            var last = Number(window.sessionStorage.getItem(GUARD_KEY) || '0');
+            if (last && Date.now() - last < 30000) return false;
+          } catch (_) {}
+          return true;
+        }
+
+        function triggerBootRecovery() {
+          if (!canRecover()) return;
+          recovering = true;
+          try {
+            window.sessionStorage.setItem(GUARD_KEY, String(Date.now()));
+          } catch (_) {}
+
+          var tasks = [];
+
+          if ('serviceWorker' in navigator) {
+            tasks.push(
+              navigator.serviceWorker
+                .getRegistrations()
+                .then(function (regs) {
+                  return Promise.all(
+                    regs.map(function (reg) {
+                      return reg.unregister().catch(function () {});
+                    })
+                  );
+                })
+                .catch(function () {})
+            );
+          }
+
+          if ('caches' in window) {
+            tasks.push(
+              window.caches
+                .keys()
+                .then(function (names) {
+                  return Promise.all(
+                    names
+                      .filter(function (name) {
+                        return !PRESERVED.some(function (prefix) {
+                          return name.indexOf(prefix) === 0;
+                        });
+                      })
+                      .map(function (name) {
+                        return window.caches.delete(name);
+                      })
+                  );
+                })
+                .catch(function () {})
+            );
+          }
+
+          var done = false;
+          function goFresh() {
+            if (done) return;
+            done = true;
+            try {
+              var nextUrl = new URL(window.location.href);
+              nextUrl.searchParams.set('_mk_recover', String(Date.now()));
+              window.location.replace(nextUrl.toString());
+            } catch (_) {
+              window.location.replace('/?_mk_recover=' + Date.now());
+            }
+          }
+
+          Promise.all(tasks).then(goFresh, goFresh);
+          window.setTimeout(goFresh, 1200);
+        }
+
+        window.addEventListener(
+          'error',
+          function (event) {
+            var target = event && event.target;
+            if (!target || !target.tagName) return;
+            var tag = String(target.tagName).toUpperCase();
+            var src = target.src || target.href || '';
+            if (
+              (tag === 'SCRIPT' ||
+                (tag === 'LINK' && target.rel === 'stylesheet')) &&
+              src.indexOf('/assets/') !== -1
+            ) {
+              triggerBootRecovery();
+            }
+          },
+          true
+        );
+
+        window.setTimeout(function () {
+          var root = document.getElementById('root');
+          var hasMounted = Boolean(
+            window.__MYKAS_BOOTED__ || (root && root.childElementCount > 0)
+          );
+          if (!hasMounted) {
+            triggerBootRecovery();
+          }
+        }, 7500);
+      })();
+    </script>
   </head>
-  <body class="bg-[#730217] text-[#0F172A] antialiased overscroll-y-none selection:bg-[#730217]/15">
+  <body
+    style="background-color: #730217"
+    class="bg-[#730217] text-[#0F172A] antialiased overscroll-y-none selection:bg-[#730217]/15"
+  >
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
