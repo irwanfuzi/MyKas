@@ -55,7 +55,7 @@ header.sticky {
   backface-visibility: hidden;
 }
 
-/* Sembunyikan garis scroll, seragamkan Toggle Native, & Transisi Native Stack (Mobile + PWA) */
+/* Sembunyikan garis scroll, seragamkan Toggle Native, & Transisi Native Stack + Modal Slide Up (Mobile + PWA) */
 @media (max-width: 1024px) {
   html,
   body,
@@ -159,6 +159,43 @@ header.sticky {
   }
 
   .mk-nav-back-out {
+    transition: transform 380ms cubic-bezier(0.32, 0.72, 0, 1);
+    contain: layout style paint;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+    will-change: transform;
+  }
+
+  /* Transisi Slide Up / Modal (Scan Struk & Transfer Dana — Muncul dari Bawah, Tutup ke Bawah) */
+  .mk-nav-modal-in {
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.14);
+    transition: transform 400ms cubic-bezier(0.32, 0.72, 0, 1);
+    contain: layout style paint;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+    will-change: transform;
+  }
+
+  .mk-nav-modal-out {
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.14);
+    transition: transform 380ms cubic-bezier(0.32, 0.72, 0, 1);
+    contain: layout style paint;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+    will-change: transform;
+  }
+
+  .mk-nav-modal-back-in {
+    transform-origin: center top;
+    transition: transform 400ms cubic-bezier(0.32, 0.72, 0, 1);
+    contain: layout style paint;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+    will-change: transform;
+  }
+
+  .mk-nav-modal-back-out {
+    transform-origin: center top;
     transition: transform 380ms cubic-bezier(0.32, 0.72, 0, 1);
     contain: layout style paint;
     -webkit-backface-visibility: hidden;
@@ -727,6 +764,10 @@ html[data-theme='dark'] .mk-skeleton::after {
   .mk-nav-front-out,
   .mk-nav-back-in,
   .mk-nav-back-out,
+  .mk-nav-modal-in,
+  .mk-nav-modal-out,
+  .mk-nav-modal-back-in,
+  .mk-nav-modal-back-out,
   .mk-nav-scrim-in,
   .mk-nav-scrim-out,
   .mk-nav-detail-in {
