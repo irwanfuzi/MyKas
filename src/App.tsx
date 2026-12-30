@@ -22,7 +22,9 @@ import MkBottomNavBar, { MainTabKey } from './components/MkBottomNavBar';
 import MkPullToRefresh from './components/MkPullToRefresh';
 import BottomSheet from './components/BottomSheet';
 import UpdateSnackbar from './components/UpdateSnackbar';
-import BerandaPage from './pages/beranda/BerandaPage';
+import BerandaPage, {
+  BerandaBudgetQuickPick
+} from './pages/beranda/BerandaPage';
 import CatatPage, {
   SYSTEM_CATEGORIES,
   TransactionTypeKey
@@ -109,6 +111,7 @@ import {
   saveUserDismissedNotificationKeys,
   saveUserHiddenCategoryKeys,
   saveUserNotificationPreferences,
+  subscribeAllMonthlyBudgets,
   subscribeAuthUser,
   subscribeMonthlyBudget,
   subscribeUserCustomCategories,
@@ -181,6 +184,7 @@ interface MyKasNativeWindow extends Window {
 
 const SPLASH_MASCOT_URL = '/images/mykas/mascot/mascot-full.png';
 const LAST_AUTH_UID_STORAGE_KEY = 'mykas_last_auth_uid_v1';
+const ALL_BUDGETS_PREF_KEY = 'mykas_all_monthly_budgets_v1';
 const AUTH_READY_TIMEOUT_MS = 2500;
 const AUTH_READY_WITH_SESSION_TIMEOUT_MS = 8000;
 const NOTIF_EVAL_DEBOUNCE_MS = 450;
@@ -343,6 +347,10 @@ function computeRoutineEstimateByCategory(
     }
   });
   return map;
+}
+
+function getBudgetItemIdentity(item: CategoryBudgetItem): string {
+  return (item.id || item.categoryKey).trim();
 }
 
 function readNotificationTogglePrefs(): NotificationTogglePreferences {
@@ -546,6 +554,13 @@ export default function App() {
           )
         : null
     );
+  const [allMonthlyBudgets, setAllMonthlyBudgets] = useState<
+    MonthlyBudgetPlan[]
+  >(() =>
+    isLocalOnlyMode
+      ? readContextPreference<MonthlyBudgetPlan[]>(ALL_BUDGETS_PREF_KEY, [])
+      : []
+  );
   const [profileData, setProfileData] = useState<UserProfileData>(() =>
     readContextPreference<UserProfileData>(
       'user_profile_data',
@@ -644,6 +659,8 @@ export default function App() {
   const [scanSelectedWalletId, setScanSelectedWalletId] = useState<
     string | null
   >(null);
+  const [budgetQuickPickPrefill, setBudgetQuickPickPrefill] =
+    useState<BerandaBudgetQuickPick | null>(null);
   const [analisisPeriodKey, setAnalisisPeriodKey] =
     useState<string>(currentPeriodKey);
   const [analisisPeriodSignal, setAnalisisPeriodSignal] = useState(0);
@@ -720,6 +737,7 @@ export default function App() {
     setSubpage(null);
     setScannedReceiptPrefill(null);
     setScanSelectedWalletId(null);
+    setBudgetQuickPickPrefill(null);
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     }
@@ -737,70 +755,70 @@ export default function App() {
     [analisisPeriodKey, language]
   );
 
-  // Single Source of Truth (Satu Arah: Pos Rutin selalu termasuk dalam Budget, Budget kustom tidak jadi Pos Rutin)
-  const effectiveMonthlyBudget = useMemo<MonthlyBudgetPlan | null>(() => {
-    const routineEstByCat = computeRoutineEstimateByCategory(routineItems);
-
-    if (!monthlyBudget && routineEstByCat.size === 0) return null;
-
-    const mergedCategories: CategoryBudgetItem[] = [];
-    const seenKeys = new Set<string>();
-
-    (monthlyBudget?.categories || []).forEach((cat) => {
-      seenKeys.add(cat.categoryKey);
-      const routineEst = routineEstByCat.get(cat.categoryKey) || 0;
-      const savedLimit = Math.round(cat.limit || 0);
-
-      const effectiveLimit = cat.syncedFromRoutine
-        ? routineEst
-        : Math.max(savedLimit, routineEst);
-
-      if (effectiveLimit > 0) {
-        mergedCategories.push({
-          ...cat,
-          limit: effectiveLimit,
-          syncedFromRoutine: routineEst > 0 && effectiveLimit <= routineEst
-        });
-      }
+  // Daftar seluruh rencana budget lintas bulan (gabungkan allMonthlyBudgets + fallback monthlyBudget aktif)
+  const effectiveAllMonthlyBudgets = useMemo<MonthlyBudgetPlan[]>(() => {
+    const map = new Map<string, MonthlyBudgetPlan>();
+    allMonthlyBudgets.forEach((plan) => {
+      if (plan?.periodKey) map.set(plan.periodKey, plan);
     });
+    if (monthlyBudget?.periodKey && !map.has(monthlyBudget.periodKey)) {
+      map.set(monthlyBudget.periodKey, monthlyBudget);
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      b.periodKey.localeCompare(a.periodKey)
+    );
+  }, [allMonthlyBudgets, monthlyBudget]);
 
-    routineEstByCat.forEach((est, catKey) => {
-      if (seenKeys.has(catKey) || est <= 0) return;
-      const sysCat = SYSTEM_CATEGORIES.find((c) => c.key === catKey);
-      const customCat = customCategories.find((c) => c.key === catKey);
-      mergedCategories.push({
-        categoryKey: catKey,
-        categoryLabel: sysCat
-          ? sysCat.label
-          : customCat
-            ? { id: customCat.name, en: customCat.name }
-            : { id: 'Lainnya', en: 'Others' },
-        limit: est,
+  // Budget aktif bulan berjalan (termasuk kompatibilitas data lama Pos Rutin bila belum punya pos budget baru)
+  const effectiveMonthlyBudget = useMemo<MonthlyBudgetPlan | null>(() => {
+    const currentPlan =
+      effectiveAllMonthlyBudgets.find((p) => p.periodKey === currentPeriodKey) ||
+      (monthlyBudget?.periodKey === currentPeriodKey ? monthlyBudget : null);
+
+    if (currentPlan && (currentPlan.categories.length > 0 || currentPlan.totalLimit > 0)) {
+      return currentPlan;
+    }
+
+    const routineEstByCat = computeRoutineEstimateByCategory(routineItems);
+    if (!currentPlan && routineEstByCat.size === 0) return null;
+
+    const fallbackCategories: CategoryBudgetItem[] = [];
+    routineItems.forEach((rt) => {
+      const limit =
+        Math.max(0, Math.round(rt.amountPerCycle || 0)) *
+        (ROUTINE_FREQ_MULTIPLIER[rt.frequency] || 1);
+      if (limit <= 0) return;
+      fallbackCategories.push({
+        id: rt.id,
+        name: rt.name,
+        categoryKey: rt.id,
+        baseCategoryKey: rt.categoryKey,
+        categoryLabel: { id: rt.name, en: rt.name },
+        limit,
         spent: 0,
+        pattern: 'recurring',
+        frequency: rt.frequency,
+        amountPerCycle: Math.max(0, Math.round(rt.amountPerCycle || 0)),
+        ...(rt.walletId ? { walletId: rt.walletId } : {}),
         syncedFromRoutine: true
       });
     });
 
-    const sumCategories = mergedCategories.reduce((acc, c) => acc + c.limit, 0);
-    const effectiveTotalLimit =
-      monthlyBudget?.isCustomTotal && monthlyBudget.totalLimit > 0
-        ? Math.max(Math.round(monthlyBudget.totalLimit), sumCategories)
-        : sumCategories > 0
-          ? sumCategories
-          : Math.max(0, Math.round(monthlyBudget?.totalLimit || 0));
-
-    if (effectiveTotalLimit <= 0 && mergedCategories.length === 0) {
-      return null;
-    }
+    const sumCategories = fallbackCategories.reduce((acc, c) => acc + c.limit, 0);
+    if (sumCategories <= 0) return currentPlan;
 
     return {
-      periodKey: monthlyBudget?.periodKey || currentPeriodKey,
-      totalLimit: effectiveTotalLimit,
-      isCustomTotal: monthlyBudget?.isCustomTotal,
-      categories: mergedCategories,
-      updatedAt: monthlyBudget?.updatedAt || new Date().toISOString()
+      periodKey: currentPeriodKey,
+      totalLimit: sumCategories,
+      categories: fallbackCategories,
+      updatedAt: new Date().toISOString()
     };
-  }, [currentPeriodKey, customCategories, monthlyBudget, routineItems]);
+  }, [
+    currentPeriodKey,
+    effectiveAllMonthlyBudgets,
+    monthlyBudget,
+    routineItems
+  ]);
 
   const unreadNotificationsCount = useMemo(
     () => countUnreadNotifications(notifications),
@@ -837,7 +855,6 @@ export default function App() {
   const isLockedScreenActive = isAuthenticatedReady && isLocked;
   const isAppShellReady = isAuthenticatedReady && !isLocked;
 
-  // Jaga header maroon & tata letak tab utama tetap utuh selama seluruh siklus Persistent Stack
   const isMainShellShowingRootTab = isAppShellReady && !isInlineSubpageOpen;
   const isBerandaRoot = isMainShellShowingRootTab && activeTab === 'beranda';
   const isAnalisisRoot = isMainShellShowingRootTab && activeTab === 'analisis';
@@ -855,7 +872,6 @@ export default function App() {
       ? '#111216'
       : '#FAFAFA';
 
-  // Pulihkan posisi scroll tab utama (tanpa menyentuh window.scrollY selama Persistent Stack Mobile + PWA)
   useLayoutEffect(() => {
     if (!isAppShellReady || typeof window === 'undefined') return;
 
@@ -885,7 +901,6 @@ export default function App() {
     isAppShellReady
   ]);
 
-  // Micro-Dissolve Native antar tab Bottom Navbar (opacity 0.92 -> 1 dalam 150ms, 0 blank flash & tanpa geser vertikal)
   useLayoutEffect(() => {
     const prevTab = prevActiveTabRef.current;
     prevActiveTabRef.current = activeTab;
@@ -928,7 +943,6 @@ export default function App() {
     hasFullStack
   ]);
 
-  // Sinkronisasi warna status bar (skip IPC berulang jika warna & tema tidak berubah agar bebas stutter)
   useLayoutEffect(() => {
     applyAppStatusBarColor(expectedTopColor, darkModeEnabled);
   }, [expectedTopColor, darkModeEnabled, isAppShellReady, isLockedScreenActive]);
@@ -954,9 +968,6 @@ export default function App() {
     };
   }, [expectedTopColor, darkModeEnabled]);
 
-  // Pengontrol tunggal WAAPI Native Stack (Kanan <-> Kiri + Parallax -20% + Scrim Halus):
-  // - Masuk: Double-rAF agar halaman baru selesai layout & rasterize di kanan (100%) sebelum meluncur 420ms.
-  // - Keluar: Mulai langsung di GPU compositor (layer sudah GPU-warm), 380ms tanpa delay.
   useLayoutEffect(() => {
     if (isDesktopViewport || fullStack.length === 0) {
       cancelRunningAnimations();
@@ -1107,7 +1118,6 @@ export default function App() {
     }
   }, [fullSubpagePhase, fullStack, isDesktopViewport, cancelRunningAnimations]);
 
-  // Interactive Swipe-Back (Geser Tepi Kiri 60fps — 0 React re-render selama menarik)
   const handleTopLayerTouchStart = useCallback(
     (e: React.TouchEvent<HTMLDivElement>) => {
       if (
@@ -1368,7 +1378,6 @@ export default function App() {
           return;
         }
 
-        // Jika mendorong rute dengan id yang sama di puncak, ganti datanya; selain itu tumpuk di atas (0 remount halaman belakang)
         const topEntry = baseStack[baseStack.length - 1];
         if (topEntry && topEntry.route.id === route.id) {
           const replaced = [
@@ -1805,6 +1814,10 @@ export default function App() {
       currentPeriodKey,
       setMonthlyBudget
     );
+    const unsubAllBudgets = subscribeAllMonthlyBudgets(
+      uid,
+      setAllMonthlyBudgets
+    );
     const unsubRoutineItems = subscribeUserRoutineItems(uid, setRoutineItems);
     const unsubCustomCategories = subscribeUserCustomCategories(
       uid,
@@ -1839,6 +1852,7 @@ export default function App() {
       unsubWallets();
       unsubTx();
       unsubBudget();
+      unsubAllBudgets();
       unsubRoutineItems();
       unsubCustomCategories();
       unsubHiddenCategoryKeys();
@@ -1846,6 +1860,30 @@ export default function App() {
       unsubDismissedNotif();
     };
   }, [firebaseUser, currentPeriodKey]);
+
+  const persistBudgetPlan = useCallback(
+    async (plan: MonthlyBudgetPlan) => {
+      if (firebaseUser) {
+        await saveMonthlyBudget(firebaseUser.uid, plan);
+        return;
+      }
+
+      setAllMonthlyBudgets((prev) => {
+        const next = [
+          plan,
+          ...prev.filter((p) => p.periodKey !== plan.periodKey)
+        ].sort((a, b) => b.periodKey.localeCompare(a.periodKey));
+        writeContextPreference(ALL_BUDGETS_PREF_KEY, next);
+        return next;
+      });
+
+      if (plan.periodKey === currentPeriodKey) {
+        setMonthlyBudget(plan);
+        writeContextPreference('mykas_monthly_budget_v1', plan);
+      }
+    },
+    [currentPeriodKey, firebaseUser]
+  );
 
   const handleCreateTransaction = useCallback(
     async (input: NewTransactionInput) => {
@@ -1855,10 +1893,12 @@ export default function App() {
       }
 
       const nowIso = new Date().toISOString();
+      const cleanBudgetItemId = input.budgetItemId?.trim() || undefined;
+      const hasLinkedBudget = Boolean(cleanBudgetItemId || input.routineId);
       const shouldExcludeFromBudget =
         input.type === 'expense' &&
         Boolean(input.excludeFromBudget) &&
-        !input.routineId;
+        !hasLinkedBudget;
 
       const newTx: MyKasTransaction = {
         id: `tx-local-${Date.now()}`,
@@ -1870,6 +1910,7 @@ export default function App() {
         walletName: input.walletName,
         ...(input.toWalletId ? { toWalletId: input.toWalletId } : {}),
         ...(input.toWalletName ? { toWalletName: input.toWalletName } : {}),
+        ...(cleanBudgetItemId ? { budgetItemId: cleanBudgetItemId } : {}),
         ...(input.routineId ? { routineId: input.routineId } : {}),
         ...(shouldExcludeFromBudget ? { excludeFromBudget: true } : {}),
         dateISO: input.dateISO,
@@ -1926,10 +1967,15 @@ export default function App() {
       if (cleanAmount <= 0) return;
 
       const nowIso = new Date().toISOString();
+      const nextBudgetItemId =
+        updates.budgetItemId !== undefined
+          ? updates.budgetItemId?.trim() || undefined
+          : oldTx.budgetItemId;
+      const hasLinkedBudget = Boolean(nextBudgetItemId || oldTx.routineId);
       const shouldExcludeFromBudget =
         oldTx.type === 'expense' &&
         Boolean(updates.excludeFromBudget) &&
-        !oldTx.routineId;
+        !hasLinkedBudget;
 
       setTransactions((prev) => {
         const next = prev.map((item) => {
@@ -1946,6 +1992,11 @@ export default function App() {
             note: (updates.note || '').trim(),
             updatedAt: nowIso
           };
+          if (nextBudgetItemId) {
+            updatedItem.budgetItemId = nextBudgetItemId;
+          } else {
+            delete updatedItem.budgetItemId;
+          }
           if (
             item.type === 'transfer' &&
             updates.toWalletId &&
@@ -1972,7 +2023,6 @@ export default function App() {
           deltaMap.set(wId, (deltaMap.get(wId) || 0) + delta);
         };
 
-        // Batalkan efek saldo transaksi lama
         if (oldTx.type === 'income') {
           addDelta(oldTx.walletId, -oldTx.amount);
         } else if (oldTx.type === 'expense') {
@@ -1982,7 +2032,6 @@ export default function App() {
           addDelta(oldTx.toWalletId, -oldTx.amount);
         }
 
-        // Terapkan efek saldo transaksi baru
         if (oldTx.type === 'income') {
           addDelta(updates.walletId, cleanAmount);
         } else if (oldTx.type === 'expense') {
@@ -2008,87 +2057,6 @@ export default function App() {
     [firebaseUser, transactions]
   );
 
-  // Sinkronisasi satu arah: perubahan Pos Rutin langsung memperbarui Budget tanpa menghapus porsi non-rutin
-  const syncBudgetPlanFromRoutines = useCallback(
-    async (prevRoutines: RoutineItem[], nextRoutines: RoutineItem[]) => {
-      const prevEstByCat = computeRoutineEstimateByCategory(prevRoutines);
-      const nextEstByCat = computeRoutineEstimateByCategory(nextRoutines);
-      const nextCategories: CategoryBudgetItem[] = [];
-      const seenKeys = new Set<string>();
-
-      (monthlyBudget?.categories || []).forEach((cat) => {
-        seenKeys.add(cat.categoryKey);
-        const prevEst = prevEstByCat.get(cat.categoryKey) || 0;
-        const nextEst = nextEstByCat.get(cat.categoryKey) || 0;
-        const savedLimit = Math.round(cat.limit || 0);
-        const wasRoutineOnly =
-          Boolean(cat.syncedFromRoutine) ||
-          (prevEst > 0 && savedLimit <= prevEst);
-
-        if (wasRoutineOnly) {
-          if (nextEst > 0) {
-            nextCategories.push({
-              ...cat,
-              limit: nextEst,
-              syncedFromRoutine: true
-            });
-          }
-        } else {
-          const nonRoutineExtra = Math.max(0, savedLimit - prevEst);
-          const updatedLimit = nextEst + nonRoutineExtra;
-          if (updatedLimit > 0) {
-            nextCategories.push({
-              ...cat,
-              limit: updatedLimit,
-              syncedFromRoutine: nextEst > 0 && nonRoutineExtra === 0
-            });
-          }
-        }
-      });
-
-      nextEstByCat.forEach((est, catKey) => {
-        if (seenKeys.has(catKey) || est <= 0) return;
-        const sysCat = SYSTEM_CATEGORIES.find((c) => c.key === catKey);
-        const customCat = customCategories.find((c) => c.key === catKey);
-        nextCategories.push({
-          categoryKey: catKey,
-          categoryLabel: sysCat
-            ? sysCat.label
-            : customCat
-              ? { id: customCat.name, en: customCat.name }
-              : { id: 'Lainnya', en: 'Others' },
-          limit: est,
-          spent: 0,
-          syncedFromRoutine: true
-        });
-      });
-
-      const sumCategories = nextCategories.reduce((acc, c) => acc + c.limit, 0);
-      const nextTotalLimit =
-        monthlyBudget?.isCustomTotal && monthlyBudget.totalLimit > 0
-          ? Math.max(Math.round(monthlyBudget.totalLimit), sumCategories)
-          : sumCategories;
-
-      const plan: MonthlyBudgetPlan = {
-        periodKey: monthlyBudget?.periodKey || currentPeriodKey,
-        totalLimit: nextTotalLimit,
-        ...(monthlyBudget?.isCustomTotal !== undefined
-          ? { isCustomTotal: monthlyBudget.isCustomTotal }
-          : {}),
-        categories: nextCategories,
-        updatedAt: new Date().toISOString()
-      };
-
-      if (firebaseUser) {
-        await saveMonthlyBudget(firebaseUser.uid, plan);
-      } else {
-        setMonthlyBudget(plan);
-        writeContextPreference('mykas_monthly_budget_v1', plan);
-      }
-    },
-    [currentPeriodKey, customCategories, firebaseUser, monthlyBudget]
-  );
-
   const handleSaveRoutineItem = useCallback(
     async (item: RoutineItem, isNew: boolean) => {
       const nextRoutines = isNew
@@ -2096,18 +2064,14 @@ export default function App() {
         : routineItems.map((it) => (it.id === item.id ? item : it));
 
       if (firebaseUser) {
-        await Promise.all([
-          upsertUserRoutineItem(firebaseUser.uid, item),
-          syncBudgetPlanFromRoutines(routineItems, nextRoutines)
-        ]);
+        await upsertUserRoutineItem(firebaseUser.uid, item);
         return;
       }
 
       setRoutineItems(nextRoutines);
       writeContextPreference('mykas_routine_items_v1', nextRoutines);
-      await syncBudgetPlanFromRoutines(routineItems, nextRoutines);
     },
-    [firebaseUser, routineItems, syncBudgetPlanFromRoutines]
+    [firebaseUser, routineItems]
   );
 
   const handleDeleteRoutineItem = useCallback(
@@ -2115,18 +2079,14 @@ export default function App() {
       const nextRoutines = routineItems.filter((it) => it.id !== itemId);
 
       if (firebaseUser) {
-        await Promise.all([
-          deleteUserRoutineItem(firebaseUser.uid, itemId),
-          syncBudgetPlanFromRoutines(routineItems, nextRoutines)
-        ]);
+        await deleteUserRoutineItem(firebaseUser.uid, itemId);
         return;
       }
 
       setRoutineItems(nextRoutines);
       writeContextPreference('mykas_routine_items_v1', nextRoutines);
-      await syncBudgetPlanFromRoutines(routineItems, nextRoutines);
     },
-    [firebaseUser, routineItems, syncBudgetPlanFromRoutines]
+    [firebaseUser, routineItems]
   );
 
   const handleRecordRoutineTransaction = useCallback(
@@ -2400,8 +2360,10 @@ export default function App() {
 
   const handleSaveBudgetLimit = useCallback(
     async (periodKey: string, totalLimit: number, isCustomTotal = true) => {
-      const categories =
-        effectiveMonthlyBudget?.categories || monthlyBudget?.categories || [];
+      const existingPlan =
+        effectiveAllMonthlyBudgets.find((p) => p.periodKey === periodKey) ||
+        (periodKey === currentPeriodKey ? effectiveMonthlyBudget : null);
+      const categories = existingPlan?.categories || [];
       const sumCategories = categories.reduce((acc, c) => acc + c.limit, 0);
       const nextTotalLimit = isCustomTotal
         ? Math.max(Math.round(totalLimit), sumCategories)
@@ -2415,71 +2377,99 @@ export default function App() {
         updatedAt: new Date().toISOString()
       };
 
-      if (firebaseUser) {
-        await saveMonthlyBudget(firebaseUser.uid, plan);
-      } else {
-        setMonthlyBudget(plan);
-        writeContextPreference('mykas_monthly_budget_v1', plan);
-      }
+      await persistBudgetPlan(plan);
     },
-    [firebaseUser, effectiveMonthlyBudget?.categories, monthlyBudget?.categories]
+    [
+      currentPeriodKey,
+      effectiveAllMonthlyBudgets,
+      effectiveMonthlyBudget,
+      persistBudgetPlan
+    ]
   );
 
   const handleSaveCategoryBudget = useCallback(
     async (periodKey: string, item: CategoryBudgetItem) => {
-      const routineEstByCat = computeRoutineEstimateByCategory(routineItems);
-      const routineEst = routineEstByCat.get(item.categoryKey) || 0;
-      const requestedLimit = Math.max(0, Math.round(item.limit || 0));
+      const existingPlan =
+        effectiveAllMonthlyBudgets.find((p) => p.periodKey === periodKey) ||
+        (periodKey === currentPeriodKey ? effectiveMonthlyBudget : null);
+      const existingCats = existingPlan?.categories || [];
+      const targetId = getBudgetItemIdentity(item);
+      const finalLimit = Math.max(0, Math.round(item.limit || 0));
 
-      const finalLimit =
-        routineEst > 0 ? Math.max(requestedLimit, routineEst) : requestedLimit;
-      const isSyncedOnly = routineEst > 0 && finalLimit <= routineEst;
-
-      const existingCats =
-        effectiveMonthlyBudget?.categories || monthlyBudget?.categories || [];
       const filtered = existingCats.filter(
-        (c) => c.categoryKey !== item.categoryKey
+        (c) =>
+          getBudgetItemIdentity(c) !== targetId &&
+          c.categoryKey !== item.categoryKey
       );
       const nextCategories =
-        finalLimit > 0
-          ? [
-              ...filtered,
-              {
-                ...item,
-                limit: finalLimit,
-                syncedFromRoutine: isSyncedOnly
-              }
-            ]
-          : filtered;
+        finalLimit > 0 ? [...filtered, { ...item, limit: finalLimit }] : filtered;
 
       const sumCategories = nextCategories.reduce((acc, c) => acc + c.limit, 0);
       const nextTotalLimit =
-        monthlyBudget?.isCustomTotal && monthlyBudget.totalLimit > 0
-          ? Math.max(Math.round(monthlyBudget.totalLimit), sumCategories)
+        existingPlan?.isCustomTotal && existingPlan.totalLimit > 0
+          ? Math.max(Math.round(existingPlan.totalLimit), sumCategories)
           : sumCategories;
 
       const plan: MonthlyBudgetPlan = {
         periodKey,
         totalLimit: nextTotalLimit,
-        ...(monthlyBudget?.isCustomTotal !== undefined
-          ? { isCustomTotal: monthlyBudget.isCustomTotal }
+        ...(existingPlan?.isCustomTotal !== undefined
+          ? { isCustomTotal: existingPlan.isCustomTotal }
           : {}),
         categories: nextCategories,
         updatedAt: new Date().toISOString()
       };
 
-      if (firebaseUser) {
-        await saveMonthlyBudget(firebaseUser.uid, plan);
-      } else {
-        setMonthlyBudget(plan);
-        writeContextPreference('mykas_monthly_budget_v1', plan);
-      }
+      await persistBudgetPlan(plan);
     },
     [
-      firebaseUser,
-      effectiveMonthlyBudget?.categories,
-      monthlyBudget,
-      routineItems
+      currentPeriodKey,
+      effectiveAllMonthlyBudgets,
+      effectiveMonthlyBudget,
+      persistBudgetPlan
+    ]
+  );
+
+  const handleApplyBudgetItems = useCallback(
+    async (periodKey: string, items: CategoryBudgetItem[]) => {
+      if (items.length === 0) return;
+      const existingPlan =
+        effectiveAllMonthlyBudgets.find((p) => p.periodKey === periodKey) ||
+        (periodKey === currentPeriodKey ? effectiveMonthlyBudget : null);
+      const existingCats = existingPlan?.categories || [];
+
+      const existingIds = new Set(existingCats.map(getBudgetItemIdentity));
+      const toAppend = items.filter(
+        (it) =>
+          Math.round(it.limit || 0) > 0 &&
+          !existingIds.has(getBudgetItemIdentity(it))
+      );
+      if (toAppend.length === 0) return;
+
+      const nextCategories = [...existingCats, ...toAppend];
+      const sumCategories = nextCategories.reduce((acc, c) => acc + c.limit, 0);
+      const nextTotalLimit =
+        existingPlan?.isCustomTotal && existingPlan.totalLimit > 0
+          ? Math.max(Math.round(existingPlan.totalLimit), sumCategories)
+          : sumCategories;
+
+      const plan: MonthlyBudgetPlan = {
+        periodKey,
+        totalLimit: nextTotalLimit,
+        ...(existingPlan?.isCustomTotal !== undefined
+          ? { isCustomTotal: existingPlan.isCustomTotal }
+          : {}),
+        categories: nextCategories,
+        updatedAt: new Date().toISOString()
+      };
+
+      await persistBudgetPlan(plan);
+    },
+    [
+      currentPeriodKey,
+      effectiveAllMonthlyBudgets,
+      effectiveMonthlyBudget,
+      persistBudgetPlan
     ]
   );
 
@@ -2700,6 +2690,7 @@ export default function App() {
     setCatatInitialType(type);
     setScannedReceiptPrefill(null);
     setScanSelectedWalletId(null);
+    setBudgetQuickPickPrefill(null);
   }, []);
 
   const handleSelectTab = useCallback(
@@ -2736,6 +2727,23 @@ export default function App() {
     [openSubpage]
   );
 
+  const handleSelectBudgetQuickPick = useCallback(
+    (pick: BerandaBudgetQuickPick) => {
+      clearFullSubpageTransition();
+      tabScrollPositionsRef.current.catat = 0;
+      setScannedReceiptPrefill(null);
+      setScanSelectedWalletId(null);
+      setBudgetQuickPickPrefill(pick);
+      setCatatInitialType('expense');
+      setSubpage(null);
+      setActiveTab('catat');
+      setTabHistory((prev) =>
+        prev[prev.length - 1] === 'catat' ? prev : [...prev, 'catat']
+      );
+    },
+    [clearFullSubpageTransition]
+  );
+
   const renderFullScreenRoute = (route: Exclude<SubpageRoute, null>) => {
     switch (route.id) {
       case 'scan-receipt':
@@ -2753,6 +2761,7 @@ export default function App() {
             onApplyReceipt={(result, selectedWalletId) => {
               clearFullSubpageTransition();
               tabScrollPositionsRef.current.catat = 0;
+              setBudgetQuickPickPrefill(null);
               setScanSelectedWalletId(selectedWalletId ?? null);
               setScannedReceiptPrefill(result);
               setCatatInitialType('expense');
@@ -2921,10 +2930,8 @@ export default function App() {
     }
   }
 
-  // Scrim tetap ter-mount (opacity: 0 saat diam) agar Interactive Swipe-Back langsung mulus tanpa mount DOM
   const mountTransitionScrim = !isDesktopViewport && hasFullStack;
 
-  // Pada Mobile + PWA: saat stack level 1 layar utama tetap GPU-warm (tanpa visibility:hidden), baru hidden saat >= 2 atau Desktop
   const mainShellVisibilityClass = hasFullStack
     ? isDesktopViewport
       ? 'hidden'
@@ -2939,7 +2946,6 @@ export default function App() {
 
   return (
     <>
-      {/* Scrim redup halus di antara layar belakang (z-46) dan layar depan (z-48) */}
       {mountTransitionScrim && (
         <div
           ref={scrimRef}
@@ -2949,7 +2955,6 @@ export default function App() {
         />
       )}
 
-      {/* Persistent Native Stack Horizontal + Interactive Swipe-Back untuk seluruh sub-halaman penuh */}
       {fullStack.map((entry, idx) => {
         const isTop = idx === fullStack.length - 1;
         const isUnder = idx === fullStack.length - 2;
@@ -3049,7 +3054,6 @@ export default function App() {
             />
           )}
 
-          {/* Backdrop maroon solid anti-kedip di belakang area header Beranda */}
           {isBerandaRoot && (
             <div
               aria-hidden="true"
@@ -3190,6 +3194,7 @@ export default function App() {
                   if (tab === 'catat') resetCatatDraft('expense');
                   handleSelectTab(tab);
                 }}
+                onSelectBudgetQuickPick={handleSelectBudgetQuickPick}
                 onTriggerQuickAction={(actionId) => {
                   if (actionId === 'record_income') {
                     resetCatatDraft('income');
@@ -3201,8 +3206,11 @@ export default function App() {
                     openSubpage({ id: 'transfer-dana', returnTo: 'beranda' });
                   } else if (actionId === 'scan_receipt') {
                     handleOpenScanReceiptFlow('beranda');
-                  } else if (actionId === 'recurring_transaction') {
-                    openSubpage({ id: 'pos-rutin' });
+                  } else if (
+                    actionId === 'recurring_transaction' ||
+                    actionId === 'use_budget'
+                  ) {
+                    handleSelectTab('analisis');
                   } else if (actionId === 'manage_categories') {
                     openSubpage({ id: 'kelola-kategori' });
                   } else if (actionId === 'manage_wallets') {
@@ -3249,6 +3257,7 @@ export default function App() {
                       customCategories={customCategories}
                       hiddenCategoryKeys={hiddenCategoryKeys}
                       monthlyBudget={effectiveMonthlyBudget}
+                      allMonthlyBudgets={effectiveAllMonthlyBudgets}
                       goals={goals}
                       isRefreshing={isRefreshing}
                       selectedPeriodKey={analisisPeriodKey}
@@ -3256,6 +3265,7 @@ export default function App() {
                       periodTriggerSignal={analisisPeriodSignal}
                       onSaveBudgetLimit={handleSaveBudgetLimit}
                       onSaveCategoryBudget={handleSaveCategoryBudget}
+                      onApplyBudgetItems={handleApplyBudgetItems}
                       onSaveGoal={handleSaveGoal}
                       onDeleteGoal={handleDeleteGoal}
                       onDepositGoal={handleDepositGoal}
@@ -3337,9 +3347,11 @@ export default function App() {
                     setHiddenCategoryKeys([]);
                     setGoals([]);
                     setMonthlyBudget(null);
+                    setAllMonthlyBudgets([]);
                     setNotifications([]);
                     writeContextPreference('mykas_notifications_v1', []);
                     writeContextPreference('mykas_monthly_budget_v1', null);
+                    writeContextPreference(ALL_BUDGETS_PREF_KEY, []);
                     setOfflineDemoMode(false);
                     writeContextPreference('offline_demo_mode', false);
                   }}
@@ -3357,6 +3369,7 @@ export default function App() {
                 subpage={subpage}
                 transactions={transactions}
                 routineItems={routineItems}
+                allMonthlyBudgets={effectiveAllMonthlyBudgets}
                 language={language}
                 onBack={handleHeaderBack}
               />
@@ -3379,6 +3392,10 @@ export default function App() {
                     setScannedReceiptPrefill(null);
                     setScanSelectedWalletId(null);
                   }}
+                  prefillBudgetPick={budgetQuickPickPrefill}
+                  onClearPrefillBudgetPick={() =>
+                    setBudgetQuickPickPrefill(null)
+                  }
                   onOpenScanReceipt={() => handleOpenScanReceiptFlow('catat')}
                   onSubmitTransaction={handleCreateTransaction}
                   onDoneNavigate={() => handleSelectTab('beranda')}
@@ -3491,6 +3508,7 @@ interface SubpageViewProps {
   subpage: Exclude<SubpageRoute, null>;
   transactions: MyKasTransaction[];
   routineItems: RoutineItem[];
+  allMonthlyBudgets: MonthlyBudgetPlan[];
   language: 'id' | 'en';
   onBack: () => void;
 }
@@ -3499,6 +3517,7 @@ const SubpageView: React.FC<SubpageViewProps> = ({
   subpage,
   transactions,
   routineItems,
+  allMonthlyBudgets,
   language,
   onBack
 }) => {
@@ -3511,9 +3530,27 @@ const SubpageView: React.FC<SubpageViewProps> = ({
   const matchedTx = transactions.find(
     (tItem) => tItem.id === subpage.transactionId
   );
-  const linkedRoutineName = matchedTx?.routineId
-    ? routineItems.find((r) => r.id === matchedTx.routineId)?.name
-    : undefined;
+
+  let linkedBudgetName: string | undefined;
+  if (matchedTx?.budgetItemId) {
+    for (const plan of allMonthlyBudgets) {
+      const hit = plan.categories.find(
+        (c) =>
+          (c.id || c.categoryKey) === matchedTx.budgetItemId ||
+          c.categoryKey === matchedTx.budgetItemId
+      );
+      if (hit) {
+        linkedBudgetName =
+          hit.name?.trim() || hit.categoryLabel?.[language] || hit.categoryLabel?.id;
+        break;
+      }
+    }
+  }
+  if (!linkedBudgetName && matchedTx?.routineId) {
+    linkedBudgetName = routineItems.find(
+      (r) => r.id === matchedTx.routineId
+    )?.name;
+  }
 
   const detailRows = matchedTx
     ? [
@@ -3522,11 +3559,11 @@ const SubpageView: React.FC<SubpageViewProps> = ({
           value: formatIDR(matchedTx.amount),
           extraClass: 'tabular-nums'
         },
-        ...(linkedRoutineName
+        ...(linkedBudgetName
           ? [
               {
-                label: isID ? 'Pos Rutin' : 'Routine Item',
-                value: linkedRoutineName,
+                label: isID ? 'Pos Budget' : 'Budget Item',
+                value: linkedBudgetName,
                 extraClass: ''
               }
             ]
