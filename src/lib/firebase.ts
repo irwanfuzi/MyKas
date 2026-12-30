@@ -43,6 +43,7 @@ import {
   RoutineItem
 } from '../pages/rutin/PosRutinPage';
 import {
+  CategoryBudgetItem,
   FinancialGoal,
   MonthlyBudgetPlan,
   MyKasTransaction,
@@ -61,6 +62,7 @@ export interface UpdateTransactionInput {
   walletName: string;
   toWalletId?: string;
   toWalletName?: string;
+  budgetItemId?: string | null;
   dateISO: string;
   note?: string;
   excludeFromBudget?: boolean;
@@ -134,6 +136,38 @@ function requireAuth(): Auth {
     );
   }
   return authInstance;
+}
+
+function sanitizeCategoryBudgetItem(
+  item: CategoryBudgetItem
+): CategoryBudgetItem {
+  const clean: CategoryBudgetItem = {
+    categoryKey: item.categoryKey,
+    categoryLabel: item.categoryLabel,
+    limit: Math.max(0, Math.round(item.limit || 0)),
+    spent: Math.max(0, Math.round(item.spent || 0))
+  };
+
+  if (item.id && item.id.trim()) clean.id = item.id.trim();
+  if (item.name && item.name.trim()) clean.name = item.name.trim();
+  if (item.baseCategoryKey && item.baseCategoryKey.trim()) {
+    clean.baseCategoryKey = item.baseCategoryKey.trim();
+  }
+  if (item.pattern) clean.pattern = item.pattern;
+  if (item.pattern === 'recurring' && item.frequency) {
+    clean.frequency = item.frequency;
+  }
+  if (item.pattern === 'recurring' && typeof item.amountPerCycle === 'number') {
+    clean.amountPerCycle = Math.max(0, Math.round(item.amountPerCycle));
+  }
+  if (item.walletId && item.walletId.trim()) {
+    clean.walletId = item.walletId.trim();
+  }
+  if (typeof item.syncedFromRoutine === 'boolean') {
+    clean.syncedFromRoutine = item.syncedFromRoutine;
+  }
+
+  return clean;
 }
 
 /* ============================================================================
@@ -451,10 +485,12 @@ export async function createAtomicTransaction(
       });
     }
 
+    const cleanBudgetItemId = input.budgetItemId?.trim() || undefined;
+    const hasLinkedBudget = Boolean(cleanBudgetItemId || input.routineId);
     const shouldExcludeFromBudget =
       input.type === 'expense' &&
       Boolean(input.excludeFromBudget) &&
-      !input.routineId;
+      !hasLinkedBudget;
 
     const record: MyKasTransaction = {
       id: newTxRef.id,
@@ -466,6 +502,7 @@ export async function createAtomicTransaction(
       walletName: input.walletName,
       ...(input.toWalletId ? { toWalletId: input.toWalletId } : {}),
       ...(input.toWalletName ? { toWalletName: input.toWalletName } : {}),
+      ...(cleanBudgetItemId ? { budgetItemId: cleanBudgetItemId } : {}),
       ...(input.routineId ? { routineId: input.routineId } : {}),
       ...(shouldExcludeFromBudget ? { excludeFromBudget: true } : {}),
       dateISO: input.dateISO,
@@ -559,10 +596,15 @@ export async function updateAtomicTransaction(
       });
     });
 
+    const nextBudgetItemId =
+      updates.budgetItemId !== undefined
+        ? updates.budgetItemId?.trim() || undefined
+        : oldTx.budgetItemId;
+    const hasLinkedBudget = Boolean(nextBudgetItemId || oldTx.routineId);
     const shouldExcludeFromBudget =
       txType === 'expense' &&
       Boolean(updates.excludeFromBudget) &&
-      !oldTx.routineId;
+      !hasLinkedBudget;
 
     const txPatch: UpdateData<DocumentData> = {
       amount: cleanAmount,
@@ -577,6 +619,12 @@ export async function updateAtomicTransaction(
       serverUpdatedAt: serverTimestamp(),
       excludeFromBudget: shouldExcludeFromBudget ? true : deleteField()
     };
+
+    if (updates.budgetItemId !== undefined) {
+      txPatch.budgetItemId = nextBudgetItemId
+        ? nextBudgetItemId
+        : deleteField();
+    }
 
     if (txType === 'transfer' && updates.toWalletId && updates.toWalletName) {
       txPatch.toWalletId = updates.toWalletId;
@@ -644,7 +692,7 @@ export async function deleteAtomicTransaction(
 }
 
 /* ============================================================================
- * 4. ANGGARAN BULANAN (BUDGET PLAN)
+ * 4. ANGGARAN BULANAN & RIWAYAT BUDGET LINTAS BULAN (BUDGET PLAN)
  * ========================================================================== */
 
 export function subscribeMonthlyBudget(
@@ -660,7 +708,36 @@ export function subscribeMonthlyBudget(
       onData(null);
       return;
     }
-    onData(snap.data() as MonthlyBudgetPlan);
+    const raw = snap.data() as MonthlyBudgetPlan;
+    onData({
+      ...raw,
+      periodKey: raw.periodKey || snap.id,
+      categories: Array.isArray(raw.categories) ? raw.categories : []
+    });
+  });
+}
+
+export function subscribeAllMonthlyBudgets(
+  uid: string,
+  onData: (plans: MonthlyBudgetPlan[]) => void,
+  maxMonths = 18
+): () => void {
+  const firestore = requireFirestore();
+  const ref = collection(firestore, 'users', uid, 'budgets');
+
+  return onSnapshot(ref, (snapshot) => {
+    const plans: MonthlyBudgetPlan[] = snapshot.docs
+      .map((d) => {
+        const raw = d.data() as MonthlyBudgetPlan;
+        return {
+          ...raw,
+          periodKey: raw.periodKey || d.id,
+          categories: Array.isArray(raw.categories) ? raw.categories : []
+        };
+      })
+      .sort((a, b) => b.periodKey.localeCompare(a.periodKey))
+      .slice(0, maxMonths);
+    onData(plans);
   });
 }
 
@@ -670,14 +747,17 @@ export async function saveMonthlyBudget(
 ): Promise<void> {
   const firestore = requireFirestore();
   const ref = doc(firestore, 'users', uid, 'budgets', plan.periodKey);
-  await setDoc(
-    ref,
-    {
-      ...plan,
-      updatedAt: new Date().toISOString()
-    },
-    { merge: true }
-  );
+  const payload: MonthlyBudgetPlan = {
+    periodKey: plan.periodKey,
+    totalLimit: Math.max(0, Math.round(plan.totalLimit || 0)),
+    ...(typeof plan.isCustomTotal === 'boolean'
+      ? { isCustomTotal: plan.isCustomTotal }
+      : {}),
+    categories: (plan.categories || []).map(sanitizeCategoryBudgetItem),
+    updatedAt: new Date().toISOString()
+  };
+
+  await setDoc(ref, payload, { merge: true });
 }
 
 export async function getUserProfileOnce(
@@ -697,7 +777,7 @@ export async function removeCustomWallet(
 }
 
 /* ============================================================================
- * 5. POS RUTIN & RIWAYAT PENCATATAN RUTIN (CLOUD FIRESTORE SYNC)
+ * 5. POS RUTIN & RIWAYAT PENCATATAN RUTIN (KOMPATIBILITAS DATA LAMA)
  * ========================================================================== */
 
 export function subscribeUserRoutineItems(
