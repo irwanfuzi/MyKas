@@ -23,14 +23,12 @@ import {
   MoreHorizontal,
   Plane,
   Receipt,
-  Repeat,
   ScanLine,
   Search,
   ShoppingBag,
   ShoppingCart,
   Smartphone,
   Sparkles,
-  Target,
   TrendingUp,
   Utensils,
   Wallet,
@@ -50,6 +48,7 @@ import {
   writeContextPreference
 } from '../../lib/context';
 import { ScannedReceiptResult } from '../../lib/receiptScanner';
+import { BerandaBudgetQuickPick } from '../beranda/BerandaPage';
 import {
   CustomCategoryItem,
   MYKAS_CUSTOM_CATEGORY_PNG_ASSETS,
@@ -59,6 +58,8 @@ import {
 } from '../kategori/KelolaKategoriPage';
 import { RoutineFrequency, RoutineItem } from '../rutin/PosRutinPage';
 import {
+  BudgetFrequency,
+  BudgetTimePattern,
   MonthlyBudgetPlan,
   MyKasTransaction,
   MyKasWallet,
@@ -68,12 +69,26 @@ import {
 
 export type TransactionTypeKey = TransactionKind;
 
-type RoutineChoiceValue = string | 'non_routine' | null;
+type BudgetChoiceValue = string | '__out_of_budget__' | null;
 
 type IconCompType = React.ComponentType<{
   className?: string;
   strokeWidth?: number;
 }>;
+
+interface NormalizedBudgetOption {
+  id: string;
+  categoryKey: string;
+  baseCategoryKey: string;
+  name: string;
+  pattern: BudgetTimePattern;
+  frequency: BudgetFrequency;
+  amountPerCycle: number;
+  limit: number;
+  spent: number;
+  walletId?: string;
+  legacyRoutineId?: string;
+}
 
 export interface CategoryOption {
   key: string;
@@ -96,6 +111,8 @@ export interface CatatPageProps {
   hiddenCategoryKeys?: string[];
   prefillReceipt?: ScannedReceiptResult | null;
   onClearPrefillReceipt?: () => void;
+  prefillBudgetPick?: BerandaBudgetQuickPick | null;
+  onClearPrefillBudgetPick?: () => void;
   onOpenScanReceipt?: () => void;
   onSubmitTransaction: (input: NewTransactionInput) => Promise<void>;
   onDoneNavigate?: () => void;
@@ -107,7 +124,9 @@ export interface CatatPageProps {
   ) => void;
 }
 
-const NON_ROUTINE_CHOICE = 'non_routine' as const;
+const OUT_OF_BUDGET_CHOICE = '__out_of_budget__' as const;
+const MANUAL_BUDGET_KEY_PREFIX = 'manual::';
+const BUDGET_ITEM_ID_PREFIX = 'bgt::';
 const CASH_WALLET_LOGO_SRC = '/images/mykas/wallets/wallet-tunai.png';
 const CANCEL_CONFIRM_ILLUSTRATION_SRC =
   '/images/mykas/transaksi/konfirmasi-batal-transaksi.png';
@@ -116,21 +135,18 @@ const INCOME_ICON_DIR = '/images/mykas/transaksi/pemasukan/';
 const SHEET_LIST_CLS =
   'rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60';
 
-const ROUTINE_FREQ_MULTIPLIER: Record<RoutineFrequency, number> = {
+const BUDGET_FREQ_MULTIPLIER: Record<BudgetFrequency, number> = {
   daily: 30,
   weekly: 4,
   biweekly: 2,
   monthly: 1
 };
 
-const ROUTINE_FREQ_LABELS: Record<
-  RoutineFrequency,
-  Record<AppLanguage, string>
-> = {
-  daily: { id: 'Harian', en: 'Daily' },
-  weekly: { id: 'Mingguan', en: 'Weekly' },
-  biweekly: { id: '2 Mingguan', en: 'Biweekly' },
-  monthly: { id: 'Bulanan', en: 'Monthly' }
+const ROUTINE_FREQ_MULTIPLIER: Record<RoutineFrequency, number> = {
+  daily: 30,
+  weekly: 4,
+  biweekly: 2,
+  monthly: 1
 };
 
 const WALLET_VISUAL_MAP: Record<
@@ -231,7 +247,7 @@ const UPPERCASE_ACRONYMS = new Set([
   'RS', 'RSUD', 'IGD', 'UGD', 'MCU', 'KTP', 'KK', 'SPP', 'UKT', 'PT', 'CV', 'IPO',
   'RDN', 'SBN', 'ORI', 'SBR', 'USD', 'IDR', 'SGD', 'JNE', 'JNT', 'TIKI', 'KFC',
   'PHD', 'XXI', 'CGV', 'DIY', 'BSD', 'PIK', 'SCBD', 'GBK', 'WA', 'IG', 'FB', 'YT',
-  'AHASS', 'BUMN', 'CPNS', 'PNS', 'ASN', 'PPPK', 'BPS'
+  'AHASS', 'BUMN', 'CPNS', 'PNS', 'ASN', 'PPPK', 'BPS', 'WIFI'
 ]);
 
 function formatNoteSmartCase(raw: string): string {
@@ -242,6 +258,17 @@ function formatNoteSmartCase(raw: string): string {
     if (word.length >= 2 && word === upper && /[A-Z]/.test(word)) return word;
     return `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
   });
+}
+
+function parseBudgetBaseCategoryKey(key: string): string {
+  if (
+    key.startsWith(MANUAL_BUDGET_KEY_PREFIX) ||
+    key.startsWith(BUDGET_ITEM_ID_PREFIX)
+  ) {
+    const parts = key.split('::');
+    return parts[1] || 'other_expense';
+  }
+  return key;
 }
 
 const formatNumberID = (num: number): string =>
@@ -337,6 +364,8 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   hiddenCategoryKeys: controlledHiddenKeys,
   prefillReceipt = null,
   onClearPrefillReceipt,
+  prefillBudgetPick = null,
+  onClearPrefillBudgetPick,
   onOpenScanReceipt,
   onSubmitTransaction,
   onDoneNavigate
@@ -377,21 +406,30 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   );
 
   const [txType, setTxType] = useState<TransactionTypeKey>(() =>
-    prefillReceipt ? 'expense' : initialType
+    prefillReceipt || prefillBudgetPick ? 'expense' : initialType
   );
   const [amountValue, setAmountValue] = useState<number>(() =>
-    prefillReceipt ? prefillReceipt.amount : 0
+    prefillReceipt
+      ? prefillReceipt.amount
+      : prefillBudgetPick?.pattern === 'recurring'
+        ? prefillBudgetPick.amountPerCycle
+        : 0
   );
   const [selectedCategoryKey, setSelectedCategoryKey] = useState<string>(() =>
     prefillReceipt
       ? prefillReceipt.categoryKey
-      : readContextPreference<string>('catat_last_category', 'food_drink')
+      : prefillBudgetPick
+        ? prefillBudgetPick.baseCategoryKey
+        : readContextPreference<string>('catat_last_category', 'food_drink')
   );
-  const [selectedRoutineChoice, setSelectedRoutineChoice] =
-    useState<RoutineChoiceValue>(null);
-  const [excludeFromBudget, setExcludeFromBudget] = useState<boolean>(false);
+  const [selectedBudgetChoice, setSelectedBudgetChoice] =
+    useState<BudgetChoiceValue>(() =>
+      prefillBudgetPick ? prefillBudgetPick.id : null
+    );
   const [selectedWalletId, setSelectedWalletId] = useState<string>(() =>
-    readContextPreference<string>('catat_last_wallet', 'wallet-bca')
+    prefillBudgetPick?.walletId
+      ? prefillBudgetPick.walletId
+      : readContextPreference<string>('catat_last_wallet', 'wallet-bca')
   );
   const [toWalletId, setToWalletId] = useState<string>('wallet-gopay');
   const [dateISO, setDateISO] = useState<string>(() =>
@@ -402,7 +440,9 @@ export const CatatPage: React.FC<CatatPageProps> = ({
       ? formatNoteSmartCase(
           (prefillReceipt.merchantName || prefillReceipt.note || '').trim()
         )
-      : ''
+      : prefillBudgetPick?.pattern === 'recurring'
+        ? formatNoteSmartCase(prefillBudgetPick.name)
+        : ''
   );
 
   const [submitting, setSubmitting] = useState(false);
@@ -417,7 +457,6 @@ export const CatatPage: React.FC<CatatPageProps> = ({
 
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
   const [categoryQuery, setCategoryQuery] = useState('');
-  const [routineSheetOpen, setRoutineSheetOpen] = useState(false);
   const [walletSheetMode, setWalletSheetMode] = useState<
     'source' | 'target' | null
   >(null);
@@ -428,6 +467,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   );
 
   const formRef = useRef<HTMLFormElement | null>(null);
+  const amountInputRef = useRef<HTMLInputElement | null>(null);
   const categorySearchInputRef = useRef<HTMLInputElement | null>(null);
 
   const allCategoriesForType = useMemo<CategoryOption[]>(() => {
@@ -466,8 +506,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
       !availableCategories.some((c) => c.key === selectedCategoryKey)
     ) {
       setSelectedCategoryKey(availableCategories[0].key);
-      setSelectedRoutineChoice(null);
-      setExcludeFromBudget(false);
+      setSelectedBudgetChoice(null);
     }
   }, [availableCategories, selectedCategoryKey, txType]);
 
@@ -478,105 +517,158 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     [availableCategories, selectedCategoryKey]
   );
 
-  // Kumpulan kategori yang termasuk dalam alokasi Budget (dari Pos Rutin + Budget Kategori)
-  const budgetedCategoryKeySet = useMemo(() => {
-    const keys = new Set<string>();
-    routineItems.forEach((item) => {
-      const est =
-        Math.max(0, Math.round(item.amountPerCycle || 0)) *
-        (ROUTINE_FREQ_MULTIPLIER[item.frequency] || 1);
-      if (est > 0) keys.add(item.categoryKey);
-    });
-    (monthlyBudget?.categories || []).forEach((cat) => {
-      if (cat.limit > 0) keys.add(cat.categoryKey);
-    });
-    return keys;
-  }, [monthlyBudget?.categories, routineItems]);
-
-  // Pos Rutin kontekstual yang cocok dengan kategori pengeluaran saat ini
-  const matchingRoutineItems = useMemo(() => {
-    if (txType !== 'expense' || !activeCategory) return [];
-    return routineItems.filter(
-      (item) => item.categoryKey === activeCategory.key
-    );
-  }, [activeCategory, routineItems, txType]);
-
-  // Progres terpakai real-time bulan berjalan dari transaksi utama (Single Source of Truth)
-  const spentByRoutineId = useMemo(() => {
-    const map = new Map<string, number>();
-    if (!transactions) return map;
+  // Normalisasi seluruh Pos Budget aktif bulan transaksi (termasuk fallback routineItems lama)
+  const normalizedBudgetOptions = useMemo<NormalizedBudgetOption[]>(() => {
     const activePeriodKey = dateISO.slice(0, 7);
-    transactions.forEach((tx) => {
-      if (
-        tx.type === 'expense' &&
-        tx.routineId &&
-        tx.periodKey === activePeriodKey
-      ) {
-        map.set(tx.routineId, (map.get(tx.routineId) || 0) + tx.amount);
+    const periodExpenses = (transactions || []).filter(
+      (tx) => tx.type === 'expense' && tx.periodKey === activePeriodKey
+    );
+
+    const rawItems = (monthlyBudget?.categories || []).filter(
+      (c) => Math.round(c.limit || 0) > 0
+    );
+
+    const options: NormalizedBudgetOption[] = rawItems.map((item) => {
+      const id = (item.id || item.categoryKey).trim();
+      const baseCategoryKey =
+        item.baseCategoryKey?.trim() ||
+        parseBudgetBaseCategoryKey(item.categoryKey);
+      const name =
+        item.name?.trim() ||
+        item.categoryLabel?.[language] ||
+        item.categoryLabel?.id ||
+        'Lainnya';
+      const pattern: BudgetTimePattern =
+        item.pattern || (item.syncedFromRoutine ? 'recurring' : 'flexible');
+      const frequency: BudgetFrequency = item.frequency || 'monthly';
+      const limit = Math.max(0, Math.round(item.limit || 0));
+      const multiplier = BUDGET_FREQ_MULTIPLIER[frequency] || 1;
+      const amountPerCycle =
+        pattern === 'recurring'
+          ? Math.max(
+              0,
+              Math.round(
+                item.amountPerCycle || Math.round(limit / Math.max(1, multiplier))
+              )
+            )
+          : limit;
+
+      return {
+        id,
+        categoryKey: item.categoryKey,
+        baseCategoryKey,
+        name,
+        pattern,
+        frequency,
+        amountPerCycle,
+        limit,
+        spent: 0,
+        walletId: item.walletId
+      };
+    });
+
+    if (options.length === 0 && routineItems.length > 0) {
+      routineItems.forEach((rt) => {
+        const limit =
+          Math.max(0, Math.round(rt.amountPerCycle || 0)) *
+          (ROUTINE_FREQ_MULTIPLIER[rt.frequency] || 1);
+        if (limit <= 0) return;
+        options.push({
+          id: rt.id,
+          categoryKey: rt.id,
+          baseCategoryKey: rt.categoryKey,
+          name: rt.name,
+          pattern: 'recurring',
+          frequency: rt.frequency,
+          amountPerCycle: Math.max(0, Math.round(rt.amountPerCycle || 0)),
+          limit,
+          spent: 0,
+          walletId: rt.walletId,
+          legacyRoutineId: rt.id
+        });
+      });
+    }
+
+    const byId = new Map<string, NormalizedBudgetOption>();
+    const byBase = new Map<string, NormalizedBudgetOption[]>();
+    options.forEach((opt) => {
+      byId.set(opt.id, opt);
+      const list = byBase.get(opt.baseCategoryKey) || [];
+      list.push(opt);
+      byBase.set(opt.baseCategoryKey, list);
+    });
+
+    periodExpenses.forEach((tx) => {
+      if (tx.excludeFromBudget && !tx.budgetItemId && !tx.routineId) return;
+      const directId = tx.budgetItemId || tx.routineId;
+      if (directId) {
+        const hit =
+          byId.get(directId) || options.find((o) => o.categoryKey === directId);
+        if (hit) {
+          hit.spent += tx.amount;
+          return;
+        }
+      }
+      const candidates = byBase.get(tx.categoryKey) || [];
+      if (candidates.length === 1) {
+        candidates[0].spent += tx.amount;
+      } else if (candidates.length > 1) {
+        const noteLower = (tx.note || '').trim().toLowerCase();
+        const noteMatch = noteLower
+          ? candidates.find((c) => noteLower.includes(c.name.toLowerCase()))
+          : undefined;
+        if (noteMatch) noteMatch.spent += tx.amount;
       }
     });
-    return map;
-  }, [dateISO, transactions]);
 
-  const selectedRoutineItem = useMemo(() => {
+    return options;
+  }, [dateISO, language, monthlyBudget?.categories, routineItems, transactions]);
+
+  // Smart Chips: pos budget yang cocok dengan kategori terpilih
+  const matchingBudgetItems = useMemo(() => {
+    if (txType !== 'expense' || !activeCategory) return [];
+    return normalizedBudgetOptions.filter(
+      (opt) => opt.baseCategoryKey === activeCategory.key
+    );
+  }, [activeCategory, normalizedBudgetOptions, txType]);
+
+  const selectedBudgetItem = useMemo(() => {
     if (
-      !selectedRoutineChoice ||
-      selectedRoutineChoice === NON_ROUTINE_CHOICE
+      !selectedBudgetChoice ||
+      selectedBudgetChoice === OUT_OF_BUDGET_CHOICE
     ) {
       return null;
     }
     return (
-      matchingRoutineItems.find((item) => item.id === selectedRoutineChoice) ||
+      matchingBudgetItems.find((item) => item.id === selectedBudgetChoice) ||
       null
     );
-  }, [matchingRoutineItems, selectedRoutineChoice]);
+  }, [matchingBudgetItems, selectedBudgetChoice]);
 
-  // Menentukan apakah kategori saat ini dicakup oleh Budget bulanan
-  const hasGlobalBudgetOnly =
-    budgetedCategoryKeySet.size === 0 &&
-    Boolean(monthlyBudget && monthlyBudget.totalLimit > 0);
-  const isCategoryInBudget =
-    txType === 'expense' &&
-    Boolean(activeCategory) &&
-    (budgetedCategoryKeySet.has(activeCategory.key) || hasGlobalBudgetOnly);
-
-  // Transaksi yang terhubung ke Pos Rutin otomatis & terkunci masuk anggaran
-  const isBudgetToggleLocked = Boolean(selectedRoutineItem);
-  const isIncludedInBudget = isBudgetToggleLocked || !excludeFromBudget;
-
-  // Smart Auto-Select: otomatis pilih jika hanya ada 1 Pos Rutin, tetap hormati pilihan "Bukan Pos Rutin"
+  // Smart Auto-Select: jika kategori punya tepat 1 pos budget, otomatis terpilih; hormati jika user memilih "Di Luar Budget"
   useEffect(() => {
-    if (txType !== 'expense' || matchingRoutineItems.length === 0) {
-      if (selectedRoutineChoice !== null) {
-        setSelectedRoutineChoice(null);
-      }
+    if (txType !== 'expense' || matchingBudgetItems.length === 0) {
+      if (selectedBudgetChoice !== null) setSelectedBudgetChoice(null);
       return;
     }
 
     if (
-      selectedRoutineChoice !== null &&
-      selectedRoutineChoice !== NON_ROUTINE_CHOICE &&
-      !matchingRoutineItems.some((item) => item.id === selectedRoutineChoice)
+      selectedBudgetChoice !== null &&
+      selectedBudgetChoice !== OUT_OF_BUDGET_CHOICE &&
+      !matchingBudgetItems.some((item) => item.id === selectedBudgetChoice)
     ) {
-      setSelectedRoutineChoice(
-        matchingRoutineItems.length === 1 ? matchingRoutineItems[0].id : null
+      setSelectedBudgetChoice(
+        matchingBudgetItems.length === 1 ? matchingBudgetItems[0].id : null
       );
       return;
     }
 
-    if (selectedRoutineChoice === null && matchingRoutineItems.length === 1) {
-      setSelectedRoutineChoice(matchingRoutineItems[0].id);
+    if (selectedBudgetChoice === null && matchingBudgetItems.length === 1) {
+      setSelectedBudgetChoice(matchingBudgetItems[0].id);
     }
-  }, [matchingRoutineItems, selectedRoutineChoice, txType]);
+  }, [matchingBudgetItems, selectedBudgetChoice, txType]);
 
-  // Saat memilih Pos Rutin, pastikan penanda excludeFromBudget kembali false
-  useEffect(() => {
-    if (selectedRoutineItem && excludeFromBudget) {
-      setExcludeFromBudget(false);
-    }
-  }, [excludeFromBudget, selectedRoutineItem]);
-
-  // Pre-decode logo wallet, 18 kategori utama, 22 ikon PNG kategori kustom & ilustrasi batal
+  // Pre-decode logo wallet & aset kategori
   useEffect(() => {
     let active = true;
     const assets = new Set<string>([
@@ -607,8 +699,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     setTxType('expense');
     setAmountValue(Math.max(0, Math.round(prefillReceipt.amount)));
     setSelectedCategoryKey(prefillReceipt.categoryKey || 'shopping');
-    setSelectedRoutineChoice(null);
-    setExcludeFromBudget(false);
+    setSelectedBudgetChoice(null);
     setDateISO(prefillReceipt.dateISO || getRelativeDateISO(0));
     setNote(
       formatNoteSmartCase(
@@ -616,6 +707,32 @@ export const CatatPage: React.FC<CatatPageProps> = ({
       )
     );
   }, [prefillReceipt]);
+
+  // Prefill otomatis dari Aksi Cepat "Pakai Budget" di Beranda
+  useEffect(() => {
+    if (!prefillBudgetPick) return;
+    setSavedRecord(null);
+    setSubmitError('');
+    setTxType('expense');
+    setSelectedCategoryKey(prefillBudgetPick.baseCategoryKey || 'other_expense');
+    setSelectedBudgetChoice(prefillBudgetPick.id);
+    setDateISO(getRelativeDateISO(0));
+
+    if (prefillBudgetPick.walletId) {
+      setSelectedWalletId(prefillBudgetPick.walletId);
+    }
+
+    if (prefillBudgetPick.pattern === 'recurring') {
+      setAmountValue(Math.max(0, Math.round(prefillBudgetPick.amountPerCycle)));
+      setNote(formatNoteSmartCase(prefillBudgetPick.name));
+    } else {
+      setAmountValue(0);
+      setNote('');
+      window.setTimeout(() => {
+        amountInputRef.current?.focus();
+      }, 120);
+    }
+  }, [prefillBudgetPick]);
 
   const blurActiveField = useCallback(() => {
     triggerHaptic(8);
@@ -633,25 +750,25 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     triggerHaptic(10);
     setSavedRecord(null);
     setAmountValue(0);
-    setSelectedRoutineChoice(null);
-    setExcludeFromBudget(false);
+    setSelectedBudgetChoice(null);
     setNote('');
     setSubmitError('');
     onClearPrefillReceipt?.();
-  }, [onClearPrefillReceipt]);
+    onClearPrefillBudgetPick?.();
+  }, [onClearPrefillBudgetPick, onClearPrefillReceipt]);
 
   const handleConfirmDiscard = useCallback(() => {
     triggerHaptic(12);
     setCancelConfirmSheetOpen(false);
     setAmountValue(0);
-    setSelectedRoutineChoice(null);
-    setExcludeFromBudget(false);
+    setSelectedBudgetChoice(null);
     setNote('');
     setDateISO(getRelativeDateISO(0));
     setSubmitError('');
     onClearPrefillReceipt?.();
+    onClearPrefillBudgetPick?.();
     onDoneNavigate?.();
-  }, [onClearPrefillReceipt, onDoneNavigate]);
+  }, [onClearPrefillBudgetPick, onClearPrefillReceipt, onDoneNavigate]);
 
   const clearCategorySearch = useCallback(() => {
     triggerHaptic(8);
@@ -659,15 +776,16 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   }, []);
 
   const hasUnsavedChanges =
-    amountValue > 0 || note.trim().length > 0 || Boolean(prefillReceipt);
+    amountValue > 0 ||
+    note.trim().length > 0 ||
+    Boolean(prefillReceipt) ||
+    Boolean(prefillBudgetPick);
   const isAnySheetOpen =
     categorySheetOpen ||
-    routineSheetOpen ||
     walletSheetMode !== null ||
     dateSheetOpen ||
     cancelConfirmSheetOpen;
 
-  // Prioritas 1 Global Back Handler (LIFO bertahap)
   useBackAction(
     isFieldFocused && !isAnySheetOpen && savedRecord === null,
     blurActiveField
@@ -689,22 +807,23 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   );
 
   useEffect(() => {
-    if (prefillReceipt) return;
+    if (prefillReceipt || prefillBudgetPick) return;
     setTxType(initialType);
-    setSelectedRoutineChoice(null);
-    setExcludeFromBudget(false);
+    setSelectedBudgetChoice(null);
     if (initialType === 'income') setSelectedCategoryKey('salary');
     else if (initialType === 'expense') setSelectedCategoryKey('food_drink');
-  }, [initialType, prefillReceipt]);
+  }, [initialType, prefillBudgetPick, prefillReceipt]);
 
   const handleSelectType = (nextType: TransactionTypeKey) => {
     if (nextType === txType) return;
     triggerHaptic(10);
     setSubmitError('');
     setTxType(nextType);
-    setSelectedRoutineChoice(null);
-    setExcludeFromBudget(false);
-    if (nextType !== 'expense' && prefillReceipt) onClearPrefillReceipt?.();
+    setSelectedBudgetChoice(null);
+    if (nextType !== 'expense') {
+      if (prefillReceipt) onClearPrefillReceipt?.();
+      if (prefillBudgetPick) onClearPrefillBudgetPick?.();
+    }
     if (nextType === 'income') setSelectedCategoryKey('salary');
     else if (nextType === 'expense') setSelectedCategoryKey('food_drink');
   };
@@ -744,10 +863,10 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     [sortedWallets, toWalletId, sourceWallet?.id]
   );
 
-  const requiresRoutineDecision =
-    txType === 'expense' && matchingRoutineItems.length > 0;
-  const isRoutineUnselected =
-    requiresRoutineDecision && selectedRoutineChoice === null;
+  const hasBudgetChips =
+    txType === 'expense' && matchingBudgetItems.length > 0;
+  const isBudgetChoiceUnselected =
+    hasBudgetChips && selectedBudgetChoice === null;
 
   const isInsufficientBalance =
     Boolean(sourceWallet) &&
@@ -757,7 +876,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     Boolean(sourceWallet) &&
     amountValue > 0 &&
     !isInsufficientBalance &&
-    !isRoutineUnselected &&
+    !isBudgetChoiceUnselected &&
     !submitting;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -772,8 +891,8 @@ export const CatatPage: React.FC<CatatPageProps> = ({
     setSubmitting(true);
     setSubmitError('');
 
-    const shouldExcludeFromBudget =
-      isCategoryInBudget && !selectedRoutineItem && excludeFromBudget;
+    const isOutOfBudget =
+      hasBudgetChips && selectedBudgetChoice === OUT_OF_BUDGET_CHOICE;
 
     const payload: NewTransactionInput = {
       type: txType,
@@ -787,8 +906,9 @@ export const CatatPage: React.FC<CatatPageProps> = ({
       walletName: sourceWallet.name,
       toWalletId: txType === 'transfer' ? targetWallet?.id : undefined,
       toWalletName: txType === 'transfer' ? targetWallet?.name : undefined,
-      routineId: selectedRoutineItem?.id,
-      excludeFromBudget: shouldExcludeFromBudget ? true : undefined,
+      budgetItemId: selectedBudgetItem ? selectedBudgetItem.id : undefined,
+      routineId: selectedBudgetItem?.legacyRoutineId,
+      excludeFromBudget: isOutOfBudget ? true : undefined,
       dateISO,
       note: formatNoteSmartCase(note).trim()
     };
@@ -799,6 +919,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
       writeContextPreference('catat_last_category', activeCategory.key);
       writeContextPreference('catat_last_wallet', sourceWallet.id);
       onClearPrefillReceipt?.();
+      onClearPrefillBudgetPick?.();
       setSavedRecord(payload);
     } catch (err: unknown) {
       triggerHaptic([30, 40, 30]);
@@ -917,25 +1038,28 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   );
 
   if (savedRecord) {
-    const savedRoutineName = savedRecord.routineId
-      ? routineItems.find((item) => item.id === savedRecord.routineId)?.name
-      : undefined;
+    const savedBudgetName = savedRecord.budgetItemId
+      ? normalizedBudgetOptions.find((o) => o.id === savedRecord.budgetItemId)
+          ?.name
+      : savedRecord.routineId
+        ? routineItems.find((item) => item.id === savedRecord.routineId)?.name
+        : undefined;
 
     const summaryRows: Array<{ label: string; value: string; cls?: string }> = [
       { label: t.catat.category, value: savedRecord.categoryLabel[language] },
-      ...(savedRoutineName
+      ...(savedBudgetName
         ? [
             {
-              label: isID ? 'Pos Rutin' : 'Routine Item',
-              value: savedRoutineName
+              label: t.catat.budgetAllocation,
+              value: savedBudgetName
             }
           ]
         : []),
       ...(savedRecord.type === 'expense' && savedRecord.excludeFromBudget
         ? [
             {
-              label: isID ? 'Anggaran' : 'Budget',
-              value: isID ? 'Di luar anggaran' : 'Excluded from budget',
+              label: t.catat.budgetAllocation,
+              value: t.catat.outOfBudget,
               cls: 'text-[#64748B]'
             }
           ]
@@ -1010,6 +1134,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
                 onClick={() => {
                   triggerHaptic(8);
                   onClearPrefillReceipt?.();
+                  onClearPrefillBudgetPick?.();
                   onDoneNavigate();
                 }}
                 className="w-full h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] bg-white text-[#730217] active:bg-[#730217]/[0.05] text-[calc(13*var(--u))] font-semibold transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
@@ -1034,6 +1159,13 @@ export const CatatPage: React.FC<CatatPageProps> = ({
   const showCancelIllustration =
     !cancelIllustrationBroken &&
     isImagePredecoded(CANCEL_CONFIRM_ILLUSTRATION_SRC);
+
+  const selectedBudgetRemaining = selectedBudgetItem
+    ? selectedBudgetItem.limit - selectedBudgetItem.spent
+    : null;
+  const isSelectedBudgetOver =
+    selectedBudgetRemaining !== null &&
+    selectedBudgetRemaining - amountValue < 0;
 
   return (
     <form
@@ -1185,6 +1317,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
             Rp
           </span>
           <input
+            ref={amountInputRef}
             id="mk-amount-input"
             type="text"
             inputMode="numeric"
@@ -1204,6 +1337,26 @@ export const CatatPage: React.FC<CatatPageProps> = ({
           )}
         </div>
 
+        {/* Pengingat Tipis Sisa Budget saat Pos Budget Terpilih */}
+        {txType === 'expense' &&
+          selectedBudgetItem &&
+          selectedBudgetRemaining !== null && (
+            <div className="flex items-center justify-between gap-[calc(8*var(--u))] text-[calc(11.5*var(--u))] tabular-nums">
+              <span className="text-[#64748B] truncate">
+                {isID ? 'Sisa budget' : 'Budget left'} {selectedBudgetItem.name}
+              </span>
+              <span
+                className={`font-semibold shrink-0 ${
+                  isSelectedBudgetOver ? 'text-[#BF0B2C]' : 'text-[#0F172A]'
+                }`}
+              >
+                {selectedBudgetRemaining - amountValue < 0
+                  ? `${t.budget.overBy} ${formatIDR(Math.abs(selectedBudgetRemaining - amountValue))}`
+                  : formatIDR(selectedBudgetRemaining - amountValue)}
+              </span>
+            </div>
+          )}
+
         <div className="flex items-center gap-[calc(6*var(--u))] pt-[calc(2*var(--u))]">
           {QUICK_NOMINALS.map((chip) => (
             <button
@@ -1218,126 +1371,91 @@ export const CatatPage: React.FC<CatatPageProps> = ({
         </div>
       </section>
 
-      {/* 3. Detail Kategori, Pos Rutin, Masuk Anggaran, Wallet & Tanggal */}
+      {/* 3. Detail Kategori, Smart Chips Budget, Wallet & Tanggal */}
       <section className="bg-white rounded-[calc(10*var(--u))] px-[calc(14*var(--u))] py-[calc(4*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] divide-y divide-[#F1F5F9]">
-        {txType !== 'transfer' &&
-          activeCategory &&
-          renderPickerRow(
-            renderCategoryIcon(activeCategory),
-            t.catat.category,
-            <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
-              <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate">
-                {activeCategory.label[language]}
-              </p>
-              {activeCategory.isCustom && (
-                <span className="px-[calc(6*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#F1F5F9] text-[#475569] text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0">
-                  {isID ? 'Kustom' : 'Custom'}
-                </span>
-              )}
-            </div>,
-            () => {
-              setCategoryQuery('');
-              setCategorySheetOpen(true);
-            }
-          )}
-
-        {/* Baris Picker Pos Rutin — Container Netral (#FAFAFA) + Smart Auto-Select */}
-        {requiresRoutineDecision &&
-          renderPickerRow(
-            <span
-              className={`w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] flex items-center justify-center shrink-0 transition-colors duration-200 ${
-                selectedRoutineItem
-                  ? 'text-[#730217]'
-                  : selectedRoutineChoice === NON_ROUTINE_CHOICE
-                    ? 'text-[#64748B]'
-                    : 'text-[#475569]'
-              }`}
-            >
-              <Repeat
-                className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
-                strokeWidth={2.1}
-              />
-            </span>,
-            isID ? 'Pos Rutin' : 'Routine Item',
-            selectedRoutineItem ? (
+        {txType !== 'transfer' && activeCategory && (
+          <div className="pb-[calc(2*var(--u))]">
+            {renderPickerRow(
+              renderCategoryIcon(activeCategory),
+              t.catat.category,
               <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
                 <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] truncate">
-                  {selectedRoutineItem.name}
+                  {activeCategory.label[language]}
                 </p>
-                <span className="px-[calc(6.5*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#F1F5F9] text-[#475569] text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0">
-                  {ROUTINE_FREQ_LABELS[selectedRoutineItem.frequency][language]}
-                </span>
-              </div>
-            ) : selectedRoutineChoice === NON_ROUTINE_CHOICE ? (
-              <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#475569] truncate">
-                {isID ? 'Bukan Pos Rutin' : 'Non-Routine'}
-              </p>
-            ) : (
-              <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#BF0B2C] truncate">
-                {isID ? 'Pilih Pos Rutin' : 'Select Routine Item'}
-              </p>
-            ),
-            () => setRoutineSheetOpen(true)
-          )}
+                {activeCategory.isCustom && (
+                  <span className="px-[calc(6*var(--u))] py-[calc(1.5*var(--u))] rounded-full bg-[#F1F5F9] text-[#475569] text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0">
+                    {isID ? 'Kustom' : 'Custom'}
+                  </span>
+                )}
+              </div>,
+              () => {
+                setCategoryQuery('');
+                setCategorySheetOpen(true);
+              }
+            )}
 
-        {/* Sakelar Masuk Anggaran — Khusus Kategori Ber-Budget (Otomatis Terkunci saat Pos Rutin Dipilih) */}
-        {isCategoryInBudget && (
-          <div className="py-[calc(11.5*var(--u))] flex items-center justify-between gap-[calc(12*var(--u))]">
-            <div className="flex items-center gap-[calc(11*var(--u))] min-w-0 flex-1">
-              <span
-                className={`w-[calc(36*var(--u))] h-[calc(36*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] flex items-center justify-center shrink-0 transition-colors duration-200 ${
-                  isIncludedInBudget ? 'text-[#730217]' : 'text-[#64748B]'
-                }`}
-              >
-                <Target
-                  className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
-                  strokeWidth={2.1}
-                />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-[calc(13.5*var(--u))] font-semibold tracking-[-0.01em] text-[#0F172A] leading-snug truncate">
-                  {isID ? 'Masuk Anggaran' : 'Include in Budget'}
-                </p>
-                <p className="text-[calc(11*var(--u))] font-normal text-[#64748B] leading-snug truncate mt-[calc(1.5*var(--u))]">
-                  {isBudgetToggleLocked
-                    ? isID
-                      ? 'Otomatis aktif dari Pos Rutin'
-                      : 'Auto-included via Routine Item'
-                    : isIncludedInBudget
-                      ? isID
-                        ? 'Memotong sisa anggaran bulan ini'
-                        : 'Deducts from monthly budget'
-                      : isID
-                        ? 'Di luar anggaran, tetap masuk arus kas'
-                        : 'Excluded from budget, stays in cash flow'}
-                </p>
-              </div>
-            </div>
+            {/* Smart Chips Alokasi Budget (Hanya muncul saat kategori punya pos budget) */}
+            {hasBudgetChips && (
+              <div className="pb-[calc(10*var(--u))] space-y-[calc(7*var(--u))]">
+                <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
+                  <p className="text-[calc(10.5*var(--u))] font-semibold text-[#64748B]">
+                    {t.catat.budgetAllocation}
+                  </p>
+                  {isBudgetChoiceUnselected && (
+                    <span className="text-[calc(10.5*var(--u))] font-semibold text-[#BF0B2C]">
+                      {isID ? 'Pilih salah satu' : 'Select one'}
+                    </span>
+                  )}
+                </div>
 
-            <button
-              type="button"
-              role="switch"
-              aria-checked={isIncludedInBudget}
-              aria-label={isID ? 'Masuk Anggaran' : 'Include in Budget'}
-              disabled={isBudgetToggleLocked}
-              onClick={() => {
-                if (isBudgetToggleLocked) return;
-                if (isFieldFocused) blurActiveField();
-                triggerHaptic(8);
-                setExcludeFromBudget((prev) => !prev);
-              }}
-              className={`relative w-[calc(44*var(--u))] h-[calc(24*var(--u))] rounded-full p-[calc(2*var(--u))] shrink-0 transition-colors duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                isIncludedInBudget ? 'bg-[#730217]' : 'bg-[#CBD5E1]'
-              } ${isBudgetToggleLocked ? 'opacity-65 cursor-not-allowed' : 'active:scale-95'}`}
-            >
-              <span
-                className={`block w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full bg-white shadow-[0_1px_3px_rgba(15,23,42,0.18)] transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
-                  isIncludedInBudget
-                    ? 'translate-x-[calc(20*var(--u))]'
-                    : 'translate-x-0'
-                }`}
-              />
-            </button>
+                <div className="flex items-center gap-[calc(6*var(--u))] overflow-x-auto no-scrollbar">
+                  {matchingBudgetItems.map((item) => {
+                    const active = selectedBudgetChoice === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          if (isFieldFocused) blurActiveField();
+                          triggerHaptic(8);
+                          setSelectedBudgetChoice(item.id);
+                          if (
+                            item.pattern === 'recurring' &&
+                            amountValue === 0 &&
+                            item.amountPerCycle > 0
+                          ) {
+                            setAmountValue(item.amountPerCycle);
+                          }
+                        }}
+                        className={`h-[calc(30*var(--u))] px-[calc(11*var(--u))] rounded-full text-[calc(11.5*var(--u))] font-semibold whitespace-nowrap shrink-0 transition-colors active:scale-95 ${
+                          active
+                            ? 'bg-[#730217] text-white'
+                            : 'bg-[#F1F5F9] text-[#475569]'
+                        }`}
+                      >
+                        {item.name}
+                      </button>
+                    );
+                  })}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isFieldFocused) blurActiveField();
+                      triggerHaptic(8);
+                      setSelectedBudgetChoice(OUT_OF_BUDGET_CHOICE);
+                    }}
+                    className={`h-[calc(30*var(--u))] px-[calc(11*var(--u))] rounded-full text-[calc(11.5*var(--u))] font-semibold whitespace-nowrap shrink-0 transition-colors active:scale-95 ${
+                      selectedBudgetChoice === OUT_OF_BUDGET_CHOICE
+                        ? 'bg-[#0F172A] text-white'
+                        : 'border border-[#CBD5E1] bg-white text-[#64748B]'
+                    }`}
+                  >
+                    {t.catat.outOfBudget}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -1559,8 +1677,7 @@ export const CatatPage: React.FC<CatatPageProps> = ({
                       triggerHaptic(10);
                       if (cat.key !== selectedCategoryKey) {
                         setSelectedCategoryKey(cat.key);
-                        setSelectedRoutineChoice(null);
-                        setExcludeFromBudget(false);
+                        setSelectedBudgetChoice(null);
                       }
                       setCategorySheetOpen(false);
                     }}
@@ -1596,107 +1713,6 @@ export const CatatPage: React.FC<CatatPageProps> = ({
             </div>
           </div>
         )}
-      </BottomSheet>
-
-      {/* Bottom Sheet Pemilih Pos Rutin (Hybrid: Auto-Select 1 Pos + Wajib Opsi) */}
-      <BottomSheet
-        open={routineSheetOpen}
-        onClose={() => setRoutineSheetOpen(false)}
-        title={isID ? 'Pilih Pos Rutin' : 'Select Routine Item'}
-        subtitle={activeCategory ? activeCategory.label[language] : undefined}
-      >
-        <div className="space-y-[calc(10*var(--u))] pb-[calc(4*var(--u))]">
-          <div className={SHEET_LIST_CLS}>
-            {matchingRoutineItems.map((item) => {
-              const selected = selectedRoutineChoice === item.id;
-              const estMonthly =
-                Math.max(0, Math.round(item.amountPerCycle)) *
-                ROUTINE_FREQ_MULTIPLIER[item.frequency];
-              const liveSpent = transactions
-                ? spentByRoutineId.get(item.id) || 0
-                : Math.max(0, item.spentThisMonth);
-
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(10);
-                    setSelectedRoutineChoice(item.id);
-                    setExcludeFromBudget(false);
-                    setRoutineSheetOpen(false);
-                  }}
-                  className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:opacity-80 ${
-                    selected ? 'bg-[#F1F5F9]' : 'bg-[#FAFAFA]'
-                  }`}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-[calc(6*var(--u))] min-w-0">
-                      <p
-                        className={`text-[calc(13.5*var(--u))] font-semibold leading-snug truncate ${
-                          selected ? 'text-[#730217]' : 'text-[#0F172A]'
-                        }`}
-                      >
-                        {item.name}
-                      </p>
-                      <span
-                        className={`px-[calc(6.5*var(--u))] py-[calc(1.5*var(--u))] rounded-full text-[calc(9.5*var(--u))] font-semibold leading-tight shrink-0 ${
-                          selected
-                            ? 'bg-white text-[#730217]'
-                            : 'bg-white text-[#475569]'
-                        }`}
-                      >
-                        {ROUTINE_FREQ_LABELS[item.frequency][language]}
-                      </span>
-                    </div>
-                    <p className="text-[calc(11.5*var(--u))] font-medium text-[#64748B] truncate tabular-nums mt-[calc(2*var(--u))]">
-                      {transactions
-                        ? `${formatIDR(liveSpent)} / ${formatIDR(estMonthly)}`
-                        : `${isID ? 'Estimasi' : 'Est.'} ${formatIDR(estMonthly)}/${isID ? 'bln' : 'mo'}`}
-                    </p>
-                  </div>
-                  {selected && <SelectedCheckBadge />}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className={SHEET_LIST_CLS}>
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic(10);
-                setSelectedRoutineChoice(NON_ROUTINE_CHOICE);
-                setRoutineSheetOpen(false);
-              }}
-              className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:opacity-80 ${
-                selectedRoutineChoice === NON_ROUTINE_CHOICE
-                  ? 'bg-[#F1F5F9]'
-                  : 'bg-[#FAFAFA]'
-              }`}
-            >
-              <div className="min-w-0 flex-1">
-                <p
-                  className={`text-[calc(13.5*var(--u))] font-semibold leading-snug ${
-                    selectedRoutineChoice === NON_ROUTINE_CHOICE
-                      ? 'text-[#730217]'
-                      : 'text-[#0F172A]'
-                  }`}
-                >
-                  {isID ? 'Bukan Pos Rutin' : 'Non-Routine'}
-                </p>
-                <p className="text-[calc(11.5*var(--u))] font-normal text-[#64748B] mt-[calc(2*var(--u))]">
-                  {isID
-                    ? 'Pengeluaran insidental, tidak masuk progres pos rutin.'
-                    : 'One-off expense, not linked to routine progress.'}
-                </p>
-              </div>
-              {selectedRoutineChoice === NON_ROUTINE_CHOICE && (
-                <SelectedCheckBadge />
-              )}
-            </button>
-          </div>
-        </div>
       </BottomSheet>
 
       {/* Bottom Sheet Pemilih Wallet */}
