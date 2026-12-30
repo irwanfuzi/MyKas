@@ -29,6 +29,9 @@ export interface MyKasWallet {
 export type TransactionType = 'expense' | 'income' | 'transfer';
 export type TransactionKind = TransactionType;
 
+export type BudgetTimePattern = 'flexible' | 'recurring';
+export type BudgetFrequency = 'daily' | 'weekly' | 'biweekly' | 'monthly';
+
 export interface MyKasTransaction {
   id: string;
   type: TransactionType;
@@ -42,6 +45,9 @@ export interface MyKasTransaction {
   walletName: string;
   toWalletId?: string;
   toWalletName?: string;
+  /** ID pos budget terpadu (Fleksibel / Berkala) yang dialokasikan pada transaksi ini */
+  budgetItemId?: string;
+  /** Kompatibilitas data lama Pos Rutin */
   routineId?: string;
   /** True jika pengeluaran dikecualikan dari perhitungan realisasi & sisa anggaran bulanan */
   excludeFromBudget?: boolean;
@@ -64,6 +70,9 @@ export interface NewTransactionInput {
   walletName: string;
   toWalletId?: string;
   toWalletName?: string;
+  /** ID pos budget terpadu (Fleksibel / Berkala) yang dialokasikan pada transaksi ini */
+  budgetItemId?: string;
+  /** Kompatibilitas data lama Pos Rutin */
   routineId?: string;
   /** True jika pengeluaran dikecualikan dari perhitungan realisasi & sisa anggaran bulanan */
   excludeFromBudget?: boolean;
@@ -72,14 +81,30 @@ export interface NewTransactionInput {
 }
 
 export interface CategoryBudgetItem {
+  /** ID unik pos budget (otomatis fallback ke categoryKey untuk data lama) */
+  id?: string;
+  /** Nama pos kustom (contoh: Listrik, Internet, Langganan YouTube) */
+  name?: string;
+  /** Kunci kategori (untuk data lama bisa berupa manual::... atau key kategori) */
   categoryKey: string;
+  /** Kategori induk bersih untuk pengelompokan Grafik Analisis */
+  baseCategoryKey?: string;
   categoryLabel: {
     id: string;
     en: string;
   };
+  /** Batas total bulanan (untuk pola Berkala: amountPerCycle × pengali siklus) */
   limit: number;
   spent: number;
-  /** True jika batas kategori disinkronkan otomatis dari estimasi bulanan Pos Rutin */
+  /** Pola waktu pos budget: Fleksibel (tanpa jadwal) atau Berkala */
+  pattern?: BudgetTimePattern;
+  /** Siklus khusus untuk pola Berkala */
+  frequency?: BudgetFrequency;
+  /** Nominal target per siklus khusus untuk pola Berkala */
+  amountPerCycle?: number;
+  /** Wallet default opsional untuk praisi cepat di menu Pakai Budget */
+  walletId?: string;
+  /** Kompatibilitas data lama: true jika disinkronkan dari Pos Rutin */
   syncedFromRoutine?: boolean;
 }
 
@@ -89,6 +114,23 @@ export interface MonthlyBudgetPlan {
   /** True jika batas total diatur manual oleh pengguna */
   isCustomTotal?: boolean;
   categories: CategoryBudgetItem[];
+  updatedAt: string;
+}
+
+export interface BudgetHistoryEntry {
+  id: string;
+  name: string;
+  categoryKey: string;
+  categoryLabel: {
+    id: string;
+    en: string;
+  };
+  pattern: BudgetTimePattern;
+  frequency?: BudgetFrequency;
+  amountPerCycle?: number;
+  limit: number;
+  walletId?: string;
+  lastPeriodKey: string;
   updatedAt: string;
 }
 
