@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   ArrowDown,
   ArrowUp,
   BarChart2,
   Briefcase,
   Car,
   Check,
+  ChevronRight,
   Copy,
   Edit3,
   ExternalLink,
@@ -17,6 +19,7 @@ import {
   GraduationCap,
   Heart,
   HeartPulse,
+  History,
   Home,
   Laptop,
   Layers,
@@ -25,7 +28,6 @@ import {
   Plane,
   Plus,
   Receipt,
-  Repeat,
   RotateCcw,
   ShieldAlert,
   ShoppingBag,
@@ -67,6 +69,9 @@ import {
 } from '../kategori/KelolaKategoriPage';
 import { RoutineFrequency, RoutineItem } from '../rutin/PosRutinPage';
 import {
+  BudgetFrequency,
+  BudgetHistoryEntry,
+  BudgetTimePattern,
   CategoryBudgetItem,
   FinancialGoal,
   MonthlyBudgetPlan,
@@ -76,7 +81,6 @@ import {
 
 type AnalisisSubTabKey = 'ringkasan' | 'budget' | 'tujuan';
 type FlowKindKey = 'expense' | 'income';
-type CategoryBudgetSheetMode = 'add_manual' | 'edit_manual' | 'edit_routine';
 
 type IconCompType = React.ComponentType<{
   className?: string;
@@ -92,15 +96,28 @@ interface CategoryStyleMeta {
   Icon: IconCompType;
 }
 
-interface BudgetCategoryRow {
-  key: string;
+interface UnifiedBudgetRow {
+  id: string;
+  categoryKey: string;
   baseCategoryKey: string;
-  label: Record<AppLanguage, string>;
-  spent: number;
+  name: string;
+  parentLabel: Record<AppLanguage, string>;
+  pattern: BudgetTimePattern;
+  frequency: BudgetFrequency;
+  amountPerCycle: number;
   limit: number;
-  routineEstimate: number;
-  routineNames: string[];
-  source: 'routine' | 'routine_plus_manual' | 'manual' | 'none';
+  spent: number;
+  txCount: number;
+  walletId?: string;
+  syncedFromRoutine?: boolean;
+}
+
+interface OutOfBudgetCategoryGroup {
+  categoryKey: string;
+  label: Record<AppLanguage, string>;
+  total: number;
+  count: number;
+  transactions: MyKasTransaction[];
 }
 
 export interface AnalisisPageProps {
@@ -110,6 +127,7 @@ export interface AnalisisPageProps {
   customCategories?: CustomCategoryItem[];
   hiddenCategoryKeys?: string[];
   monthlyBudget: MonthlyBudgetPlan | null;
+  allMonthlyBudgets?: MonthlyBudgetPlan[];
   goals?: FinancialGoal[];
   isLoading?: boolean;
   isRefreshing?: boolean;
@@ -125,6 +143,10 @@ export interface AnalisisPageProps {
   onSaveCategoryBudget?: (
     periodKey: string,
     item: CategoryBudgetItem
+  ) => Promise<void>;
+  onApplyBudgetItems?: (
+    periodKey: string,
+    items: CategoryBudgetItem[]
   ) => Promise<void>;
   onSaveGoal?: (goal: FinancialGoal, isNew: boolean) => Promise<void>;
   onDeleteGoal?: (goalId: string) => Promise<void>;
@@ -146,6 +168,25 @@ const ANALISIS_TABS: readonly AnalisisSubTabKey[] = [
   'budget',
   'tujuan'
 ];
+const BUDGET_FREQUENCIES: readonly BudgetFrequency[] = [
+  'daily',
+  'weekly',
+  'biweekly',
+  'monthly'
+];
+const BUDGET_FREQ_MULTIPLIER: Record<BudgetFrequency, number> = {
+  daily: 30,
+  weekly: 4,
+  biweekly: 2,
+  monthly: 1
+};
+const ROUTINE_FREQ_MULTIPLIER: Record<RoutineFrequency, number> = {
+  daily: 30,
+  weekly: 4,
+  biweekly: 2,
+  monthly: 1
+};
+
 const PAGER_SNAP_MS = 300;
 const GOAL_SWIPE_ACTIONS_WIDTH = 128;
 const GOAL_SWIPE_OPEN_THRESHOLD = 44;
@@ -153,6 +194,7 @@ const CUSTOM_CATEGORIES_PREF_KEY = 'mykas_custom_categories_v1';
 const HIDDEN_CATEGORIES_PREF_KEY = 'mykas_hidden_category_keys_v1';
 const GOALS_PREF_KEY = 'mykas_financial_goals_v1';
 const MANUAL_BUDGET_KEY_PREFIX = 'manual::';
+const BUDGET_ITEM_ID_PREFIX = 'bgt::';
 const BUDGET_ILLUSTRATION_SRC = '/images/mykas/analisis/analisis-budget.png';
 const INSIGHT_TUJUAN_SRC =
   '/images/mykas/tujuan finansial/insight-tujuan.png';
@@ -165,15 +207,8 @@ const UPPERCASE_ACRONYMS = new Set([
   'SPBU', 'BBM', 'STNK', 'SIM', 'PBB', 'PPN', 'PPH', 'NPWP', 'THR', 'DP', 'COD',
   'KPR', 'CC', 'KTA', 'TV', 'AC', 'HP', 'PC', 'USB', 'VIP', 'UMKM', 'RT', 'RW',
   'RS', 'RSUD', 'IGD', 'UGD', 'MCU', 'KTP', 'KK', 'SPP', 'UKT', 'PT', 'CV', 'IPO',
-  'RDN', 'SBN', 'ORI', 'SBR', 'USD', 'IDR', 'SGD', 'S1', 'S2', 'S3'
+  'RDN', 'SBN', 'ORI', 'SBR', 'USD', 'IDR', 'SGD', 'S1', 'S2', 'S3', 'WIFI'
 ]);
-
-const ROUTINE_FREQ_MULTIPLIER: Record<RoutineFrequency, number> = {
-  daily: 30,
-  weekly: 4,
-  biweekly: 2,
-  monthly: 1
-};
 
 const CARD_CLS =
   'bg-white dark:bg-[#191A20] rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(15*var(--u))]';
@@ -320,7 +355,7 @@ function getGoalIconMeta(title: string): {
   };
 }
 
-function formatGoalTitleCase(raw?: string): string {
+function formatSmartTitleCase(raw?: string): string {
   if (!raw) return '';
   return raw.replace(/[A-Za-zÀ-ÖØ-öø-ÿ0-9]+/g, (word) => {
     const upper = word.toUpperCase();
@@ -338,18 +373,27 @@ const formatIDR = (val: number): string =>
 const formatNumberID = (num: number): string =>
   num ? new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(num) : '';
 
-function isManualBudgetKey(key: string): boolean {
-  return key.startsWith(MANUAL_BUDGET_KEY_PREFIX);
-}
-
 function parseBaseCategoryKey(key: string): string {
-  if (!isManualBudgetKey(key)) return key;
-  const parts = key.split('::');
-  return parts[1] || 'other_expense';
+  if (key.startsWith(MANUAL_BUDGET_KEY_PREFIX) || key.startsWith(BUDGET_ITEM_ID_PREFIX)) {
+    const parts = key.split('::');
+    return parts[1] || 'other_expense';
+  }
+  return key;
 }
 
-function buildManualBudgetKey(baseCategoryKey: string): string {
-  return `${MANUAL_BUDGET_KEY_PREFIX}${baseCategoryKey}::${Date.now()}`;
+function buildBudgetItemKey(baseCategoryKey: string): string {
+  return `${BUDGET_ITEM_ID_PREFIX}${baseCategoryKey}::${Date.now()}_${Math.random()
+    .toString(36)
+    .slice(2, 6)}`;
+}
+
+function formatPeriodLabel(periodKey: string, lang: AppLanguage): string {
+  const [y, m] = periodKey.split('-').map(Number);
+  const dt = new Date(y || new Date().getFullYear(), (m || 1) - 1, 1);
+  return dt.toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', {
+    month: 'long',
+    year: 'numeric'
+  });
 }
 
 function formatAxisShort(val: number, isID: boolean): string {
@@ -526,7 +570,6 @@ const SwipeableGoalRow: React.FC<SwipeableGoalRowProps> = ({
   const currentOffset =
     dragOffset !== null ? dragOffset : isOpen ? GOAL_SWIPE_ACTIONS_WIDTH : 0;
 
-  // Mount lapisan aksi hanya saat swipe aktif/terbuka agar tidak ada warna bocor saat diam
   useEffect(() => {
     if (currentOffset > 0) {
       if (closeTimerRef.current !== null) {
@@ -573,7 +616,6 @@ const SwipeableGoalRow: React.FC<SwipeableGoalRowProps> = ({
 
     if (lockAxisRef.current === null) {
       if (Math.abs(dx) < 8 && dy < 8) return;
-      // Jika baris tertutup dan user menggeser ke kanan, serahkan ke ViewPager untuk pindah ke tab Budget
       if (!isOpen && dx < 0) {
         rowOwnsGestureRef.current = false;
         return;
@@ -631,12 +673,11 @@ const SwipeableGoalRow: React.FC<SwipeableGoalRowProps> = ({
       ? Math.min(100, Math.round((goal.savedAmount / goal.targetAmount) * 100))
       : 0;
   const barScale = goal.savedAmount > 0 ? Math.max(pct / 100, 0.06) : 0;
-  const formattedTitle = formatGoalTitleCase(goal.title);
+  const formattedTitle = formatSmartTitleCase(goal.title);
   const { Icon: GoalIcon, bgClass, textClass } = getGoalIconMeta(formattedTitle);
 
   return (
     <div className="relative overflow-hidden bg-white dark:bg-[#191A20]">
-      {/* Aksi Swipe di Belakang Kanan (Ubah & Hapus — hanya mount saat digeser/terbuka) */}
       {actionsMounted && (
         <div
           style={{ width: `${GOAL_SWIPE_ACTIONS_WIDTH}px` }}
@@ -682,7 +723,6 @@ const SwipeableGoalRow: React.FC<SwipeableGoalRowProps> = ({
         </div>
       )}
 
-      {/* Lapisan Depan Baris Tujuan (GPU-only translate3d) */}
       <div
         role="button"
         tabIndex={0}
@@ -751,6 +791,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   customCategories: controlledCustomCategories,
   hiddenCategoryKeys: controlledHiddenCategoryKeys,
   monthlyBudget,
+  allMonthlyBudgets,
   goals: controlledGoals,
   isLoading = false,
   isRefreshing = false,
@@ -760,6 +801,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   exportTriggerSignal = 0,
   onSaveBudgetLimit,
   onSaveCategoryBudget,
+  onApplyBudgetItems,
   onSaveGoal,
   onDeleteGoal,
   onDepositGoal
@@ -793,7 +835,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const segStartXRef = useRef<number | null>(null);
   const segDidDragRef = useRef<boolean>(false);
 
-  // State swipe baris tujuan
   const [openSwipeGoalId, setOpenSwipeGoalId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -844,7 +885,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     string | null
   >(null);
 
-  // State Budget
+  // State Budget Terpadu
   const [editBudgetSheetOpen, setEditBudgetSheetOpen] = useState(false);
   const [budgetLimitInput, setBudgetLimitInput] = useState<number>(0);
   const [savingBudget, setSavingBudget] = useState(false);
@@ -852,19 +893,29 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const [budgetIllustrationError, setBudgetIllustrationError] = useState(false);
   const [insightGoalIllustrationError, setInsightGoalIllustrationError] =
     useState(false);
-  const [activeRoutineBudgetDot, setActiveRoutineBudgetDot] = useState(0);
 
-  // State Sheet Anggaran per Kategori (Manual & Pos Rutin)
-  const [categoryBudgetSheetOpen, setCategoryBudgetSheetOpen] = useState(false);
-  const [categoryBudgetMode, setCategoryBudgetMode] =
-    useState<CategoryBudgetSheetMode>('add_manual');
-  const [editingCategoryBudgetKey, setEditingCategoryBudgetKey] = useState<
-    string | null
-  >(null);
-  const [selectedBaseCategoryKey, setSelectedBaseCategoryKey] =
+  // Form Pos Budget (Fleksibel vs Berkala)
+  const [budgetItemSheetOpen, setBudgetItemSheetOpen] = useState(false);
+  const [editingBudgetRow, setEditingBudgetRow] =
+    useState<UnifiedBudgetRow | null>(null);
+  const [budgetItemNameInput, setBudgetItemNameInput] = useState('');
+  const [budgetItemParentKey, setBudgetItemParentKey] =
     useState<string>('food_drink');
-  const [categoryBudgetNameInput, setCategoryBudgetNameInput] = useState('');
-  const [categoryBudgetInput, setCategoryBudgetInput] = useState<number>(0);
+  const [budgetItemPattern, setBudgetItemPattern] =
+    useState<BudgetTimePattern>('flexible');
+  const [budgetItemFrequency, setBudgetItemFrequency] =
+    useState<BudgetFrequency>('monthly');
+  const [budgetItemAmountInput, setBudgetItemAmountInput] = useState<number>(0);
+
+  // Riwayat & Pakai Ulang Budget Bulan Sebelumnya
+  const [historySheetOpen, setHistorySheetOpen] = useState(false);
+  const [selectedHistoryIds, setSelectedHistoryIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [applyingHistory, setApplyingHistory] = useState(false);
+
+  // Pengeluaran Di Luar Budget
+  const [outOfBudgetSheetOpen, setOutOfBudgetSheetOpen] = useState(false);
 
   // State Tujuan Finansial
   const [localGoals, setLocalGoals] = useState<FinancialGoal[]>(() =>
@@ -892,14 +943,15 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     Record<string, boolean>
   >({});
   const budgetInputRef = useRef<HTMLInputElement | null>(null);
-  const routineBudgetScrollRef = useRef<HTMLDivElement | null>(null);
 
   useBackAction(
     Boolean(openSwipeGoalId) &&
       !periodSheetOpen &&
       !exportSheetOpen &&
       !editBudgetSheetOpen &&
-      !categoryBudgetSheetOpen &&
+      !budgetItemSheetOpen &&
+      !historySheetOpen &&
+      !outOfBudgetSheetOpen &&
       !goalFormOpen &&
       !deletingGoal &&
       !depositGoalTarget,
@@ -989,6 +1041,52 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     [activePeriod.key, language]
   );
 
+  const resolveParentCategoryLabel = useCallback(
+    (baseKey: string, fallback?: Record<AppLanguage, string>): Record<AppLanguage, string> => {
+      const custom = customCategoryByKey.get(baseKey);
+      if (custom) return { id: custom.name, en: custom.name };
+      const sys = SYSTEM_EXPENSE_META.find((s) => s.key === baseKey);
+      if (sys) return sys.label;
+      if (fallback) return fallback;
+      return { id: 'Lainnya', en: 'Others' };
+    },
+    [customCategoryByKey]
+  );
+
+  const getFrequencyLabel = useCallback(
+    (freq: BudgetFrequency): string => {
+      switch (freq) {
+        case 'daily':
+          return t.budget.daily;
+        case 'weekly':
+          return t.budget.weekly;
+        case 'biweekly':
+          return t.budget.biweekly;
+        case 'monthly':
+        default:
+          return t.budget.monthly;
+      }
+    },
+    [t.budget]
+  );
+
+  // Pilih rencana budget untuk periode aktif (dari allMonthlyBudgets bila tersedia, fallback ke monthlyBudget)
+  const activePeriodBudgetPlan = useMemo<MonthlyBudgetPlan | null>(() => {
+    if (allMonthlyBudgets && allMonthlyBudgets.length > 0) {
+      const exact = allMonthlyBudgets.find(
+        (p) => p.periodKey === activePeriod.key
+      );
+      if (exact) return exact;
+      if (monthlyBudget?.periodKey === activePeriod.key) return monthlyBudget;
+      return null;
+    }
+    if (monthlyBudget && monthlyBudget.periodKey === activePeriod.key) {
+      return monthlyBudget;
+    }
+    return monthlyBudget;
+  }, [allMonthlyBudgets, activePeriod.key, monthlyBudget]);
+
+  // Transaksi periode aktif & periode sebelumnya
   const {
     income,
     expense,
@@ -997,9 +1095,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     prevExpense,
     expenseBreakdown,
     incomeBreakdown,
-    routineExpenseByCategoryKey,
-    nonRoutineExpenseByCategoryKey,
-    nonRoutineBudgetTxs
+    periodExpenseTxs
   } = useMemo(() => {
     let totalInc = 0;
     let totalExp = 0;
@@ -1015,13 +1111,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     };
     const expMap = new Map<string, AggItem>();
     const incMap = new Map<string, AggItem>();
-    const routineCatExpMap = new Map<string, number>();
-    const nonRoutineCatExpMap = new Map<string, number>();
-    const nonRoutineList: Array<{
-      categoryKey: string;
-      amount: number;
-      note: string;
-    }> = [];
+    const periodExpenses: MyKasTransaction[] = [];
 
     transactions.forEach((tx) => {
       if (tx.periodKey === prevMonthMeta.key) {
@@ -1047,6 +1137,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         }
       } else if (tx.type === 'expense') {
         totalExp += tx.amount;
+        periodExpenses.push(tx);
         const hit = expMap.get(tx.categoryKey);
         if (hit) {
           hit.amount += tx.amount;
@@ -1059,24 +1150,8 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             count: 1
           });
         }
-
-        if (tx.routineId) {
+        if (!tx.excludeFromBudget || tx.budgetItemId || tx.routineId) {
           totalBudgetEligibleExp += tx.amount;
-          routineCatExpMap.set(
-            tx.categoryKey,
-            (routineCatExpMap.get(tx.categoryKey) || 0) + tx.amount
-          );
-        } else if (!tx.excludeFromBudget) {
-          totalBudgetEligibleExp += tx.amount;
-          nonRoutineCatExpMap.set(
-            tx.categoryKey,
-            (nonRoutineCatExpMap.get(tx.categoryKey) || 0) + tx.amount
-          );
-          nonRoutineList.push({
-            categoryKey: tx.categoryKey,
-            amount: tx.amount,
-            note: (tx.note || '').trim().toLowerCase()
-          });
         }
       }
     });
@@ -1093,9 +1168,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       incomeBreakdown: Array.from(incMap.values()).sort(
         (a, b) => b.amount - a.amount
       ),
-      routineExpenseByCategoryKey: routineCatExpMap,
-      nonRoutineExpenseByCategoryKey: nonRoutineCatExpMap,
-      nonRoutineBudgetTxs: nonRoutineList
+      periodExpenseTxs: periodExpenses
     };
   }, [transactions, activePeriod.key, prevMonthMeta.key]);
 
@@ -1180,25 +1253,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     });
   }, [activeCompositionList, activeCompositionTotal]);
 
-  const routineSummaryByCategoryKey = useMemo(() => {
-    const map = new Map<string, { estimate: number; names: string[] }>();
-    routineItems.forEach((item) => {
-      const est =
-        Math.max(0, Math.round(item.amountPerCycle || 0)) *
-        (ROUTINE_FREQ_MULTIPLIER[item.frequency] || 1);
-      if (est > 0) {
-        const prev = map.get(item.categoryKey);
-        if (prev) {
-          prev.estimate += est;
-          prev.names.push(item.name);
-        } else {
-          map.set(item.categoryKey, { estimate: est, names: [item.name] });
-        }
-      }
-    });
-    return map;
-  }, [routineItems]);
-
   const selectableBudgetCategories = useMemo(() => {
     const list: Array<{ key: string; label: Record<AppLanguage, string> }> = [];
     const seen = new Set<string>();
@@ -1221,210 +1275,303 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     return list;
   }, [activeCustomCategories, hiddenCategorySet]);
 
-  // Pisahkan baris Pos Rutin & baris Anggaran per Kategori (manual/kustom dengan nama bebas)
+  // Normalisasi Pos Budget Terpadu (Berkala & Fleksibel) + Kalkulasi Realisasi & Di Luar Budget
   const {
-    allCategoryBudgetMap,
-    routineBudgetRows,
-    manualCategoryBudgetRows,
-    allBudgetedBaseCategoryKeys
+    allBudgetRows,
+    recurringRows,
+    flexibleRows,
+    outOfBudgetGroups,
+    outOfBudgetTotal,
+    outOfBudgetCount
   } = useMemo(() => {
-    const savedList = monthlyBudget?.categories || [];
-    const savedByKey = new Map<string, CategoryBudgetItem>();
-    const manualBaseCounts = new Map<string, number>();
+    const rawItems = (activePeriodBudgetPlan?.categories || []).filter(
+      (c) => Math.round(c.limit || 0) > 0
+    );
 
-    savedList.forEach((c) => {
-      savedByKey.set(c.categoryKey, c);
-      const limitVal = Math.round(c.limit || 0);
-      if (limitVal <= 0) return;
+    const normalizedMap = new Map<string, UnifiedBudgetRow>();
 
-      const isExplicitManual = isManualBudgetKey(c.categoryKey);
-      const hasRoutine = routineSummaryByCategoryKey.has(c.categoryKey);
-      if (isExplicitManual || (!c.syncedFromRoutine && !hasRoutine)) {
-        const baseKey = parseBaseCategoryKey(c.categoryKey);
-        manualBaseCounts.set(baseKey, (manualBaseCounts.get(baseKey) || 0) + 1);
-      }
+    rawItems.forEach((item) => {
+      const id = (item.id || item.categoryKey).trim();
+      const baseCategoryKey =
+        item.baseCategoryKey?.trim() || parseBaseCategoryKey(item.categoryKey);
+      const parentLabel = resolveParentCategoryLabel(
+        baseCategoryKey,
+        item.categoryLabel
+      );
+      const name =
+        item.name?.trim() ||
+        item.categoryLabel?.[language] ||
+        parentLabel[language];
+      const pattern: BudgetTimePattern =
+        item.pattern || (item.syncedFromRoutine ? 'recurring' : 'flexible');
+      const frequency: BudgetFrequency = item.frequency || 'monthly';
+      const limit = Math.max(0, Math.round(item.limit || 0));
+      const multiplier = BUDGET_FREQ_MULTIPLIER[frequency] || 1;
+      const amountPerCycle =
+        pattern === 'recurring'
+          ? Math.max(
+              0,
+              Math.round(
+                item.amountPerCycle || Math.round(limit / Math.max(1, multiplier))
+              )
+            )
+          : limit;
+
+      normalizedMap.set(id, {
+        id,
+        categoryKey: item.categoryKey,
+        baseCategoryKey,
+        name,
+        parentLabel,
+        pattern,
+        frequency,
+        amountPerCycle,
+        limit,
+        spent: 0,
+        txCount: 0,
+        walletId: item.walletId,
+        syncedFromRoutine: item.syncedFromRoutine
+      });
     });
 
-    const rowMap = new Map<string, BudgetCategoryRow>();
-    const routineRows: BudgetCategoryRow[] = [];
-    const manualRows: BudgetCategoryRow[] = [];
-    const baseKeysSet = new Set<string>();
+    // Kompatibilitas data lama: jika masih ada routineItems yang belum masuk daftar, tampilkan sebagai Berkala
+    if (rawItems.length === 0 && routineItems.length > 0 && activePeriod.key === periodOptions[0].key) {
+      routineItems.forEach((rt) => {
+        const limit =
+          Math.max(0, Math.round(rt.amountPerCycle || 0)) *
+          (ROUTINE_FREQ_MULTIPLIER[rt.frequency] || 1);
+        if (limit <= 0 || normalizedMap.has(rt.id)) return;
+        normalizedMap.set(rt.id, {
+          id: rt.id,
+          categoryKey: rt.id,
+          baseCategoryKey: rt.categoryKey,
+          name: rt.name,
+          parentLabel: resolveParentCategoryLabel(rt.categoryKey),
+          pattern: 'recurring',
+          frequency: rt.frequency,
+          amountPerCycle: Math.max(0, Math.round(rt.amountPerCycle || 0)),
+          limit,
+          spent: 0,
+          txCount: 0,
+          walletId: rt.walletId,
+          syncedFromRoutine: true
+        });
+      });
+    }
 
-    const resolveCategoryLabel = (
-      key: string,
-      fallback?: Record<AppLanguage, string>
-    ): Record<AppLanguage, string> => {
-      if (fallback) return fallback;
-      const custom = customCategoryByKey.get(key);
-      if (custom) return { id: custom.name, en: custom.name };
-      const sys = SYSTEM_EXPENSE_META.find((s) => s.key === key);
-      if (sys) return sys.label;
-      return { id: 'Lainnya', en: 'Others' };
+    const rows = Array.from(normalizedMap.values());
+    const rowsByBaseCategory = new Map<string, UnifiedBudgetRow[]>();
+    rows.forEach((r) => {
+      const list = rowsByBaseCategory.get(r.baseCategoryKey) || [];
+      list.push(r);
+      rowsByBaseCategory.set(r.baseCategoryKey, list);
+    });
+
+    const outOfBudgetMap = new Map<string, OutOfBudgetCategoryGroup>();
+    let outTotal = 0;
+    let outCount = 0;
+
+    const addOutOfBudgetTx = (tx: MyKasTransaction) => {
+      outTotal += tx.amount;
+      outCount += 1;
+      const existing = outOfBudgetMap.get(tx.categoryKey);
+      if (existing) {
+        existing.total += tx.amount;
+        existing.count += 1;
+        existing.transactions.push(tx);
+      } else {
+        outOfBudgetMap.set(tx.categoryKey, {
+          categoryKey: tx.categoryKey,
+          label: resolveParentCategoryLabel(tx.categoryKey, tx.categoryLabel),
+          total: tx.amount,
+          count: 1,
+          transactions: [tx]
+        });
+      }
     };
 
-    // 1. Kategori Anggaran Pos Rutin
-    routineSummaryByCategoryKey.forEach((routineInfo, catKey) => {
-      const saved = savedByKey.get(catKey);
-      const routineEst = routineInfo.estimate;
-      const savedLimit = saved ? Math.round(saved.limit || 0) : 0;
-      const hasManualSibling = (manualBaseCounts.get(catKey) || 0) > 0;
-
-      let limit = routineEst;
-      let source: BudgetCategoryRow['source'] = 'routine';
-      if (saved && !saved.syncedFromRoutine && savedLimit > routineEst) {
-        limit = savedLimit;
-        source = 'routine_plus_manual';
+    periodExpenseTxs.forEach((tx) => {
+      if (tx.excludeFromBudget) {
+        addOutOfBudgetTx(tx);
+        return;
       }
 
-      const routineSpent = routineExpenseByCategoryKey.get(catKey) || 0;
-      const nonRoutineSpent = nonRoutineExpenseByCategoryKey.get(catKey) || 0;
-      const spent = hasManualSibling
-        ? routineSpent
-        : routineSpent + nonRoutineSpent;
-
-      const row: BudgetCategoryRow = {
-        key: catKey,
-        baseCategoryKey: catKey,
-        label: resolveCategoryLabel(catKey, saved?.categoryLabel),
-        spent,
-        limit,
-        routineEstimate: routineEst,
-        routineNames: routineInfo.names,
-        source
-      };
-
-      rowMap.set(row.key, row);
-      if (row.limit > 0) {
-        routineRows.push(row);
-        baseKeysSet.add(catKey);
+      // 1. Cocokkan langsung lewat budgetItemId atau routineId
+      const directId = tx.budgetItemId || tx.routineId;
+      if (directId) {
+        const directHit =
+          normalizedMap.get(directId) ||
+          rows.find((r) => r.categoryKey === directId);
+        if (directHit) {
+          directHit.spent += tx.amount;
+          directHit.txCount += 1;
+          return;
+        }
       }
+
+      // 2. Fallback cerdas untuk transaksi lama tanpa budgetItemId
+      const candidates = rowsByBaseCategory.get(tx.categoryKey) || [];
+      if (candidates.length === 1) {
+        candidates[0].spent += tx.amount;
+        candidates[0].txCount += 1;
+        return;
+      }
+      if (candidates.length > 1) {
+        const noteLower = (tx.note || '').trim().toLowerCase();
+        const noteMatch = noteLower
+          ? candidates.find((c) => noteLower.includes(c.name.toLowerCase()))
+          : undefined;
+        if (noteMatch) {
+          noteMatch.spent += tx.amount;
+          noteMatch.txCount += 1;
+          return;
+        }
+      }
+
+      addOutOfBudgetTx(tx);
     });
 
-    // 2. Kategori Anggaran per Kategori (Manual / Kustom — terpisah & tanpa batas minimal Pos Rutin)
-    savedList.forEach((saved) => {
-      const limit = Math.round(saved.limit || 0);
-      if (limit <= 0) return;
-
-      const explicitManual = isManualBudgetKey(saved.categoryKey);
-      const isRoutineEntry =
-        !explicitManual && routineSummaryByCategoryKey.has(saved.categoryKey);
-      if (isRoutineEntry) return;
-
-      const baseCategoryKey = parseBaseCategoryKey(saved.categoryKey);
-      const customLabel = saved.categoryLabel;
-      const sameBaseManualCount = manualBaseCounts.get(baseCategoryKey) || 1;
-
-      let spent = 0;
-      if (sameBaseManualCount <= 1) {
-        spent = nonRoutineExpenseByCategoryKey.get(baseCategoryKey) || 0;
-      } else {
-        const needle = (customLabel[language] || customLabel.id || '')
-          .trim()
-          .toLowerCase();
-        spent = nonRoutineBudgetTxs.reduce((acc, tx) => {
-          if (tx.categoryKey !== baseCategoryKey) return acc;
-          if (needle && tx.note && tx.note.includes(needle)) {
-            return acc + tx.amount;
-          }
-          return acc;
-        }, 0);
-      }
-
-      const row: BudgetCategoryRow = {
-        key: saved.categoryKey,
-        baseCategoryKey,
-        label: resolveCategoryLabel(baseCategoryKey, customLabel),
-        spent,
-        limit,
-        routineEstimate: 0,
-        routineNames: [],
-        source: 'manual'
-      };
-
-      rowMap.set(row.key, row);
-      manualRows.push(row);
-      baseKeysSet.add(baseCategoryKey);
-    });
-
-    const sortRows = (rows: BudgetCategoryRow[]) =>
-      rows.sort((a, b) => {
+    const sortRows = (list: UnifiedBudgetRow[]) =>
+      list.sort((a, b) => {
         if (b.limit !== a.limit) return b.limit - a.limit;
-        if (b.spent !== a.spent) return b.spent - a.spent;
-        return a.label[language].localeCompare(b.label[language]);
+        return a.name.localeCompare(b.name);
       });
 
     return {
-      allCategoryBudgetMap: rowMap,
-      routineBudgetRows: sortRows(routineRows),
-      manualCategoryBudgetRows: sortRows(manualRows),
-      allBudgetedBaseCategoryKeys: baseKeysSet
+      allBudgetRows: rows,
+      recurringRows: sortRows(rows.filter((r) => r.pattern === 'recurring')),
+      flexibleRows: sortRows(rows.filter((r) => r.pattern === 'flexible')),
+      outOfBudgetGroups: Array.from(outOfBudgetMap.values()).sort(
+        (a, b) => b.total - a.total
+      ),
+      outOfBudgetTotal: outTotal,
+      outOfBudgetCount: outCount
     };
   }, [
-    customCategoryByKey,
+    activePeriod.key,
+    activePeriodBudgetPlan?.categories,
     language,
-    monthlyBudget?.categories,
-    nonRoutineBudgetTxs,
-    nonRoutineExpenseByCategoryKey,
-    routineExpenseByCategoryKey,
-    routineSummaryByCategoryKey
+    periodExpenseTxs,
+    periodOptions,
+    resolveParentCategoryLabel,
+    routineItems
   ]);
 
-  const handleRoutineBudgetScroll = () => {
-    const el = routineBudgetScrollRef.current;
-    if (!el || routineBudgetRows.length <= 1) return;
-    const maxScroll = el.scrollWidth - el.clientWidth;
-    if (maxScroll <= 0) {
-      setActiveRoutineBudgetDot(0);
-      return;
-    }
-    const index = Math.round(
-      (el.scrollLeft / maxScroll) * (routineBudgetRows.length - 1)
-    );
-    setActiveRoutineBudgetDot(
-      Math.min(routineBudgetRows.length - 1, Math.max(0, index))
-    );
-  };
+  // Katalog Riwayat Pos Budget dari bulan-bulan sebelumnya + Paket Bulan Lalu
+  const { historyEntries, previousMonthPlan, previousMonthEntries } = useMemo(() => {
+    const otherPlans = (allMonthlyBudgets || [])
+      .filter(
+        (p) =>
+          p.periodKey !== activePeriod.key &&
+          Array.isArray(p.categories) &&
+          p.categories.length > 0
+      )
+      .sort((a, b) => b.periodKey.localeCompare(a.periodKey));
 
-  const autoAllocatedTotalBudget = useMemo(() => {
-    let sum = 0;
-    allCategoryBudgetMap.forEach((row) => {
-      if (row.limit > 0) sum += row.limit;
+    const prevPlan =
+      otherPlans.find((p) => p.periodKey < activePeriod.key) || null;
+
+    const dedupeMap = new Map<string, BudgetHistoryEntry>();
+    const prevList: BudgetHistoryEntry[] = [];
+
+    const toHistoryEntry = (
+      item: CategoryBudgetItem,
+      plan: MonthlyBudgetPlan
+    ): BudgetHistoryEntry | null => {
+      const limit = Math.max(0, Math.round(item.limit || 0));
+      if (limit <= 0) return null;
+      const baseCategoryKey =
+        item.baseCategoryKey?.trim() || parseBaseCategoryKey(item.categoryKey);
+      const parentLabel = resolveParentCategoryLabel(
+        baseCategoryKey,
+        item.categoryLabel
+      );
+      const name =
+        item.name?.trim() ||
+        item.categoryLabel?.[language] ||
+        parentLabel[language];
+      const pattern: BudgetTimePattern =
+        item.pattern || (item.syncedFromRoutine ? 'recurring' : 'flexible');
+      const frequency: BudgetFrequency | undefined =
+        pattern === 'recurring' ? item.frequency || 'monthly' : undefined;
+      const multiplier = frequency ? BUDGET_FREQ_MULTIPLIER[frequency] || 1 : 1;
+      const amountPerCycle =
+        pattern === 'recurring'
+          ? Math.max(
+              0,
+              Math.round(
+                item.amountPerCycle || Math.round(limit / Math.max(1, multiplier))
+              )
+            )
+          : undefined;
+
+      return {
+        id: `${baseCategoryKey}::${name.toLowerCase()}`,
+        name,
+        categoryKey: baseCategoryKey,
+        categoryLabel: parentLabel,
+        pattern,
+        ...(frequency ? { frequency } : {}),
+        ...(amountPerCycle !== undefined ? { amountPerCycle } : {}),
+        limit,
+        ...(item.walletId ? { walletId: item.walletId } : {}),
+        lastPeriodKey: plan.periodKey,
+        updatedAt: plan.updatedAt
+      };
+    };
+
+    otherPlans.forEach((plan) => {
+      plan.categories.forEach((item) => {
+        const entry = toHistoryEntry(item, plan);
+        if (!entry) return;
+        if (!dedupeMap.has(entry.id)) {
+          dedupeMap.set(entry.id, entry);
+        }
+        if (prevPlan && plan.periodKey === prevPlan.periodKey) {
+          prevList.push(entry);
+        }
+      });
     });
-    return sum;
-  }, [allCategoryBudgetMap]);
+
+    return {
+      historyEntries: Array.from(dedupeMap.values()),
+      previousMonthPlan: prevPlan,
+      previousMonthEntries: prevList
+    };
+  }, [allMonthlyBudgets, activePeriod.key, language, resolveParentCategoryLabel]);
+
+  const activeBudgetSignatureSet = useMemo(() => {
+    const set = new Set<string>();
+    allBudgetRows.forEach((r) => {
+      set.add(`${r.baseCategoryKey}::${r.name.toLowerCase()}`);
+    });
+    return set;
+  }, [allBudgetRows]);
+
+  const autoAllocatedTotalBudget = useMemo(
+    () => allBudgetRows.reduce((acc, r) => acc + r.limit, 0),
+    [allBudgetRows]
+  );
 
   const isUsingCustomTotalBudget = Boolean(
-    monthlyBudget?.isCustomTotal &&
-      monthlyBudget.totalLimit > autoAllocatedTotalBudget
+    activePeriodBudgetPlan?.isCustomTotal &&
+      activePeriodBudgetPlan.totalLimit > autoAllocatedTotalBudget
   );
 
   const totalBudget = isUsingCustomTotalBudget
     ? Math.max(
-        Math.round(monthlyBudget?.totalLimit || 0),
+        Math.round(activePeriodBudgetPlan?.totalLimit || 0),
         autoAllocatedTotalBudget
       )
     : autoAllocatedTotalBudget > 0
       ? autoAllocatedTotalBudget
-      : Math.max(0, Math.round(monthlyBudget?.totalLimit || 0));
+      : Math.max(0, Math.round(activePeriodBudgetPlan?.totalLimit || 0));
 
-  // Hitung realisasi total tanpa double counting antar Pos Rutin & Anggaran per Kategori
   const budgetSpent = useMemo(() => {
     if (totalBudget <= 0) return 0;
-    if (allBudgetedBaseCategoryKeys.size === 0) return budgetEligibleExpense;
-
-    let sum = 0;
-    allBudgetedBaseCategoryKeys.forEach((baseKey) => {
-      sum += routineExpenseByCategoryKey.get(baseKey) || 0;
-      sum += nonRoutineExpenseByCategoryKey.get(baseKey) || 0;
-    });
-    return sum;
-  }, [
-    allBudgetedBaseCategoryKeys,
-    budgetEligibleExpense,
-    nonRoutineExpenseByCategoryKey,
-    routineExpenseByCategoryKey,
-    totalBudget
-  ]);
+    if (allBudgetRows.length === 0) return budgetEligibleExpense;
+    return allBudgetRows.reduce((acc, r) => acc + r.spent, 0);
+  }, [allBudgetRows, budgetEligibleExpense, totalBudget]);
 
   const budgetUsagePct =
     totalBudget > 0
@@ -1537,145 +1684,180 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     }
   };
 
-  const openAddCategoryBudgetSheet = () => {
-    triggerHaptic(8);
-    const initialBaseKey = selectableBudgetCategories[0]?.key || 'food_drink';
-    setCategoryBudgetMode('add_manual');
-    setEditingCategoryBudgetKey(null);
-    setSelectedBaseCategoryKey(initialBaseKey);
-    setCategoryBudgetNameInput('');
-    setCategoryBudgetInput(0);
-    setCategoryBudgetSheetOpen(true);
-  };
+  const openAddBudgetItemSheet = useCallback(
+    (prefill?: {
+      name?: string;
+      parentKey?: string;
+      amount?: number;
+      pattern?: BudgetTimePattern;
+    }) => {
+      triggerHaptic(8);
+      setEditingBudgetRow(null);
+      setBudgetItemNameInput(prefill?.name || '');
+      setBudgetItemParentKey(
+        prefill?.parentKey || selectableBudgetCategories[0]?.key || 'food_drink'
+      );
+      setBudgetItemPattern(prefill?.pattern || 'flexible');
+      setBudgetItemFrequency('monthly');
+      setBudgetItemAmountInput(prefill?.amount || 0);
+      setBudgetItemSheetOpen(true);
+    },
+    [selectableBudgetCategories]
+  );
 
-  const openEditCategoryBudgetSheet = (row: BudgetCategoryRow) => {
+  const openEditBudgetItemSheet = useCallback((row: UnifiedBudgetRow) => {
     triggerHaptic(8);
-    const isRoutineRow =
-      row.source === 'routine' || row.source === 'routine_plus_manual';
-    setCategoryBudgetMode(isRoutineRow ? 'edit_routine' : 'edit_manual');
-    setEditingCategoryBudgetKey(row.key);
-    setSelectedBaseCategoryKey(row.baseCategoryKey);
-    setCategoryBudgetNameInput(row.label[language]);
-    setCategoryBudgetInput(row.limit);
-    setCategoryBudgetSheetOpen(true);
-  };
-
-  const activeEditingRow = useMemo(() => {
-    if (editingCategoryBudgetKey) {
-      const hit = allCategoryBudgetMap.get(editingCategoryBudgetKey);
-      if (hit) return hit;
-    }
-    const picked = selectableBudgetCategories.find(
-      (c) => c.key === selectedBaseCategoryKey
+    setEditingBudgetRow(row);
+    setBudgetItemNameInput(row.name);
+    setBudgetItemParentKey(row.baseCategoryKey);
+    setBudgetItemPattern(row.pattern);
+    setBudgetItemFrequency(row.frequency);
+    setBudgetItemAmountInput(
+      row.pattern === 'recurring' ? row.amountPerCycle : row.limit
     );
-    return {
-      key: editingCategoryBudgetKey || selectedBaseCategoryKey,
-      baseCategoryKey: selectedBaseCategoryKey,
-      label: picked?.label || { id: 'Lainnya', en: 'Others' },
-      spent: 0,
-      limit: 0,
-      routineEstimate: 0,
-      routineNames: [],
-      source: 'none' as const
-    };
-  }, [
-    allCategoryBudgetMap,
-    editingCategoryBudgetKey,
-    selectableBudgetCategories,
-    selectedBaseCategoryKey
-  ]);
+    setBudgetItemSheetOpen(true);
+  }, []);
 
-  const handleSaveCategoryLimit = async (e: React.FormEvent) => {
+  const computedMonthlyEstimate =
+    budgetItemPattern === 'recurring'
+      ? Math.max(0, Math.round(budgetItemAmountInput)) *
+        (BUDGET_FREQ_MULTIPLIER[budgetItemFrequency] || 1)
+      : Math.max(0, Math.round(budgetItemAmountInput));
+
+  const handleSaveBudgetItem = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanLimit = Math.max(0, Math.round(categoryBudgetInput));
-    if (cleanLimit <= 0) return;
+    const cleanName = formatSmartTitleCase(budgetItemNameInput).trim();
+    const cleanAmount = Math.max(0, Math.round(budgetItemAmountInput));
+    if (!cleanName || cleanAmount <= 0) return;
 
-    triggerHaptic(10);
+    triggerHaptic([10, 22, 12]);
+    const finalLimit = computedMonthlyEstimate;
+    const itemId = editingBudgetRow?.id || buildBudgetItemKey(budgetItemParentKey);
+    const itemKey = editingBudgetRow?.categoryKey || itemId;
 
-    // Mode edit kartu Pos Rutin (tetap menjaga batas minimal Pos Rutin)
-    if (categoryBudgetMode === 'edit_routine') {
-      const routineFloor = activeEditingRow.routineEstimate;
-      const finalLimit =
-        routineFloor > 0 ? Math.max(cleanLimit, routineFloor) : cleanLimit;
-
-      setCategoryBudgetSheetOpen(false);
-      await onSaveCategoryBudget?.(activePeriod.key, {
-        categoryKey: activeEditingRow.key,
-        categoryLabel: activeEditingRow.label,
-        limit: finalLimit,
-        spent: activeEditingRow.spent,
-        syncedFromRoutine: routineFloor > 0 && finalLimit <= routineFloor
-      });
-      return;
-    }
-
-    // Mode tambah / ubah Anggaran per Kategori (manual — nama kustom & bebas nominal tanpa batas Pos Rutin)
-    const trimmedName = categoryBudgetNameInput.trim();
-    if (!trimmedName) return;
-
-    const customLabel: Record<AppLanguage, string> = {
-      id: trimmedName,
-      en: trimmedName
+    const payload: CategoryBudgetItem = {
+      id: itemId,
+      name: cleanName,
+      categoryKey: itemKey,
+      baseCategoryKey: budgetItemParentKey,
+      categoryLabel: { id: cleanName, en: cleanName },
+      limit: finalLimit,
+      spent: editingBudgetRow?.spent || 0,
+      pattern: budgetItemPattern,
+      ...(budgetItemPattern === 'recurring'
+        ? {
+            frequency: budgetItemFrequency,
+            amountPerCycle: cleanAmount
+          }
+        : {}),
+      ...(editingBudgetRow?.walletId
+        ? { walletId: editingBudgetRow.walletId }
+        : {}),
+      syncedFromRoutine: false
     };
 
-    const previousKey = editingCategoryBudgetKey;
-    const isReplacingKey =
-      categoryBudgetMode === 'edit_manual' &&
-      Boolean(previousKey) &&
-      (!isManualBudgetKey(previousKey as string) ||
-        parseBaseCategoryKey(previousKey as string) !==
-          selectedBaseCategoryKey);
-
-    const targetKey =
-      categoryBudgetMode === 'edit_manual' && previousKey && !isReplacingKey
-        ? previousKey
-        : buildManualBudgetKey(selectedBaseCategoryKey);
-
-    setCategoryBudgetSheetOpen(false);
-
-    if (isReplacingKey && previousKey) {
-      await onSaveCategoryBudget?.(activePeriod.key, {
-        categoryKey: previousKey,
-        categoryLabel: activeEditingRow.label,
-        limit: 0,
-        spent: 0,
-        syncedFromRoutine: false
-      });
-    }
-
-    await onSaveCategoryBudget?.(activePeriod.key, {
-      categoryKey: targetKey,
-      categoryLabel: customLabel,
-      limit: cleanLimit,
-      spent: activeEditingRow.spent,
-      syncedFromRoutine: false
-    });
+    setBudgetItemSheetOpen(false);
+    await onSaveCategoryBudget?.(activePeriod.key, payload);
   };
 
-  const handleSyncCategoryToRoutine = async () => {
-    if (activeEditingRow.routineEstimate <= 0) return;
-    triggerHaptic(10);
-    setCategoryBudgetSheetOpen(false);
+  const handleDeleteBudgetItem = async () => {
+    if (!editingBudgetRow) return;
+    triggerHaptic(12);
+    setBudgetItemSheetOpen(false);
     await onSaveCategoryBudget?.(activePeriod.key, {
-      categoryKey: activeEditingRow.key,
-      categoryLabel: activeEditingRow.label,
-      limit: activeEditingRow.routineEstimate,
-      spent: activeEditingRow.spent,
-      syncedFromRoutine: true
-    });
-  };
-
-  const handleRemoveCategoryLimit = async () => {
-    if (!editingCategoryBudgetKey) return;
-    triggerHaptic(10);
-    setCategoryBudgetSheetOpen(false);
-    await onSaveCategoryBudget?.(activePeriod.key, {
-      categoryKey: editingCategoryBudgetKey,
-      categoryLabel: activeEditingRow.label,
+      id: editingBudgetRow.id,
+      name: editingBudgetRow.name,
+      categoryKey: editingBudgetRow.categoryKey,
+      baseCategoryKey: editingBudgetRow.baseCategoryKey,
+      categoryLabel: { id: editingBudgetRow.name, en: editingBudgetRow.name },
       limit: 0,
-      spent: activeEditingRow.spent,
+      spent: 0,
       syncedFromRoutine: false
     });
+  };
+
+  const applyBudgetEntriesBatch = useCallback(
+    async (entries: BudgetHistoryEntry[]) => {
+      const toAdd = entries.filter(
+        (entry) => !activeBudgetSignatureSet.has(entry.id)
+      );
+      if (toAdd.length === 0) return;
+
+      const itemsToCreate: CategoryBudgetItem[] = toAdd.map((entry, idx) => {
+        const key = `${BUDGET_ITEM_ID_PREFIX}${entry.categoryKey}::${Date.now() + idx}`;
+        return {
+          id: key,
+          name: entry.name,
+          categoryKey: key,
+          baseCategoryKey: entry.categoryKey,
+          categoryLabel: { id: entry.name, en: entry.name },
+          limit: entry.limit,
+          spent: 0,
+          pattern: entry.pattern,
+          ...(entry.pattern === 'recurring' && entry.frequency
+            ? {
+                frequency: entry.frequency,
+                amountPerCycle: entry.amountPerCycle ?? entry.limit
+              }
+            : {}),
+          ...(entry.walletId ? { walletId: entry.walletId } : {}),
+          syncedFromRoutine: false
+        };
+      });
+
+      setApplyingHistory(true);
+      try {
+        if (onApplyBudgetItems) {
+          await onApplyBudgetItems(activePeriod.key, itemsToCreate);
+        } else if (onSaveCategoryBudget) {
+          for (const item of itemsToCreate) {
+            await onSaveCategoryBudget(activePeriod.key, item);
+          }
+        }
+      } finally {
+        setApplyingHistory(false);
+      }
+    },
+    [
+      activeBudgetSignatureSet,
+      activePeriod.key,
+      onApplyBudgetItems,
+      onSaveCategoryBudget
+    ]
+  );
+
+  const openHistorySheet = useCallback(
+    (preselectEntries?: BudgetHistoryEntry[]) => {
+      triggerHaptic(8);
+      const source = preselectEntries ?? [];
+      const initialIds = new Set<string>();
+      source.forEach((e) => {
+        if (!activeBudgetSignatureSet.has(e.id)) {
+          initialIds.add(e.id);
+        }
+      });
+      setSelectedHistoryIds(initialIds);
+      setHistorySheetOpen(true);
+    },
+    [activeBudgetSignatureSet]
+  );
+
+  const handleToggleHistoryEntry = (entryId: string) => {
+    triggerHaptic(6);
+    setSelectedHistoryIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(entryId)) next.delete(entryId);
+      else next.add(entryId);
+      return next;
+    });
+  };
+
+  const handleConfirmApplyHistory = async () => {
+    const picked = historyEntries.filter((e) => selectedHistoryIds.has(e.id));
+    if (picked.length === 0 || applyingHistory) return;
+    triggerHaptic([10, 22, 12]);
+    await applyBudgetEntriesBatch(picked);
+    setHistorySheetOpen(false);
   };
 
   const openCreateGoalSheet = () => {
@@ -1692,7 +1874,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     triggerHaptic(8);
     setOpenSwipeGoalId(null);
     setEditingGoalId(goal.id);
-    setGoalTitleInput(formatGoalTitleCase(goal.title));
+    setGoalTitleInput(formatSmartTitleCase(goal.title));
     setGoalTargetInput(goal.targetAmount);
     setGoalSavedInput(goal.savedAmount);
     setGoalFormOpen(true);
@@ -1708,7 +1890,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
 
   const handleSaveGoalForm = async (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = formatGoalTitleCase(goalTitleInput).trim();
+    const trimmed = formatSmartTitleCase(goalTitleInput).trim();
     if (!trimmed || goalTargetInput <= 0) return;
     triggerHaptic([10, 22, 12]);
     const existing = activeGoals.find((g) => g.id === editingGoalId);
@@ -1840,7 +2022,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     }
   };
 
-  // Mini Sliding Pill Switch seragam: Keluar (Maroon #730217) & Masuk (Deep Emerald #065F46)
   const renderFlowToggle = (
     value: FlowKindKey,
     onChange: (next: FlowKindKey) => void
@@ -1934,6 +2115,138 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
       >
         <Icon className={iconInnerClass} strokeWidth={2} />
       </span>
+    );
+  };
+
+  const renderBudgetRow = (row: UnifiedBudgetRow) => {
+    const ratioPct =
+      row.limit > 0 ? Math.min(100, Math.round((row.spent / row.limit) * 100)) : 0;
+    const barScale = row.spent > 0 ? Math.max(ratioPct / 100, 0.04) : 0;
+    const isOver = row.spent > row.limit;
+    const isNear = !isOver && ratioPct >= 80;
+    const isRecurring = row.pattern === 'recurring';
+    const targetCycles = BUDGET_FREQ_MULTIPLIER[row.frequency] || 1;
+    const isMonthlyPaid =
+      isRecurring && row.frequency === 'monthly' && row.spent > 0 && !isOver;
+
+    const barColorClass = isOver
+      ? 'bg-[#BF0B2C] dark:bg-[#F07178]'
+      : isMonthlyPaid
+        ? 'bg-[#065F46] dark:bg-[#4CCB82]'
+        : isNear
+          ? 'bg-[#F28C0F] dark:bg-[#F2B84B]'
+          : 'bg-[#730217] dark:bg-[#BF0B2C]';
+
+    let statusText = '';
+    let statusClass = 'text-[#64748B] dark:text-[#8D94A3]';
+
+    if (isRecurring) {
+      if (row.frequency === 'monthly') {
+        if (row.spent > 0) {
+          statusText = t.budget.paid;
+          statusClass = isOver
+            ? 'text-[#BF0B2C] dark:text-[#F07178] font-semibold'
+            : 'text-[#065F46] dark:text-[#4CCB82] font-semibold';
+        } else {
+          statusText = t.budget.unpaid;
+        }
+      } else {
+        const doneCycles = Math.min(
+          targetCycles,
+          row.txCount > 0
+            ? row.txCount
+            : row.amountPerCycle > 0
+              ? Math.floor(row.spent / row.amountPerCycle)
+              : 0
+        );
+        statusText = `${doneCycles}/${targetCycles}x`;
+        if (doneCycles >= targetCycles && !isOver) {
+          statusClass = 'text-[#065F46] dark:text-[#4CCB82] font-semibold';
+        }
+      }
+    }
+
+    const remainingVal = Math.max(0, row.limit - row.spent);
+    const overVal = Math.max(0, row.spent - row.limit);
+
+    return (
+      <button
+        key={row.id}
+        type="button"
+        onClick={() => openEditBudgetItemSheet(row)}
+        className="w-full px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center gap-[calc(10*var(--u))] text-left transition-colors active:bg-[#FAFAFA] dark:active:bg-[#202229]"
+      >
+        {renderCategoryIcon(
+          row.baseCategoryKey,
+          'expense',
+          row.name,
+          'w-[calc(36*var(--u))] h-[calc(36*var(--u))]',
+          'w-[calc(17*var(--u))] h-[calc(17*var(--u))]'
+        )}
+
+        <div className="min-w-0 flex-1 space-y-[calc(6*var(--u))]">
+          <div className="space-y-[calc(2*var(--u))]">
+            <div className="flex items-baseline justify-between gap-[calc(8*var(--u))]">
+              <p className="text-[calc(13*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC] truncate leading-tight">
+                {row.name}
+              </p>
+              <p className="text-[calc(11*var(--u))] tabular-nums whitespace-nowrap shrink-0 leading-tight">
+                <span
+                  className={`font-bold ${
+                    isOver
+                      ? 'text-[#BF0B2C] dark:text-[#F07178]'
+                      : 'text-[#0F172A] dark:text-[#E7E8EC]'
+                  }`}
+                >
+                  {formatIDR(row.spent)}
+                </span>
+                <span className="font-medium text-[#64748B] dark:text-[#8D94A3]">
+                  {' '}
+                  / {formatIDR(row.limit)}
+                </span>
+              </p>
+            </div>
+
+            <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
+              <p className="text-[calc(10.5*var(--u))] text-[#64748B] dark:text-[#8D94A3] truncate leading-tight">
+                <span>{row.parentLabel[language]}</span>
+                {isRecurring && (
+                  <>
+                    <span> · {getFrequencyLabel(row.frequency)}</span>
+                    {statusText && (
+                      <>
+                        <span> · </span>
+                        <span className={statusClass}>{statusText}</span>
+                      </>
+                    )}
+                  </>
+                )}
+              </p>
+
+              {!isRecurring && (
+                <p
+                  className={`text-[calc(10.5*var(--u))] font-medium tabular-nums whitespace-nowrap shrink-0 leading-tight ${
+                    isOver
+                      ? 'text-[#BF0B2C] dark:text-[#F07178]'
+                      : 'text-[#64748B] dark:text-[#8D94A3]'
+                  }`}
+                >
+                  {isOver
+                    ? `${t.budget.overBy} ${formatIDR(overVal)}`
+                    : `${t.budget.remaining} ${formatIDR(remainingVal)}`}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="relative h-[calc(5*var(--u))] rounded-full bg-[#F1F5F9] dark:bg-[#292B34] overflow-hidden">
+            <div
+              style={{ transform: `scaleX(${barScale})` }}
+              className={`absolute inset-y-0 left-0 w-full rounded-full origin-left transition-transform duration-[420ms] ease-[cubic-bezier(0.22,0.61,0.36,1)] will-change-transform ${barColorClass}`}
+            />
+          </div>
+        </div>
+      </button>
     );
   };
 
@@ -2203,7 +2516,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
           </div>
         </div>
 
-        {/* Kartu Ringkasan Rata-rata & Perbandingan Bulan Sebelumnya */}
         <div className="rounded-[calc(10*var(--u))] bg-[#F8FAFC] dark:bg-[#202229] px-[calc(11*var(--u))] py-[calc(10*var(--u))] flex items-center gap-[calc(10*var(--u))]">
           <div className="flex items-center gap-[calc(9*var(--u))] min-w-0 flex-[1.15]">
             <span
@@ -2279,10 +2591,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
     );
   };
 
-  const isManualCategorySheet = categoryBudgetMode !== 'edit_routine';
-  const isCategoryBudgetSaveDisabled =
-    categoryBudgetInput <= 0 ||
-    (isManualCategorySheet && !categoryBudgetNameInput.trim());
   const activeSubTabIndex = ANALISIS_TABS.indexOf(activeSubTab);
 
   // Gestur drag langsung di bar Segmented Control
@@ -2413,7 +2721,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
   const isInteractingTab = isPagerDragging || segDragIndex !== null;
   const keepAllPanesExpanded = isInteractingTab || isPagerSnapping;
 
-  // Teks Insight Tujuan dinamis
   const goalInsightHeadline =
     goalsSummary.count === 0
       ? isID
@@ -2448,12 +2755,17 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             ? 'Sisihkan dana secara rutin untuk mendekati targetmu.'
             : 'Set aside funds regularly to get closer to your target.';
 
+  const showReusePreviousMonthBanner =
+    allBudgetRows.length === 0 &&
+    Boolean(previousMonthPlan) &&
+    previousMonthEntries.length > 0;
+
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
       className="bg-[#FAFAFA] dark:bg-[#111216] min-h-[calc(100dvh-110px)] flex flex-col select-none"
     >
-      {/* Bahu Lengkungan Kanvas Menyatu Utuh & Sticky di Bawah Header Maroon (Anti Garis Bocor) */}
+      {/* Bahu Lengkungan Kanvas Menyatu Utuh & Sticky di Bawah Header Maroon */}
       <div
         style={{ top: 'calc(58 * var(--u) + var(--sat) - 1px)' }}
         className="sticky z-20 -mt-[2px] pt-[1px] bg-[#FAFAFA] dark:bg-[#111216]"
@@ -2463,7 +2775,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
           className="pointer-events-none absolute inset-x-0 top-0 h-[calc(28*var(--u))] bg-[#730217]"
         />
         <div className="relative bg-[#FAFAFA] dark:bg-[#111216] rounded-t-[calc(24*var(--u))] px-[calc(16*var(--u))] pt-[calc(18*var(--u))] pb-[calc(10*var(--u))]">
-          {/* 1. Segmented Control 3 Tab Borderless: Cross-fade Pil Per Tab (Anti Potong Teks) */}
+          {/* Segmented Control 3 Tab Borderless */}
           <div
             ref={segBarRef}
             role="tablist"
@@ -2540,7 +2852,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         </div>
       </div>
 
-      {/* Konten Utama Analisis: 3-Pane Horizontal ViewPager (Bisa Slide Kiri/Kanan) */}
+      {/* Konten Utama Analisis: 3-Pane Horizontal ViewPager */}
       <div
         ref={pagerViewportRef}
         onTouchStart={handlePagerTouchStart}
@@ -2797,7 +3109,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             </section>
           </div>
 
-          {/* ==================== PANE 2: BUDGET ==================== */}
+          {/* ==================== PANE 2: BUDGET TERPADU ==================== */}
           <div
             aria-hidden={activeSubTab !== 'budget'}
             className={`w-full shrink-0 px-[calc(16*var(--u))] space-y-[calc(14*var(--u))] ${
@@ -2806,9 +3118,8 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                 : ''
             }`}
           >
-            {/* Kartu Anggaran Bulanan (Judul Tanpa Ikon) */}
+            {/* Kartu 1: Anggaran Bulanan (Maroon #730217 + Ilustrasi Asli MyKas) */}
             <section className="relative overflow-hidden bg-[#730217] text-white rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] p-[calc(16*var(--u))]">
-              {/* Baris 1: Judul & Tombol Edit Pensil */}
               <div className="relative z-10 flex items-center justify-between gap-[calc(8*var(--u))]">
                 <h2 className="text-[calc(15.5*var(--u))] font-bold tracking-[-0.015em] text-white truncate">
                   {isID ? 'Anggaran Bulanan' : 'Monthly Budget'}
@@ -2829,7 +3140,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                 )}
               </div>
 
-              {/* Baris 2: Sisa Anggaran + Progress Bar (Kiri) & Ilustrasi Dompet (Kanan) */}
               <div className="relative z-10 mt-[calc(14*var(--u))] flex items-center justify-between gap-[calc(8*var(--u))]">
                 <div className="min-w-0 flex-1 space-y-[calc(10*var(--u))]">
                   <div>
@@ -2849,7 +3159,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                     </p>
                   </div>
 
-                  {/* Progress Bar & Kapsul Persentase */}
                   <div className="relative h-[calc(19*var(--u))] rounded-full bg-white/20 flex items-center pr-[calc(4*var(--u))] overflow-hidden">
                     <div
                       style={{ transform: `scaleX(${budgetVisualRatio})` }}
@@ -2876,7 +3185,6 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                 )}
               </div>
 
-              {/* Baris 3: Terpakai | Garis Vertikal | Total Anggaran */}
               <div className="relative z-10 mt-[calc(16*var(--u))] pt-[calc(2*var(--u))] flex items-center gap-[calc(12*var(--u))]">
                 <div className="flex-1 min-w-0 flex items-center gap-[calc(9*var(--u))]">
                   <ExternalLink
@@ -2915,266 +3223,187 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               </div>
             </section>
 
-            {/* Kartu Anggaran Pos Rutin (Carousel Horizontal + Indikator Titik) */}
-            {routineBudgetRows.length > 0 && (
-              <section className={`${CARD_CLS} space-y-[calc(12*var(--u))]`}>
-                <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
-                  <h3 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC] truncate">
-                    {isID ? 'Anggaran Pos Rutin' : 'Routine Budget'}
-                  </h3>
-                  <span className="text-[calc(11.5*var(--u))] font-semibold text-[#64748B] dark:text-[#8D94A3] tabular-nums shrink-0">
-                    {routineBudgetRows.length}{' '}
-                    {isID
-                      ? 'Kategori'
-                      : routineBudgetRows.length === 1
-                        ? 'Category'
-                        : 'Categories'}
+            {/* Banner Pakai Ulang Bulan Lalu (Hanya tampil saat bulan aktif belum punya pos budget) */}
+            {showReusePreviousMonthBanner && previousMonthPlan && (
+              <section className={`${CARD_CLS} space-y-[calc(11*var(--u))]`}>
+                <div className="flex items-start gap-[calc(10*var(--u))]">
+                  <span className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-[calc(8*var(--u))] bg-[#FCECEF] dark:bg-[#3B1720] text-[#730217] dark:text-[#E06A7D] flex items-center justify-center shrink-0">
+                    <History
+                      className="w-[calc(17*var(--u))] h-[calc(17*var(--u))]"
+                      strokeWidth={2.1}
+                    />
                   </span>
-                </div>
-
-                <div
-                  ref={routineBudgetScrollRef}
-                  data-no-pager-swipe="true"
-                  onScroll={handleRoutineBudgetScroll}
-                  className="-mx-[calc(15*var(--u))] px-[calc(15*var(--u))] py-[calc(4*var(--u))] -my-[calc(4*var(--u))] flex gap-[calc(9*var(--u))] overflow-x-auto no-scrollbar snap-x snap-mandatory"
-                >
-                  {routineBudgetRows.map((cat) => {
-                    const ratioPct = Math.min(
-                      100,
-                      Math.round((cat.spent / cat.limit) * 100)
-                    );
-                    const barScale =
-                      cat.spent > 0 ? Math.max(ratioPct / 100, 0.06) : 0;
-                    const isOverLimit = cat.spent > cat.limit;
-                    const accentBarCls = isOverLimit
-                      ? 'bg-[#BF0B2C] dark:bg-[#F07178]'
-                      : 'bg-[#730217] dark:bg-[#BF0B2C]';
-
-                    return (
-                      <button
-                        key={cat.key}
-                        type="button"
-                        onClick={() => openEditCategoryBudgetSheet(cat)}
-                        className="snap-start w-[calc(154*var(--u))] shrink-0 bg-white dark:bg-[#202229] rounded-[calc(10*var(--u))] shadow-[0_2px_8px_rgba(15,23,42,0.06)] px-[calc(10*var(--u))] py-[calc(10*var(--u))] text-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]"
-                      >
-                        <div className="flex items-center gap-[calc(8*var(--u))] min-w-0">
-                          {renderCategoryIcon(
-                            cat.baseCategoryKey,
-                            'expense',
-                            cat.label[language],
-                            'w-[calc(32*var(--u))] h-[calc(32*var(--u))]',
-                            'w-[calc(16*var(--u))] h-[calc(16*var(--u))]',
-                            'rounded-[calc(8*var(--u))]',
-                            'bg-transparent'
-                          )}
-
-                          <div className="min-w-0 flex-1">
-                            <p className="text-[calc(12*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC] truncate leading-tight">
-                              {cat.label[language]}
-                            </p>
-                            <p className="text-[calc(9.5*var(--u))] tabular-nums truncate leading-tight mt-[calc(2.5*var(--u))]">
-                              <span
-                                className={`font-bold ${
-                                  isOverLimit
-                                    ? 'text-[#BF0B2C] dark:text-[#F07178]'
-                                    : 'text-[#0F172A] dark:text-[#E7E8EC]'
-                                }`}
-                              >
-                                {formatIDR(cat.spent)}
-                              </span>
-                              <span className="font-medium text-[#64748B] dark:text-[#8D94A3]">
-                                {' '}
-                                / {formatIDR(cat.limit)}
-                              </span>
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="mt-[calc(10*var(--u))] flex items-center gap-[calc(8*var(--u))]">
-                          <div className="relative flex-1 h-[calc(5.5*var(--u))] rounded-full bg-[#F1F5F9] dark:bg-[#292B34] overflow-hidden">
-                            <div
-                              style={{ transform: `scaleX(${barScale})` }}
-                              className={`absolute inset-y-0 left-0 w-full rounded-full origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${accentBarCls}`}
-                            />
-                            <span
-                              aria-hidden="true"
-                              className={`absolute left-0 inset-y-0 w-[calc(5.5*var(--u))] rounded-full ${accentBarCls}`}
-                            />
-                          </div>
-
-                          <span
-                            className={`min-w-[calc(36*var(--u))] h-[calc(20*var(--u))] px-[calc(7*var(--u))] rounded-full text-[calc(10*var(--u))] font-bold tabular-nums flex items-center justify-center shrink-0 ${
-                              isOverLimit
-                                ? 'bg-[#BF0B2C]/15 dark:bg-[#3B1720] text-[#BF0B2C] dark:text-[#F07178]'
-                                : 'bg-[#FCECEF] dark:bg-[#3B1720] text-[#730217] dark:text-[#E06A7D]'
-                            }`}
-                          >
-                            {ratioPct}%
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {routineBudgetRows.length > 1 && (
-                  <div className="flex items-center justify-center gap-[calc(6*var(--u))] pt-[calc(2*var(--u))]">
-                    {routineBudgetRows.map((item, idx) => {
-                      const active =
-                        Math.min(
-                          routineBudgetRows.length - 1,
-                          activeRoutineBudgetDot
-                        ) === idx;
-                      return (
-                        <span
-                          key={item.key}
-                          className={`w-[calc(5.5*var(--u))] h-[calc(5.5*var(--u))] rounded-full transition-colors duration-[260ms] ${
-                            active
-                              ? 'bg-[#730217] dark:bg-[#E06A7D]'
-                              : 'bg-[#CBD5E1] dark:bg-[#323540]'
-                          }`}
-                        />
-                      );
-                    })}
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[calc(13.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC] leading-tight">
+                      {t.budget.reuseBannerTitle}
+                    </p>
+                    <p className="text-[calc(11.5*var(--u))] text-[#64748B] dark:text-[#8D94A3] leading-snug mt-[calc(3*var(--u))]">
+                      {t.budget.reuseBannerDesc
+                        .replace('{count}', String(previousMonthEntries.length))
+                        .replace(
+                          '{period}',
+                          formatPeriodLabel(previousMonthPlan.periodKey, language)
+                        )}
+                    </p>
                   </div>
-                )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-[calc(8*var(--u))]">
+                  <button
+                    type="button"
+                    disabled={applyingHistory}
+                    onClick={() => openHistorySheet(previousMonthEntries)}
+                    className="h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] border border-[#730217] dark:border-[#E06A7D] text-[#730217] dark:text-[#E06A7D] text-[calc(12*var(--u))] font-semibold active:scale-[0.98] transition-transform"
+                  >
+                    {t.budget.reuseSelect}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={applyingHistory}
+                    onClick={() => {
+                      triggerHaptic([10, 22, 12]);
+                      void applyBudgetEntriesBatch(previousMonthEntries);
+                    }}
+                    className="h-[calc(38*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] dark:bg-[#BF0B2C] text-white text-[calc(12*var(--u))] font-semibold active:scale-[0.98] transition-transform disabled:opacity-60"
+                  >
+                    {applyingHistory ? t.common.loading : t.budget.reuseAll}
+                  </button>
+                </div>
               </section>
             )}
 
-            {/* Kartu Anggaran per Kategori (Khusus Kategori Budget Kustom) */}
-            <section className={`${CARD_CLS} space-y-[calc(14*var(--u))]`}>
-              <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
-                <h3 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC] truncate">
-                  {isID ? 'Anggaran per Kategori' : 'Budget by Category'}
-                </h3>
+            {/* Header Section Pos Budget + Riwayat + Tambah */}
+            <div className="flex items-center justify-between gap-[calc(8*var(--u))] px-[calc(2*var(--u))]">
+              <h3 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC] truncate">
+                {t.budget.title}
+              </h3>
 
-                {manualCategoryBudgetRows.length > 0 && (
+              <div className="flex items-center gap-[calc(6*var(--u))] shrink-0">
+                {historyEntries.length > 0 && (
                   <button
                     type="button"
-                    onClick={openAddCategoryBudgetSheet}
+                    onClick={() => openHistorySheet()}
+                    className="h-[calc(30*var(--u))] px-[calc(10*var(--u))] rounded-[calc(8*var(--u))] bg-white dark:bg-[#191A20] shadow-[0_1px_4px_rgba(15,23,42,0.03)] text-[#475569] dark:text-[#B8BDC8] active:bg-[#F1F5F9] dark:active:bg-[#292B34] text-[calc(11.5*var(--u))] font-semibold flex items-center gap-[calc(5*var(--u))] transition-transform active:scale-95"
+                  >
+                    <History
+                      className="w-[calc(13.5*var(--u))] h-[calc(13.5*var(--u))]"
+                      strokeWidth={2.2}
+                    />
+                    <span>{t.budget.history}</span>
+                  </button>
+                )}
+
+                {allBudgetRows.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => openAddBudgetItemSheet()}
                     aria-label={
-                      isID ? 'Tambah Kategori Budget' : 'Add Category Budget'
+                      isID ? 'Tambah Pos Budget' : 'Add Budget Item'
                     }
-                    className="w-[calc(30*var(--u))] h-[calc(30*var(--u))] -mr-[calc(4*var(--u))] rounded-[calc(8*var(--u))] active:bg-[#730217]/[0.08] text-[#730217] dark:text-[#E06A7D] flex items-center justify-center shrink-0 transition-transform duration-200 active:scale-90"
+                    className="h-[calc(30*var(--u))] px-[calc(10*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] dark:bg-[#BF0B2C] active:bg-[#BF0B2C] text-white text-[calc(11.5*var(--u))] font-semibold flex items-center gap-[calc(4*var(--u))] transition-transform active:scale-95"
                   >
                     <Plus
-                      className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]"
-                      strokeWidth={2.3}
+                      className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]"
+                      strokeWidth={2.5}
                     />
+                    <span>{t.budget.addBudget}</span>
                   </button>
                 )}
               </div>
+            </div>
 
-              {manualCategoryBudgetRows.length === 0 ? (
-                <div className="py-[calc(18*var(--u))] text-center space-y-[calc(7*var(--u))]">
-                  <span className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-[#FCECEF] dark:bg-[#3B1720] text-[#730217] dark:text-[#E06A7D] flex items-center justify-center mx-auto">
-                    <Target
-                      className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
-                      strokeWidth={2}
+            {/* Daftar Pos Budget: Dipisah Tipis (Berkala di atas, Fleksibel di bawah) */}
+            {allBudgetRows.length === 0 ? (
+              <section className={`${CARD_CLS} py-[calc(22*var(--u))] text-center space-y-[calc(7*var(--u))]`}>
+                <span className="w-[calc(40*var(--u))] h-[calc(40*var(--u))] rounded-full bg-[#FCECEF] dark:bg-[#3B1720] text-[#730217] dark:text-[#E06A7D] flex items-center justify-center mx-auto">
+                  <Target
+                    className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]"
+                    strokeWidth={2}
+                  />
+                </span>
+                <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]">
+                  {t.budget.emptyUseBudgetTitle}
+                </p>
+                <p className="text-[calc(11.5*var(--u))] text-[#64748B] dark:text-[#8D94A3] max-w-[calc(250*var(--u))] mx-auto leading-snug">
+                  {isID
+                    ? 'Buat pos berkala (Listrik, Bensin) maupun fleksibel (Jajan, Belanja) sesuai kebutuhanmu.'
+                    : 'Create recurring items (Electricity, Fuel) or flexible items (Snacks, Groceries) as needed.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => openAddBudgetItemSheet()}
+                  className="mt-[calc(4*var(--u))] h-[calc(38*var(--u))] px-[calc(16*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] dark:bg-[#BF0B2C] active:bg-[#BF0B2C] text-white text-[calc(12.5*var(--u))] font-semibold transition-transform active:scale-95"
+                >
+                  {isID ? '+ Tambah Pos Budget' : '+ Add Budget Item'}
+                </button>
+              </section>
+            ) : (
+              <div className="space-y-[calc(12*var(--u))]">
+                {recurringRows.length > 0 && (
+                  <div className="space-y-[calc(6*var(--u))]">
+                    <p className="px-[calc(2*var(--u))] text-[calc(10.5*var(--u))] font-bold uppercase tracking-[0.04em] text-[#64748B] dark:text-[#8D94A3]">
+                      {t.budget.recurring}
+                    </p>
+                    <section className="overflow-hidden bg-white dark:bg-[#191A20] rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] divide-y divide-[#F1F5F9] dark:divide-[#292B33]">
+                      {recurringRows.map(renderBudgetRow)}
+                    </section>
+                  </div>
+                )}
+
+                {flexibleRows.length > 0 && (
+                  <div className="space-y-[calc(6*var(--u))]">
+                    <p className="px-[calc(2*var(--u))] text-[calc(10.5*var(--u))] font-bold uppercase tracking-[0.04em] text-[#64748B] dark:text-[#8D94A3]">
+                      {t.budget.flexible}
+                    </p>
+                    <section className="overflow-hidden bg-white dark:bg-[#191A20] rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] divide-y divide-[#F1F5F9] dark:divide-[#292B33]">
+                      {flexibleRows.map(renderBudgetRow)}
+                    </section>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Kartu Kompak: Pengeluaran Di Luar Budget (Otomatis hilang jika Rp 0) */}
+            {outOfBudgetTotal > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  setOutOfBudgetSheetOpen(true);
+                }}
+                className="w-full bg-white dark:bg-[#191A20] rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] px-[calc(14*var(--u))] py-[calc(12*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors active:bg-[#FAFAFA] dark:active:bg-[#202229]"
+              >
+                <div className="flex items-center gap-[calc(10*var(--u))] min-w-0">
+                  <span className="w-[calc(34*var(--u))] h-[calc(34*var(--u))] rounded-[calc(8*var(--u))] bg-[#FEF3C7] dark:bg-[#F2B84B]/15 text-[#D97706] dark:text-[#F2B84B] flex items-center justify-center shrink-0">
+                    <AlertCircle
+                      className="w-[calc(17.5*var(--u))] h-[calc(17.5*var(--u))]"
+                      strokeWidth={2.1}
                     />
                   </span>
-                  <p className="text-[calc(13*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]">
-                    {routineBudgetRows.length > 0
-                      ? isID
-                        ? 'Belum Ada Kategori Tambahan'
-                        : 'No Extra Category Budgets'
-                      : isID
-                        ? 'Belum Ada Alokasi Kategori'
-                        : 'No Category Budgets Yet'}
-                  </p>
-                  <p className="text-[calc(11*var(--u))] text-[#64748B] dark:text-[#8D94A3] max-w-[calc(240*var(--u))] mx-auto leading-snug">
-                    {routineBudgetRows.length > 0
-                      ? isID
-                        ? 'Tambahkan batas anggaran kategori lain di luar Pos Rutin.'
-                        : 'Add custom category budget limits outside Routine items.'
-                      : isID
-                        ? 'Buat Pos Rutin untuk sinkronisasi otomatis, atau tambah kategori budget kustommu sendiri.'
-                        : 'Create Routine Items for auto-sync, or add your own custom category budgets.'}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={openAddCategoryBudgetSheet}
-                    className="mt-[calc(4*var(--u))] h-[calc(36*var(--u))] px-[calc(15*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] dark:bg-[#BF0B2C] active:bg-[#BF0B2C] text-white text-[calc(12*var(--u))] font-semibold transition-transform active:scale-95"
-                  >
-                    {isID ? '+ Tambah Kategori Budget' : '+ Add Category Budget'}
-                  </button>
+                  <div className="min-w-0">
+                    <p className="text-[calc(13*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC] truncate leading-tight">
+                      {t.budget.outOfBudgetTitle}
+                    </p>
+                    <p className="text-[calc(11*var(--u))] text-[#64748B] dark:text-[#8D94A3] truncate leading-tight mt-[calc(2*var(--u))]">
+                      {t.budget.outOfBudgetSubtitle.replace(
+                        '{count}',
+                        String(outOfBudgetCount)
+                      )}
+                    </p>
+                  </div>
                 </div>
-              ) : (
-                <div className="space-y-[calc(14*var(--u))]">
-                  {manualCategoryBudgetRows.map((cat) => {
-                    const ratioPct = Math.min(
-                      100,
-                      Math.round((cat.spent / cat.limit) * 100)
-                    );
-                    const barScale =
-                      cat.spent > 0 ? Math.max(ratioPct / 100, 0.045) : 0;
-                    const isOverLimit = cat.spent > cat.limit;
 
-                    return (
-                      <button
-                        key={cat.key}
-                        type="button"
-                        onClick={() => openEditCategoryBudgetSheet(cat)}
-                        className="w-full flex items-center gap-[calc(10*var(--u))] text-left transition-opacity duration-200 active:opacity-75"
-                      >
-                        {renderCategoryIcon(
-                          cat.baseCategoryKey,
-                          'expense',
-                          cat.label[language],
-                          'w-[calc(36*var(--u))] h-[calc(36*var(--u))]',
-                          'w-[calc(17*var(--u))] h-[calc(17*var(--u))]'
-                        )}
-
-                        <div className="min-w-0 flex-1 space-y-[calc(6*var(--u))]">
-                          <div className="flex items-baseline justify-between gap-[calc(6*var(--u))] min-w-0">
-                            <p className="text-[calc(13*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC] truncate leading-tight">
-                              {cat.label[language]}
-                            </p>
-
-                            <p className="text-[calc(11*var(--u))] tabular-nums whitespace-nowrap shrink-0 leading-tight">
-                              <span
-                                className={`font-bold ${
-                                  isOverLimit
-                                    ? 'text-[#BF0B2C] dark:text-[#F07178]'
-                                    : 'text-[#0F172A] dark:text-[#E7E8EC]'
-                                }`}
-                              >
-                                {formatIDR(cat.spent)}
-                              </span>
-                              <span className="font-medium text-[#64748B] dark:text-[#8D94A3]">
-                                {' '}
-                                / {formatIDR(cat.limit)}
-                              </span>
-                            </p>
-                          </div>
-
-                          <div className="relative h-[calc(6.5*var(--u))] rounded-full bg-[#F1F5F9] dark:bg-[#292B34] overflow-hidden">
-                            <div
-                              style={{ transform: `scaleX(${barScale})` }}
-                              className={`absolute inset-y-0 left-0 w-full rounded-full origin-left transition-transform duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
-                                isOverLimit
-                                  ? 'bg-[#BF0B2C] dark:bg-[#F07178]'
-                                  : 'bg-[#730217] dark:bg-[#BF0B2C]'
-                              }`}
-                            />
-                          </div>
-                        </div>
-
-                        <span
-                          className={`min-w-[calc(42*var(--u))] h-[calc(24*var(--u))] px-[calc(8*var(--u))] rounded-full text-[calc(11*var(--u))] font-bold tabular-nums flex items-center justify-center shrink-0 ${
-                            isOverLimit
-                              ? 'bg-[#BF0B2C]/12 dark:bg-[#3B1720] text-[#BF0B2C] dark:text-[#F07178]'
-                              : 'bg-[#F1F5F9] dark:bg-[#3B1720] text-[#730217] dark:text-[#E06A7D]'
-                          }`}
-                        >
-                          {ratioPct}%
-                        </span>
-                      </button>
-                    );
-                  })}
+                <div className="flex items-center gap-[calc(4*var(--u))] shrink-0">
+                  <span className="text-[calc(13*var(--u))] font-bold text-[#D97706] dark:text-[#F2B84B] tabular-nums whitespace-nowrap">
+                    {formatIDR(outOfBudgetTotal)}
+                  </span>
+                  <ChevronRight
+                    className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-[#94A3B8] dark:text-[#656B78]"
+                    strokeWidth={2.2}
+                  />
                 </div>
-              )}
-            </section>
+              </button>
+            )}
           </div>
 
           {/* ==================== PANE 3: TUJUAN ==================== */}
@@ -3186,7 +3415,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                 : ''
             }`}
           >
-            {/* Kartu 1: Ringkasan Tujuan (Judul Tanpa Ikon) */}
+            {/* Kartu 1: Ringkasan Tujuan */}
             <section className={`${CARD_CLS} space-y-[calc(12*var(--u))]`}>
               <h2 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC] truncate">
                 {isID ? 'Ringkasan Tujuan' : 'Goals Summary'}
@@ -3256,7 +3485,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               </div>
             </section>
 
-            {/* Kartu 2: Daftar Tujuan (Judul Masuk di Dalam Kartu, Tanpa Chevron, Swipe Ubah/Hapus) */}
+            {/* Kartu 2: Daftar Tujuan */}
             <section className="overflow-hidden bg-white dark:bg-[#191A20] rounded-[calc(10*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
               <div className="px-[calc(15*var(--u))] pt-[calc(13*var(--u))] pb-[calc(10*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
                 <h2 className="text-[calc(15*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC]">
@@ -3323,7 +3552,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               )}
             </section>
 
-            {/* Kartu 3: Insight Tujuan (Compact, Judul Tanpa Ikon & Ilustrasi Tanpa Padding) */}
+            {/* Kartu 3: Insight Tujuan */}
             <section className="overflow-hidden rounded-[calc(10*var(--u))] bg-[#F3F5F8] dark:bg-[#191A20] px-[calc(14*var(--u))] py-[calc(11*var(--u))] space-y-[calc(6*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
               <h2 className="text-[calc(14.5*var(--u))] font-bold tracking-[-0.015em] text-[#0F172A] dark:text-[#E7E8EC] truncate">
                 {isID ? 'Insight Tujuan' : 'Goals Insight'}
@@ -3539,8 +3768,8 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               budgetLimitInput < autoAllocatedTotalBudget && (
                 <p className="text-[calc(11*var(--u))] text-[#B45309] dark:text-[#F2B84B] leading-snug">
                   {isID
-                    ? `Minimal mengikuti total alokasi Pos Rutin & kategori (${formatIDR(autoAllocatedTotalBudget)}).`
-                    : `Minimum follows total Routine & category allocations (${formatIDR(autoAllocatedTotalBudget)}).`}
+                    ? `Minimal mengikuti total seluruh pos budget (${formatIDR(autoAllocatedTotalBudget)}).`
+                    : `Minimum follows total of all budget items (${formatIDR(autoAllocatedTotalBudget)}).`}
                 </p>
               )}
           </div>
@@ -3556,8 +3785,8 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                 <RotateCcw className="w-[calc(14*var(--u))] h-[calc(14*var(--u))] shrink-0" />
                 <span className="truncate">
                   {isID
-                    ? 'Ikuti Total Pos Rutin & Kategori'
-                    : 'Auto from Routine & Categories'}
+                    ? 'Ikuti Total Pos Budget'
+                    : 'Auto from Budget Items'}
                 </span>
               </span>
               <span className="font-bold tabular-nums shrink-0">
@@ -3585,222 +3814,395 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         </form>
       </BottomSheet>
 
-      {/* 4. BottomSheet Tambah / Ubah Batas Anggaran per Kategori */}
+      {/* 4. BottomSheet Tambah / Ubah Pos Budget (Fleksibel vs Berkala) */}
       <BottomSheet
-        open={categoryBudgetSheetOpen}
-        onClose={() => setCategoryBudgetSheetOpen(false)}
+        open={budgetItemSheetOpen}
+        onClose={() => setBudgetItemSheetOpen(false)}
         title={
-          categoryBudgetMode === 'add_manual'
+          editingBudgetRow
             ? isID
-              ? 'Tambah Kategori Budget'
-              : 'Add Category Budget'
-            : categoryBudgetMode === 'edit_manual'
-              ? isID
-                ? 'Ubah Kategori Budget'
-                : 'Edit Category Budget'
-              : `${isID ? 'Anggaran Pos Rutin' : 'Routine Budget'}: ${activeEditingRow.label[language]}`
+              ? 'Ubah Pos Budget'
+              : 'Edit Budget Item'
+            : isID
+              ? 'Tambah Pos Budget'
+              : 'Add Budget Item'
         }
       >
         <form
-          onSubmit={(e) => void handleSaveCategoryLimit(e)}
+          onSubmit={(e) => void handleSaveBudgetItem(e)}
           className="space-y-[calc(13*var(--u))]"
         >
-          {/* Input Nama Kategori & Grid Pilih Kategori (Khusus Anggaran per Kategori / Manual) */}
-          {isManualCategorySheet && (
-            <>
-              <div className="space-y-[calc(6*var(--u))]">
-                <label
-                  htmlFor="mk-cat-budget-name"
-                  className="block text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]"
+          {/* Nama Pos Budget */}
+          <div className="space-y-[calc(6*var(--u))]">
+            <label
+              htmlFor="mk-budget-item-name"
+              className="block text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]"
+            >
+              {t.budget.itemNameLabel}
+            </label>
+            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] dark:bg-[#292B34] border border-[#E2E8F0] dark:border-[#30333D] focus-within:border-[#730217] dark:focus-within:border-[#E06A7D] focus-within:bg-white dark:focus-within:bg-[#292B34] transition-colors">
+              <input
+                id="mk-budget-item-name"
+                type="text"
+                autoCapitalize="words"
+                maxLength={32}
+                value={budgetItemNameInput}
+                onChange={(e) =>
+                  setBudgetItemNameInput(formatSmartTitleCase(e.target.value))
+                }
+                placeholder={t.budget.itemNamePlaceholder}
+                className="w-full bg-transparent text-[calc(13.5*var(--u))] font-medium text-[#0F172A] dark:text-[#E7E8EC] placeholder:text-[#94A3B8] dark:placeholder:text-[#8D94A3] outline-none focus:outline-none select-text"
+              />
+              {budgetItemNameInput.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    setBudgetItemNameInput('');
+                  }}
+                  aria-label={isID ? 'Hapus nama' : 'Clear name'}
+                  className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] bg-white dark:bg-[#323540] text-[#64748B] dark:text-[#B8BDC8] flex items-center justify-center shrink-0"
                 >
-                  {isID ? 'Nama Kategori' : 'Category Name'}
-                </label>
-                <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(12*var(--u))] h-[calc(44*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] dark:bg-[#292B34] border border-[#E2E8F0] dark:border-[#30333D] focus-within:border-[#730217] dark:focus-within:border-[#E06A7D] focus-within:bg-white dark:focus-within:bg-[#292B34] transition-colors">
-                  <input
-                    id="mk-cat-budget-name"
-                    type="text"
-                    maxLength={32}
-                    value={categoryBudgetNameInput}
-                    onChange={(e) => setCategoryBudgetNameInput(e.target.value)}
-                    placeholder={
-                      isID
-                        ? 'Contoh: Belanja Dapur, Jajan Kopi'
-                        : 'e.g. Groceries, Coffee Budget'
-                    }
-                    className="w-full bg-transparent text-[calc(13.5*var(--u))] font-medium text-[#0F172A] dark:text-[#E7E8EC] placeholder:text-[#94A3B8] dark:placeholder:text-[#8D94A3] outline-none focus:outline-none select-text"
-                  />
-                  {categoryBudgetNameInput.length > 0 && (
+                  <X className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Kategori Induk (Grafik Analisis) */}
+          <div className="space-y-[calc(6*var(--u))]">
+            <p className="text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]">
+              {t.budget.parentCategoryLabel}
+            </p>
+            <div className="grid grid-cols-4 gap-[calc(6*var(--u))] max-h-[calc(154*var(--u))] overflow-y-auto pr-[calc(2*var(--u))]">
+              {selectableBudgetCategories.map((cat) => {
+                const selected = cat.key === budgetItemParentKey;
+                return (
+                  <button
+                    key={cat.key}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(6);
+                      setBudgetItemParentKey(cat.key);
+                    }}
+                    className={`rounded-[calc(8*var(--u))] py-[calc(7*var(--u))] px-[calc(4*var(--u))] flex flex-col items-center gap-[calc(4*var(--u))] transition-colors active:scale-95 ${
+                      selected
+                        ? 'bg-[#FCECEF] dark:bg-[#3B1720] ring-1 ring-[#730217] dark:ring-[#E06A7D]'
+                        : 'bg-[#FAFAFA] dark:bg-[#202229]'
+                    }`}
+                  >
+                    {renderCategoryIcon(
+                      cat.key,
+                      'expense',
+                      cat.label[language],
+                      'w-[calc(30*var(--u))] h-[calc(30*var(--u))]',
+                      'w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]'
+                    )}
+                    <span
+                      className={`text-[calc(10*var(--u))] font-semibold leading-tight text-center line-clamp-1 ${
+                        selected
+                          ? 'text-[#730217] dark:text-[#E06A7D]'
+                          : 'text-[#475569] dark:text-[#B8BDC8]'
+                      }`}
+                    >
+                      {cat.label[language]}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Pola Waktu: Fleksibel vs Berkala */}
+          <div className="space-y-[calc(6*var(--u))]">
+            <p className="text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]">
+              {t.budget.patternLabel}
+            </p>
+            <div className="grid grid-cols-2 p-[calc(3*var(--u))] rounded-[calc(8*var(--u))] bg-[#F1F5F9] dark:bg-[#292B34] gap-[calc(4*var(--u))]">
+              {(
+                [
+                  { key: 'flexible', label: t.budget.flexible },
+                  { key: 'recurring', label: t.budget.recurring }
+                ] as const
+              ).map((opt) => {
+                const active = budgetItemPattern === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => {
+                      if (active) return;
+                      triggerHaptic(6);
+                      setBudgetItemPattern(opt.key);
+                    }}
+                    className={`h-[calc(34*var(--u))] rounded-[calc(6*var(--u))] text-[calc(12*var(--u))] font-semibold transition-colors ${
+                      active
+                        ? 'bg-[#730217] text-white'
+                        : 'text-[#475569] dark:text-[#B8BDC8]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Siklus (Khusus Berkala) */}
+          {budgetItemPattern === 'recurring' && (
+            <div className="space-y-[calc(6*var(--u))]">
+              <p className="text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]">
+                {t.budget.frequencyLabel}
+              </p>
+              <div className="grid grid-cols-4 gap-[calc(6*var(--u))]">
+                {BUDGET_FREQUENCIES.map((freq) => {
+                  const active = budgetItemFrequency === freq;
+                  return (
                     <button
+                      key={freq}
                       type="button"
                       onClick={() => {
                         triggerHaptic(6);
-                        setCategoryBudgetNameInput('');
+                        setBudgetItemFrequency(freq);
                       }}
-                      aria-label={isID ? 'Hapus nama' : 'Clear name'}
-                      className="w-[calc(22*var(--u))] h-[calc(22*var(--u))] rounded-[calc(6*var(--u))] bg-white dark:bg-[#323540] text-[#64748B] dark:text-[#B8BDC8] flex items-center justify-center shrink-0"
+                      className={`h-[calc(34*var(--u))] px-[calc(4*var(--u))] rounded-[calc(8*var(--u))] text-[calc(11*var(--u))] font-semibold transition-colors ${
+                        active
+                          ? 'bg-[#FCECEF] dark:bg-[#3B1720] text-[#730217] dark:text-[#E06A7D] ring-1 ring-[#730217] dark:ring-[#E06A7D]'
+                          : 'bg-[#FAFAFA] dark:bg-[#202229] text-[#475569] dark:text-[#B8BDC8]'
+                      }`}
                     >
-                      <X className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]" />
+                      {getFrequencyLabel(freq)}
                     </button>
-                  )}
-                </div>
+                  );
+                })}
               </div>
-
-              <div className="space-y-[calc(6*var(--u))]">
-                <p className="text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]">
-                  {isID
-                    ? 'Pilih Kategori (Utama & Kustom)'
-                    : 'Select Category (System & Custom)'}
-                </p>
-                <div className="grid grid-cols-4 gap-[calc(6*var(--u))] max-h-[calc(168*var(--u))] overflow-y-auto pr-[calc(2*var(--u))]">
-                  {selectableBudgetCategories.map((cat) => {
-                    const selected = cat.key === selectedBaseCategoryKey;
-                    return (
-                      <button
-                        key={cat.key}
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic(6);
-                          setSelectedBaseCategoryKey(cat.key);
-                        }}
-                        className={`rounded-[calc(8*var(--u))] py-[calc(7*var(--u))] px-[calc(4*var(--u))] flex flex-col items-center gap-[calc(4*var(--u))] transition-colors active:scale-95 ${
-                          selected
-                            ? 'bg-[#FCECEF] dark:bg-[#3B1720] ring-1 ring-[#730217] dark:ring-[#E06A7D]'
-                            : 'bg-[#FAFAFA] dark:bg-[#202229]'
-                        }`}
-                      >
-                        {renderCategoryIcon(
-                          cat.key,
-                          'expense',
-                          cat.label[language],
-                          'w-[calc(32*var(--u))] h-[calc(32*var(--u))]',
-                          'w-[calc(15*var(--u))] h-[calc(15*var(--u))]'
-                        )}
-                        <span
-                          className={`text-[calc(10*var(--u))] font-semibold leading-tight text-center line-clamp-1 ${
-                            selected
-                              ? 'text-[#730217] dark:text-[#E06A7D]'
-                              : 'text-[#475569] dark:text-[#B8BDC8]'
-                          }`}
-                        >
-                          {cat.label[language]}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </>
+            </div>
           )}
 
-          {/* Info Pos Rutin (Hanya muncul saat mengedit kartu dari Anggaran Pos Rutin) */}
-          {categoryBudgetMode === 'edit_routine' &&
-            activeEditingRow.routineNames.length > 0 && (
-              <div className="rounded-[calc(8*var(--u))] bg-[#FAFAFA] dark:bg-[#202229] px-[calc(12*var(--u))] py-[calc(9*var(--u))] space-y-[calc(3*var(--u))]">
-                <div className="flex items-center justify-between gap-[calc(8*var(--u))]">
-                  <p className="text-[calc(10.5*var(--u))] font-semibold text-[#730217] dark:text-[#E06A7D]">
-                    {isID ? 'Termasuk Pos Rutin:' : 'Includes Routine Items:'}
-                  </p>
-                  <span className="text-[calc(11*var(--u))] font-bold text-[#730217] dark:text-[#E06A7D] tabular-nums shrink-0">
-                    {formatIDR(activeEditingRow.routineEstimate)}
-                  </span>
-                </div>
-                <p className="text-[calc(11.5*var(--u))] text-[#475569] dark:text-[#B8BDC8] leading-snug">
-                  {activeEditingRow.routineNames.join(', ')}
-                </p>
-              </div>
-            )}
-
+          {/* Nominal */}
           <div className="space-y-[calc(6*var(--u))]">
             <label
-              htmlFor="mk-cat-budget-limit"
+              htmlFor="mk-budget-item-amount"
               className="block text-[calc(11.5*var(--u))] font-semibold text-[#0F172A] dark:text-[#E7E8EC]"
             >
-              {isID ? 'Batas Anggaran Bulanan' : 'Monthly Budget Limit'}
+              {budgetItemPattern === 'recurring'
+                ? t.budget.amountPerCycle
+                : t.budget.monthlyLimit}
             </label>
-            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(14*var(--u))] h-[calc(48*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] dark:bg-[#292B34] border border-[#E2E8F0] dark:border-[#30333D] focus-within:border-[#730217] dark:focus-within:border-[#E06A7D] focus-within:bg-white dark:focus-within:bg-[#292B34] transition-colors">
-              <span className="text-[calc(17*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC] shrink-0">
+            <div className="flex items-center gap-[calc(8*var(--u))] px-[calc(14*var(--u))] h-[calc(46*var(--u))] rounded-[calc(8*var(--u))] bg-[#FAFAFA] dark:bg-[#292B34] border border-[#E2E8F0] dark:border-[#30333D] focus-within:border-[#730217] dark:focus-within:border-[#E06A7D] focus-within:bg-white dark:focus-within:bg-[#292B34] transition-colors">
+              <span className="text-[calc(16*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC] shrink-0">
                 Rp
               </span>
               <input
-                id="mk-cat-budget-limit"
+                id="mk-budget-item-amount"
                 type="text"
                 inputMode="numeric"
-                value={formatNumberID(categoryBudgetInput)}
+                value={formatNumberID(budgetItemAmountInput)}
                 onChange={(e) => {
                   const num = Number(e.target.value.replace(/\D/g, '') || 0);
-                  if (num <= 999_999_999_999) setCategoryBudgetInput(num);
+                  if (num <= 999_999_999_999) setBudgetItemAmountInput(num);
                 }}
                 placeholder="0"
-                className="w-full bg-transparent text-[calc(18*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC] placeholder:text-[#94A3B8] dark:placeholder:text-[#8D94A3] tabular-nums outline-none focus:outline-none select-text"
+                className="w-full bg-transparent text-[calc(17*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC] placeholder:text-[#94A3B8] dark:placeholder:text-[#8D94A3] tabular-nums outline-none focus:outline-none select-text"
               />
             </div>
 
-            {categoryBudgetMode === 'edit_routine' &&
-              activeEditingRow.routineEstimate > 0 &&
-              categoryBudgetInput < activeEditingRow.routineEstimate && (
-                <p className="text-[calc(11*var(--u))] text-[#B45309] dark:text-[#F2B84B] leading-snug">
-                  {isID
-                    ? `Batas minimal otomatis mengikuti total Pos Rutin (${formatIDR(activeEditingRow.routineEstimate)}).`
-                    : `Minimum limit automatically follows Routine total (${formatIDR(activeEditingRow.routineEstimate)}).`}
-                </p>
-              )}
+            {budgetItemPattern === 'recurring' && budgetItemAmountInput > 0 && (
+              <p className="text-[calc(11.5*var(--u))] text-[#64748B] dark:text-[#8D94A3] flex items-center justify-between">
+                <span>
+                  {t.budget.monthlyEstimate} (
+                  {BUDGET_FREQ_MULTIPLIER[budgetItemFrequency]}x)
+                </span>
+                <span className="font-bold text-[#730217] dark:text-[#E06A7D] tabular-nums">
+                  {formatIDR(computedMonthlyEstimate)}
+                </span>
+              </p>
+            )}
           </div>
 
-          {categoryBudgetMode === 'edit_routine' &&
-            activeEditingRow.routineEstimate > 0 &&
-            activeEditingRow.source === 'routine_plus_manual' && (
-              <button
-                type="button"
-                onClick={() => void handleSyncCategoryToRoutine()}
-                className="w-full px-[calc(12*var(--u))] py-[calc(9.5*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] dark:bg-[#3B1720] active:bg-[#FCECEF] dark:active:bg-[#46101D] text-[#730217] dark:text-[#E06A7D] text-[calc(12*var(--u))] font-semibold flex items-center justify-between gap-[calc(8*var(--u))] transition-colors"
-              >
-                <span className="flex items-center gap-[calc(6*var(--u))] min-w-0">
-                  <Repeat className="w-[calc(14*var(--u))] h-[calc(14*var(--u))] shrink-0" />
-                  <span className="truncate">
-                    {isID
-                      ? 'Kembalikan ke Nominal Pos Rutin'
-                      : 'Reset to Routine Estimate'}
-                  </span>
-                </span>
-                <span className="font-bold tabular-nums shrink-0">
-                  {formatIDR(activeEditingRow.routineEstimate)}
-                </span>
-              </button>
-            )}
-
-          <div className="grid grid-cols-2 gap-[calc(10*var(--u))]">
+          <div className="grid grid-cols-2 gap-[calc(10*var(--u))] pt-[calc(2*var(--u))]">
             <button
               type="button"
-              onClick={() => setCategoryBudgetSheetOpen(false)}
+              onClick={() => setBudgetItemSheetOpen(false)}
               className={OUTLINE_BTN_CLS}
             >
               {t.common.cancel}
             </button>
             <button
               type="submit"
-              disabled={isCategoryBudgetSaveDisabled}
+              disabled={!budgetItemNameInput.trim() || budgetItemAmountInput <= 0}
               className={`${PRIMARY_BTN_CLS} disabled:bg-[#CBD5E1] dark:disabled:bg-[#323540] dark:disabled:text-[#656B78] disabled:cursor-not-allowed`}
             >
               {t.common.save}
             </button>
           </div>
 
-          {categoryBudgetMode === 'edit_manual' && (
+          {editingBudgetRow && (
             <button
               type="button"
-              onClick={() => void handleRemoveCategoryLimit()}
+              onClick={() => void handleDeleteBudgetItem()}
               className="w-full h-[calc(40*var(--u))] rounded-[calc(8*var(--u))] bg-[#FDF2F5] dark:bg-[#3B1720] text-[#BF0B2C] dark:text-[#F07178] text-[calc(12.5*var(--u))] font-semibold flex items-center justify-center gap-[calc(6*var(--u))]"
             >
               <Trash2 className="w-[calc(14.5*var(--u))] h-[calc(14.5*var(--u))]" />
-              <span>
-                {isID ? 'Hapus Kategori Budget' : 'Remove Category Budget'}
-              </span>
+              <span>{isID ? 'Hapus Pos Budget' : 'Delete Budget Item'}</span>
             </button>
           )}
         </form>
       </BottomSheet>
 
-      {/* 5. BottomSheet Tambah / Ubah Tujuan Finansial */}
+      {/* 5. BottomSheet Riwayat Pos Budget (Pakai Ulang Bulan Sebelumnya) */}
+      <BottomSheet
+        open={historySheetOpen}
+        onClose={() => setHistorySheetOpen(false)}
+        title={t.budget.historyTitle}
+        subtitle={t.budget.historySubtitle}
+        footer={
+          historyEntries.length > 0 ? (
+            <button
+              type="button"
+              disabled={selectedHistoryIds.size === 0 || applyingHistory}
+              onClick={() => void handleConfirmApplyHistory()}
+              className={`w-full ${PRIMARY_BTN_CLS} disabled:bg-[#CBD5E1] dark:disabled:bg-[#323540] dark:disabled:text-[#656B78] disabled:cursor-not-allowed`}
+            >
+              {applyingHistory
+                ? t.common.loading
+                : t.budget.applySelected.replace(
+                    '{count}',
+                    String(selectedHistoryIds.size)
+                  )}
+            </button>
+          ) : undefined
+        }
+      >
+        {historyEntries.length === 0 ? (
+          <p className="py-[calc(18*var(--u))] text-center text-[calc(12.5*var(--u))] text-[#64748B] dark:text-[#8D94A3]">
+            {t.budget.historyEmpty}
+          </p>
+        ) : (
+          <div className={SHEET_LIST_CLS}>
+            {historyEntries.map((entry) => {
+              const alreadyAdded = activeBudgetSignatureSet.has(entry.id);
+              const checked = selectedHistoryIds.has(entry.id);
+              return (
+                <button
+                  key={entry.id}
+                  type="button"
+                  disabled={alreadyAdded}
+                  onClick={() => handleToggleHistoryEntry(entry.id)}
+                  className={`w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left transition-colors ${
+                    alreadyAdded
+                      ? 'opacity-55 cursor-not-allowed'
+                      : checked
+                        ? 'bg-[#FCECEF] dark:bg-[#3B1720]'
+                        : 'bg-[#FAFAFA] dark:bg-[#202229] active:bg-[#F1F5F9] dark:active:bg-[#292B34]'
+                  }`}
+                >
+                  <div className="flex items-center gap-[calc(10*var(--u))] min-w-0 flex-1">
+                    {renderCategoryIcon(
+                      entry.categoryKey,
+                      'expense',
+                      entry.name,
+                      'w-[calc(32*var(--u))] h-[calc(32*var(--u))]',
+                      'w-[calc(15*var(--u))] h-[calc(15*var(--u))]'
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[calc(13*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC] truncate leading-tight">
+                        {entry.name}
+                      </p>
+                      <p className="text-[calc(10.5*var(--u))] text-[#64748B] dark:text-[#8D94A3] truncate leading-tight mt-[calc(2*var(--u))]">
+                        {entry.categoryLabel[language]} ·{' '}
+                        {entry.pattern === 'recurring' && entry.frequency
+                          ? getFrequencyLabel(entry.frequency)
+                          : t.budget.flexible}{' '}
+                        · {formatIDR(entry.limit)}
+                      </p>
+                    </div>
+                  </div>
+
+                  {alreadyAdded ? (
+                    <span className="text-[calc(10.5*var(--u))] font-semibold text-[#64748B] dark:text-[#8D94A3] shrink-0">
+                      {t.budget.alreadyAdded}
+                    </span>
+                  ) : (
+                    <span
+                      className={`w-[calc(20*var(--u))] h-[calc(20*var(--u))] rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                        checked
+                          ? 'bg-[#730217] text-white'
+                          : 'border-[1.75px] border-[#CBD5E1] dark:border-[#656B78]'
+                      }`}
+                    >
+                      {checked && (
+                        <Check
+                          className="w-[calc(12.5*var(--u))] h-[calc(12.5*var(--u))]"
+                          strokeWidth={2.8}
+                        />
+                      )}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </BottomSheet>
+
+      {/* 6. BottomSheet Rincian Pengeluaran Di Luar Budget */}
+      <BottomSheet
+        open={outOfBudgetSheetOpen}
+        onClose={() => setOutOfBudgetSheetOpen(false)}
+        title={t.budget.outOfBudgetTitle}
+        subtitle={`${activePeriod.label} · ${formatIDR(outOfBudgetTotal)}`}
+      >
+        <div className="space-y-[calc(10*var(--u))]">
+          <div className={SHEET_LIST_CLS}>
+            {outOfBudgetGroups.map((grp) => (
+              <div
+                key={grp.categoryKey}
+                className="px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]"
+              >
+                <div className="flex items-center gap-[calc(10*var(--u))] min-w-0 flex-1">
+                  {renderCategoryIcon(
+                    grp.categoryKey,
+                    'expense',
+                    grp.label[language],
+                    'w-[calc(34*var(--u))] h-[calc(34*var(--u))]',
+                    'w-[calc(16*var(--u))] h-[calc(16*var(--u))]'
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-[calc(13*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC] truncate leading-tight">
+                      {grp.label[language]}
+                    </p>
+                    <p className="text-[calc(11*var(--u))] text-[#64748B] dark:text-[#8D94A3] tabular-nums leading-tight mt-[calc(2*var(--u))]">
+                      {grp.count} {isID ? 'transaksi' : 'transactions'} ·{' '}
+                      <span className="font-semibold text-[#D97706] dark:text-[#F2B84B]">
+                        {formatIDR(grp.total)}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOutOfBudgetSheetOpen(false);
+                    openAddBudgetItemSheet({
+                      name: grp.label[language],
+                      parentKey: grp.categoryKey,
+                      amount: grp.total,
+                      pattern: 'flexible'
+                    });
+                  }}
+                  className="h-[calc(30*var(--u))] px-[calc(10*var(--u))] rounded-[calc(8*var(--u))] bg-[#FCECEF] dark:bg-[#3B1720] text-[#730217] dark:text-[#E06A7D] text-[calc(11*var(--u))] font-semibold shrink-0 active:scale-95 transition-transform"
+                >
+                  {t.budget.createBudgetFromOut}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </BottomSheet>
+
+      {/* 7. BottomSheet Tambah / Ubah Tujuan Finansial */}
       <BottomSheet
         open={goalFormOpen}
         onClose={() => setGoalFormOpen(false)}
@@ -3828,7 +4230,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
               maxLength={32}
               value={goalTitleInput}
               onChange={(e) =>
-                setGoalTitleInput(formatGoalTitleCase(e.target.value))
+                setGoalTitleInput(formatSmartTitleCase(e.target.value))
               }
               placeholder={
                 isID
@@ -3913,13 +4315,13 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         </form>
       </BottomSheet>
 
-      {/* 6. BottomSheet Setor Dana ke Tujuan */}
+      {/* 8. BottomSheet Setor Dana ke Tujuan */}
       <BottomSheet
         open={depositGoalTarget !== null}
         onClose={() => setDepositGoalTarget(null)}
         title={
           depositGoalTarget
-            ? `${isID ? 'Setor ke' : 'Deposit to'} ${formatGoalTitleCase(depositGoalTarget.title)}`
+            ? `${isID ? 'Setor ke' : 'Deposit to'} ${formatSmartTitleCase(depositGoalTarget.title)}`
             : ''
         }
         subtitle={
@@ -3984,9 +4386,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
                               : 'text-[#64748B] dark:text-[#8D94A3]'
                           }`}
                         />
-                        <span
-                          className={`text-[calc(13*var(--u))] font-semibold truncate text-[#0F172A] dark:text-[#E7E8EC]`}
-                        >
+                        <span className="text-[calc(13*var(--u))] font-semibold truncate text-[#0F172A] dark:text-[#E7E8EC]">
                           {w.name}
                         </span>
                       </div>
@@ -4023,7 +4423,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
         </form>
       </BottomSheet>
 
-      {/* 7. BottomSheet Konfirmasi Hapus Tujuan */}
+      {/* 9. BottomSheet Konfirmasi Hapus Tujuan */}
       <BottomSheet
         open={deletingGoal !== null}
         onClose={() => setDeletingGoal(null)}
@@ -4034,7 +4434,7 @@ export const AnalisisPage: React.FC<AnalisisPageProps> = ({
             <div className="rounded-[calc(10*var(--u))] bg-[#FAFAFA] dark:bg-[#202229] px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))]">
               <div className="min-w-0">
                 <p className="text-[calc(13.5*var(--u))] font-bold text-[#0F172A] dark:text-[#E7E8EC] truncate">
-                  {formatGoalTitleCase(deletingGoal.title)}
+                  {formatSmartTitleCase(deletingGoal.title)}
                 </p>
                 <p className="text-[calc(11.5*var(--u))] text-[#64748B] dark:text-[#8D94A3] tabular-nums truncate mt-[calc(2*var(--u))]">
                   {formatIDR(deletingGoal.savedAmount)} /{' '}
