@@ -6,6 +6,7 @@ import {
   BarChart3,
   Bell,
   Briefcase,
+  Check,
   Eye,
   EyeOff,
   Film,
@@ -32,6 +33,7 @@ import {
   Utensils,
   Wallet
 } from 'lucide-react';
+import BottomSheet from '../../components/BottomSheet';
 import { useAppLanguage } from '../../lib/language';
 import {
   readContextPreference,
@@ -65,6 +67,8 @@ import {
 } from '../kategori/KelolaKategoriPage';
 import { RoutineFrequency, RoutineItem } from '../rutin/PosRutinPage';
 import {
+  BudgetFrequency,
+  BudgetTimePattern,
   MonthlyBudgetPlan,
   MyKasTransaction,
   MyKasWallet
@@ -73,8 +77,23 @@ import {
 export type BerandaQuickActionId =
   | QuickActionId
   | 'scan_receipt'
+  | 'use_budget'
   | 'recurring_transaction'
   | 'manage_categories';
+
+export interface BerandaBudgetQuickPick {
+  id: string;
+  categoryKey: string;
+  baseCategoryKey: string;
+  name: string;
+  parentLabel: string;
+  pattern: BudgetTimePattern;
+  frequency: BudgetFrequency;
+  amountPerCycle: number;
+  limit: number;
+  spent: number;
+  walletId?: string;
+}
 
 export interface BerandaPageProps {
   userName?: string;
@@ -92,6 +111,7 @@ export interface BerandaPageProps {
   onSelectWallet?: (walletId: string) => void;
   onSelectTransaction?: (transactionId: string) => void;
   onTriggerQuickAction?: (actionId: BerandaQuickActionId) => void;
+  onSelectBudgetQuickPick?: (pick: BerandaBudgetQuickPick) => void;
   /** @deprecated Ditangani otomatis oleh Global Back Handler (src/lib/back.ts) via BottomSheet */
   onOverlayOpenChange?: (
     overlayId: string,
@@ -107,19 +127,27 @@ type IconCompType = React.ComponentType<{
 
 const BERANDA_DEFAULT_QUICK_ACTIONS: BerandaQuickActionId[] = [
   'scan_receipt',
-  'recurring_transaction',
+  'use_budget',
   'manage_categories',
   'financial_report'
 ];
 
 const CUSTOM_CATEGORIES_PREF_KEY = 'mykas_custom_categories_v1';
 const MANUAL_BUDGET_KEY_PREFIX = 'manual::';
+const BUDGET_ITEM_ID_PREFIX = 'bgt::';
 const CASH_WALLET_LOGO_SRC = '/images/mykas/wallets/wallet-tunai.png';
 const BUDGET_CALENDAR_IMG_SRC = '/images/mykas/beranda/kalender-anggaran.png';
 const EXPENSE_ICON_DIR = '/images/mykas/transaksi/pengeluaran/';
 const INCOME_ICON_DIR = '/images/mykas/transaksi/pemasukan/';
 
 const ROUTINE_FREQ_MULTIPLIER: Record<RoutineFrequency, number> = {
+  daily: 30,
+  weekly: 4,
+  biweekly: 2,
+  monthly: 1
+};
+
+const BUDGET_FREQ_MULTIPLIER: Record<BudgetFrequency, number> = {
   daily: 30,
   weekly: 4,
   biweekly: 2,
@@ -186,8 +214,13 @@ const QUICK_ACTION_META: Record<
     file: 'aksicepat-scan-struk.png',
     FallbackIcon: ScanLine
   },
+  use_budget: {
+    label: { id: 'Pakai Budget', en: 'Use Budget' },
+    file: 'aksicepat-transaksi-berulang.png',
+    FallbackIcon: Repeat
+  },
   recurring_transaction: {
-    label: { id: 'Pos Rutin', en: 'Routine' },
+    label: { id: 'Pakai Budget', en: 'Use Budget' },
     file: 'aksicepat-transaksi-berulang.png',
     FallbackIcon: Repeat
   },
@@ -219,7 +252,6 @@ const DEFAULT_QUICK_ACTION = {
   FallbackIcon: Receipt
 };
 
-// [folder, filename, iconBg, iconText, FallbackIcon]
 const CATEGORY_VISUAL_MAP: Record<
   string,
   ['exp' | 'inc', string, string, string, IconCompType]
@@ -250,9 +282,14 @@ const formatIDRCompact = (amount: number): string =>
   )}`;
 
 function parseBudgetBaseCategoryKey(key: string): string {
-  if (!key.startsWith(MANUAL_BUDGET_KEY_PREFIX)) return key;
-  const parts = key.split('::');
-  return parts[1] || 'other_expense';
+  if (
+    key.startsWith(MANUAL_BUDGET_KEY_PREFIX) ||
+    key.startsWith(BUDGET_ITEM_ID_PREFIX)
+  ) {
+    const parts = key.split('::');
+    return parts[1] || 'other_expense';
+  }
+  return key;
 }
 
 function toLocalDateISO(dt: Date): string {
@@ -358,7 +395,6 @@ function formatTxDateLabel(dateISO: string, isID: boolean): string {
   });
 }
 
-// Ringkasan Budget efektif: Pos Rutin + Kategori Budget kustom (`manual::...`) tanpa saling menimpa
 function computeEffectiveBudgetSummary(
   monthlyBudget: MonthlyBudgetPlan | null,
   routineItems: RoutineItem[]
@@ -382,7 +418,9 @@ function computeEffectiveBudgetSummary(
   if (monthlyBudget?.categories) {
     monthlyBudget.categories.forEach((cat) => {
       seenKeys.add(cat.categoryKey);
-      const isManual = cat.categoryKey.startsWith(MANUAL_BUDGET_KEY_PREFIX);
+      const isManual =
+        cat.categoryKey.startsWith(MANUAL_BUDGET_KEY_PREFIX) ||
+        cat.categoryKey.startsWith(BUDGET_ITEM_ID_PREFIX);
       const routineEst = isManual
         ? 0
         : routineEstimateByCat.get(cat.categoryKey) || 0;
@@ -442,7 +480,8 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   onOpenWallets,
   onSelectWallet,
   onSelectTransaction,
-  onTriggerQuickAction
+  onTriggerQuickAction,
+  onSelectBudgetQuickPick
 }) => {
   const { language, t } = useAppLanguage();
   const isID = language === 'id';
@@ -458,6 +497,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   );
   const [isMaskAnimating, setIsMaskAnimating] = useState(false);
   const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [useBudgetSheetOpen, setUseBudgetSheetOpen] = useState(false);
   const [activeWalletDot, setActiveWalletDot] = useState(0);
 
   const [failedWalletIcons, setFailedWalletIcons] = useState<Record<string, boolean>>({});
@@ -479,7 +519,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
     return map;
   }, [controlledCustomCategories, transactions]);
 
-  // Pre-decode kalender anggaran, logo wallet, 18 kategori utama & 22 ikon PNG kategori kustom
   useEffect(() => {
     let active = true;
     const assets = new Set<string>([
@@ -504,7 +543,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
     };
   }, [wallets]);
 
-  // State Floating Pull-to-Refresh Maskot MyKas (Halaman Tetap Diam)
   const [pullDistance, setPullDistance] = useState(0);
   const [isPulling, setIsPulling] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -651,12 +689,91 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
     setActiveWalletDot(Math.min(wallets.length - 1, Math.max(0, index)));
   };
 
+  const currentPeriodKey = useMemo(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  }, []);
+
+  const budgetQuickPicks = useMemo(() => {
+    const rawItems = (monthlyBudget?.categories || []).filter(
+      (c) => Math.round(c.limit || 0) > 0
+    );
+    const periodExpenses = transactions.filter(
+      (tx) => tx.type === 'expense' && tx.periodKey === currentPeriodKey
+    );
+
+    const picks: BerandaBudgetQuickPick[] = rawItems.map((item) => {
+      const id = (item.id || item.categoryKey).trim();
+      const baseCategoryKey =
+        item.baseCategoryKey?.trim() || parseBudgetBaseCategoryKey(item.categoryKey);
+      const customCat = customCategoryByKey.get(baseCategoryKey);
+      const parentLabel =
+        customCat?.name ||
+        item.categoryLabel?.[language] ||
+        item.categoryLabel?.id ||
+        'Lainnya';
+      const name = item.name?.trim() || parentLabel;
+      const pattern: BudgetTimePattern =
+        item.pattern || (item.syncedFromRoutine ? 'recurring' : 'flexible');
+      const frequency: BudgetFrequency = item.frequency || 'monthly';
+      const limit = Math.max(0, Math.round(item.limit || 0));
+      const multiplier = BUDGET_FREQ_MULTIPLIER[frequency] || 1;
+      const amountPerCycle =
+        pattern === 'recurring'
+          ? Math.max(
+              0,
+              Math.round(
+                item.amountPerCycle || Math.round(limit / Math.max(1, multiplier))
+              )
+            )
+          : limit;
+
+      const spent = periodExpenses.reduce((acc, tx) => {
+        if (tx.excludeFromBudget && !tx.budgetItemId && !tx.routineId) {
+          return acc;
+        }
+        const linkedId = tx.budgetItemId || tx.routineId;
+        if (linkedId === id || linkedId === item.categoryKey) {
+          return acc + tx.amount;
+        }
+        return acc;
+      }, 0);
+
+      return {
+        id,
+        categoryKey: item.categoryKey,
+        baseCategoryKey,
+        name,
+        parentLabel,
+        pattern,
+        frequency,
+        amountPerCycle,
+        limit,
+        spent,
+        walletId: item.walletId
+      };
+    });
+
+    const unpaidRecurring = picks.filter(
+      (p) =>
+        p.pattern === 'recurring' &&
+        (p.frequency === 'monthly' ? p.spent === 0 : p.spent < p.limit)
+    );
+    const flexible = picks.filter((p) => p.pattern === 'flexible');
+
+    return { unpaidRecurring, flexible };
+  }, [customCategoryByKey, currentPeriodKey, language, monthlyBudget?.categories, transactions]);
+
   const handleQuickActionTap = (actionId: BerandaQuickActionId) => {
     if (longPressTriggeredRef.current) {
       longPressTriggeredRef.current = false;
       return;
     }
     triggerHaptic(12);
+    if (actionId === 'use_budget' || actionId === 'recurring_transaction') {
+      setUseBudgetSheetOpen(true);
+      return;
+    }
     if (onTriggerQuickAction) return onTriggerQuickAction(actionId);
     if (actionId === 'financial_report' || actionId === 'manage_budget') {
       return onNavigateTab?.('analisis');
@@ -669,11 +786,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
     }
     onNavigateTab?.('catat');
   };
-
-  const currentPeriodKey = useMemo(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  }, []);
 
   const totalBalance = useMemo(
     () => wallets.reduce((acc, w) => acc + Number(w.balance || 0), 0),
@@ -704,7 +816,8 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
       } else if (tx.type === 'expense') {
         expense += tx.amount;
         if (totalBudget > 0) {
-          const isIncluded = !tx.excludeFromBudget || Boolean(tx.routineId);
+          const isIncluded =
+            !tx.excludeFromBudget || Boolean(tx.routineId || tx.budgetItemId);
           const matchesBudgetScope =
             !hasCategoryBudgets || budgetedCategoryKeys.has(tx.categoryKey);
           if (isIncluded && matchesBudgetScope) {
@@ -742,8 +855,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
       : 0;
   const isBudgetExceeded = totalBudget > 0 && monthlyBudgetSpent > totalBudget;
 
-  // Tampilkan semua transaksi hari ini (bisa di-scroll, maks 4 baris terlihat);
-  // jika hari ini belum ada transaksi, tampilkan transaksi terbaru dari hari sebelumnya.
   const recentTransactions = useMemo(() => {
     const sorted = [...transactions].sort((a, b) => {
       const dateDiff = (b.dateISO || '').localeCompare(a.dateISO || '');
@@ -790,6 +901,10 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
       )}
     </div>
   );
+
+  const hasAnyBudgetPick =
+    budgetQuickPicks.unpaidRecurring.length > 0 ||
+    budgetQuickPicks.flexible.length > 0;
 
   return (
     <div
@@ -1001,7 +1116,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         </section>
 
         <div className="bg-[#FAFAFA] px-[calc(16*var(--u))] pt-[calc(24*var(--u))] space-y-[calc(24*var(--u))]">
-          {/* 2. Rincian Wallet (Kartu Ringkas atau Empty State 0 Wallet) */}
+          {/* 2. Rincian Wallet */}
           <section>
             {renderSectionHeader(
               isID ? 'Rincian Wallet' : 'Wallet Breakdown',
@@ -1171,7 +1286,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </SkeletonSection>
           </section>
 
-          {/* 3. Aksi Cepat (Tanpa Judul — Long-Press pada Grid untuk Kustomisasi) */}
+          {/* 3. Aksi Cepat */}
           <section aria-label={t.beranda.quickActions}>
             {showSkeleton ? (
               <div className="grid grid-cols-4 gap-[calc(4*var(--u))]">
@@ -1254,7 +1369,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             )}
           </section>
 
-          {/* 4. Kartu Anggaran Bulan Ini (Mobile + PWA) */}
+          {/* 4. Kartu Anggaran Bulan Ini */}
           <SkeletonSection
             isLoading={showSkeleton}
             hasData={!showSkeleton}
@@ -1292,7 +1407,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               }}
               className="bg-[#730217] text-white rounded-[calc(10*var(--u))] px-[calc(15*var(--u))] pt-[calc(14*var(--u))] pb-[calc(13*var(--u))] shadow-[0_1px_4px_rgba(15,23,42,0.03)] relative overflow-hidden cursor-pointer transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
             >
-              {/* Baris 1: Judul Kartu (Ukuran font sama dengan judul Rincian Wallet & Transaksi Terbaru) */}
               <div className="relative z-10 pr-[calc(76*var(--u))] flex items-center gap-[calc(6*var(--u))]">
                 <Target
                   className="w-[calc(16*var(--u))] h-[calc(16*var(--u))] text-white shrink-0"
@@ -1303,7 +1417,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 </h2>
               </div>
 
-              {/* Baris 2: Sisa (Fokus Utama Kiri, Label Rapat ke Nominal) | Garis Vertikal | Terpakai & Total */}
               <div className="relative z-10 mt-[calc(12*var(--u))] pr-[calc(76*var(--u))] flex items-stretch">
                 <div className="min-w-[calc(142*var(--u))] pr-[calc(14*var(--u))] flex flex-col justify-center">
                   <p className="text-[calc(11.5*var(--u))] font-semibold text-white/95 leading-none">
@@ -1368,7 +1481,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 </div>
               </div>
 
-              {/* Ilustrasi Kalender di Kanan Atas Kapsul Persentase */}
               {!budgetIllustrationError && (
                 <img
                   src={BUDGET_CALENDAR_IMG_SRC}
@@ -1381,7 +1493,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 />
               )}
 
-              {/* Baris Bawah: Progress Bar & Kapsul Persentase Sama Tinggi */}
               <div className="relative z-10 mt-[calc(10*var(--u))] flex items-center gap-[calc(10*var(--u))]">
                 <div className="relative flex-1 h-[calc(16*var(--u))] rounded-full bg-white/25 overflow-hidden">
                   <div
@@ -1589,6 +1700,115 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           />
         </div>
       </div>
+
+      {/* Bottom Sheet Pakai Budget (Berkala Belum Lunas + Fleksibel) */}
+      <BottomSheet
+        open={useBudgetSheetOpen}
+        onClose={() => setUseBudgetSheetOpen(false)}
+        title={t.budget.useBudget}
+      >
+        {!hasAnyBudgetPick ? (
+          <div className="py-[calc(14*var(--u))] text-center space-y-[calc(8*var(--u))]">
+            <p className="text-[calc(13.5*var(--u))] font-semibold text-[#0F172A]">
+              {t.budget.emptyUseBudgetTitle}
+            </p>
+            <p className="text-[calc(11.5*var(--u))] text-[#64748B]">
+              {t.budget.emptyUseBudgetDesc}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setUseBudgetSheetOpen(false);
+                onNavigateTab?.('analisis');
+              }}
+              className="mt-[calc(4*var(--u))] h-[calc(38*var(--u))] px-[calc(16*var(--u))] rounded-[calc(8*var(--u))] bg-[#730217] text-white text-[calc(12.5*var(--u))] font-semibold active:scale-95 transition-transform"
+            >
+              {t.budget.manageBudget}
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-[calc(12*var(--u))] pb-[calc(4*var(--u))]">
+            {budgetQuickPicks.unpaidRecurring.length > 0 && (
+              <div className="space-y-[calc(6*var(--u))]">
+                <p className="text-[calc(10.5*var(--u))] font-bold uppercase tracking-[0.04em] text-[#64748B]">
+                  {t.budget.recurringUnpaid}
+                </p>
+                <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60">
+                  {budgetQuickPicks.unpaidRecurring.map((pick) => (
+                    <button
+                      key={pick.id}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(10);
+                        setUseBudgetSheetOpen(false);
+                        onSelectBudgetQuickPick?.(pick);
+                      }}
+                      className="w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left active:bg-[#FCECEF]"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-[calc(13*var(--u))] font-bold text-[#0F172A] truncate">
+                          {pick.name}
+                        </p>
+                        <p className="text-[calc(10.5*var(--u))] text-[#64748B] truncate">
+                          {pick.parentLabel}
+                        </p>
+                      </div>
+                      <span className="h-[calc(28*var(--u))] px-[calc(10*var(--u))] rounded-full bg-[#730217] text-white text-[calc(11*var(--u))] font-semibold tabular-nums flex items-center gap-[calc(4*var(--u))] shrink-0">
+                        <Check className="w-[calc(12*var(--u))]" strokeWidth={2.6} />
+                        <span>{formatIDRCompact(pick.amountPerCycle)}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {budgetQuickPicks.flexible.length > 0 && (
+              <div className="space-y-[calc(6*var(--u))]">
+                <p className="text-[calc(10.5*var(--u))] font-bold uppercase tracking-[0.04em] text-[#64748B]">
+                  {t.budget.flexibleList}
+                </p>
+                <div className="rounded-[calc(10*var(--u))] overflow-hidden bg-[#FAFAFA] divide-y divide-[#E2E8F0]/60">
+                  {budgetQuickPicks.flexible.map((pick) => {
+                    const diff = pick.limit - pick.spent;
+                    const isOver = diff < 0;
+                    return (
+                      <button
+                        key={pick.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(10);
+                          setUseBudgetSheetOpen(false);
+                          onSelectBudgetQuickPick?.(pick);
+                        }}
+                        className="w-full px-[calc(13*var(--u))] py-[calc(11*var(--u))] flex items-center justify-between gap-[calc(10*var(--u))] text-left active:bg-[#FCECEF]"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[calc(13*var(--u))] font-bold text-[#0F172A] truncate">
+                            {pick.name}
+                          </p>
+                          <p className="text-[calc(10.5*var(--u))] text-[#64748B] truncate">
+                            {pick.parentLabel}
+                          </p>
+                        </div>
+                        <span
+                          className={`text-[calc(11*var(--u))] font-semibold tabular-nums shrink-0 ${
+                            isOver ? 'text-[#BF0B2C]' : 'text-[#64748B]'
+                          }`}
+                        >
+                          {isOver
+                            ? `${t.budget.overBy} ${formatIDRCompact(Math.abs(diff))}`
+                            : `${t.budget.remaining} ${formatIDRCompact(diff)}`}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </BottomSheet>
 
       {/* Bottom Sheet Kustomisasi Aksi Cepat */}
       <CustomizeQuickActionsSheet
