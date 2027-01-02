@@ -714,9 +714,11 @@ export async function cancelDailyExpenseReminder(): Promise<void> {
 
 /**
  * Menjadwalkan Smart Notification berbasis waktu ke sistem OS (Android/iOS) dengan `allowWhileIdle: true`:
- * - Selalu menjadwalkan cadangan OS lokal (7 hari pengingat harian, Pos Rutin tgl 20, tenggat Goals,
- *   dan Laporan Bulanan tgl 1) agar tetap berjalan saat aplikasi ditutup total maupun saat offline.
- * - Jika push FCM dari server datang lebih dulu, alarm lokal dengan dedupeKey sama otomatis dibatalkan.
+ * - Jika FCM push server aktif dan perangkat online (`serverPushActive && isOnline`),
+ *   jadwal lokal untuk Pengingat Harian, Pos Rutin tgl 20, dan Laporan Bulanan tgl 1
+ *   otomatis dibatalkan agar tidak bentrok / dobel dengan Cloudflare Worker.
+ * - Jika perangkat offline atau belum memiliki FCM token, alarm lokal otomatis mengambil alih sebagai cadangan.
+ * - Pengingat tenggat Goals (H-7 & H-3) tetap dijadwalkan lokal karena tidak dikirim oleh Worker.
  */
 export async function syncOfflineSmartNotificationSchedules(
   params: OfflineSmartScheduleParams
@@ -737,10 +739,13 @@ export async function syncOfflineSmartNotificationSchedules(
     dailyHour = 17,
     dailyMinute = 0,
     uid = null,
+    serverPushActive = false,
+    isOnline = true,
     useRandomWindow = true
   } = params;
 
   const seedUid = uid?.trim() || 'mykas_local_device';
+  const useLocalServerBackup = !(serverPushActive && isOnline);
 
   try {
     await ensureAndroidNotificationChannels();
@@ -753,8 +758,8 @@ export async function syncOfflineSmartNotificationSchedules(
 
     const hasRecordedToday = transactions.some((tx) => tx.dateISO === todayISO);
 
-    // 1. Pengingat Harian (7 hari bergulir)
-    if (dailyReminderEnabled) {
+    // 1. Pengingat Harian (hanya lokal saat offline / tanpa FCM server)
+    if (dailyReminderEnabled && useLocalServerBackup) {
       await scheduleDailyExpenseReminder(
         lang,
         hasRecordedToday,
@@ -776,8 +781,8 @@ export async function syncOfflineSmartNotificationSchedules(
 
     const scheduled: LocalNotificationSchema[] = [];
 
-    // 2. Pos Rutin bulanan (tgl 20, acak 08:00-10:45) bila belum tercatat
-    if (routineAlertEnabled && routineItems.length > 0) {
+    // 2. Pos Rutin bulanan (tgl 20, hanya lokal saat offline / tanpa FCM server)
+    if (routineAlertEnabled && useLocalServerBackup && routineItems.length > 0) {
       const recordedRoutineIds = new Set(
         transactions
           .filter(
@@ -850,7 +855,7 @@ export async function syncOfflineSmartNotificationSchedules(
       }
     }
 
-    // 3. Risiko Tenggat Goals (H-7 & H-3 pukul 10:00)
+    // 3. Risiko Tenggat Goals (H-7 & H-3 pukul 10:00 — selalu lokal karena tidak dikirim Worker)
     if (goalsReportEnabled) {
       goals.forEach((goal) => {
         if (!goal.deadlineISO || !goal.targetAmount || goal.targetAmount <= 0) {
@@ -902,57 +907,62 @@ export async function syncOfflineSmartNotificationSchedules(
         });
       });
 
-      // 4. Laporan Bulanan (tgl 1 bulan berikutnya, acak 08:00-10:45)
-      const nextMonthDay = new Date(currentYear, currentMonth, 1);
-      const nextMonthDateISO = formatDateISO(nextMonthDay);
-      const reportSlot = useRandomWindow
-        ? pickRandomWindowTime(
-            seedUid,
-            nextMonthDateISO,
-            'monthly_report',
-            MORNING_START_HOUR,
-            MORNING_SLOTS
-          )
-        : { hour: 9, minute: 0 };
+      // 4. Laporan Bulanan (tgl 1 bulan berikutnya, hanya lokal saat offline / tanpa FCM server)
+      if (useLocalServerBackup) {
+        const nextMonthDay = new Date(currentYear, currentMonth, 1);
+        const nextMonthDateISO = formatDateISO(nextMonthDay);
+        const nextMonthPeriodKey = `${nextMonthDay.getFullYear()}-${String(
+          nextMonthDay.getMonth() + 1
+        ).padStart(2, '0')}`;
+        const reportSlot = useRandomWindow
+          ? pickRandomWindowTime(
+              seedUid,
+              nextMonthDateISO,
+              'monthly_report',
+              MORNING_START_HOUR,
+              MORNING_SLOTS
+            )
+          : { hour: 9, minute: 0 };
 
-      const nextMonthFirst = new Date(
-        currentYear,
-        currentMonth,
-        1,
-        reportSlot.hour,
-        reportSlot.minute,
-        0,
-        0
-      );
+        const nextMonthFirst = new Date(
+          currentYear,
+          currentMonth,
+          1,
+          reportSlot.hour,
+          reportSlot.minute,
+          0,
+          0
+        );
 
-      if (nextMonthFirst.getTime() > now.getTime()) {
-        const monthLabel = formatMonthYearLabel(now, lang);
-        const dedupeKey = `monthly_report_available:${currentPeriodKey}`;
-        scheduled.push({
-          id: hashDedupeKeyToNotificationId(dedupeKey),
-          title:
-            lang === 'id'
-              ? `Kilas balik ${monthLabel} siap ✨`
-              : `Your ${monthLabel} recap is ready ✨`,
-          body:
-            lang === 'id'
-              ? `Intip pola keuanganmu selama ${monthLabel} di Analisis biar bulan ini makin terarah.`
-              : `Explore your ${monthLabel} cash flow patterns in Analytics to plan ahead.`,
-          channelId: 'mykas_goals_v5',
-          smallIcon: SMALL_ICON_NAME,
-          largeIcon: LARGE_ICON_NAME,
-          iconColor: '#730217',
-          sound: CUSTOM_SOUND_NAME,
-          autoCancel: true,
-          schedule: {
-            at: nextMonthFirst,
-            allowWhileIdle: true
-          },
-          extra: {
-            target: 'notifikasi',
-            dedupeKey
-          }
-        });
+        if (nextMonthFirst.getTime() > now.getTime()) {
+          const monthLabel = formatMonthYearLabel(now, lang);
+          const dedupeKey = `monthly_report_available:${nextMonthPeriodKey}`;
+          scheduled.push({
+            id: hashDedupeKeyToNotificationId(dedupeKey),
+            title:
+              lang === 'id'
+                ? `Kilas balik ${monthLabel} siap ✨`
+                : `Your ${monthLabel} recap is ready ✨`,
+            body:
+              lang === 'id'
+                ? `Intip pola keuanganmu selama ${monthLabel} di Analisis biar bulan ini makin terarah.`
+                : `Explore your ${monthLabel} cash flow patterns in Analytics to plan ahead.`,
+            channelId: 'mykas_goals_v5',
+            smallIcon: SMALL_ICON_NAME,
+            largeIcon: LARGE_ICON_NAME,
+            iconColor: '#730217',
+            sound: CUSTOM_SOUND_NAME,
+            autoCancel: true,
+            schedule: {
+              at: nextMonthFirst,
+              allowWhileIdle: true
+            },
+            extra: {
+              target: 'notifikasi',
+              dedupeKey
+            }
+          });
+        }
       }
     }
 
@@ -1003,15 +1013,17 @@ export function registerLocalNotificationTapListener(
           typeof extra.dedupeKey === 'string' ? extra.dedupeKey : undefined
       });
     }
-  ).then((handle) => {
-    if (removed) {
-      void handle.remove();
-    } else {
-      handleRef = handle;
-    }
-  }).catch(() => {
-    // Abaikan jika listener gagal didaftarkan
-  });
+  )
+    .then((handle) => {
+      if (removed) {
+        void handle.remove();
+      } else {
+        handleRef = handle;
+      }
+    })
+    .catch(() => {
+      // Abaikan jika listener gagal didaftarkan
+    });
 
   return () => {
     removed = true;
